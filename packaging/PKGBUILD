@@ -38,8 +38,13 @@ package() {
   install -Dm755 build/aau-terminal "$pkgdir/usr/bin/aau-terminal"
   install -Dm755 build/aau-root   "$pkgdir/usr/lib/aau/aau-root"
   install -Dm755 build/aau-hm     "$pkgdir/usr/lib/aau/aau-hm"
-  install -Dm644 data/aau-config.desktop data/aau-logs.desktop data/aau-update.desktop -t "$pkgdir/usr/share/applications"
+  install -Dm644 data/aau.desktop data/aau-config.desktop data/aau-logs.desktop \
+    data/aau-update.desktop data/aau-tray-config.desktop data/aau-tray-logs.desktop \
+    -t "$pkgdir/usr/share/applications"
   install -Dm644 data/aau-tray.desktop "$pkgdir/etc/xdg/autostart/aau-tray.desktop"
+  install -Dm644 data/aau.desktop data/aau-config.desktop data/aau-logs.desktop \
+    data/aau-update.desktop data/aau-tray.desktop data/aau-tray-config.desktop \
+    data/aau-tray-logs.desktop -t "$pkgdir/usr/share/aau/desktop"
   install -Dm644 data/icons/aau-config.svg data/icons/aau-logs.svg data/icons/aau-tray-*.svg \
     -t "$pkgdir/usr/share/icons/hicolor/scalable/apps"
   if [ -f LICENSE ]; then install -Dm644 LICENSE -t "$pkgdir/usr/share/licenses/$pkgname"; fi

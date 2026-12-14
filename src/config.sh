@@ -37,16 +37,18 @@ pill_v() {
 }
 
 # ====================================================================== tabs
-TAB_IDS=(general service manual advanced)
-declare -A TAB_TITLE=([general]=General [service]=Service [manual]=Manual [advanced]=Advanced)
+TAB_IDS=(general service notifications manual advanced)
+declare -A TAB_TITLE=([general]=General [service]=Service [notifications]=Notifications [manual]=Manual [advanced]=Advanced)
 declare -A TAB_HINT=(
   [general]="shared by the service and manual runs"
   [service]="background service: what it does and answers unattended"
+  [notifications]="what the service reports and when"
   [manual]="what aau answers when you run it yourself"
   [advanced]="rare questions, one value for both modes"
 )
-TAB_SECS_general="service mirrors aur check cache restart display"
-TAB_SECS_service="run mirrors update questions cleanup autobuild notify"
+TAB_SECS_general="service mirrors aur check cache restart display desktop"
+TAB_SECS_service="run mirrors update questions cleanup autobuild"
+TAB_SECS_notifications="notify"
 TAB_SECS_manual="update mirrors questions cleanup aur"
 TAB_SECS_advanced="rare"
 declare -A SECKEYS=(
@@ -59,12 +61,13 @@ declare -A SECKEYS=(
   [general.display]="opt.squeeze opt.summary"
   [general.cache]="au.keepn"
   [general.restart]="au.keep"
+  [general.desktop]="desk.aau desk.config desk.logs desk.tray"
   [service.run]="svc.every aur.enable fp.update"
   [service.update]="au.news pm.install au.services au.reboot"
   [service.questions]="pm.pgp pm.replace pm.remove pm.delete pm.provider"
   [service.cleanup]="au.orphans au.cache au.dl au.pacnew au.flatpak"
   [service.autobuild]="ab.enable ab.allow ab.vcs ab.cooldown ab.deps"
-  [service.notify]="nt.enable nt.level nt.success nt.updated nt.waiting nt.reboot nt.restart nt.aur nt.warn nt.warnmax nt.needs nt.failed nt.refused nt.stale nt.buttons nt.icons nt.repeat"
+  [notifications.notify]="nt.enable nt.level nt.success nt.updated nt.waiting nt.reboot nt.restart nt.aur nt.warn nt.warnmax nt.needs nt.failed nt.refused nt.stale nt.buttons nt.icons nt.repeat"
   [manual.update]="au.update au.news pm.install au.services au.reboot fp.update"
   [manual.questions]="pm.pgp pm.replace pm.remove pm.delete pm.provider"
   [manual.cleanup]="au.orphans au.cache au.dl au.pacnew au.flatpak"
@@ -358,12 +361,13 @@ section_title() {
     general.cache)     echo "package cache   (one value for both modes; counts while \"Clean old packages from the cache\" is on)" ;;
     general.restart)   echo "service restart   (one list for both modes; counts while a restart setting is smart)" ;;
     general.display)   echo "output   (how a run looks)" ;;
+    general.desktop)   echo "desktop entries   (launchers in the application menu; tray starts at login)" ;;
     service.run)       echo "run   (how the background service works)" ;;
     service.update)    echo "update   (what the service answers during an update)" ;;
     service.questions) echo "questions from pacman   (what the service answers when pacman asks)" ;;
     service.cleanup)   echo "cleanup   (after the update: orphans, cache, pacnew, Flatpak)" ;;
     service.autobuild) echo "AUR auto-build   (the service builds allowlisted AUR updates itself)" ;;
-    service.notify)    echo "notifications   (service reports and alerts; changes apply on the next run)" ;;
+    notifications.notify) echo "service notifications   (apply when saved)" ;;
     manual.update)     echo "update   (what an update run does when you run aau)" ;;
     manual.questions)  echo "questions from pacman   (what aau answers when pacman asks)" ;;
     manual.cleanup)    echo "cleanup   (after the update: orphans, cache, pacnew, Flatpak)" ;;
@@ -375,6 +379,49 @@ section_title() {
   esac
 }
 sec_title() { [ -n "${STC[$1]+x}" ] || STC[$1]=$(section_title "$1"); ST=${STC[$1]}; }
+
+# Apply desktop choices from the installed, root-owned templates.
+sync_desktop_entries_at() {
+  local templates=$1 apps=$2 autostart=$3
+  local j i key file dest value
+  local -a keys=(desk.aau desk.config desk.logs desk.tray)
+  local -a files=(aau.desktop aau-config.desktop aau-logs.desktop aau-tray.desktop)
+  [ -d "$templates" ] || {
+    echo "aau-config: desktop templates are missing; reinstall with ./deploy.sh" >&2
+    return 1
+  }
+  for ((j = 0; j < ${#keys[@]}; j++)); do
+    key=${keys[j]}; file=${files[j]}
+    dest=$apps/$file; [ "$key" != desk.tray ] || dest=$autostart/$file
+    i=$(idx_of "$key")
+    [ "$i" -ge 0 ] || { echo "aau-config: missing desktop setting: $key" >&2; return 1; }
+    value=${V[i]}
+    case "$value" in
+      yes)
+        if ! as_root install -Dm644 -- "$templates/$file" "$dest"; then
+          echo "aau-config: could not install desktop entry $dest" >&2
+          return 1
+        fi ;;
+      no)
+        if [ -e "$dest" ] || [ -L "$dest" ]; then
+          as_root rm -f -- "$dest" || { echo "aau-config: could not remove desktop entry $dest" >&2; return 1; }
+        fi ;;
+      *) echo "aau-config: invalid value for $key: $value" >&2; return 1 ;;
+    esac
+  done
+  # Tray actions use dedicated hidden entries that are independent of the public launchers above.
+  for file in aau-tray-config.desktop aau-tray-logs.desktop aau-update.desktop; do
+    as_root install -Dm644 -- "$templates/$file" "$apps/$file" || {
+      echo "aau-config: could not install internal desktop entry $apps/$file" >&2
+      return 1
+    }
+  done
+  return 0
+}
+
+sync_desktop_entries() {
+  sync_desktop_entries_at /usr/local/share/aau/desktop /usr/local/share/applications /etc/xdg/autostart
+}
 
 declare -A KIDX=()
 F_AM=yes; F_AURM=yes; F_AURS=yes; F_CHA=yes; F_AB=no; F_SVC=yes; F_HM=no; F_SM=no; F_NT=yes
@@ -404,14 +451,14 @@ set_flags() {
 # AUR off in a mode hides the AUR items of that mode. The package check items stay while AUR or chaotic-aur is on.
 item_shown() {
   case "${K[$1]}" in
+    nt.enable)       [ "$F_SVC" = yes ] ;;
+    nt.*)            [ "$F_SVC" = yes ] && [ "$F_NT" = yes ] ;;
     au.keep)         [ "$F_SM" = yes ] ;;
     fp.update|au.flatpak) command -v flatpak >/dev/null 2>&1 ;;
     aur.enable)      [ "$F_AM" = yes ] ;;
     hm.*)            [ "$F_HM" = yes ] ;;
     ab.enable)       [ "$F_SVC" = yes ] && [ "$F_AURS" = yes ] ;;
     ab.*)            [ "$F_SVC" = yes ] && [ "$F_AURS" = yes ] && [ "$F_AB" = yes ] ;;
-    nt.enable)       [ "$F_SVC" = yes ] ;;
-    nt.*)            [ "$F_SVC" = yes ] && [ "$F_NT" = yes ] ;;
     pr.*|x.paru.*)   [ "$F_AURM" = yes ] ;;
     ck.atoll|ck.scan|ck.ignore)
                      [ "$F_AURM" = yes ] || { [ "$F_SVC" = yes ] && [ "$F_AURS" = yes ]; } || [ "$F_CHA" = yes ] ;;
@@ -463,7 +510,7 @@ build_rows() {
 
 tabs_visible() {
   TABLIST=(general)
-  [ "$F_SVC" = yes ] && TABLIST+=(service)
+  [ "$F_SVC" = yes ] && TABLIST+=(service notifications)
   TABLIST+=(manual advanced)
   return 0
 }
@@ -855,9 +902,15 @@ interval_cycle() {
 # save from inside the menu: leave the alternate screen so the sudo prompt is readable
 tui_save() {
   local rc
+  SAVE_ERROR="could not save $CONF"
   scr_leave
   echo "Saving $CONF (sudo may ask for your password; the previous file stays as $CONF.bak)..."
   save_config; rc=$?
+  if [ "$rc" = 0 ]; then
+    if sync_desktop_entries; then SAVE_ERROR=""
+    else SAVE_ERROR="config saved, but desktop entries could not be updated"; rc=1
+    fi
+  fi
   scr_enter
   SKIP=0
   return $rc
@@ -997,7 +1050,7 @@ tui() {
       $'\e[F'|$'\e[4~') CUR=$((n - 1)) ;;
       $'\t') tab_step 1 ;;
       $'\e[Z') tab_step -1 ;;
-      1|2|3|4) tab_goto "$KEY" ;;
+      1|2|3|4|5) tab_goto "$KEY" ;;
       __resize) TOP=0 ;;
       "") if [ "${T[idx]}" = text ]; then tui_edit_text "$idx"; else CUR=$((CUR + 1)); fi ;;
       y) set_val "$idx" yes ;;
@@ -1049,15 +1102,15 @@ tui() {
            SAVED=1; snap_take; dirty_check; CONF_NEW=(); CONF_UNKNOWN=()
            MSG="${GRN}${B}saved${R}${DIM} (previous file: $CONF.bak)${R}"
          else
-           MSG="${RED}${B}Could not save $CONF${R}"
+           MSG="${RED}${B}${SAVE_ERROR}${R}"
          fi ;;
-      x) if tui_save; then SAVED=1; break; else MSG="${RED}${B}Could not save $CONF${R}"; fi ;;
+      x) if tui_save; then SAVED=1; break; else MSG="${RED}${B}${SAVE_ERROR}${R}"; fi ;;
       q|$'\e')
         if [ "$DIRTY" = 1 ]; then
           MSG="${YEL}${B}Unsaved changes - save? [y]es / [n]o / [c]ancel${R}"
           render; read_key
           case "$KEY" in
-            y|Y) if tui_save; then SAVED=1; break; else MSG="${RED}${B}Could not save $CONF${R}"; fi ;;
+            y|Y) if tui_save; then SAVED=1; break; else MSG="${RED}${B}${SAVE_ERROR}${R}"; fi ;;
             n|N) break ;;
             *)   MSG="" ;;
           esac
@@ -1486,6 +1539,7 @@ cli_set() { # key=value[@service form: key@service=value] ...
     [ -z "$MSG" ] || echo "  $MSG"
   done
   save_config || { echo "aau-config: could not save $CONF" >&2; return 1; }
+  sync_desktop_entries || { echo "aau-config: settings were saved, but desktop entries could not be updated" >&2; return 1; }
   echo "Saved: $CONF"
 }
 

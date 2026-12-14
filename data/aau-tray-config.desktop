@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+NoDisplay=true
+Name=AAU Settings (tray)
+Comment=Open Automatic Arch Updater settings
+Exec=aau-terminal config
+TryExec=aau-terminal
+Icon=aau-config
+Terminal=false

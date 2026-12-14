@@ -26,6 +26,11 @@ ICON_FOR_STATE = {
     "disabled": "aau-tray-disabled",
     "unknown": "aau-tray-unknown",
 }
+TRAY_ACTIONS = (
+    ("Logs", "aau-tray-logs.desktop"),
+    ("Settings", "aau-tray-config.desktop"),
+    ("Update now", "aau-update.desktop"),
+)
 
 
 @dataclass(frozen=True)
@@ -223,9 +228,8 @@ class TrayApp:
         self.menu.append(self.update_item)
         self.menu.append(self.last_run_item)
         self.menu.append(gtk.SeparatorMenuItem())
-        self._action_item("Logs", "aau-logs.desktop")
-        self._action_item("Settings", "aau-config.desktop")
-        self._action_item("Update now", "aau-update.desktop")
+        for label, desktop_file in TRAY_ACTIONS:
+            self._action_item(label, desktop_file)
         self.menu.show_all()
         self.indicator.set_menu(self.menu)
         self.refresh()
@@ -242,11 +246,7 @@ class TrayApp:
         self.menu.append(item)
 
     def _launch(self, _item, desktop_file):
-        label = {
-            "aau-logs.desktop": "Logs",
-            "aau-config.desktop": "Settings",
-            "aau-update.desktop": "Update",
-        }.get(desktop_file, "application")
+        label = dict((desktop, label) for label, desktop in TRAY_ACTIONS).get(desktop_file, "application")
         app = self.GioUnix.DesktopAppInfo.new(desktop_file)
         if app is None:
             self._show_error("Cannot find {}".format(label))

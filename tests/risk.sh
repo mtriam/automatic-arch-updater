@@ -41,7 +41,37 @@ item_warn "$(idx_of nt.needs)"
 case "$IW" in *"stops the service"*) ok ;; *) bad "item_warn: hidden needs-you notification" "warns" "$IW" ;; esac
 fresh; setv au.cache no; set_flags
 rc_is "menu: versions to keep are always shown (General)" 0 item_shown "$(idx_of au.keepn)"
-tab_count() { local t r n=0; for t in general service manual advanced; do TABID=$t; build_rows; for r in "${ITEMROWS[@]}"; do [ "${RREF[r]}" = "$1" ] && n=$((n + 1)); done; done; echo "$n"; }
+tab_count() { local t r n=0; for t in "${TAB_IDS[@]}"; do TABID=$t; build_rows; for r in "${ITEMROWS[@]}"; do [ "${RREF[r]}" = "$1" ] && n=$((n + 1)); done; done; echo "$n"; }
+eq "menu: notifications tab follows Service" "service notifications" "${TAB_IDS[1]} ${TAB_IDS[2]}"
+eq "menu: notification keys appear only on Notifications tab" 1 "$(tab_count "$(idx_of nt.enable)")"
+eq "menu: desktop settings appear only on General" 1 "$(tab_count "$(idx_of desk.aau)")"
+eq "menu: config, logs and tray settings each appear only once" 1 "$(tab_count "$(idx_of desk.config)")"
+eq "menu: logs and tray settings each appear only once" 1 "$(tab_count "$(idx_of desk.logs)")"
+eq "menu: tray autostart setting appears only once" 1 "$(tab_count "$(idx_of desk.tray)")"
+fresh; setv svc.enable no; set_flags; tabs_visible
+case " ${TABLIST[*]} " in *" notifications "*) bad "menu: Notifications tab hidden with service off" hidden "${TABLIST[*]}" ;; *) ok ;; esac
+fresh
+DESK_TEST="$TMPD/desktop"; mkdir -p "$DESK_TEST/templates"
+cp data/aau.desktop data/aau-config.desktop data/aau-logs.desktop data/aau-tray.desktop \
+  data/aau-update.desktop data/aau-tray-config.desktop data/aau-tray-logs.desktop "$DESK_TEST/templates/"
+save_fn as_root
+as_root() { "$@"; }
+setv desk.aau yes; setv desk.config no; setv desk.logs yes; setv desk.tray yes
+sync_desktop_entries_at "$DESK_TEST/templates" "$DESK_TEST/apps" "$DESK_TEST/autostart"
+[ -f "$DESK_TEST/apps/aau.desktop" ] && ok || bad "desktop sync: installs enabled AAU launcher" present missing
+[ ! -e "$DESK_TEST/apps/aau-config.desktop" ] && ok || bad "desktop sync: omits disabled settings launcher" absent present
+[ -f "$DESK_TEST/apps/aau-logs.desktop" ] && ok || bad "desktop sync: installs enabled logs launcher" present missing
+[ -f "$DESK_TEST/autostart/aau-tray.desktop" ] && ok || bad "desktop sync: tray is the autostart entry" present missing
+[ ! -e "$DESK_TEST/apps/aau-tray.desktop" ] && ok || bad "desktop sync: tray has no app-menu entry" absent present
+[ -f "$DESK_TEST/apps/aau-update.desktop" ] && ok || bad "desktop sync: keeps hidden tray action launcher" present missing
+[ -f "$DESK_TEST/apps/aau-tray-config.desktop" ] && ok || bad "desktop sync: keeps tray settings action" present missing
+[ -f "$DESK_TEST/apps/aau-tray-logs.desktop" ] && ok || bad "desktop sync: keeps tray logs action" present missing
+setv desk.aau no; setv desk.logs no; setv desk.tray no
+sync_desktop_entries_at "$DESK_TEST/templates" "$DESK_TEST/apps" "$DESK_TEST/autostart"
+[ ! -e "$DESK_TEST/apps/aau.desktop" ] && [ ! -e "$DESK_TEST/apps/aau-logs.desktop" ] \
+  && [ ! -e "$DESK_TEST/autostart/aau-tray.desktop" ] && ok \
+  || bad "desktop sync: removes entries switched off" all-absent present
+restore_fn as_root
 eq "menu: versions to keep are on exactly one tab" 1 "$(tab_count "$(idx_of au.keepn)")"
 eq "menu: ... and it is General" "general" "$(TABID=general; build_rows; for r in "${ITEMROWS[@]}"; do [ "${RREF[r]}" = "$(idx_of au.keepn)" ] && echo general; done)"
 fresh; setv au.services smart; set_flags

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+NoDisplay=true
+Name=AAU Logs (tray)
+Comment=Browse Automatic Arch Updater logs
+Exec=aau-terminal logs
+TryExec=aau-terminal
+Icon=aau-logs
+Terminal=false

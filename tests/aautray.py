@@ -10,6 +10,21 @@ TRAY = runpy.run_path(str(Path(__file__).resolve().parents[1] / "src" / "aau-tra
 
 
 class TrayStateTests(unittest.TestCase):
+    def test_tray_actions_have_independent_hidden_desktop_entries(self):
+        labels = dict((desktop, label) for label, desktop in TRAY["TRAY_ACTIONS"])
+        self.assertEqual(
+            labels,
+            {
+                "aau-tray-logs.desktop": "Logs",
+                "aau-tray-config.desktop": "Settings",
+                "aau-update.desktop": "Update now",
+            },
+        )
+        data = Path(__file__).resolve().parents[1] / "data"
+        for desktop in labels:
+            contents = (data / desktop).read_text(encoding="utf-8")
+            self.assertIn("NoDisplay=true", contents)
+
     def test_last_run_requires_three_numeric_fields(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "last-run"

@@ -24,8 +24,10 @@ if [ "${1:-}" = "--uninstall" ]; then
   fi
   sudo rm -f -- /usr/local/bin/aau /usr/local/bin/aau-config /usr/local/bin/aau-logs /usr/local/bin/aau-tray /usr/local/bin/aau-terminal \
     /usr/local/bin/aau.prev /usr/local/bin/aau-config.prev /usr/local/bin/aau-logs.prev /usr/local/bin/aau-tray.prev /usr/local/bin/aau-terminal.prev \
-    /etc/xdg/autostart/aau-tray.desktop /usr/local/share/applications/aau-config.desktop \
+    /etc/xdg/autostart/aau-tray.desktop /usr/local/share/applications/aau.desktop \
+    /usr/local/share/applications/aau-config.desktop \
     /usr/local/share/applications/aau-logs.desktop /usr/local/share/applications/aau-update.desktop \
+    /usr/local/share/applications/aau-tray-config.desktop /usr/local/share/applications/aau-tray-logs.desktop \
     /usr/local/share/icons/hicolor/scalable/apps/aau-config.svg \
     /usr/local/share/icons/hicolor/scalable/apps/aau-logs.svg \
     /usr/local/share/icons/hicolor/scalable/apps/aau-tray-enabled.svg \
@@ -35,7 +37,7 @@ if [ "${1:-}" = "--uninstall" ]; then
     /usr/local/share/icons/hicolor/scalable/apps/aau-tray-failed.svg \
     /usr/local/share/icons/hicolor/scalable/apps/aau-tray-unknown.svg \
     /run/aau.lock
-  sudo rm -rf -- /usr/local/lib/aau
+  sudo rm -rf -- /usr/local/lib/aau /usr/local/share/aau/desktop
   echo "removed: the programs and the service"
   if confirm "Also remove the config (/etc/aau)?"; then sudo rm -rf -- /etc/aau; echo "removed: /etc/aau"; fi
   if confirm "Also remove the service state and logs (/var/lib/aau, /var/lib/aau-news-last)?"; then
@@ -258,9 +260,11 @@ for p; do rm -f -- "${p#*:}.prev"; done'
   STAGED=()
   echo "installed: aau, aau-config, aau-logs, aau-tray, aau-terminal  /usr/local/lib/aau/aau-root"
   [ -f build/aau-hm ] || sudo rm -f -- /usr/local/lib/aau/aau-hm   # no src/aau-hm any more: no stale root-run copy
-  sudo install -Dm644 data/aau-config.desktop data/aau-logs.desktop data/aau-update.desktop \
-    -t /usr/local/share/applications
-  sudo install -Dm644 data/aau-tray.desktop /etc/xdg/autostart/aau-tray.desktop
+  sudo install -d -m755 /usr/local/share/aau/desktop
+  sudo install -m644 data/aau.desktop data/aau-config.desktop data/aau-logs.desktop \
+    data/aau-update.desktop data/aau-tray.desktop data/aau-tray-config.desktop \
+    data/aau-tray-logs.desktop -t /usr/local/share/aau/desktop
+  /usr/local/bin/aau-config --apply-desktop
   sudo install -Dm644 data/icons/aau-config.svg data/icons/aau-logs.svg data/icons/aau-tray-*.svg \
     -t /usr/local/share/icons/hicolor/scalable/apps
   echo "version:   $VER"

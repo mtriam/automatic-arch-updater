@@ -14,6 +14,7 @@ aau-config --help      this text
 
 The config is /etc/aau/aau.conf (root-owned; saving it asks for sudo, the previous file stays as aau.conf.bak).
 Menu: w saves and stays, x saves and quits, q / Esc quits. / finds an option, i shows the full text, ? folds the panel.
+Desktop launchers in General are applied when saved; the tray is the only item configured to autostart.
 AAU_CONFIG_MOUSE=0 leaves the mouse to the terminal (no wheel in the menu).
 EOT
 }
@@ -31,8 +32,13 @@ case "${1:-}" in
     load_catalog; collect_extras
     detect_defaults
     [ -z "$DETECTED" ] || echo "Detected here and switched on: $DETECTED"
-    save_config && { echo "Saved: $CONF"; exit 0; }
-    echo "Could not save $CONF" >&2; exit 1 ;;
+    save_config || { echo "Could not save $CONF" >&2; exit 1; }
+    sync_desktop_entries || { echo "Settings saved, but desktop entries could not be updated" >&2; exit 1; }
+    echo "Saved: $CONF"; exit 0 ;;
+  --apply-desktop)
+    load_catalog; collect_extras
+    if conf_exists; then load_config; else init_svc_item; fi
+    sync_desktop_entries; exit $? ;;
   -l|--list) load_catalog; collect_extras; load_config; init_svc_item; list_items; exit 0 ;;
   --get)  load_catalog; collect_extras; load_config; init_svc_item; cli_get "${2:-}"; exit $? ;;
   --set)  shift; load_catalog; collect_extras; load_config; init_svc_item; cli_set "$@"; exit $? ;;
