@@ -53,13 +53,12 @@ AUR:     the service never builds AUR packages (paru needs your sudo and your re
 AUR off: "AUR support" = no (General tab of aau --config) switches AUR off completely, in the service and in manual runs: no paru, no auto-build, no AUR check, no "AUR updates waiting" notice, and every AUR entry leaves the menu.
          "AUR updates" (Manual / Service tab) switches AUR off for one mode only. chaotic-aur packages are a
          separate source: they are still checked, see "Check chaotic-aur packages").
-Notify:  AAU_NOTIFY=1 (default) tells about updates, notices, stops and errors; =all also "up to
-         date"; =0 off. An identical notice is repeated at most every AAU_NOTIFY_REPEAT seconds
-         (86400). notify-send goes to the session bus of the user (AAU_AUR_USER / SUDO_USER).
-         Buttons (when the notification daemon supports actions): "Show logs" (aau-logs) on every report,
-         "Run update" (aau in a terminal) only when something waits for you. Terminal: the first of foot, kitty,
-         alacritty, wezterm, konsole, gnome-terminal, xterm, or AAU_TERMINAL="foot --app-id aau".
-         AAU_NOTIFY_ACTIONS=0 = no buttons; aau --notify-test sends a test notification.
+Notify:  Service tab > notifications sets the notification level, routine-success reports, message groups,
+         repeat interval and stale-run alert. "Routine successful updates" = no hides only clean update reports.
+         AAU_NOTIFY=all forces "all"; =0 silences notifications (the config remains unchanged). Legacy overrides
+         AAU_NOTIFY_REPEAT, AAU_NOTIFY_ACTIONS and AAU_STALE_HOURS still work. notify-send goes to the user's
+         session bus (AAU_AUR_USER / SUDO_USER). Buttons (when supported): "Show logs" and, when action is needed,
+         "Run update" in a terminal. aau --notify-test reports the effective settings and tests desktop buttons.
 Security: the service runs as root, so: the config lives in /etc/aau, root-owned (the service refuses it
          otherwise; saving it asks for sudo); PGP key import, HoldPkg, IgnorePkg, corrupt-file delete stop it unless YOU set yes/no in the config; unknown
          questions not in the config always stop it; root ignores the caller's PATH;
@@ -301,195 +300,6 @@ remove_service() {
   echo "  AUR auto-build leftovers: sudo rm /etc/sysusers.d/aau-build.conf; sudo userdel aau-build; sudo rm -r /var/cache/aau-build /var/lib/aau"
 }
 
-# notify-send reads markup (<b>, <a href>): text that came from pacman or the network is shown as plain text
-esc_markup() { printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'; }
-
-# notify-send on the session bus of the normal user (the service runs as root).
-# 0 = delivered (or no notify-send at all), 1 = no session bus yet / notify-send failed
-notify_send() {
-  command -v notify-send >/dev/null 2>&1 || return 0
-  local rc
-  [ -S "/run/user/$RUID/bus" ] || return 1
-  if [ "$(id -u)" = 0 ] && [ -n "$RUSER" ]; then
-    runuser -u "$RUSER" -- env HOME="$RHOME" XDG_RUNTIME_DIR="/run/user/$RUID" \
-      DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$RUID/bus" notify-send "$@" 2>/dev/null
-  else
-    notify-send "$@" 2>/dev/null
-  fi
-  rc=$?
-  return $rc
-}
-
-# "Updated N <what> package(s)" plus the names, when they fit in a notification
-# (AAU_NOTIFY_LIST_MAX characters, default 160); too many -> only the count
-aau_line() { # count names what
-  if [ -n "$2" ] && [ "${#2}" -le "${AAU_NOTIFY_LIST_MAX:-160}" ]; then
-    printf 'Updated %s %s package(s): %s' "$1" "$3" "$2"
-  else
-    printf 'Updated %s %s package(s)' "$1" "$3"
-  fi
-}
-
-# Does the notification daemon on the user's session bus offer buttons (actions)? 0 = yes.
-# Buttons need a normal user (the agent), libnotify with --action and gdbus to ask the daemon.
-notify_has_actions() {
-  local caps
-  [ "$(id -u)" != 0 ] || return 1
-  [ "${AAU_NOTIFY_ACTIONS:-1}" != 0 ] || return 1
-  command -v gdbus >/dev/null 2>&1 && command -v notify-send >/dev/null 2>&1 || return 1
-  caps=$(notify-send --help 2>&1)
-  grep -q -- '--action' <<<"$caps" || return 1
-  [ -S "/run/user/$RUID/bus" ] || return 1
-  caps=$(timeout 5 gdbus call --session --dest org.freedesktop.Notifications \
-    --object-path /org/freedesktop/Notifications --method org.freedesktop.Notifications.GetCapabilities \
-    2>/dev/null </dev/null) || return 1
-  case "$caps" in *"'actions'"*) return 0 ;; esac
-  return 1
-}
-
-# The graphical session of the user (the agent service does not have it) -> GUI_ENV (NAME=value ...)
-gui_env() {
-  local v s
-  GUI_ENV=()
-  while IFS= read -r v; do
-    case "$v" in WAYLAND_DISPLAY=*|DISPLAY=*|XDG_SESSION_TYPE=*|XAUTHORITY=*) GUI_ENV+=("$v") ;; esac
-  done < <(systemctl --user show-environment 2>/dev/null)
-  case " ${GUI_ENV[*]-} " in
-    *" WAYLAND_DISPLAY="*) ;;
-    *) for s in "/run/user/$RUID"/wayland-[0-9]*; do
-         [ -S "$s" ] && { GUI_ENV+=("WAYLAND_DISPLAY=${s##*/}"); break; }
-       done ;;
-  esac
-  return 0
-}
-
-# Run a command in a terminal window. It is started by the USER manager (systemd-run --user), not as a child of
-# the agent: the agent unit has NoNewPrivileges=yes, which would break sudo inside the window.
-launch_gui() { # command...
-  local term e
-  local -a sargs=()
-  term=$(find_terminal) || { printf '%s aau --agent: no terminal emulator found (set AAU_TERMINAL)\n' "$(date '+%F %T')"; return 1; }
-  term_argv "$term" "$@"
-  gui_env
-  for e in "${GUI_ENV[@]}"; do sargs+=(-E "$e"); done
-  systemd-run --user --collect --quiet --description="aau: notification button" "${sargs[@]}" -- "${TERM_ARGV[@]}" \
-    || printf '%s aau --agent: could not start %s\n' "$(date '+%F %T')" "$term"
-  return 0
-}
-
-# Shows a notification with buttons and WAITS for the answer, so it runs in the background (notify-send
-# prints the name of the pressed button; closing the notification prints nothing). The wait is limited (12 h).
-notify_wait_action() { # notify-send options, -A buttons, -- title body
-  local out c w=${AAU_NOTIFY_WAIT:-43200}
-  [[ $w =~ ^[0-9]+$ ]] || w=43200
-  out=$(timeout "$w" notify-send "$@" 2>/dev/null </dev/null)
-  c=$(printf '%s\n' "$out" | head -n 1 | tr -cd 'a-z')
-  case "$c" in
-    logs)   launch_gui /usr/local/bin/aau-logs ;;
-    update) launch_gui bash -c '"$1"; printf "\n"; read -r -p "aau finished: Enter closes this window " _' _ "$INSTALL_BIN" ;;
-  esac
-  return 0
-}
-
-# aau --notify-test: a test notification with the same buttons as a real report
-notify_test() {
-  local -a nargs=(-u normal -a aau -i dialog-information) aa=(-A "logs=Show logs" -A "update=Run update")
-  if ! notify_has_actions; then
-    echo "aau: no buttons here (daemon without actions, no gdbus, old libnotify, or AAU_NOTIFY_ACTIONS=0): notifications stay plain"
-    notify_send "${nargs[@]}" -- "aau: test" "A plain notification: no buttons available."
-    return 0
-  fi
-  echo "aau: test notification sent: press a button (waits up to 5 min)"
-  AAU_NOTIFY_WAIT=300 notify_wait_action "${nargs[@]}" "${aa[@]}" -- "aau: test" "Buttons: Show logs, Run update"
-}
-
-# after a --auto run: build the message from the status file and send it
-auto_notify() {
-  local rc=$1 mode=${AAU_NOTIFY:-1} urg=normal title body="" v w stop aau=0 now key lh="" le=0 f
-  local -a NL=()
-  [ "$mode" = 0 ] && return 0
-  refusal_notify
-  v=$(st_get repo_updated);    [ -n "$v" ] && { NL+=("$(aau_line "$v" "$(st_get repo_names)" repo)"); aau=1; }
-  v=$(st_get aur_updated);     [ -n "$v" ] && { NL+=("$(aau_line "$v" "$(st_get aur_names)" AUR)"); aau=1; }
-  v=$(st_get flatpak_updated); [ -n "$v" ] && { NL+=("$(aau_line "$v" "$(st_get flatpak_names)" Flatpak)"); aau=1; }
-  v=$(st_get aur_pending);     [ -n "$v" ] && NL+=("$v AUR update(s) waiting: run 'aau' to review and build them")
-  v=$(st_get aur_note);        [ -n "$v" ] && NL+=("$v")
-  v=$(st_get held);            [ -n "$v" ] && NL+=("Held back, not verified by the AUR check: $v")
-  [ "$(st_get reboot)" = 1 ] && NL+=("Reboot needed: a newer kernel is installed")
-  v=$(st_get reboot_hint); [ -n "$v" ] && [ "$(st_get reboot)" != 1 ] && NL+=("Reboot recommended: updated $v")
-  v=$(st_get restarted);       [ -n "$v" ] && NL+=("Restarted service(s): $v")
-  v=$(st_get stale);           [ -n "$v" ] && NL+=("Service(s) still running old code: $v")
-  v=$(st_get orphans);         [ -n "$v" ] && NL+=("$v orphan package(s) left: run 'aau' to remove them")
-  v=$(st_get pacnew);          [ -n "$v" ] && NL+=("$v .pacnew/.pacsave file(s) to review: run 'aau'")
-  v=$(st_get rebuild); [ -n "$v" ] && NL+=("$v AUR package(s) linked against changed libraries, rebuild: $(st_get rebuild_names | cut -c1-120)")
-  v=$(st_get failed_units); [ -n "$v" ] && NL+=("Service(s) failed during the update: ${v:0:150}")
-  local nw=0 maxw=${AAU_NOTIFY_WARN_MAX:-4}
-  while IFS= read -r w; do
-    [ -n "$w" ] || continue
-    nw=$((nw + 1))
-    [ "$nw" -le "$maxw" ] && NL+=("⚠ ${w:0:200}")
-  done < <(st_all warn | awk '!seen[$0]++')
-  [ "$nw" -gt "$maxw" ] && NL+=("… and $((nw - maxw)) more warning(s): aau --warnings")
-  stop=$(st_get stop)
-  case "$rc" in
-    0) title="aau: system updated"; [ "$aau" = 1 ] || title="aau: notice" ;;
-    2) title="aau: updated, with warnings" ;;
-    3) title="aau: needs you"; urg=critical
-       case "$stop" in
-         *"Select the news"*) NL=("New Arch Linux news: read them with 'aau' (updates wait until then)" "${NL[@]}") ;;
-         *) NL=("Stopped: ${stop:0:200} - run 'aau'" "${NL[@]}") ;;
-       esac ;;
-    *) title="aau: failed (exit $rc)"; urg=critical
-       [ -n "$stop" ] && NL=("Stopped: ${stop:0:200}" "${NL[@]}") ;;
-  esac
-  [ "$rc" != 0 ] && NL+=("Details: aau --log")
-  if [ "${#NL[@]}" -eq 0 ]; then
-    [ "$mode" = all ] || return 0
-    title="aau: up to date"; NL=("No updates available")
-  fi
-  for w in "${NL[@]}"; do body+="${body:+$'\n'}$w"; done
-  printf '%s [%s] %s\n%s\n' "$(date '+%F %T')" "$urg" "$title" "$body"
-  # an identical notice (not an update report) is not repeated within AAU_NOTIFY_REPEAT seconds
-  if [ "$aau" = 0 ]; then
-    f="$STATE_DIR/notify.last"; now=$(date +%s)
-    key=$(printf '%s\n%s' "$title" "$body" | sha1sum | cut -d' ' -f1)
-    [ -f "$f" ] && read -r lh le < "$f"
-    if [ "$lh" = "$key" ] && [ $((now - ${le:-0})) -lt "${AAU_NOTIFY_REPEAT:-86400}" ]; then return 0; fi
-  fi
-  local ico=software-update-available
-  case "$rc" in
-    0) [ "$aau" = 1 ] || ico=dialog-information
-       [ "$(st_get reboot)" = 1 ] && ico=system-reboot
-       [ "$title" = "aau: up to date" ] && ico=emblem-default ;;
-    2) ico=dialog-warning ;;
-    3) ico=dialog-question ;;
-    *) ico=dialog-error ;;
-  esac
-  [ -n "${AAU_NOTIFY_ICON:-}" ] && ico=$AAU_NOTIFY_ICON
-  local sent=0 etitle ebody k a need=0
-  local -a nargs=(-u "$urg" -a aau) acts=() aa=()
-  etitle=$(esc_markup "$title"); ebody=$(esc_markup "$body")
-  [ "${AAU_NOTIFY_ICONS:-1}" = 0 ] || nargs+=(-i "$ico")
-  # buttons: the logs on every report; a manual run only when something waits for you
-  [ "$rc" = 3 ] && need=1
-  for k in aur_pending orphans pacnew; do [ -n "$(st_get "$k")" ] && need=1; done
-  [ "$title" = "aau: up to date" ] || acts+=("logs=Show logs")
-  [ "$need" = 0 ] || acts+=("update=Run update")
-  if [ "${#acts[@]}" -gt 0 ] && notify_has_actions; then
-    for a in "${acts[@]}"; do aa+=(-A "$a"); done
-    notify_wait_action "${nargs[@]}" "${aa[@]}" -- "$etitle" "$ebody" &
-    sent=1
-  else
-    notify_send "${nargs[@]}" -- "$etitle" "$ebody" && sent=1
-  fi
-  # remember the notice only once it was really delivered (else it is retried next round)
-  if [ "$sent" = 1 ] && [ "$aau" = 0 ]; then printf '%s %s\n' "$key" "$now" > "$f"; fi
-  [ "$sent" = 1 ] || printf '%s aau: notification not delivered (no session bus yet?)\n' "$(date '+%F %T')"
-  return 0
-}
-
-
-
 # wait until DNS answers (right after a wake-up the network needs a moment); 0 = network is up
 wait_net() {
   local max=${1:-120} t=0 host=${AAU_NET_HOST:-archlinux.org}
@@ -622,34 +432,6 @@ show_warnings() {
 
 
 
-# ============================================================ refused AUR auto-builds
-# A package the auto-build REFUSED on security grounds is not a routine event: it gets its own critical
-# notification that stays on screen (not merged into the round report, not hidden by the "identical notice" rule
-# of the main one). While the list is unchanged it is repeated at most every AAU_NOTIFY_REPEAT seconds (86400).
-refusal_notify() {
-  local f="$STATE_DIR/notify.refused" now key lh="" le=0 body="" n=0 max=${AAU_NOTIFY_WARN_MAX:-4} l
-  local -a RL=()
-  mapfile -t RL < <(st_all ab_refused | awk '!seen[$0]++')
-  [ "${#RL[@]}" -gt 0 ] || return 0
-  for l in "${RL[@]}"; do
-    n=$((n + 1))
-    [ "$n" -le "$max" ] && body+="${body:+$'\n'}⛔ ${l:0:300}"
-  done
-  [ "$n" -gt "$max" ] && body+=$'\n'"… and $((n - max)) more: aau --refused"
-  body+=$'\n'"NOT installed. Review the package, then update it with 'aau' or take it off the allowlist. Details: aau --refused"
-  printf '%s [critical] aau: AUR auto-build REFUSED (%s)\n%s\n' "$(date '+%F %T')" "$n" "$body"
-  now=$(date +%s)
-  key=$(printf '%s' "${RL[*]}" | sha1sum | cut -d' ' -f1)
-  [ -f "$f" ] && read -r lh le < "$f"
-  if [ "$lh" = "$key" ] && [ $((now - ${le:-0})) -lt "${AAU_NOTIFY_REPEAT:-86400}" ]; then return 0; fi
-  if notify_send -u critical -t 0 -a aau -i dialog-warning -- "$(esc_markup "aau: ⛔ AUR auto-build REFUSED ($n)")" "$(esc_markup "$body")"; then
-    printf '%s %s\n' "$key" "$now" > "$f"
-  else
-    printf '%s aau: refusal notification not delivered (no session bus yet?)\n' "$(date '+%F %T')"
-  fi
-  return 0
-}
-
 # aau --refused [N]
 show_refused() {
   local n=20 a data d name why
@@ -715,8 +497,9 @@ aau_doctor() {
   if ! conf_exists; then dr_warn "no config yet: run aau --config"
   elif ! conf_trusted; then dr_bad "refused: $CONF and ${CONF%/*} must be regular, root-owned and not writable by others"
   else
-    load_config; cok=1
+    load_config; notify_apply_config; cok=1
     dr_ok "readable (file version $CONF_VERSION, this aau writes version $CONFIG_VERSION)"
+    dr_ok "service notifications: $NT_ENABLED, level $NT_LEVEL, stale alert ${NT_STALE_HOURS}h, repeat ${NT_REPEAT_SECONDS}s"
     if [ "$CONF_VERSION" -lt "$CONFIG_VERSION" ]; then dr_warn "written by an older aau: open aau --config and save (w) to bring it up to date"; fi
     if [ "${#CONF_NEW[@]}" -gt 0 ]; then
       t=""
@@ -812,7 +595,7 @@ aau_doctor() {
   else
     dr_warn "no service run recorded yet ($SVC_STATE/last-run)"
   fi
-  lim=${AAU_STALE_HOURS:-72}
+  lim=${NT_STALE_HOURS:-${AAU_STALE_HOURS:-72}}
   if [ -r "$USER_STATE/last-ok" ] && read -r ok_ep < "$USER_STATE/last-ok" && [[ $ok_ep =~ ^[0-9]+$ ]]; then
     n="last successful round $(dr_ago $((now - ok_ep))) ago"
     if [[ $lim =~ ^[0-9]+$ ]] && [ "$lim" -gt 0 ] && [ $((now - ok_ep)) -ge $((lim * 3600)) ]; then dr_bad "$n (limit ${lim} h)"; else dr_ok "$n"; fi
@@ -1092,27 +875,6 @@ last_run_read() {
   LR_ID=$a; LR_RC=$b
 }
 
-# no successful round for AAU_STALE_HOURS (default 72): say so once a day, whatever the cause
-# (the same stop every hour, no network, a failing unit...). $1 = exit code of the round.
-stale_watch() {
-  local ok="$STATE_DIR/last-ok" nf="$STATE_DIR/stale.notified" last="" sent=0 now lim=${AAU_STALE_HOURS:-72} h
-  [[ $lim =~ ^[0-9]+$ ]] && [ "$lim" -gt 0 ] || return 0
-  now=$(date +%s)
-  case "$1" in 0|2) printf '%s\n' "$now" > "$ok"; rm -f "$nf"; return 0 ;; esac
-  [ -f "$ok" ] || { printf '%s\n' "$now" > "$ok"; return 0; }
-  read -r last < "$ok"; [[ $last =~ ^[0-9]+$ ]] || return 0
-  [ $((now - last)) -ge $((lim * 3600)) ] || return 0
-  [ -f "$nf" ] && read -r sent < "$nf"
-  [[ $sent =~ ^[0-9]+$ ]] || sent=0
-  [ $((now - sent)) -ge 86400 ] || return 0
-  h=$(( (now - last) / 3600 ))
-  printf '%s aau --agent: no successful update round for %s h\n' "$(date '+%F %T')" "$h"
-  notify_send -u critical -a aau -i dialog-warning -- "aau: no successful update for ${h} h" \
-    "Last successful round: $(date -d "@$last" '+%F %T'). See: aau --history, aau --warnings" \
-    && printf '%s\n' "$now" > "$nf"
-  return 0
-}
-
 # -git packages that the root part built and installed: tell paru (as you), else it lists them as "latest-commit".
 # The root part logs them in /var/lib/aau/vcs-done (it survives later runs); what was handled is kept in $STATE_DIR/vcs-synced.
 agent_sync_devel() {
@@ -1129,6 +891,7 @@ agent_cycle() {
   local before rc_root rc_user=0 rc tmp
   STATE_DIR=$(state_dir)
   ( umask 077; mkdir -p "$STATE_DIR"; : > "$STATE_DIR/run.status" ) || return 1
+  notify_load_config || return 1
 
   last_run_read; before=$LR_ID
   systemctl --no-ask-password start aau-run.service 2>&1 | sed 's/^/aau --agent: systemctl: /'
@@ -1140,8 +903,7 @@ agent_cycle() {
       return 0
     fi
     printf '%s aau --agent: aau-run.service left no result (polkit rule missing? a long manual run holding the lock? journalctl -u aau-run.service)\n' "$(date '+%F %T')"
-    notify_send -u critical -a aau -i dialog-error -- "aau: failed" \
-      "aau-run.service left no result (polkit rule, or another aau run held the lock). Check: journalctl -u aau-run.service"
+    service_failure_notify
     stale_watch 1
     return 1
   fi

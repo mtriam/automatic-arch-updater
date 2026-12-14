@@ -174,6 +174,23 @@ pr.removemake|paru (AUR)|a|ask|yn|paru|Remove make dependencies after install?|R
 pr.diffs|paru (AUR)|a|ask|yn|paru|Do you want to remove all saved diffs?|Remove saved AUR diffs|From "paru -Sc/-Scc". Deletes the PKGBUILD history paru keeps for reviews; the next review of a package then shows the whole file instead of only what changed. Harmless, but reviewing gets harder. aau does not run it itself. Recommended: ask.
 pr.removal|paru (AUR)|a|ask|yn|paru|Proceed with removal?|Confirm removal in paru|paru asks before it uninstalls packages (for example make dependencies it installed only for a build, or an explicit paru -R). Check the names it lists above. Manual runs only: the service never builds AUR. Recommended: ask.
 pr.buildanyway|paru (AUR)|a|ask|yn|paru|Would you like to try build them anyway?|Build despite failed packages|paru asks this when some packages could not be prepared or built (missing dependencies, failed download or an earlier build error) and offers to try the build anyway. yes can waste a long build or leave a half-updated AUR set, so read the error above first. Manual runs only. Recommended: ask.
+nt.enable|notify|b|yes|opt|aau|aau setting|Service notifications|Master switch for service run reports, AUR auto-build refusals, stale-run alerts and service-run errors. no silences them all. The separate kernel-restart prompt (au.reboot = yes) is controlled by "Reboot after a kernel update".
+nt.level|notify|b|on|opt|aau|aau setting|Notification detail|alert = problems only; on = also update results, reminders and information; all = also notify when there is nothing to do. Each message group below can still be switched off. AAU_NOTIFY=all forces all; AAU_NOTIFY=0 silences service notifications.
+nt.success|notify|b|yes|opt|aau|aau setting|Routine successful updates|Send a report for a normal successful update. no suppresses only clean update reports; warnings, restarts, reboot notices, reminders, failures and needs-you alerts are still reported.
+nt.updated|notify|b|yes|opt|aau|aau setting|Update results|Include updated package counts and the "reboot recommended" note in service reports.
+nt.waiting|notify|b|yes|opt|aau|aau setting|Waiting items|Include AUR updates waiting for review, orphans, pacnew files and packages to rebuild.
+nt.reboot|notify|b|yes|opt|aau|aau setting|Reboot needed|Notify when the update installed a kernel that needs a reboot. Does not change the separate automatic-restart prompt.
+nt.restart|notify|b|yes|opt|aau|aau setting|Service restarts|Include services restarted during the update and services still using old code.
+nt.aur|notify|b|yes|opt|aau|aau setting|AUR auto-build notes|Include notes about auto-build skips and AUR checks in service reports.
+nt.warn|notify|b|yes|opt|aau|aau setting|Warnings and held packages|Include warnings, failed services, and packages held back by the AUR check.
+nt.warnmax|notify|b|4|text|aau|aau setting|Warnings to show|Maximum number of warning lines in a service report (1-20). Further warnings are summarized.
+nt.needs|notify|b|yes|opt|aau|aau setting|Needs-you alerts|Notify when the service stops and needs a manual answer. Turning this off can hide a stopped update.
+nt.failed|notify|b|yes|opt|aau|aau setting|Failure alerts|Notify when an update fails or aau-run.service leaves no result. Turning this off can hide a broken service.
+nt.refused|notify|b|yes|opt|aau|aau setting|AUR build refusal alerts|Send the separate critical alert when an AUR auto-build refuses a package. Turning this off hides a security refusal.
+nt.stale|notify|b|72|text|aau|aau setting|Stale service alert (hours)|Alert after this many hours without a successful service run. 0 disables the alert; the last-success time is still recorded.
+nt.buttons|notify|b|yes|opt|aau|aau setting|Notification buttons|Show action buttons on service reports when the desktop supports them. Does not remove the buttons from the safety-critical automatic-reboot prompt.
+nt.icons|notify|b|yes|opt|aau|aau setting|Notification icons|Show icons in service reports and alerts.
+nt.repeat|notify|b|1d|text|aau|aau setting|Repeat identical notices|Minimum time before an identical reminder, refusal or service error is repeated: 1h, 6h, 1d (at least 60s).
 EOT
 
 declare -a K=() S=() L=() D=() T=() DOM=() IDS=() TI=() DE=() V=() VS=()
@@ -258,6 +275,7 @@ opts_of() {
   [ "${K[$1]}" = svc.every ] && { echo "interval: 90s, 30m, 2h, 1d (min 60s)"; return; }
   [ "${K[$1]}" = ab.cooldown ] && { echo "days: 0-999"; return; }
   [ "${K[$1]}" = au.keepn ] && { echo "number of versions: 1-99"; return; }
+  [ "${K[$1]}" = nt.level ] && { echo "alert on all"; return; }
   [ "${K[$1]}" = au.update ] && { echo "yes ask"; return; }
   case "${K[$1]}" in hm.partial|hm.none|hm.api) echo "go warn ask stop"; return ;; esac
   [ "${T[$1]}" = text ] && { echo "text (names separated by spaces)"; return; }
@@ -428,6 +446,9 @@ load_config() {
         svc.every)   valid_interval "$v" && V[i]=$v ;;
         ab.cooldown) [[ $v =~ ^[0-9]{1,3}$ ]] && V[i]=$v ;;
         au.keepn)    [[ $v =~ ^[1-9][0-9]?$ ]] && V[i]=$v ;;
+        nt.warnmax)  [[ $v =~ ^([1-9]|1[0-9]|20)$ ]] && V[i]=$v ;;
+        nt.stale)    [[ $v =~ ^(0|[1-9][0-9]{0,4})$ ]] && V[i]=$v ;;
+        nt.repeat)   valid_interval "$v" && V[i]=$v ;;
         *)           V[i]=$v ;;
       esac
       continue

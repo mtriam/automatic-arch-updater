@@ -1,0 +1,90 @@
+# tests/notify.sh - notification policy, throttling and service state tracking
+source src/notify.sh
+
+unset AAU_NOTIFY AAU_NOTIFY_ENABLE AAU_NOTIFY_LEVEL AAU_NOTIFY_UPDATED AAU_NOTIFY_WAITING
+unset AAU_NOTIFY_REBOOT AAU_NOTIFY_RESTART AAU_NOTIFY_AUR AAU_NOTIFY_WARN AAU_NOTIFY_NEEDS
+unset AAU_NOTIFY_FAILED AAU_NOTIFY_REFUSED AAU_NOTIFY_BUTTONS AAU_NOTIFY_ACTIONS AAU_NOTIFY_ICONS AAU_NOTIFY_SUCCESS
+unset AAU_NOTIFY_WARNMAX AAU_NOTIFY_WARN_MAX AAU_NOTIFY_STALE_HOURS AAU_STALE_HOURS AAU_NOTIFY_REPEAT
+load_catalog
+notify_apply_config
+eq "notify defaults enabled" yes "$NT_ENABLED"
+eq "notify defaults level" on "$NT_LEVEL"
+eq "routine success reports enabled by default" yes "$NT_SUCCESS"
+notify_class_visible updated && ok || bad "notify on includes routine updates" visible hidden
+V[$(idx_of nt.level)]=alert
+notify_apply_config
+notify_class_visible updated && bad "alert hides routine updates" hidden visible || ok
+notify_class_visible needs && ok || bad "alert keeps needs-you alerts" visible hidden
+V[$(idx_of nt.level)]=all
+notify_apply_config
+eq "all level allows update-free reports" all "$NT_LEVEL"
+AAU_NOTIFY=0
+notify_apply_config
+eq "legacy AAU_NOTIFY=0 disables notifications" no "$NT_ENABLED"
+unset AAU_NOTIFY
+AAU_NOTIFY_SUCCESS=no
+notify_apply_config
+eq "routine success environment override" no "$NT_SUCCESS"
+unset AAU_NOTIFY_SUCCESS
+AAU_NOTIFY_REPEAT=00060
+notify_apply_config
+eq "numeric legacy repeat override is parsed as decimal" 60 "$NT_REPEAT_SECONDS"
+unset AAU_NOTIFY_REPEAT
+
+NT_ENABLED=yes; NT_LEVEL=alert; NT_UPDATED=yes; NT_WAITING=no; NT_REBOOT=no
+NT_RESTART=no; NT_AUR=no; NT_WARN=no; NT_NEEDS=yes; NT_FAILED=yes; NT_REFUSED=no
+NT_SUCCESS=no; NT_WARNMAX=4; NT_REPEAT_SECONDS=86400; NT_ICONS=no; NT_BUTTONS=no
+STATE_DIR="$TMPD/notify-state"; mkdir -p "$STATE_DIR"
+AAU_STATUS="$TMPD/notify-status"
+printf 'repo_updated=2\nrepo_names=foo bar\n' > "$AAU_STATUS"
+notify_send() { printf '%s\n' "$*" >> "$TMPD/notify-sent"; }
+notify_has_actions() { return 1; }
+notify_icon_args() { NOTIFY_ICON_ARGS=(); }
+auto_notify 0
+eq "alert level suppresses update-only report" "" "$(cat "$TMPD/notify-sent" 2>/dev/null)"
+
+NT_LEVEL=on
+: > "$TMPD/notify-sent"
+auto_notify 0
+eq "clean successful update report can be suppressed" "" "$(cat "$TMPD/notify-sent" 2>/dev/null)"
+
+printf 'repo_updated=2\nrepo_names=foo bar\nrestarted=sshd.service\n' > "$AAU_STATUS"
+NT_RESTART=yes
+auto_notify 0
+grep -qF 'Restarted service(s): sshd.service' "$TMPD/notify-sent" &&
+  ok || bad "restart notice remains when routine reports are disabled" "restart line" "$(cat "$TMPD/notify-sent" 2>/dev/null | tr '\n' ' ')"
+NT_RESTART=no
+
+: > "$TMPD/notify-sent"
+NT_SUCCESS=yes
+printf 'repo_updated=2\nrepo_names=foo bar\n' > "$AAU_STATUS"
+auto_notify 0
+grep -qF 'aau: system updated' "$TMPD/notify-sent" &&
+  grep -qF 'Updated 2 repo package(s): foo bar' "$TMPD/notify-sent" &&
+  ok || bad "on level reports package updates" "title and update count" "$(cat "$TMPD/notify-sent" 2>/dev/null | tr '\n' ' ')"
+
+: > "$TMPD/notify-sent"
+printf 'repo_updated=2\nrepo_names=foo bar\nwarn=mirror health warning\n' > "$AAU_STATUS"
+NT_SUCCESS=no
+NT_WARN=yes
+auto_notify 0
+grep -qF 'aau: updated, with warnings' "$TMPD/notify-sent" &&
+  grep -qF 'mirror health warning' "$TMPD/notify-sent" &&
+  ok || bad "non-fatal warning changes report title" "warning title and body" "$(cat "$TMPD/notify-sent" 2>/dev/null | tr '\n' ' ')"
+NT_SUCCESS=yes
+
+: > "$TMPD/notify-sent"
+service_failure_notify
+service_failure_notify
+eq "service failure alert is deduplicated" 1 "$(wc -l < "$TMPD/notify-sent")"
+
+NT_STALE_HOURS=0
+stale_watch 0
+[[ $(cat "$STATE_DIR/last-ok") =~ ^[0-9]+$ ]] && ok || bad "stale disabled still records last success" timestamp missing
+
+# Malformed notification timestamps are ignored instead of entering shell arithmetic.
+printf 'not-a-timestamp\n' > "$STATE_DIR/stale.notified"
+NT_STALE_HOURS=1
+printf '%s\n' "$(( $(date +%s) - 7200 ))" > "$STATE_DIR/last-ok"
+stale_watch 3
+eq "malformed stale alert timestamp is safely replaced" 2 "$(wc -l < "$TMPD/notify-sent")"

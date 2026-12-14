@@ -13,6 +13,7 @@ setv au.news ask skip; setv pm.install ask yes; setv au.reboot ask yes; setv au.
 setv au.services smart stop; setv hm.none ask stop; setv pr.review yy; setv opt.hm yes; setv aur.master yes
 setv ck.ignore "foo-git lib32-*"; setv ab.allow "bar-* baz"; setv ab.cooldown 7; setv svc.every 30m
 setv au.keep "foo.service bar-*"; setv au.keepn 7; setv au.dl no stop
+setv nt.level alert; setv nt.success no; setv nt.warnmax 8; setv nt.stale 0; setv nt.repeat 6h
 before=$(snap)
 config_text > "$CONF"
 reset_catalog; load_config
@@ -43,3 +44,8 @@ eq "config: au.dl inherits au.cache from an older file" "no|" "$(getv au.dl)"
 printf '0\tau.keepn\n' >> "$CONF"
 reset_catalog; load_config
 eq "config: an invalid number of versions -> default" "3|" "$(getv au.keepn)"
+printf '0\tnt.warnmax\n100000\tnt.stale\n5s\tnt.repeat\n' >> "$CONF"
+reset_catalog; load_config
+eq "config: invalid notification warning limit -> default" "4|" "$(getv nt.warnmax)"
+eq "config: invalid stale limit -> default" "72|" "$(getv nt.stale)"
+eq "config: invalid repeat interval -> default" "1d|" "$(getv nt.repeat)"

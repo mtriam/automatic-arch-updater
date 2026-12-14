@@ -94,7 +94,7 @@ do_build() {
   set +o pipefail
   # guard: common.sh (shared with root) must not call a function that exists only in client.sh
   bad=0
-  for f in $(grep -ohE '^[A-Za-z_][A-Za-z0-9_]*\(\)' src/client.sh src/conflib.sh src/config.sh | tr -d '()'); do
+  for f in $(grep -ohE '^[A-Za-z_][A-Za-z0-9_]*\(\)' src/client.sh src/notify.sh src/conflib.sh src/config.sh | tr -d '()'); do
     if cat src/common.sh src/engine.sh src/root-main.sh | grep -vE '^[[:space:]]*#' |
        grep -qE "(^|[;&|({!]|\\\$\\(|\\b(then|do|else|if|elif|while|until))[[:space:]]*$f([[:space:]]|;|\\)|\$)"; then
       echo "deploy: common.sh calls the client-only function: $f" >&2; bad=1
@@ -113,7 +113,7 @@ do_build() {
   [ "$bad" = 0 ] || { echo "deploy: move that function to common.sh (or stop calling it there)" >&2; exit 1; }
   set -o pipefail
 
-  cat src/client-head.sh src/common.sh src/engine.sh src/aurck.sh src/conflib.sh src/client.sh > build/aau
+  cat src/client-head.sh src/common.sh src/engine.sh src/aurck.sh src/conflib.sh src/notify.sh src/client.sh > build/aau
   cat src/config-head.sh src/common.sh src/conflib.sh src/config.sh src/config-main.sh > build/aau-config
   cat src/root-head.sh   src/common.sh src/engine.sh src/aurck.sh src/root-main.sh > build/aau-root
   sync_warn_ignore build/aau

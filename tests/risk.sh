@@ -27,6 +27,18 @@ rc_is "menu: AUR items are shown once AUR support is on" 0 item_shown "$(idx_of 
 rc_is "menu: auto-build lists are hidden while auto-build is off" 1 item_shown "$(idx_of ab.allow)"
 setv ab.enable yes; set_flags
 rc_is "menu: auto-build lists are shown with auto-build on" 0 item_shown "$(idx_of ab.allow)"
+rc_is "menu: notification master switch is shown for service" 0 item_shown "$(idx_of nt.enable)"
+rc_is "menu: notification settings are shown by default" 0 item_shown "$(idx_of nt.level)"
+setv nt.enable no; set_flags
+rc_is "menu: notification details hide while notifications are off" 1 item_shown "$(idx_of nt.level)"
+setv nt.enable yes; set_flags
+i=$(idx_of nt.enable); risk_of "$i" no; eq "risk: silencing all service notifications is medium" 2 "$RISK"
+setv au.reboot no warn; setv nt.reboot no; set_flags
+item_warn "$(idx_of nt.reboot)"
+case "$IW" in *"reboot-needed notices are hidden"*) ok ;; *) bad "item_warn: hidden reboot notification" "warns" "$IW" ;; esac
+fresh; init_svc_item; setv nt.needs no; set_flags
+item_warn "$(idx_of nt.needs)"
+case "$IW" in *"stops the service"*) ok ;; *) bad "item_warn: hidden needs-you notification" "warns" "$IW" ;; esac
 fresh; setv au.cache no; set_flags
 rc_is "menu: versions to keep are always shown (General)" 0 item_shown "$(idx_of au.keepn)"
 tab_count() { local t r n=0; for t in general service manual advanced; do TABID=$t; build_rows; for r in "${ITEMROWS[@]}"; do [ "${RREF[r]}" = "$1" ] && n=$((n + 1)); done; done; echo "$n"; }
@@ -78,6 +90,12 @@ rc_is "cli_valid: cache versions to keep" 0 cli_valid "$(idx_of au.keepn)" 0 5
 rc_is "cli_valid: cache versions: 0 is refused" 1 cli_valid "$(idx_of au.keepn)" 0 0
 rc_is "cli_valid: cache versions: 100 is refused" 1 cli_valid "$(idx_of au.keepn)" 0 100
 rc_is "cli_valid: cache versions: junk" 1 cli_valid "$(idx_of au.keepn)" 0 x
+rc_is "cli_valid: notification level" 0 cli_valid "$(idx_of nt.level)" 0 alert
+rc_is "cli_valid: notification warning limit" 0 cli_valid "$(idx_of nt.warnmax)" 0 20
+rc_is "cli_valid: notification warning limit out of range" 1 cli_valid "$(idx_of nt.warnmax)" 0 21
+rc_is "cli_valid: stale alert can be disabled" 0 cli_valid "$(idx_of nt.stale)" 0 0
+rc_is "cli_valid: notification repeat interval" 0 cli_valid "$(idx_of nt.repeat)" 0 6h
+rc_is "cli_valid: notification repeat too short" 1 cli_valid "$(idx_of nt.repeat)" 0 5s
 rc_is "cli_valid: svc.enable is not a config value" 1 cli_valid "$(idx_of svc.enable)" 0 yes
 rc_is "cli_valid: unsafe list" 1 cli_valid "$(idx_of ab.allow)" 0 'a;b'
 eq "cli_get: a value" "yes" "$(cli_get pm.install)"

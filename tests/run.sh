@@ -282,6 +282,7 @@ eq "ab_seen: a date in the future wins" "$fut_" "$(ab_seen tseen2 abc "$fut_")"
 # ---------------------------------------------------------------- config round trip (replaces the catalog arrays: keep it late)
 source tests/config.sh
 source tests/risk.sh
+source tests/notify.sh
 
 # ---------------------------------------------------------------- aau-logs (python)
 python3 tests/aaulogs.py

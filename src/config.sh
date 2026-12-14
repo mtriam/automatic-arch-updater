@@ -30,7 +30,7 @@ fit() {
 pill_v() {
   local c=''
   case "$1" in
-    yes|go) c=$GRN ;; no) c=$RED ;; ask|stop|warn) c=$YEL ;; hold|yy|yh|smart) c=$CYN ;; skip|all) c=$BLU ;;
+    yes|go|on) c=$GRN ;; no) c=$RED ;; ask|stop|warn|alert) c=$YEL ;; hold|yy|yh|smart) c=$CYN ;; skip|all) c=$BLU ;;
   esac
   if [ "${2:-0}" = 1 ]; then printf -v PV '%s‹ %-5s ›%s' "$DIM" "$1" "$R"; return 0; fi
   printf -v PV '%s‹ %-5s ›%s' "$c$B" "$1" "$R"
@@ -46,7 +46,7 @@ declare -A TAB_HINT=(
   [advanced]="rare questions, one value for both modes"
 )
 TAB_SECS_general="service mirrors aur check cache restart display"
-TAB_SECS_service="run mirrors update questions cleanup autobuild"
+TAB_SECS_service="run mirrors update questions cleanup autobuild notify"
 TAB_SECS_manual="update mirrors questions cleanup aur"
 TAB_SECS_advanced="rare"
 declare -A SECKEYS=(
@@ -64,6 +64,7 @@ declare -A SECKEYS=(
   [service.questions]="pm.pgp pm.replace pm.remove pm.delete pm.provider"
   [service.cleanup]="au.orphans au.cache au.dl au.pacnew au.flatpak"
   [service.autobuild]="ab.enable ab.allow ab.vcs ab.cooldown ab.deps"
+  [service.notify]="nt.enable nt.level nt.success nt.updated nt.waiting nt.reboot nt.restart nt.aur nt.warn nt.warnmax nt.needs nt.failed nt.refused nt.stale nt.buttons nt.icons nt.repeat"
   [manual.update]="au.update au.news pm.install au.services au.reboot fp.update"
   [manual.questions]="pm.pgp pm.replace pm.remove pm.delete pm.provider"
   [manual.cleanup]="au.orphans au.cache au.dl au.pacnew au.flatpak"
@@ -115,7 +116,7 @@ rowpill() {
   if [ "${T[i]}" = text ]; then
     read -ra a <<<"${V[i]}"
     if [ "${#a[@]}" -eq 0 ]; then l=none; else l=${#a[@]}; fi
-    case "${K[i]}" in svc.every|ab.cooldown|au.keepn) l=${V[i]} ;; esac
+    case "${K[i]}" in svc.every|ab.cooldown|au.keepn|nt.warnmax|nt.stale|nt.repeat) l=${V[i]} ;; esac
     printf -v PV '%s‹ %-5s ›%s' "$CYN$B" "$l" "$R"
   else
     colv "$i"; pill_v "$CV" "${2:-0}"
@@ -161,6 +162,9 @@ risk_of() {
   case "$k:$v" in
     au.services:all) if [ "$svc" = 1 ]; then RISK=3; else RISK=1; fi; return 0 ;;
     au.reboot:yes)   if [ "$svc" = 1 ]; then RISK=3; else RISK=2; fi; return 0 ;;
+    nt.level:alert) RISK=1; return 0 ;;
+    nt.enable:no|nt.needs:no|nt.failed:no|nt.refused:no) RISK=2; return 0 ;;
+    nt.stale:0) RISK=1; return 0 ;;
   esac
   # "no" on a check is a risk only where there is something to check
   case "$k:$v" in
@@ -291,6 +295,9 @@ risk_warning() {
     ab.vcs)      echo "-git packages are built from the upstream HEAD with no review at all: list only projects you trust" ;;
     ab.deps)     echo "yes = the service installs repo packages a build file asks for, as root, unreviewed" ;;
     ab.cooldown) echo "a short cooldown leaves little time for others to notice a bad AUR update" ;;
+    nt.level)    echo "alert hides routine update results and reminders; needs-you and failure alerts stay visible" ;;
+    nt.enable|nt.needs|nt.failed|nt.refused) echo "no can hide an update that stopped, failed or was refused by the AUR safety checks" ;;
+    nt.stale)    echo "0 disables the warning when no service run has succeeded for a long time" ;;
     hm.partial)  echo "go/warn = update goes on although some mirror lists could not be made safe" ;;
     hm.none)     echo "go/warn = update goes on with no verified mirror for the affected repositories" ;;
     hm.api)      echo "go/warn = the update goes on without a mirror check because the status could not be downloaded" ;;
@@ -356,6 +363,7 @@ section_title() {
     service.questions) echo "questions from pacman   (what the service answers when pacman asks)" ;;
     service.cleanup)   echo "cleanup   (after the update: orphans, cache, pacnew, Flatpak)" ;;
     service.autobuild) echo "AUR auto-build   (the service builds allowlisted AUR updates itself)" ;;
+    service.notify)    echo "notifications   (service reports and alerts; changes apply on the next run)" ;;
     manual.update)     echo "update   (what an update run does when you run aau)" ;;
     manual.questions)  echo "questions from pacman   (what aau answers when pacman asks)" ;;
     manual.cleanup)    echo "cleanup   (after the update: orphans, cache, pacnew, Flatpak)" ;;
@@ -369,13 +377,13 @@ section_title() {
 sec_title() { [ -n "${STC[$1]+x}" ] || STC[$1]=$(section_title "$1"); ST=${STC[$1]}; }
 
 declare -A KIDX=()
-F_AM=yes; F_AURM=yes; F_AURS=yes; F_CHA=yes; F_AB=no; F_SVC=yes; F_HM=no; F_SM=no
+F_AM=yes; F_AURM=yes; F_AURS=yes; F_CHA=yes; F_AB=no; F_SVC=yes; F_HM=no; F_SM=no; F_NT=yes
 RONLY=0   # 1 = the menu shows only options that carry risk (key !)
 
 # reads the switches that decide what is shown and indexes the items by key
 set_flags() {
   local i
-  F_AM=yes; F_AURM=yes; F_AURS=yes; F_CHA=yes; F_AB=no; F_SVC=yes; F_HM=no; F_SM=no; KIDX=()
+  F_AM=yes; F_AURM=yes; F_AURS=yes; F_CHA=yes; F_AB=no; F_SVC=yes; F_HM=no; F_SM=no; F_NT=yes; KIDX=()
   for ((i = 0; i < ${#K[@]}; i++)); do
     [[ ${K[i]} == x.* ]] && continue
     KIDX["${K[i]}"]=$i
@@ -386,6 +394,7 @@ set_flags() {
       ab.enable)  F_AB=${V[i]} ;;
       svc.enable) F_SVC=${V[i]} ;;
       opt.hm)     F_HM=${V[i]} ;;
+      nt.enable)  F_NT=${V[i]} ;;
       au.services) if [ "${V[i]}" = smart ] || [ "${VS[i]-}" = smart ]; then F_SM=yes; fi ;;
     esac
   done
@@ -401,6 +410,8 @@ item_shown() {
     hm.*)            [ "$F_HM" = yes ] ;;
     ab.enable)       [ "$F_SVC" = yes ] && [ "$F_AURS" = yes ] ;;
     ab.*)            [ "$F_SVC" = yes ] && [ "$F_AURS" = yes ] && [ "$F_AB" = yes ] ;;
+    nt.enable)       [ "$F_SVC" = yes ] ;;
+    nt.*)            [ "$F_SVC" = yes ] && [ "$F_NT" = yes ] ;;
     pr.*|x.paru.*)   [ "$F_AURM" = yes ] ;;
     ck.atoll|ck.scan|ck.ignore)
                      [ "$F_AURM" = yes ] || { [ "$F_SVC" = yes ] && [ "$F_AURS" = yes ]; } || [ "$F_CHA" = yes ] ;;
@@ -514,7 +525,7 @@ wrap_to() {
 # list_summary IDX -> LS: short form of a text item (first entries, then "+N more")
 list_summary() {
   local i=$1 a=() n max=4 noun=entries
-  case "${K[i]}" in svc.every|ab.cooldown|au.keepn) LS=${V[i]:-(none)}; return 0 ;; esac
+  case "${K[i]}" in svc.every|ab.cooldown|au.keepn|nt.warnmax|nt.stale|nt.repeat) LS=${V[i]:-(none)}; return 0 ;; esac
   read -ra a <<<"${V[i]}"; n=${#a[@]}
   if [ "$n" -eq 0 ]; then LS="(none)"; return 0; fi
   case "${K[i]}" in au.keep) noun=services ;; ab.allow|ab.vcs|ck.ignore) noun=entries ;; esac
@@ -860,6 +871,9 @@ tui_edit_text() {
     svc.every)   hint='Interval: 90s, 30m, 2h, 1d (at least 60s). Enter = accept.' ;;
     ab.cooldown) hint='Days to wait after the newest AUR commit (0-999). Enter = accept.' ;;
     au.keepn)    hint='How many versions of every installed package stay in the cache (1-99). Enter = accept.' ;;
+    nt.warnmax)  hint='Maximum warning lines in a notification (1-20). Enter = accept.' ;;
+    nt.stale)    hint='Hours without a successful service run before warning (0 disables it). Enter = accept.' ;;
+    nt.repeat)   hint='Repeat interval: e.g. 1h, 6h, 1d (at least 60s). Enter = accept.' ;;
     au.keep)     hint='Services smart restart never touches: delete names to allow restarting them, add your own (foo-* or bar.service). Enter = accept.' ;;
     *)           hint='Names separated by spaces, globs allowed (foo-git lib32-*). Empty = none. Enter = accept.' ;;
   esac
@@ -876,6 +890,15 @@ tui_edit_text() {
   fi
   if [ "${K[i]}" = au.keepn ] && ! [[ $new =~ ^[1-9][0-9]?$ ]]; then
     MSG="${RED}${B}invalid: use a number of versions (1-99)${R}"; return 0
+  fi
+  if [ "${K[i]}" = nt.warnmax ] && ! [[ $new =~ ^([1-9]|1[0-9]|20)$ ]]; then
+    MSG="${RED}${B}invalid: use a number of warning lines (1-20)${R}"; return 0
+  fi
+  if [ "${K[i]}" = nt.stale ] && ! [[ $new =~ ^(0|[1-9][0-9]{0,4})$ ]]; then
+    MSG="${RED}${B}invalid: use hours (0-99999; 0 disables the alert)${R}"; return 0
+  fi
+  if [ "${K[i]}" = nt.repeat ] && ! valid_interval "$new"; then
+    MSG="${RED}${B}invalid interval: use e.g. 1h, 6h or 1d (at least 60s)${R}"; return 0
   fi
   if [ "${K[i]}" = au.keep ] && [ -z "$new" ]; then
     MSG="${RED}${B}the list cannot be empty (use restart = all to restart everything; r = built-in list)${R}"; return 0
@@ -955,7 +978,7 @@ tui() {
     MSG=""; CHG=0
     ri_=${KIDX[pr.review]:--1}; prev_rev=; [ "$ri_" -ge 0 ] && prev_rev=${V[ri_]}
     oi_=${KIDX[au.orphans]:--1}; prev_orph=; [ "$oi_" -ge 0 ] && prev_orph="${V[oi_]}|${VS[oi_]}"
-    oflags=$F_AM$F_AURM$F_AURS$F_SVC$F_CHA$F_AB$F_HM$F_SM
+    oflags=$F_AM$F_AURM$F_AURS$F_SVC$F_CHA$F_AB$F_HM$F_SM$F_NT
     case "$KEY" in
       $'\e[A') CUR=$((CUR - 1)) ;;
       $'\e[B') CUR=$((CUR + 1)) ;;
@@ -1049,7 +1072,7 @@ tui() {
       dirty_check
       set_flags; tabs_visible; RHDR_OK=0
       case " ${TABLIST[*]} " in *" $TABID "*) ;; *) tab_set general ;; esac
-      if [ "$F_AM$F_AURM$F_AURS$F_SVC$F_CHA$F_AB$F_HM$F_SM" != "$oflags" ]; then rebuild_cur "$rk"; fi
+      if [ "$F_AM$F_AURM$F_AURS$F_SVC$F_CHA$F_AB$F_HM$F_SM$F_NT" != "$oflags" ]; then rebuild_cur "$rk"; fi
     fi
     n=${#ITEMROWS[@]}
     [ "$CUR" -lt 0 ] && CUR=0
@@ -1333,12 +1356,28 @@ need_cmd() { local c; for c; do command -v "$c" >/dev/null 2>&1 || MISS+="${MISS
 
 # item_warn IDX -> IW: one line about a setting that contradicts another one, or needs a program that is not here
 item_warn() {
-  local i=$1 k t ab a1 a2 m=""
+  local i=$1 k t ab a1 a2 m="" value service_value
   local -a w=()
   k=${K[i]}
   IW=""; MISS=""
+  value=${V[i]}
   kget ab.enable; ab=$KG
   case "$k" in
+    nt.reboot)
+      i=${KIDX[au.reboot]:--1}; service_value=""
+      [ "$i" -lt 0 ] || service_value=${VS[i]}
+      if [ -z "$service_value" ] && [ "$i" -ge 0 ]; then service_value=$(svc_norm au.reboot "${V[i]}"); fi
+      if [ "$value" = no ] && [ "$service_value" = warn ]; then m="au.reboot@service=warn, but nt.reboot=no: reboot-needed notices are hidden"; fi ;;
+    nt.needs)
+      if [ "$value" = no ]; then
+        for t in au.news au.services au.pacnew au.orphans pm.install pm.pgp pm.replace pm.remove pm.delete pm.provider; do
+          i=${KIDX[$t]:--1}
+          [ "$i" -ge 0 ] || continue
+          service_value=${VS[i]:-${V[i]}}
+          if [ -z "${VS[i]-}" ]; then service_value=$(svc_norm "$t" "${V[i]}"); fi
+          [ "$service_value" != stop ] || { m="needs-you notifications are off, but $t stops the service"; break; }
+        done
+      fi ;;
     ab.enable|ab.allow|ab.vcs)
       kget ab.allow; a1=$KG; kget ab.vcs; a2=$KG
       if [ "$ab" = yes ] && [ -z "$a1$a2" ]; then
@@ -1398,6 +1437,9 @@ cli_valid() { # idx service(0|1) value
     svc.every)   valid_interval "$v"; return ;;
     ab.cooldown) [[ $v =~ ^[0-9]{1,3}$ ]]; return ;;
     au.keepn)    [[ $v =~ ^[1-9][0-9]?$ ]]; return ;;
+    nt.warnmax)  [[ $v =~ ^([1-9]|1[0-9]|20)$ ]]; return ;;
+    nt.stale)    [[ $v =~ ^(0|[1-9][0-9]{0,4})$ ]]; return ;;
+    nt.repeat)   valid_interval "$v"; return ;;
     au.keep)     [ -n "$v" ] && [ "$(clean_list "$v")" = "$v" ]; return ;;
   esac
   if [ "${T[i]}" = text ]; then [ "$(clean_list "$v")" = "$v" ]; return; fi
