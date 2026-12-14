@@ -68,7 +68,8 @@ Security: the service runs as root, so: the config lives in /etc/upd, root-owned
          described under AUR: (maintainer, source host, .install, cooldown, aur-scan, package checks).
 Other:   UPD_DEVEL=1 includes AUR -git/-svn packages, UPD_NEWS_NUM=5 sets how many news are
          listed, UPD_DIFFPROG="nvim -d" sets the pacdiff program, UPD_KEEP_SUDO=0 stops the
-         ticket refresh when upd runs as root
+         ticket refresh when upd runs as root, UPD_DL_STALE_MIN=1440 sets the age (minutes) after
+         which a pacman download-XXXXXX directory left in the cache counts as stale
 Exit:    0 ok, 1 a step failed, 2 finished with warnings, 3 stopped (needs you)
 EOT
 }
@@ -793,6 +794,14 @@ upd_doctor() {
   if [ "$n" -gt 0 ]; then dr_warn "$n AUR auto-build refusal(s) in the last 7 days: upd --refused"
   elif [ "$ab" = 1 ]; then dr_ok "the AUR auto-build refused nothing in the last 7 days"; fi
 
+  dr_head "cache"
+  n=$(count "$(stale_downloads)")
+  if [ "$n" -gt 0 ]; then
+    dr_warn "$n stale download-XXXXXX dir(s) in pacman's cache (interrupted downloads, older than ${UPD_DL_STALE_MIN:-1440} min): 'Clean the package cache' (au.cache) removes them; if new ones keep appearing, something interrupts the downloads"
+  else
+    dr_ok "no stale download dirs in pacman's cache"
+  fi
+
   printf '\n%s ok · %s warning(s) · %s problem(s)\n' "$DR_OK" "$DR_WARN" "$DR_BAD"
   [ "$DR_BAD" -eq 0 ]
 }
@@ -804,7 +813,7 @@ pl_val() { local i; i=$(idx_of "$1"); [ "$i" -ge 0 ] || return 0; mode_val "$i";
 # What a run would do now, without doing it: pending updates, the AUR check, what would be held back and the
 # questions on which the service would stop. Read-only (the AUR check and checkupdates are what upd runs anyway).
 upd_plan() {
-  local prof=service repo aur fp nrepo naur nfp held t v rc n o names tdir last out
+  local prof=service repo aur fp nrepo naur nfp held t v rc n o names tdir last out lbl
   local -a stops=() notes=() blocked=()
   case "${1:-}" in --manual) prof=manual ;; "") ;; *) echo "usage: upd --plan [--manual]" >&2; return 1 ;; esac
   conf_exists || { echo "upd: $CONF does not exist (create it: upd --config)" >&2; return 1; }
@@ -904,12 +913,15 @@ upd_plan() {
       case "$v" in yes) notes+=("$n orphan package(s) would be removed") ;; no) notes+=("$n orphan package(s) left alone") ;;
         *) stops+=("$n orphan package(s): remove them? (au.orphans = $v)") ;; esac
     fi
-    if command -v paccache >/dev/null 2>&1; then
-      n=$(( $(cache_count -d) + $(cache_count -duk0) ))
-      if [ "$n" -gt 0 ]; then
-        v=$(pl_val au.cache)
-        case "$v" in yes) notes+=("$n cached package file(s) would be removed") ;; no) ;; *) stops+=("$n cached package file(s): remove them? (au.cache = $v)") ;; esac
-      fi
+    n=0
+    if command -v paccache >/dev/null 2>&1; then n=$(( $(cache_count -d) + $(cache_count -duk0) )); fi
+    t=$(count "$(stale_downloads)")
+    if [ $((n + t)) -gt 0 ]; then
+      v=$(pl_val au.cache)
+      lbl=""
+      [ "$n" -eq 0 ] || lbl="$n cached package file(s)"
+      [ "$t" -eq 0 ] || lbl+="${lbl:+ and }$t stale download dir(s)"
+      case "$v" in yes) notes+=("$lbl would be removed") ;; no) ;; *) stops+=("$lbl: remove them? (au.cache = $v)") ;; esac
     fi
     if command -v pacdiff >/dev/null 2>&1; then
       t=$(probe_root pacdiff -o 2>/dev/null) || true; n=$(count "$t")

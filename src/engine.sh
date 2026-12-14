@@ -368,17 +368,69 @@ step_orphans() {
   return 0
 }
 
+# is a package manager running, or is the pacman lock there? 0 = yes (do not touch the cache)
+pm_busy() {
+  local db lk
+  db=$(pacman-conf DBPath 2>/dev/null); lk="${db:-/var/lib/pacman/}"; lk="${lk%/}/db.lck"
+  [ -e "$lk" ] && return 0
+  pgrep -x 'pacman|paru|yay|pamac|pamac-daemon|octopi|packagekitd' >/dev/null 2>&1
+}
+
+# pacman downloads into <CacheDir>/download-XXXXXX and removes that directory itself; an interrupted download
+# (Ctrl-C, killed process, lost network, suspend) leaves it behind with .part files, and paccache never touches it.
+# Prints the ones older than UPD_DL_STALE_MIN minutes (default 1440 = 24 h), one per line, so a download that is
+# still going is never taken for a leftover. Only real directories of exactly that name (no symlinks, no files).
+stale_downloads() {
+  local cdir m=${UPD_DL_STALE_MIN:-1440}
+  local -a cdirs=()
+  [[ $m =~ ^[0-9]+$ ]] || m=1440
+  mapfile -t cdirs < <(pacman-conf CacheDir 2>/dev/null)
+  [ "${#cdirs[@]}" -gt 0 ] || cdirs=(/var/cache/pacman/pkg/)
+  for cdir in "${cdirs[@]}"; do
+    [ -d "$cdir" ] || continue
+    find "${cdir%/}" -maxdepth 1 -type d -name 'download-??????' -mmin +"$m" -print 2>/dev/null
+  done
+}
+
+# the list is made again here: in a manual run a long time can pass between the question and the answer
+remove_stale_downloads() {
+  local d
+  local -a dirs=()
+  if pm_busy; then
+    cinfo "-> stale download dirs left alone: a package manager is running (or the pacman lock exists)"
+    return 0
+  fi
+  while IFS= read -r d; do
+    case "${d##*/}" in download-??????) dirs+=("$d") ;; esac
+  done < <(stale_downloads)
+  [ "${#dirs[@]}" -gt 0 ] || return 0
+  if as_root rm -rf --one-file-system -- "${dirs[@]}"; then
+    cinfo "Removed ${#dirs[@]} stale download dir(s)"
+  else
+    cinfo "-> could not remove every stale download dir"
+  fi
+  return 0
+}
+
 step_cache() {
-  command -v paccache >/dev/null 2>&1 || return 0
-  local n1 n2 n q
-  n1=$(cache_count -d); n2=$(cache_count -duk0); n=$((n1 + n2))
+  local n1=0 n2=0 n3 n q msg dl
+  if command -v paccache >/dev/null 2>&1; then
+    n1=$(cache_count -d); n2=$(cache_count -duk0)
+  fi
+  dl=$(stale_downloads); n3=$(count "$dl")
+  n=$((n1 + n2 + n3))
   [ "$n" -gt 0 ] || return 0
-  cinfo "Package cache: $n1 old and $n2 uninstalled package file(s) can be removed"
+  msg="Package cache: $n1 old and $n2 uninstalled package file(s)"
+  [ "$n3" -eq 0 ] || msg+=", $n3 stale download dir(s)"
+  cinfo "$msg can be removed"
   if [ "$n" -eq 1 ]; then q="Would you like to remove it from the cache now?"
   else q="Would you like to remove them from the cache now?"; fi
   ask_yn "$q" || return 0
-  as_root paccache -r || true
-  as_root paccache -ruk0 || true
+  if command -v paccache >/dev/null 2>&1; then
+    as_root paccache -r || true
+    as_root paccache -ruk0 || true
+  fi
+  [ "$n3" -eq 0 ] || remove_stale_downloads
   return 0
 }
 
