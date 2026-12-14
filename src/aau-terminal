@@ -9,10 +9,13 @@ import sys
 from typing import Callable, List, Optional
 
 
+# The update is not a full-screen program: when it ends the terminal would close at once and the result
+# would be lost, so the window waits for Enter. (config and logs are TUIs closed with q.)
+UPDATE_SCRIPT = 'aau; rc=$?; printf "\naau finished (exit %s). " "$rc"; read -r -p "Enter closes this window " _; exit "$rc"'
 COMMANDS = {
     "config": ["aau-config"],
     "logs": ["aau-logs"],
-    "update": ["aau"],
+    "update": ["bash", "-c", UPDATE_SCRIPT, "aau-update"],
 }
 # Keep this list and its order in sync with find_terminal() in src/engine.sh (tests/aaterminal.py checks it).
 TERMINALS = (

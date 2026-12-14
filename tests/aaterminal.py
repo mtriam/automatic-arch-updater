@@ -16,7 +16,7 @@ class TerminalCommandTests(unittest.TestCase):
 
         self.assertEqual(
             TERMINAL["build_command"]("update", which=which),
-            ["/usr/bin/foot", "-e", "aau"],
+            ["/usr/bin/foot", "-e"] + TERMINAL["COMMANDS"]["update"],
         )
 
     def test_honors_terminal_preference_with_arguments(self):
@@ -32,14 +32,22 @@ class TerminalCommandTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "no supported terminal"):
             TERMINAL["build_command"]("config", which=lambda _name: None)
 
+    def test_update_waits_for_enter_before_closing(self):
+        command = TERMINAL["COMMANDS"]["update"]
+        self.assertEqual(command[:2], ["bash", "-c"])
+        self.assertIn("aau;", command[2])
+        self.assertIn("read -r", command[2])
+        self.assertEqual(TERMINAL["COMMANDS"]["logs"], ["aau-logs"])
+        self.assertEqual(TERMINAL["COMMANDS"]["config"], ["aau-config"])
+
     def test_only_known_actions_are_allowed(self):
         with self.assertRaisesRegex(ValueError, "config, logs, update"):
             TERMINAL["build_command"]("shell", which=lambda name: "/usr/bin/" + name)
 
     def test_xfce4_terminal_separator(self):
         self.assertEqual(
-            TERMINAL["build_command"]("update", "xfce4-terminal", lambda name: "/usr/bin/" + name),
-            ["/usr/bin/xfce4-terminal", "--disable-server", "--execute", "aau"],
+            TERMINAL["build_command"]("logs", "xfce4-terminal", lambda name: "/usr/bin/" + name),
+            ["/usr/bin/xfce4-terminal", "--disable-server", "--execute", "aau-logs"],
         )
 
     def test_terminal_list_matches_notification_buttons(self):
