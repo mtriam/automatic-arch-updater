@@ -31,7 +31,7 @@
 #           then: aau --install
 # Needs:    expect, pacman-contrib (checkupdates, paccache, pacdiff), python3 (Arch news),
 #           gettext (msgunfmt) for the localized pacman/paru questions, polkit, systemd,
-#           tray applet: python-gobject, libayatana-appindicator (GNOME Shell also needs AppIndicator support),
+#           tray applet: python-gobject and libayatana-appindicator (GNOME Shell also needs AppIndicator support),
 #           optional: paru (AUR), flatpak, libnotify (notify-send)
 # Run as:   your user (steps needing root use sudo)
 # Logs:     ~/.local/state/aau/ (service: /var/lib/aau/, readable for your group), last 10 runs, last.log = newest

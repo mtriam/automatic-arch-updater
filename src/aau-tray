@@ -155,44 +155,45 @@ def icon_for(snapshot: Snapshot) -> str:
 
 def format_last_run(last_run: Optional[Tuple[Optional[int], Optional[int]]]) -> str:
     if last_run is None:
-        return "No service run recorded"
+        return "Last: none"
     result, epoch = last_run
     if result is None or epoch is None:
-        return "Last service result is unavailable"
+        return "Last: unavailable"
     descriptions = {
-        0: "completed successfully",
+        0: "OK",
         1: "failed",
-        2: "completed with warnings",
-        3: "manual intervention required",
+        2: "warnings",
+        3: "needs you",
     }
-    description = descriptions.get(result, "finished with exit code {}".format(result))
-    when = datetime.fromtimestamp(epoch).astimezone().strftime("%Y-%m-%d %H:%M")
-    return "{} ({})".format(description, when)
+    description = descriptions.get(result, "exit {}".format(result))
+    when = datetime.fromtimestamp(epoch).astimezone().strftime("%d %b %H:%M")
+    return "Last: {} · {}".format(description, when)
 
 
 def service_text(snapshot: Snapshot) -> str:
     if snapshot.enabled is None:
-        enabled = "status unavailable"
-    else:
-        enabled = "enabled" if snapshot.enabled else "disabled"
+        return "Service: unknown"
+    if not snapshot.enabled:
+        return "Service: off"
     if snapshot.agent_active is None:
-        active = "agent status unavailable"
-    else:
-        active = "agent active" if snapshot.agent_active else "agent inactive"
-    return "Automatic service: {}, {}".format(enabled, active)
+        return "Service: unknown"
+    if not snapshot.agent_active:
+        return "Service: on · stopped"
+    return "Service: on"
 
 
 def update_text(snapshot: Snapshot) -> str:
     if snapshot.update_active is None:
-        return "Update in progress: status unavailable"
-    return "Update in progress: {}".format("yes" if snapshot.update_active else "no")
+        return "Update: unknown"
+    return "Update: {}".format("running" if snapshot.update_active else "idle")
 
 
 class TrayApp:
-    def __init__(self, gtk, gio, glib, indicator_module):
+    def __init__(self, gtk, gio_unix, glib, indicator_module):
         self.Gtk = gtk
-        self.Gio = gio
+        self.GioUnix = gio_unix
         self.GLib = glib
+        self.last_status_error = None
         self.indicator = indicator_module.Indicator.new(
             "aau-tray",
             ICON_FOR_STATE["unknown"],
@@ -222,9 +223,9 @@ class TrayApp:
         self.menu.append(self.update_item)
         self.menu.append(self.last_run_item)
         self.menu.append(gtk.SeparatorMenuItem())
-        self._action_item("Open logs", "aau-logs.desktop")
-        self._action_item("Open configuration", "aau-config.desktop")
-        self._action_item("Run update manually", "aau-update.desktop")
+        self._action_item("Logs", "aau-logs.desktop")
+        self._action_item("Settings", "aau-config.desktop")
+        self._action_item("Update now", "aau-update.desktop")
         self.menu.show_all()
         self.indicator.set_menu(self.menu)
         self.refresh()
@@ -241,16 +242,21 @@ class TrayApp:
         self.menu.append(item)
 
     def _launch(self, _item, desktop_file):
-        app = self.Gio.DesktopAppInfo.new(desktop_file)
+        label = {
+            "aau-logs.desktop": "Logs",
+            "aau-config.desktop": "Settings",
+            "aau-update.desktop": "Update",
+        }.get(desktop_file, "application")
+        app = self.GioUnix.DesktopAppInfo.new(desktop_file)
         if app is None:
-            self._show_error("Could not find {}".format(desktop_file))
+            self._show_error("Cannot find {}".format(label))
             return
         try:
             if not app.launch([], None):
-                self._show_error("Could not launch {}".format(desktop_file))
+                self._show_error("Cannot open {}".format(label))
         except (self.GLib.Error, OSError) as exc:
-            logging.error("Could not launch %s: %s", desktop_file, exc)
-            self._show_error(str(exc))
+            logging.error("Cannot open %s: %s", label, exc)
+            self._show_error("Cannot open {}: {}".format(label, exc))
 
     def _show_error(self, message):
         dialog = self.Gtk.MessageDialog(
@@ -266,14 +272,17 @@ class TrayApp:
 
     def refresh(self):
         snapshot, error = read_snapshot()
+        if error and error != self.last_status_error:
+            logging.warning("Service status unavailable: %s", error)
+        self.last_status_error = error
         icon = icon_for(snapshot)
-        self.indicator.set_icon_full(icon, service_text(snapshot))
-        self.service_item.set_label(service_text(snapshot))
-        self.update_item.set_label(update_text(snapshot))
-        last_text = "Last run: " + format_last_run(snapshot.last_run)
-        if error:
-            last_text += "; " + error
-        self.last_run_item.set_label(last_text)
+        service = service_text(snapshot)
+        update = update_text(snapshot)
+        last_run = format_last_run(snapshot.last_run)
+        self.indicator.set_icon_full(icon, service)
+        self.service_item.set_label(service)
+        self.update_item.set_label(update)
+        self.last_run_item.set_label(last_run)
         return True
 
 
@@ -283,7 +292,7 @@ def main() -> int:
 
         gi.require_version("Gtk", "3.0")
         gi.require_version("AyatanaAppIndicator3", "0.1")
-        from gi.repository import AyatanaAppIndicator3, Gio, GLib, Gtk
+        from gi.repository import AyatanaAppIndicator3, GioUnix, GLib, Gtk
     except (ImportError, ValueError) as exc:
         print(
             "aau-tray: GTK 3, PyGObject, and Ayatana AppIndicator are required: {}".format(exc),
@@ -295,7 +304,8 @@ def main() -> int:
         level=logging.WARNING,
         format="aau-tray: %(levelname)s: %(message)s",
     )
-    TrayApp(Gtk, Gio, GLib, AyatanaAppIndicator3)
+
+    TrayApp(Gtk, GioUnix, GLib, AyatanaAppIndicator3)
     Gtk.main()
     return 0
 

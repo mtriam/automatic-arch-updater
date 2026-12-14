@@ -2,6 +2,7 @@
 import runpy
 import tempfile
 import unittest
+from datetime import datetime
 from pathlib import Path
 
 
@@ -50,6 +51,30 @@ class TrayStateTests(unittest.TestCase):
         self.assertTrue(TRAY["unit_active"](enabled))
         self.assertFalse(TRAY["unit_enabled"](missing))
         self.assertFalse(TRAY["unit_active"](missing))
+
+    def test_service_and_update_labels_are_compact(self):
+        snapshot = TRAY["Snapshot"]
+        service_text = TRAY["service_text"]
+        update_text = TRAY["update_text"]
+        self.assertEqual(service_text(snapshot(True, True, False, None)), "Service: on")
+        self.assertEqual(service_text(snapshot(False, False, False, None)), "Service: off")
+        self.assertEqual(service_text(snapshot(True, False, False, None)), "Service: on · stopped")
+        self.assertEqual(service_text(snapshot(None, None, None, None)), "Service: unknown")
+        self.assertEqual(update_text(snapshot(True, True, True, None)), "Update: running")
+        self.assertEqual(update_text(snapshot(True, True, False, None)), "Update: idle")
+        self.assertEqual(update_text(snapshot(None, None, None, None)), "Update: unknown")
+
+    def test_last_run_labels_are_compact_and_cover_all_results(self):
+        format_last_run = TRAY["format_last_run"]
+        epoch = 1761234567
+        when = datetime.fromtimestamp(epoch).astimezone().strftime("%d %b %H:%M")
+        self.assertEqual(format_last_run(None), "Last: none")
+        self.assertEqual(format_last_run((None, None)), "Last: unavailable")
+        self.assertEqual(format_last_run((0, epoch)), "Last: OK · " + when)
+        self.assertEqual(format_last_run((1, epoch)), "Last: failed · " + when)
+        self.assertEqual(format_last_run((2, epoch)), "Last: warnings · " + when)
+        self.assertEqual(format_last_run((3, epoch)), "Last: needs you · " + when)
+        self.assertEqual(format_last_run((75, epoch)), "Last: exit 75 · " + when)
 
 
 if __name__ == "__main__":
