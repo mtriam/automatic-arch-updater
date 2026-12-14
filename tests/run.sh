@@ -1,0 +1,320 @@
+#!/usr/bin/env bash
+# tests/run.sh - tests of the pure functions of upd (no root, no network, no changes to the system)
+cd "$(dirname "$0")/.." || exit 1
+[ "$(id -u)" != 0 ] || { echo "run it as a normal user" >&2; exit 2; }
+export LC_ALL=C
+TMPD=$(mktemp -d) || exit 2
+trap 'rm -rf "$TMPD"' EXIT
+
+# shellcheck disable=SC1091
+source src/common.sh
+# shellcheck disable=SC1091
+source src/engine.sh
+# shellcheck disable=SC1091
+source src/conflib.sh
+
+PASS=0; FAIL=0
+ok()  { PASS=$((PASS + 1)); }
+bad() { FAIL=$((FAIL + 1)); printf 'FAIL: %s\n  expected: [%s]\n  actual:   [%s]\n' "$1" "$2" "$3"; }
+eq()  { if [ "$2" = "$3" ]; then ok; else bad "$1" "$2" "$3"; fi; }
+j()   { tr '\n' ' ' | sed 's/ $//'; }
+rc_is() { local name=$1 want=$2 got; shift 2; "$@" >/dev/null 2>&1; got=$?; eq "$name (rc)" "$want" "$got"; }
+# keep / restore a real function while a test file replaces it with a stub
+save_fn()    { eval "$(declare -f "$1" | sed "1s/^$1 /saved_$1 /")"; }
+restore_fn() { eval "$(declare -f "saved_$1" | sed "1s/^saved_$1 /$1 /")"; unset -f "saved_$1"; }
+
+# ---------------------------------------------------------------- intervals
+eq "parse 90s"   90    "$(parse_interval 90s)"
+eq "parse 30m"   1800  "$(parse_interval 30m)"
+eq "parse 2h"    7200  "$(parse_interval 2h)"
+eq "parse 1d"    86400 "$(parse_interval 1d)"
+eq "parse 45"    45    "$(parse_interval 45)"
+eq "parse 08m (not octal)" 480 "$(parse_interval 08m)"
+for v in "" abc 5x m 1h30m; do
+  rc_is "parse '$v' rejected" 1 parse_interval "$v"
+done
+rc_is "valid 60s"   0 valid_interval 60s
+rc_is "valid 1m"    0 valid_interval 1m
+rc_is "valid 1d"    0 valid_interval 1d
+rc_is "valid 59s"   1 valid_interval 59s
+rc_is "valid 0s"    1 valid_interval 0s
+rc_is "valid empty" 1 valid_interval ""
+rc_is "valid too long" 1 valid_interval 999999d
+
+# ---------------------------------------------------------------- pick / count / names_of
+eq "pick 1 3"        "1 3"   "$(pick 5 '1 3' | j)"
+eq "pick commas"     "1 2"   "$(pick 5 '1,2' | j)"
+eq "pick 0 = all"    "1 2 3" "$(pick 3 0 | j)"
+eq "pick out of range and junk" "2" "$(pick 3 '4 x 2' | j)"
+eq "pick empty"      ""      "$(pick 3 '' | j)"
+eq "count empty"     0 "$(count '')"
+eq "count 1"         1 "$(count 'a')"
+eq "count 2"         2 "$(count $'a\nb')"
+eq "names_of"        "foo bar" "$(names_of $'foo 1 -> 2\nbar 3 -> 4')"
+eq "names_of cleans characters" "bar" "$(names_of 'ba$r 1 -> 2')"
+
+# ---------------------------------------------------------------- to_re / clean_list
+eq "to_re %s"      'Install .*\?' "$(to_re 'Install %s?')"
+eq "to_re dot"     'a\.b'         "$(to_re 'a.b')"
+eq "to_re parens"  '\(x\)'        "$(to_re '(x)')"
+re=$(to_re 'Replace %s with %s/%s?')
+if [[ "Replace foo with extra/bar?" =~ ^$re$ ]]; then ok; else bad "to_re match" match "no match ($re)"; fi
+
+eq "clean_list ok"          "foo bar-* lib32-*" "$(clean_list 'foo bar-* lib32-*')"
+eq "clean_list drops ;"     "bar"               "$(clean_list 'foo;rm bar')"
+eq "clean_list drops \$()"  "b"                 "$(clean_list 'a$(x) b')"
+eq "clean_list empty"       ""                  "$(clean_list '')"
+
+# ---------------------------------------------------------------- svc_norm
+for c in "au.reboot yes yes" "au.reboot no warn" "au.reboot ask warn" \
+         "pm.install yes yes" "pm.install no stop" "pm.install ask stop" \
+         "au.pacnew yes stop" "au.pacnew ask stop" "au.pacnew no no" \
+         "au.orphans ask stop" "au.orphans yes yes" "au.news skip skip" "au.services smart smart"; do
+  read -r k v want <<<"$c"
+  eq "svc_norm $k $v" "$want" "$(svc_norm "$k" "$v")"
+done
+
+# ---------------------------------------------------------------- ab_hex_of
+eq "hex git"          "e979638"  "$(ab_hex_of 0.17.4.r2.ge979638-2)"
+eq "hex none"         ""         "$(ab_hex_of 1.0-1)"
+eq "hex digits only (a date?)" "" "$(ab_hex_of r100.g1234567-1)"
+eq "hex abcdef0"      "abcdef0"  "$(ab_hex_of 20240101.gabcdef0-1)"
+
+# ---------------------------------------------------------------- news_clean
+eq "news_clean control chars" "ab (Y/n)" "$(printf 'a\001b [Y/n]\n' | news_clean)"
+eq "news_clean y/N"       "(y/N)"    "$(printf '[y/N]\n' | news_clean)"
+eq "news_clean multi"     "(v/s/r/o/q)" "$(printf '[v/s/r/o/q]\n' | news_clean)"
+
+# ---------------------------------------------------------------- ab_field
+qi=$'Name            : x\nProvides        : libfoo.so=1-64  bar>=2\nDepends On      : None\n'
+eq "ab_field Provides" "bar libfoo.so" "$(ab_field Provides <<<"$qi" | j)"
+eq "ab_field None"     ""              "$(ab_field 'Depends On' <<<"$qi" | j)"
+
+# ---------------------------------------------------------------- held_back (pacman stubbed)
+pacman() {
+  [ "$1" = -Si ] || return 1
+  case "$3" in
+    foo) printf 'Repository      : chaotic-aur\n' ;;
+    bar) printf 'Repository      : extra\n' ;;
+  esac
+}
+in_=$'foo 1 -> 2\nbar 1 -> 2\nbaz 1 -> 2'
+UPD_HOLD="foo bar";  eq "held_back names"    "foo" "$(held_back "$in_")"
+UPD_HOLD='*';        eq "held_back asterisk" "foo" "$(held_back "$in_")"
+UPD_HOLD='';         eq "held_back empty"    ""    "$(held_back "$in_")"
+UPD_HOLD='../x foo'; eq "held_back bad name" "foo" "$(held_back "$in_")"
+unset -f pacman
+
+# ---------------------------------------------------------------- AUR baseline (ab_*)
+AB_STATE="$TMPD/state"; mkdir -p "$AB_STATE"
+printf 'c:abc\nm:alice\nh:https://github.com\ni:foo.install:deadbeef\n' > "$AB_STATE/pkg"
+ok_facts=$'h:https://github.com\ni:foo.install:deadbeef'
+rc_is "gate: agrees"          0 ab_gate pkg alice "$ok_facts"
+rc_is "gate: no facts"        0 ab_gate pkg alice ""
+eq "gate: maintainer"   "maintainer alice -> bob" "$(ab_gate pkg bob "$ok_facts")"
+rc_is "gate: maintainer rc"   1 ab_gate pkg bob "$ok_facts"
+eq "gate: new host"     "new source host https://evil.com" "$(ab_gate pkg alice 'h:https://evil.com')"
+eq "gate: new install script" "new or changed install script foo.install" "$(ab_gate pkg alice 'i:foo.install:cafe')"
+eq "gate: no baseline"  "no baseline" "$(ab_gate nopkg alice '')"
+ln -s /etc/hostname "$AB_STATE/lnk"
+eq "gate: a symlink is no baseline" "no baseline" "$(ab_gate lnk alice '')"
+ab_rec_put rt c123 bob <<<"h:https://x"
+eq "rec_put content" "c:c123 m:bob h:https://x" "$(cat "$AB_STATE/rt" | j)"
+rc_is "gate after rec_put" 0 ab_gate rt bob "h:https://x"
+printf 'c:abc\nm:alice\nh:https://github.com\nv:2\n' > "$AB_STATE/pkg2"
+printf 'c:abc\nm:alice\nv:2\ns:SKIP\n' > "$AB_STATE/pkg3"
+rc_is "gate: SKIP is ignored with an old baseline (no v:2)" 0 ab_gate pkg alice 's:SKIP'
+eq "gate: new SKIP with a v:2 baseline" "source without checksum (SKIP) appeared" "$(ab_gate pkg2 alice 's:SKIP')"
+rc_is "gate: SKIP already in the baseline" 0 ab_gate pkg3 alice 's:SKIP'
+rc_is "gate: v:2 in the facts is not a new fact" 0 ab_gate pkg alice 'v:2'
+
+# ---------------------------------------------------------------- catalog
+bad_rows=$(printf '%s\n' "$CATALOG" | awk -F'|' 'NF < 9 { print $1 }' | j)
+eq "catalog: 9 fields per row" "" "$bad_rows"
+dups=$(printf '%s\n' "$CATALOG" | cut -d'|' -f1 | sort | uniq -d | j)
+eq "catalog: unique keys" "" "$dups"
+bt=$(printf '%s\n' "$CATALOG" | awk -F'|' '$5 !~ /^(yn|list|opt|text)$/ || $3 !~ /^[ab]$/ { print $1 }' | j)
+eq "catalog: valid type and level" "" "$bt"
+
+load_catalog
+for ((i = 0; i < ${#K[@]}; i++)); do
+  if [ "${T[i]}" = yn ] || [ "${T[i]}" = list ]; then
+    [ -n "${IDS[i]}" ] && ok || bad "catalog: ${K[i]} has a question text" "non-empty" ""
+  fi
+  [ -n "${DE[i]}" ] && ok || bad "catalog: ${K[i]} has a description" "non-empty" ""
+  [ "${T[i]}" = text ] && continue
+  case " $(opts_of "$i") " in
+    *" ${D[i]} "*) ok ;;
+    *) bad "default of ${K[i]} is allowed" "one of: $(opts_of "$i")" "${D[i]}" ;;
+  esac
+  if is_split "$i"; then
+    sv=$(svc_norm "${K[i]}" "${D[i]}")
+    case " $(sopts_of "$i") " in
+      *" $sv "*) ok ;;
+      *) bad "service default of ${K[i]} is allowed" "one of: $(sopts_of "$i")" "$sv" ;;
+    esac
+  fi
+done
+eq "idx_of missing" -1 "$(idx_of no.such.key)"
+[ "$(idx_of pm.install)" -ge 0 ] && ok || bad "idx_of pm.install" ">=0" "$(idx_of pm.install)"
+i=$(idx_of au.news); V[i]=ask; VS[i]=stop
+AUTO=0; mode_val "$i"; eq "mode_val manual"  ask  "$MV"
+AUTO=1; mode_val "$i"; eq "mode_val service" stop "$MV"
+AUTO=0
+
+# ---------------------------------------------------------------- AB_SENS_RE
+printf 'x\n' | grep -E "$AB_SENS_RE" >/dev/null 2>&1; r=$?
+if [ "$r" -le 1 ]; then ok; else bad "AB_SENS_RE is a valid regex (grep rc)" "0 or 1" "$r"; fi
+for p in etc/passwd boot/vmlinuz usr/share/libalpm/hooks/x.hook usr/lib/systemd/system/a.service \
+         usr/lib/udev/rules.d/70-x.rules usr/lib/sysusers.d/x.conf usr/share/polkit-1/rules.d/x.rules usr/share/dbus-1/system.d/x.conf usr/share/dbus-1/system-services/x.service; do
+  printf '%s\n' "$p" | grep -qE "$AB_SENS_RE" && ok || bad "AB_SENS_RE matches: $p" match "no match"
+done
+for p in usr/bin/foo usr/share/doc/etc/x usr/lib/libfoo.so; do
+  printf '%s\n' "$p" | grep -qE "$AB_SENS_RE" && bad "AB_SENS_RE does not match: $p" "no match" match || ok
+done
+
+# ---------------------------------------------------------------- AB_HASH_RE
+for p in usr/share/dbus-1/system.d/x.conf usr/share/polkit-1/rules.d/x.rules usr/lib/sysusers.d/x.conf usr/lib/systemd/system/a.service; do
+  printf '%s\n' "$p" | grep -qE "$AB_HASH_RE" && ok || bad "AB_HASH_RE matches: $p" match "no match"
+done
+for p in etc/passwd usr/bin/foo usr/lib/libfoo.so; do
+  printf '%s\n' "$p" | grep -qE "$AB_HASH_RE" && bad "AB_HASH_RE does not match: $p" "no match" match || ok
+done
+
+# ---------------------------------------------------------------- ab_clean
+eq "ab_clean: newlines and [Y/n]" "a b (Y/n)" "$(ab_clean $'a\nb [Y/n]')"
+eq "ab_clean: control characters" "ab" "$(ab_clean $'a\001b')"
+x=$(ab_clean "$(printf 'x%.0s' $(seq 1 300))"); eq "ab_clean: length limit" 200 "${#x}"
+
+# ---------------------------------------------------------------- prune_logs
+LD="$TMPD/logs"; mkdir -p "$LD"
+for n in $(seq 1 12); do touch -d "$((n + 10)) days ago" "$LD/upd-old$n.log"; done
+prune_logs "$LD"; eq "prune_logs: the 10 newest old logs stay" 10 "$(ls "$LD" | wc -l)"
+for n in $(seq 1 12); do touch "$LD/upd-new$n.log"; done
+prune_logs "$LD"; eq "prune_logs: fresh stay, old go" 12 "$(ls "$LD" | wc -l)"
+
+# ---------------------------------------------------------------- warn_regex (what counts as a warning/error line)
+if grep -qP x <<<x 2>/dev/null; then
+  wre=$(warn_regex)
+  wm() { printf '%b\n' "$2" | grep -qP -- "$wre"; local r=$?; eq "warn_regex: $1" "$3" "$r"; }
+  wm "warning marker"               '==> WARNING: something'                     0
+  wm "error marker"                 '==> ERROR: boom'                            0
+  wm "pacman error"                 'error: failed to commit transaction'        0
+  wm "colored marker"               '\e[1;31m==> ERROR: x'                       0
+  wm "ignored firmware warning"     '==> WARNING: Possibly missing firmware for module x' 1
+  wm "mid-line text is no marker"   'see error: in the middle'                   1
+  wm "plain output"                 'upgrading foo...'                           1
+else
+  echo "skipping the warn_regex tests (no grep -P)"
+fi
+
+# ---------------------------------------------------------------- rollback_tx
+printf '%s\n' \
+  "[2026-01-01T10:00:00+0100] [PACMAN] Running 'pacman -Syu'" \
+  "[2026-01-01T10:00:01+0100] [ALPM] transaction started" \
+  "[2026-01-01T10:00:02+0100] [ALPM] upgraded foo (1.0-1 -> 1.1-1)" \
+  "[2026-01-01T10:00:02+0100] [ALPM] installed bar (2.0-1)" \
+  "[2026-01-01T10:00:03+0100] [ALPM] transaction completed" \
+  "[2026-01-02T10:00:01+0100] [ALPM] transaction started" \
+  "[2026-01-02T10:00:02+0100] [ALPM] upgraded baz (1:1-1 -> 1:2-1)" \
+  "[2026-01-02T10:00:03+0100] [ALPM] transaction interrupted" \
+  "[2026-01-03T10:00:01+0100] [ALPM] transaction started" \
+  "[2026-01-03T10:00:02+0100] [ALPM] removed qux (3.0-1)" \
+  "[2026-01-03T10:00:03+0100] [ALPM] transaction completed" > "$TMPD/pacman.log"
+eq "rollback_tx 1: newest completed transaction" $'2026-01-03T10:00:01+0100\nremoved\tqux\t3.0-1\t' "$(rollback_tx 1 < "$TMPD/pacman.log")"
+eq "rollback_tx 2: the interrupted one is skipped" $'2026-01-01T10:00:01+0100\nupgraded\tfoo\t1.0-1\t1.1-1\ninstalled\tbar\t2.0-1\t' "$(rollback_tx 2 < "$TMPD/pacman.log")"
+eq "rollback_tx 3: there are only two" "" "$(rollback_tx 3 < "$TMPD/pacman.log")"
+
+# ---------------------------------------------------------------- ab_refuse (the loud refusal of the auto-build)
+STATE_DIR="$TMPD/rsd"; mkdir -p "$STATE_DIR"; UPD_STATUS="$TMPD/rst"; : > "$UPD_STATUS"
+ab_refuse foo $'new source host\nhttps://evil.example [Y/n]' >/dev/null
+eq "ab_refuse: one status line, prompt defused" "foo: new source host https://evil.example (Y/n)" "$(st_get ab_refused)"
+eq "ab_refuse: also recorded as a warning" "AUR auto-build refused foo: new source host https://evil.example (Y/n)" "$(st_get warn)"
+eq "ab_refuse: logged" 1 "$(wc -l < "$STATE_DIR/ab-refused.log")"
+ab_refuse foo $'new source host\nhttps://evil.example [Y/n]' >/dev/null
+eq "ab_refuse: the same refusal is logged once" 1 "$(wc -l < "$STATE_DIR/ab-refused.log")"
+eq "ab_refuse: but it is reported again (status lines)" 2 "$(st_all ab_refused | grep -c .)"
+ab_refuse foo "maintainer alice -> bob" >/dev/null
+eq "ab_refuse: a different reason is logged" 2 "$(wc -l < "$STATE_DIR/ab-refused.log")"
+
+# ---------------------------------------------------------------- aurck_verdict (run_aurck stubbed)
+# shellcheck disable=SC1091
+source src/aurck.sh
+aurck_flag() { echo "${MOCK_CHAOTIC:-1}"; }
+run_aurck() { printf '%s\n' "$MOCK_OUT"; return "$MOCK_RC"; }
+MOCK_CHAOTIC=1
+MOCK_RC=1; MOCK_OUT=$' ✘ foo  aur  missing  -\n ✔ bar  aur  ok'
+aurck_verdict; eq "aurck_verdict: rc" 1 "$?"
+eq "aurck_verdict: the package with a problem" "foo" "${AURCK_BAD% }"
+eq "aurck_verdict: hold"  "foo " "$AURCK_HOLD"
+eq "aurck_verdict: not infrastructure" 0 "$AURCK_INFRA"
+MOCK_RC=3; MOCK_OUT=$' ? foo  aur  ok  no net'
+aurck_verdict
+eq "aurck_verdict: rc 3 = infrastructure" 1 "$AURCK_INFRA"
+eq "aurck_verdict: rc 3 holds everything" "*" "$AURCK_HOLD"
+MOCK_CHAOTIC=0; aurck_verdict
+eq "aurck_verdict: chaotic switched off = no hold" "" "$AURCK_HOLD"
+MOCK_CHAOTIC=1
+MOCK_RC=0; MOCK_OUT='warning: aur-scan not found; scan skipped'
+aurck_verdict; eq "aurck_verdict: rc 0" 0 "$?"
+eq "aurck_verdict: warning of a passing check" "warning: aur-scan not found; scan skipped" "$AURCK_WARN"
+
+# ---------------------------------------------------------------- stubbed suites
+source tests/gate.sh
+source tests/collect.sh
+source tests/hm.sh
+source tests/vcs.sh
+source tests/devel.sh
+
+# ---------------------------------------------------------------- ab_seen (the cooldown counts from the first sighting)
+AB_STATE="$TMPD/state"
+now_=$(date +%s)
+r1=$(ab_seen tseen abc 1000)
+if [ "$r1" -ge "$now_" ]; then ok; else bad "ab_seen: an old committer date does not shorten the cooldown" ">= $now_" "$r1"; fi
+eq "ab_seen: the same commit keeps the first sighting" "$r1" "$(ab_seen tseen abc 1000)"
+r3=$(ab_seen tseen def 1000)
+if [ "$r3" -ge "$now_" ]; then ok; else bad "ab_seen: a new commit starts a new cooldown" ">= $now_" "$r3"; fi
+fut_=$((now_ + 9999))
+eq "ab_seen: a date in the future wins" "$fut_" "$(ab_seen tseen2 abc "$fut_")"
+
+# ---------------------------------------------------------------- config round trip (replaces the catalog arrays: keep it late)
+source tests/config.sh
+
+# ---------------------------------------------------------------- upd-logs (python)
+python3 tests/updlogs.py
+eq "upd-logs (python)" 0 "$?"
+
+# ---------------------------------------------------------------- version stamps in the assembled files
+if [ -f build/upd-logs ]; then
+  if grep -qE '^__version__ = "[^@"]+"' build/upd-logs; then ok; else bad "build/upd-logs has __version__" '__version__ = "..."' "missing or @VERSION@ (run ./deploy.sh)"; fi
+fi
+for b in upd upd-root upd-config; do
+  [ -f "build/$b" ] || continue
+  if grep -qE '^UPD_VERSION="[^@"]+"' "build/$b"; then ok; else bad "build/$b has UPD_VERSION" 'UPD_VERSION="..."' "missing or @VERSION@ (run ./deploy.sh)"; fi
+done
+
+# ---------------------------------------------------------------- consistency
+while IFS= read -r p; do
+  [ -n "$p" ] || continue
+  case $p in \#*) continue ;; esac
+  for f in src/engine.sh src/upd-logs; do
+    if grep '@WARN_IGNORE@' "$f" | grep -qF -- "\"$p\""; then ok; else bad "WARN_IGNORE '$p' in $f" "present" "missing (sync with src/warn-ignore.txt)"; fi
+  done
+done < src/warn-ignore.txt
+
+if [ -f build/upd-config ]; then
+  if grep -q '^ab_pkg_gate()' build/upd-config; then bad "upd-config has no engine (run ./deploy.sh)" "no ab_pkg_gate" "found"; else ok; fi
+  e=$( { bash build/upd-config --list; bash build/upd-config --undescribed; } 2>&1 >/dev/null )
+  case "$e" in
+    *"command not found"*|*"unbound variable"*) bad "upd-config --list/--undescribed without errors" "clean" "$e" ;;
+    *) ok ;;
+  esac
+  o=$(bash build/upd-config --check 2>&1); r=$?
+  case "$r" in 0) ok ;; 2) echo "skipping upd-config --check (no grep -P)" ;; *) bad "upd-config --check" "exit 0" "exit $r: $o" ;; esac
+else
+  echo "note: build/upd-config is missing (run ./deploy.sh), skipping --check"
+fi
+
+echo
+echo "result: $PASS ok, $FAIL failures"
+[ "$FAIL" -eq 0 ]

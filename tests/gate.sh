@@ -1,0 +1,125 @@
+# tests/gate.sh - sourced by tests/run.sh: ab_pkg_gate with stubs (no root, no network, no real bsdtar)
+PK="$TMPD/pk"; GDB="$TMPD/db"; INST="$TMPD/installed"
+
+save_fn ab_run
+ab_run() { [ "${1:-}" = -n ] && shift; "$@"; }
+bsdtar() {
+  case "$1" in
+    -tf)  find "$2/files" -type f -printf '%P\n' 2>/dev/null | sort ;;
+    -tvf) find "$2/files" -type f -printf '%M 1 root root %s Jan 1 00:00 %P\n' 2>/dev/null ;;
+    -xOf) cat -- "$2/files/$3" 2>/dev/null ;;
+  esac
+}
+pacman-conf() { echo "$GDB/"; }
+pacman() {
+  case "$1" in
+    -Ql)  cat "$PK/_ql" 2>/dev/null ;;
+    -Qi)  cat "$PK/_qi" 2>/dev/null ;;
+    -Qpi) cat "$PK/_qpi" 2>/dev/null ;;
+    -Q)   echo "pkg 1.0-1" ;;
+    -T)   shift 2; local d n
+          for d in "$@"; do n=${d%%[<>=]*}; grep -qxF -- "$n" "$INST" || echo "$d"; done ;;
+  esac
+}
+
+addf() { # path [mode] [content]  - a file in the package being built
+  mkdir -p "$PK/files/$(dirname "$1")"
+  printf '%s' "${3:-data}" > "$PK/files/$1"
+  chmod "${2:-644}" "$PK/files/$1"
+}
+oldf() { printf 'pkg /%s\n' "$1" >> "$PK/_ql"; }   # a file that is already installed
+
+mkpkg() {
+  rm -rf "$PK" "$GDB"; mkdir -p "$PK/files" "$GDB/local/pkg-1.0-1"
+  : > "$PK/_ql"; : > "$INST"
+  Q_OP=None; Q_OC=None; Q_OR=None; Q_OD=None
+  Q_NP=None; Q_NC=None; Q_NR=None; Q_ND=None
+  addf usr/bin/foo 755; oldf usr/bin/foo
+}
+writeq() {
+  printf 'Name : pkg\nProvides : %s\nConflicts With : %s\nReplaces : %s\nDepends On : %s\n' \
+    "$Q_OP" "$Q_OC" "$Q_OR" "$Q_OD" > "$PK/_qi"
+  printf 'Name : pkg\nProvides : %s\nConflicts With : %s\nReplaces : %s\nDepends On : %s\n' \
+    "$Q_NP" "$Q_NC" "$Q_NR" "$Q_ND" > "$PK/_qpi"
+}
+gate()   { writeq; AB_WHY=""; ab_pkg_gate "$PK" pkg >/dev/null 2>&1; GRC=$?; }
+accept() { gate; if [ "$GRC" = 0 ]; then ok; else bad "gate: $1" "rc=0" "rc=$GRC why=[$AB_WHY]"; fi; }
+refuse() { gate; if [ "$GRC" = 1 ] && [[ $AB_WHY == *"$2"* ]]; then ok; else bad "gate: $1" "rc=1, why contains [$2]" "rc=$GRC why=[$AB_WHY]"; fi; }
+
+_mt() { # path sum-in-package sum-installed
+  printf './%s time=1 size=1 sha256digest=%s\n' "$1" "$2" | gzip > "$PK/files/.MTREE"
+  printf './%s time=2 size=1 sha256digest=%s\n' "$1" "$3" | gzip > "$GDB/local/pkg-1.0-1/mtree"
+}
+
+# --- base
+mkpkg; accept "clean package"
+mkpkg; rm -rf "$PK/files"; mkdir -p "$PK/files"; refuse "empty file list" "cannot list"
+
+# --- setuid / setgid
+mkpkg; addf usr/bin/evil-xyz 4755; refuse "new setuid" "new setuid/setgid file usr/bin/evil-xyz"
+mkpkg; addf usr/bin/evil-xyz 2755; refuse "new setgid" "new setuid/setgid"
+mkpkg; addf "usr/bin/my tool" 4755; refuse "setuid with a space in the name" "usr/bin/my tool"
+su=$(find /usr/bin -maxdepth 1 -type f -perm -4000 2>/dev/null | head -n 1)
+if [ -n "$su" ]; then
+  mkpkg; addf "${su#/}" 4755; oldf "${su#/}"; accept "setuid already present on the system ($su)"
+else echo "skipping: no setuid file in /usr/bin"; fi
+
+# --- sensitive locations (AB_SENS_RE)
+mkpkg; addf etc/evil.conf;                          refuse "new file in etc/" "sensitive"
+mkpkg; addf usr/share/libalpm/hooks/x.hook;         refuse "new libalpm hook" "sensitive"
+mkpkg; addf usr/lib/systemd/system/x.service;       refuse "new systemd unit" "sensitive"
+mkpkg; addf usr/lib/udev/rules.d/70-x.rules;        refuse "new udev rule" "sensitive"
+mkpkg; addf etc/evil.conf; oldf etc/evil.conf;      _mt etc/evil.conf aa aa; accept "file in etc/ was already in the package"
+mkpkg; addf usr/share/doc/pkg/etc/readme;           accept "etc/ in the middle of a path does not count"
+mkpkg; addf usr/share/dbus-1/system.d/x.conf;       refuse "new dbus policy" "sensitive"
+mkpkg; addf usr/share/dbus-1/system-services/x.service; refuse "new dbus service" "sensitive"
+
+# --- changed hook/unit (on a real system file)
+dbf=$(find /usr/share/dbus-1/system.d -maxdepth 1 -type f 2>/dev/null | head -n 1)
+if [ -n "$dbf" ]; then
+  mkpkg; addf "${dbf#/}" 644 "changed-content"; oldf "${dbf#/}"
+  refuse "changed dbus policy" "changed hook/unit/rule"
+else echo "skipping: no policies in /usr/share/dbus-1/system.d"; fi
+sysf=$(find /usr/lib/systemd/system -maxdepth 1 -type f 2>/dev/null | head -n 1)
+if [ -n "$sysf" ]; then
+  mkpkg; addf "${sysf#/}" 644 "changed-content"; oldf "${sysf#/}"
+  refuse "changed systemd unit" "changed hook/unit/rule"
+else echo "skipping: no units in /usr/lib/systemd/system"; fi
+
+# --- .INSTALL (runs as root)
+mkpkg; addf .INSTALL 644 "echo hi"; printf '%s' "echo hi" > "$GDB/local/pkg-1.0-1/install"
+accept ".INSTALL identical"
+mkpkg; addf .INSTALL 644 "echo evil"; printf '%s' "echo hi" > "$GDB/local/pkg-1.0-1/install"
+refuse ".INSTALL changed" ".INSTALL"
+mkpkg; addf .INSTALL 644 "echo hi"
+refuse ".INSTALL new (the installed version had none)" ".INSTALL"
+
+# --- package relations
+mkpkg; Q_OP="libx"; Q_NP="libx"; accept "Provides unchanged"
+mkpkg; Q_NP="libx"; refuse "new Provides" "Provides"
+mkpkg; Q_NC="other"; refuse "new Conflicts With" "Conflicts With"
+mkpkg; Q_NR="sudo"; refuse "new Replaces" "Replaces"
+mkpkg; Q_OP="a"; Q_NP="a  b"; refuse "extra Provides next to the old ones" "'Provides': b"
+
+# --- dependencies
+mkpkg; Q_OD="bash"; Q_ND="bash"; accept "Depends unchanged"
+mkpkg; Q_ND="libfoo"; refuse "new dependency that is not installed" "not installed"
+mkpkg; Q_ND="libfoo>=2"; refuse "new dependency with a version" "libfoo"
+mkpkg; Q_ND="libfoo"; echo libfoo > "$INST"; accept "new dependency that is already installed"
+mkpkg; Q_ND='x$(id)'; refuse "strange dependency names" "unusual dependency names"
+
+# --- allowlist of new files
+mkpkg; addf usr/lib/systemd/system-generators/g 755;  refuse "new systemd generator" "sensitive"
+mkpkg; addf usr/local/bin/x 755;                      refuse "new file in usr/local" "sensitive"
+mkpkg; addf usr/lib/evildir/x 755;                    refuse "new file outside the list" "outside the allowed"
+mkpkg; addf usr/lib/pkg/x 755;                        accept "new file in usr/lib/<package name>"
+mkpkg; addf usr/share/doc/pkg/new.md;                 accept "new file in usr/share/doc"
+mkpkg; addf usr/lib/foo/a; oldf usr/lib/foo/a; addf usr/lib/foo/b; accept "new file in a directory the package already had"
+
+# --- changes of config files (mtree)
+mkpkg; addf etc/c.conf; oldf etc/c.conf; _mt etc/c.conf aa bb; refuse "changed file in etc/" "changed config"
+mkpkg; addf etc/c.conf; oldf etc/c.conf; printf './etc/c.conf sha256digest=aa\n' | gzip > "$PK/files/.MTREE"
+refuse "no mtree for the installed package" "cannot compare"
+
+unset -f bsdtar pacman-conf pacman
+restore_fn ab_run

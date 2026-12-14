@@ -1,0 +1,828 @@
+#!/usr/bin/env python3
+"""upd-logs - browse pacman transactions (+ / = / -) together with the logs of upd runs.
+
+Main source : /var/log/pacman.log   (every transaction, with versions)
+Addition    : history.log + run logs of upd (~/.local/state/upd and /var/lib/upd)
+
+Left  : one entry per pacman transaction (or per upd run that changed nothing in pacman.log);
+        mode column: service (background run, service+agent in one entry), manual (you ran upd),
+        empty = pacman run directly, without upd
+        red = error, magenta = stopped (needs you), yellow = warnings,
+        gray = normal update, dark = no change
+Right : packages of the transaction, pacman warnings, then the log of the upd run(s) that did it
+
+Keys  : Up/Down change the entry, Left/Right scroll the right pane,
+        PgUp/PgDn/Home/End scroll the right pane faster,
+        [ ] previous/next warning, f filter, v versions, s scriptlets, / search package,
+        r reload, q quit
+Other : upd-logs --dump [N]  print the N newest entries as plain text (no TUI)
+        upd-logs --version
+        upd-logs --help
+"""
+import curses
+import datetime as dt
+import locale
+import os
+import re
+import subprocess
+import sys
+import textwrap
+
+__version__ = "@VERSION@"   # stamped by deploy.sh
+
+PACLOG = os.environ.get("UPD_LOGS_PACLOG", "/var/log/pacman.log")
+USER_STATE = os.environ.get("UPD_LOGS_USER_STATE") or os.path.join(
+    os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "upd")
+SVC_STATE = os.environ.get("UPD_LOGS_SVC_STATE", "/var/lib/upd")
+
+# harmless "==> WARNING:" texts: shown dim, not counted as warnings (same idea as WARN_IGNORE in upd)
+WARN_IGNORE = ("Possibly missing firmware",)  # @WARN_IGNORE@ synced by deploy.sh from src/warn-ignore.txt
+
+OPS = {"installed": "+", "upgraded": "=", "downgraded": "=", "reinstalled": "=", "removed": "-"}
+TS_RE = re.compile(r"^\[(\d{4}-\d\d-\d\d)[T ](\d\d:\d\d(?::\d\d)?)(?:[+-]\d{4})?\] (.*)$")
+PKG_RE = re.compile(r"^\[ALPM\] (installed|upgraded|downgraded|reinstalled|removed) (\S+) \((.*)\)\s*$")
+ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+LG_RE = re.compile(r"^upd-\d{8}-\d{6}-\d+\.log$")
+CTRL_RE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")   # also C1 controls (U+009B = CSI)
+SPAWN_RE = re.compile(r"^spawn \S+ --core\s*$")
+FILTERS = ["all", "changes", "problems"]
+
+
+# ------------------------------------------------------------------ helpers
+def parse_ts(d, t):
+    if len(t) == 5:
+        t += ":00"
+    return dt.datetime.strptime(d + " " + t, "%Y-%m-%d %H:%M:%S")
+
+
+def classify(t):
+    """style of a log line, or None"""
+    if any(i in t for i in WARN_IGNORE):
+        return "dim"
+    if re.search(r"==> ERROR|(^|\s)(error|błąd):|❌", t):
+        return "err"
+    if "⛔" in t:
+        return "stop"
+    if re.search(r"==> WARNING|^\s*warning:|⚠", t):
+        return "warn"
+    if re.match(r"^\(\d+/\d+\)", t):
+        return "dim"
+    if t.startswith("✅"):
+        return "add"
+    return None
+
+
+def read_text(path):
+    """(text, error). A permission error is retried through 'sudo -n' (never asks for a password)."""
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace", newline="") as f:
+            return f.read(), None
+    except FileNotFoundError:
+        return None, "missing"
+    except PermissionError:
+        try:
+            r = subprocess.run(["sudo", "-n", "cat", "--", path], capture_output=True,
+                               stdin=subprocess.DEVNULL, timeout=10)
+            if r.returncode == 0:
+                return r.stdout.decode("utf-8", "replace"), None
+        except Exception:
+            pass
+        return None, "no permission to read " + path + " (sudo needs a password)"
+    except OSError as e:
+        return None, str(e)
+
+
+def clean_log(text):
+    out = []
+    for ln in text.split("\n"):
+        ln = ln.rstrip("\r").split("\r")[-1]
+        ln = CTRL_RE.sub("", ANSI_RE.sub("", ln)).expandtabs(4).rstrip()
+        if ln.strip() and not SPAWN_RE.match(ln):
+            out.append(ln)
+    return out
+
+
+# ------------------------------------------------------------------ pacman.log
+class Tx:
+    def __init__(self, ts, cmd):
+        self.ts, self.end, self.cmd = ts, ts, cmd
+        self.pk = []        # (op, name, version text)
+        self.notes = []     # (style, text) from [ALPM] warning:/error:
+        self.script = []    # scriptlet / hook lines
+        self.done = False
+        self.failed = False
+
+    def counts(self):
+        return (sum(1 for p in self.pk if p[0] == "+"),
+                sum(1 for p in self.pk if p[0] == "="),
+                sum(1 for p in self.pk if p[0] == "-"))
+
+    def problems(self):
+        err = int(self.failed) + sum(1 for s, _ in self.notes if s == "err")
+        warn = sum(1 for s, _ in self.notes if s == "warn")
+        for ln in self.script:
+            c = classify(ln)
+            err += c == "err"
+            warn += c == "warn"
+        return err, warn
+
+
+def parse_pacman(path):
+    text, err = read_text(path)
+    if text is None:
+        return [], ("pacman.log: " + err)
+    txs, cur, cmd = [], None, None
+    for line in text.split("\n"):
+        m = TS_RE.match(line)
+        if not m:
+            continue
+        try:
+            ts = parse_ts(m.group(1), m.group(2))
+        except ValueError:
+            continue
+        body = CTRL_RE.sub("", ANSI_RE.sub("", m.group(3)))
+        if body.startswith("[PACMAN] Running"):
+            if cur and not cur.done:
+                cur.failed = True
+            cur = None
+            mm = re.search(r"Running '(.*)'\s*$", body)
+            cmd = mm.group(1) if mm else body
+            continue
+        if body.startswith("[ALPM] transaction started"):
+            if cur and not cur.done:
+                cur.failed = True
+            cur = Tx(ts, cmd or "libalpm (no pacman command logged)")
+            cmd = None
+            txs.append(cur)
+            continue
+        if cur is None:
+            continue
+        cur.end = ts
+        if body.startswith("[ALPM] transaction completed"):
+            cur.done = True
+            continue
+        if body.startswith("[ALPM] transaction") and ("interrupted" in body or "failed" in body):
+            cur.failed = True
+            continue
+        mm = PKG_RE.match(body)
+        if mm:
+            if not cur.done:
+                cur.pk.append((OPS[mm.group(1)], mm.group(2), mm.group(3)))
+        elif body.startswith("[ALPM] warning:"):
+            t = body[7:]
+            cur.notes.append((classify(t) or "warn", t))
+        elif body.startswith("[ALPM] error:"):
+            cur.notes.append(("err", body[7:]))
+        elif body.startswith("[ALPM-SCRIPTLET] "):
+            cur.script.append(body[17:])
+        elif body.startswith("[ALPM] running "):
+            cur.script.append("» " + body[7:])
+    return [t for t in txs if t.pk or t.failed], None
+
+
+# ------------------------------------------------------------------ upd runs
+RUNNING_SECS = 1800
+
+
+class Run:
+    running = False      # log wciaz sie pisze (wiersz historii powstaje na KONCU runu)
+    unfinished = False   # log bez wiersza historii, od dawna nietkniety: run zabity?
+
+
+def list_dir(d):
+    try:
+        return os.listdir(d)
+    except PermissionError:
+        try:
+            r = subprocess.run(["sudo", "-n", "ls", "-1", "--", d], capture_output=True,
+                               stdin=subprocess.DEVNULL, timeout=10)
+            if r.returncode == 0:
+                return r.stdout.decode("utf-8", "replace").split("\n")
+        except Exception:
+            pass
+    except OSError:
+        pass
+    return []
+
+
+def mtime_of(path):
+    try:
+        return dt.datetime.fromtimestamp(os.stat(path).st_mtime)
+    except OSError:
+        pass
+    try:
+        r = subprocess.run(["sudo", "-n", "stat", "-c", "%Y", "--", path], capture_output=True,
+                           stdin=subprocess.DEVNULL, timeout=10)
+        if r.returncode == 0:
+            return dt.datetime.fromtimestamp(int(r.stdout.decode().strip()))
+    except Exception:
+        pass
+    return None
+
+
+def unrecorded_runs(dirs, recorded):
+    """Logs of runs without a history.log line (it is written at the END of a run): still going, or killed."""
+    now, out = dt.datetime.now(), []
+    for d in dirs:
+        mode = "service" if os.path.realpath(d) == os.path.realpath(SVC_STATE) else "manual"
+        for name in list_dir(d):
+            if not LG_RE.match(name) or (d, name) in recorded:
+                continue
+            mt = mtime_of(os.path.join(d, name))
+            if mt is None or now - mt > dt.timedelta(days=3):
+                continue
+            r = Run()
+            r.dir, r.lg, r.mode = d, name, mode
+            m = re.match(r"upd-(\d{8})-(\d{6})-", name)
+            try:
+                r.start = dt.datetime.strptime(m.group(1) + m.group(2), "%Y%m%d%H%M%S")
+            except (ValueError, AttributeError):
+                r.start = mt
+            r.rc = r.repo = r.aur = r.fp = r.warn = 0
+            r.stop = ""
+            r.running = now - mt < dt.timedelta(seconds=RUNNING_SECS)
+            r.unfinished = not r.running
+            r.ts = now if r.running else mt
+            r.start = min(r.start, r.ts)
+            out.append(r)
+    return out
+
+
+def load_runs():
+    runs, errs, seen = [], [], set()
+    recorded, dirs = set(), []
+    for d in (USER_STATE, SVC_STATE):
+        real = os.path.realpath(d)
+        if real in seen:
+            continue
+        seen.add(real)
+        dirs.append(d)
+        text, err = read_text(os.path.join(d, "history.log"))
+        if text is None:
+            if err != "missing":
+                errs.append("upd history: " + err)
+            continue
+        for line in text.split("\n"):
+            p = line.split("\t")
+            if len(p) < 9:
+                continue
+            try:
+                r = Run()
+                r.ts = dt.datetime.strptime(p[0], "%Y-%m-%d %H:%M:%S")
+                r.mode = p[1]
+                r.rc, r.repo, r.aur, r.fp, r.warn = (int(x) for x in p[2:7])
+                r.stop = "" if p[7] == "-" else p[7]
+                r.lg = p[8]
+                r.dir = d
+                if not LG_RE.match(r.lg):
+                    continue
+            except ValueError:
+                continue
+            m = re.match(r"upd-(\d{8})-(\d{6})-", r.lg)
+            try:
+                r.start = dt.datetime.strptime(m.group(1) + m.group(2), "%Y%m%d%H%M%S") if m else None
+            except ValueError:
+                r.start = None
+            if r.start is None or r.start > r.ts:
+                r.start = r.ts - dt.timedelta(minutes=5)
+            runs.append(r)
+            recorded.add((d, r.lg))
+    runs += unrecorded_runs(dirs, recorded)
+    return runs, errs
+
+
+def run_sev(r):
+    if getattr(r, "running", False):
+        return 1
+    if getattr(r, "unfinished", False):
+        return 2
+    if r.rc not in (0, 2, 3):
+        return 4
+    if r.rc == 3:
+        return 3
+    if r.rc == 2 or r.warn > 0:
+        return 2
+    if r.repo or r.aur or r.fp:
+        return 1
+    return 0
+
+
+class Item:
+    pass
+
+
+RUN_GAP = dt.timedelta(seconds=20)
+
+
+def group_runs(runs):
+    # the service and the agent of one round (the agent starts right after the service ends) = one entry; manual runs on their own
+    groups = []
+    for r in sorted((r for r in runs if r.mode != "manual"), key=lambda r: r.start):
+        if groups and r.start <= groups[-1]["end"] + RUN_GAP:
+            groups[-1]["runs"].append(r)
+            groups[-1]["end"] = max(groups[-1]["end"], r.ts)
+        else:
+            groups.append({"runs": [r], "start": r.start, "end": r.ts})
+    for r in runs:
+        if r.mode == "manual":
+            groups.append({"runs": [r], "start": r.start, "end": r.ts})
+    return groups
+
+
+def build_items(txs, runs):
+    slack = dt.timedelta(seconds=5)
+    groups = group_runs(runs)
+    items, matched = [], set()
+    for tx in txs:
+        it = Item()
+        it.ts, it.tx = tx.ts, tx
+        it.runs = []
+        for g in groups:
+            if g["start"] - slack <= tx.ts <= g["end"] + slack:
+                it.runs += g["runs"]
+                matched.add(id(g))
+        it.runs.sort(key=lambda r: r.start)
+        err, warn = tx.problems()
+        sev = 4 if err else 2 if warn else 1
+        it.sev = max([sev] + [run_sev(r) for r in it.runs])
+        it.names = [p[1].lower() for p in tx.pk]
+        items.append(it)
+    for g in groups:
+        if id(g) in matched:
+            continue
+        it = Item()
+        it.runs = sorted(g["runs"], key=lambda r: r.start)
+        it.ts, it.tx, it.names = g["end"], None, []
+        it.sev = max(run_sev(r) for r in it.runs)
+        items.append(it)
+    items.sort(key=lambda i: i.ts, reverse=True)
+    return items
+
+
+class Data:
+    def __init__(self, days):
+        self.errs = []
+        self.logs = {}
+        cutoff = dt.datetime.now() - dt.timedelta(days=days)
+        txs, e = parse_pacman(PACLOG)
+        if e:
+            self.errs.append(e)
+        runs, errs = load_runs()
+        self.errs += errs
+        txs = [t for t in txs if t.ts >= cutoff]
+        runs = [r for r in runs if r.ts >= cutoff]
+        self.items = build_items(txs, runs)
+
+    def run_log(self, r):
+        key = (r.dir, r.lg)
+        if key not in self.logs or getattr(r, "running", False):
+            res = None
+            for sub in ("", "keep"):
+                text, err = read_text(os.path.join(r.dir, sub, r.lg))
+                if text is not None:
+                    res = ("ok", clean_log(text))
+                    break
+                if err != "missing":
+                    res = ("err", err)
+            self.logs[key] = res or ("gone", None)
+        return self.logs[key]
+
+
+# ------------------------------------------------------------------ rendering (shared by TUI and --dump)
+def run_info(runs):
+    if any(getattr(r, "running", False) for r in runs):
+        return "running...", "warn"
+    if any(getattr(r, "unfinished", False) for r in runs):
+        return "unfinished", "warn"
+    if any(r.rc not in (0, 2, 3) for r in runs):
+        return "failed", "err"
+    if any(r.rc == 3 for r in runs):
+        return "needs you", "stop"
+    repo, aur, fp = (sum(getattr(r, k) for r in runs) for k in ("repo", "aur", "fp"))
+    if repo or aur or fp:
+        return " ".join("%s%d" % (k, v) for k, v in (("repo", repo), ("aur", aur), ("fp", fp)) if v), "add"
+    return "no change", "dim"
+
+
+MODE_W = 7
+
+
+def tag_of(it):
+    # service (the service + the agent of one round) / manual (you ran upd) / "" = pacman run directly, without upd
+    modes = {"manual" if r.mode == "manual" else "service" for r in it.runs}
+    if not modes:
+        return ""
+    return modes.pop() if len(modes) == 1 else "mixed"
+
+
+def left_text(it):
+    sym = {4: "✘", 3: "■", 2: "!", 1: "●", 0: "·"}[it.sev]
+    when = it.ts.strftime("%m-%d %H:%M")
+    if it.tx:
+        a, u, d = it.tx.counts()
+        info = "=%d +%d -%d" % (u, a, d)
+        if it.tx.failed:
+            info += " FAILED"
+    else:
+        info = run_info(it.runs)[0]
+    return sym, "%s  %-*s  %s" % (when, MODE_W, tag_of(it), info)
+
+
+def left_segments(it):
+    """list entry as (text, style) pieces: date, mode column, then =N yellow, +N green, -N red"""
+    tag = tag_of(it)
+    segs = [(it.ts.strftime("%m-%d %H:%M"), "norm" if it.sev else "dim"), ("  ", "norm"),
+            ("%-*s" % (MODE_W, tag), "sep" if tag else "norm"), ("  ", "norm")]
+    if it.tx:
+        a, u, d = it.tx.counts()
+        segs += [("=%d" % u, "p=" if u else "dim"), (" ", "norm"),
+                 ("+%d" % a, "p+" if a else "dim"), (" ", "norm"),
+                 ("-%d" % d, "p-" if d else "dim")]
+        if it.tx.failed:
+            segs.append((" FAILED", "err"))
+    else:
+        segs.append(run_info(it.runs))
+    return segs
+
+
+def wrapl(t, w):
+    if len(t) <= w:
+        return [t]
+    return textwrap.wrap(t, w, subsequent_indent="    ", break_long_words=True,
+                         break_on_hyphens=False, drop_whitespace=False) or [""]
+
+
+def build_doc(it, width, data, ver=True, script=False):
+    out = []
+    width = max(width, 20)
+
+    def add(t, st="norm"):
+        for ln in wrapl(t, width):
+            out.append((ln, st))
+
+    if it.tx:
+        tx = it.tx
+        a, u, d = tx.counts()
+        add("%s   %s" % (tx.ts.strftime("%Y-%m-%d %H:%M:%S"), tx.cmd), "head")
+        state = "completed" if tx.done else ("FAILED / not completed" if tx.failed else "not completed")
+        add("transaction: =%d  +%d  -%d  · %s" % (u, a, d, state), "err" if tx.failed else "dim")
+        out.append(("", "norm"))
+        nw = min(max([len(p[1]) for p in tx.pk] + [8]), 34)
+        for op, name, v in tx.pk:
+            add("%s %-*s %s" % (op, nw, name, v if ver else ""), "p" + op)
+        if tx.notes:
+            out.append(("", "norm"))
+            add("── pacman.log ──", "sep")
+            for st, t in tx.notes:
+                add(t, st)
+        if script and tx.script:
+            out.append(("", "norm"))
+            add("── scriptlets and hooks ──", "sep")
+            for ln in tx.script:
+                add(ln, classify(ln) or "dim")
+        elif tx.script:
+            n = sum(1 for ln in tx.script if classify(ln) in ("warn", "err"))
+            if n:
+                out.append(("", "norm"))
+                add("(%d warning/error line(s) in scriptlets: press s)" % n, "warn")
+    else:
+        modes = "+".join(dict.fromkeys(x.mode for x in it.runs))
+        add("%s   upd run (%s)" % (it.ts.strftime("%Y-%m-%d %H:%M:%S"), modes), "head")
+        if any(x.repo for x in it.runs):
+            add("no matching transaction in pacman.log (older than the log, or rotated?)", "dim")
+
+    for r in it.runs:
+        out.append(("", "norm"))
+        sev = run_sev(r)
+        if getattr(r, "running", False):
+            add("── upd %s · RUNNING since %s (the history line is written at the end of the run) ──"
+                % (r.mode, r.start.strftime("%H:%M:%S")), "warn")
+        elif getattr(r, "unfinished", False):
+            add("── upd %s · NOT FINISHED (killed?) · %s → last output %s ──"
+                % (r.mode, r.start.strftime("%H:%M:%S"), r.ts.strftime("%H:%M:%S")), "warn")
+        else:
+            add("── upd %s · exit %d · %s → %s ──" % (r.mode, r.rc, r.start.strftime("%H:%M:%S"),
+                                                      r.ts.strftime("%H:%M:%S")),
+                {4: "err", 3: "stop", 2: "warn"}.get(sev, "sep"))
+            add("repo %d · aur %d · flatpak %d · warnings %d" % (r.repo, r.aur, r.fp, r.warn), "dim")
+        if r.stop:
+            add("stopped: " + r.stop, "stop")
+        kind, lines = data.run_log(r)
+        if kind == "ok":
+            for ln in lines:
+                add(ln, classify(ln) or "norm")
+        elif kind == "err":
+            add(lines, "warn")
+        else:
+            add("(log removed: upd keeps only the newest runs; problem runs are kept longer)", "dim")
+    return out
+
+
+# ------------------------------------------------------------------ dump mode
+ANSI_STYLE = {"err": "1;31", "warn": "33", "stop": "1;35", "add": "32", "sep": "1;36", "gray": "37",
+              "dim": "90", "head": "1", "p+": "32", "p=": "33", "p-": "31", "red": "31", "norm": "0"}
+
+
+def do_dump(data, n, filt, color):
+    items = [i for i in visible(data.items, filt, "")][:n]
+    for e in data.errs:
+        print("! " + e, file=sys.stderr)
+    for it in items:
+        sym, txt = left_text(it)
+        if color:
+            segs = "".join("\x1b[%sm%s\x1b[0m" % (ANSI_STYLE.get(sy, "0"), t) for t, sy in left_segments(it))
+            print("\x1b[%sm%s\x1b[0m %s" % (ANSI_STYLE[SEV_STYLE[it.sev]], sym, segs))
+        else:
+            print("%s %s" % (sym, txt))
+        for t, st in build_doc(it, 100, data, True, False):
+            print("  " + (("\x1b[%sm%s\x1b[0m" % (ANSI_STYLE.get(st, "0"), t)) if color else t))
+        print()
+
+
+# ------------------------------------------------------------------ TUI
+S = {}
+
+
+def init_styles():
+    curses.start_color()
+    try:
+        curses.use_default_colors()
+        bg = -1
+    except curses.error:
+        bg = curses.COLOR_BLACK
+    wide = curses.COLORS >= 16
+    defs = [("err", curses.COLOR_RED, curses.A_BOLD), ("warn", curses.COLOR_YELLOW, 0),
+            ("stop", curses.COLOR_MAGENTA, curses.A_BOLD), ("add", curses.COLOR_GREEN, 0),
+            ("sep", curses.COLOR_CYAN, curses.A_BOLD), ("gray", 7, 0), ("dim", 8 if wide else 7, 0 if wide else curses.A_DIM),
+            ("red", curses.COLOR_RED, 0),
+            ("title", curses.COLOR_CYAN, curses.A_BOLD), ("key", curses.COLOR_YELLOW, curses.A_BOLD),
+            ("ok", curses.COLOR_GREEN, curses.A_BOLD)]
+    for n, (name, fg, extra) in enumerate(defs, 1):
+        try:
+            curses.init_pair(n, fg, bg)
+            S[name] = curses.color_pair(n) | extra
+        except curses.error:
+            S[name] = extra
+    S["norm"] = 0
+    S["head"] = curses.A_BOLD
+    S["p+"], S["p="], S["p-"] = S["add"], S["warn"], S["red"]
+
+
+SEV_STYLE = {4: "err", 3: "stop", 2: "warn", 1: "gray", 0: "dim"}
+
+
+def visible(items, filt, query):
+    out = []
+    for it in items:
+        if filt == 1 and it.sev == 0:
+            continue
+        if filt == 2 and it.sev < 2:
+            continue
+        if query and not any(query in n for n in it.names):
+            continue
+        out.append(it)
+    return out
+
+
+def put(win, y, x, text, attr, maxlen):
+    if maxlen <= 0:
+        return
+    try:
+        win.addnstr(y, x, text, maxlen, attr)
+    except curses.error:
+        pass
+
+
+HEAD = 5   # title, two lines of keys, legend, rule
+HINTS1 = [("↑ ↓", "entry"), ("← →", "scroll"), ("PgUp PgDn", "page"), ("Home End", "top / bottom")]
+HINTS2 = [("[ ]", "warnings"), ("f", "filter"), ("v", "versions"), ("s", "scriptlets"),
+          ("/", "search"), ("r", "reload"), ("q", "quit")]
+
+
+def put_segs(win, y, x, segs, limit):
+    for t, a in segs:
+        if x >= limit:
+            break
+        put(win, y, x, t, a, limit - x)
+        x += len(t)
+    return x
+
+
+def hint_line(win, y, w, hints):
+    segs = [(" ", 0)]
+    for k, d in hints:
+        segs += [(k, S["key"]), (" " + d + "  ", S["dim"])]
+    put_segs(win, y, 0, segs, w - 1)
+
+
+def legend_line(win, y, w):
+    d = S["dim"]
+    segs = [(" ", 0), ("=", S["p="]), (" update  ", d), ("+", S["p+"]), (" install  ", d),
+            ("-", S["p-"]), (" remove", d), ("    ", 0),
+            ("✘", S["err"]), (" error  ", d), ("■", S["stop"]), (" needs you  ", d),
+            ("!", S["warn"]), (" warning  ", d), ("●", S["gray"]), (" updated", d)]
+    put_segs(win, y, 0, segs, w - 1)
+
+
+def ui(stdscr, data, filt):
+    curses.curs_set(0)
+    stdscr.keypad(True)
+    init_styles()
+    st = {"sel": 0, "ltop": 0, "top": 0, "anchor": 0, "filt": filt, "query": "", "ver": True, "script": False}
+    doc, dkey = [], None
+    msg = data.errs[0] if data.errs else ""
+
+    while True:
+        h, w = stdscr.getmaxyx()
+        stdscr.erase()
+        if h < 10 or w < 60:
+            put(stdscr, 0, 0, "terminal too small (need 60x10), q = quit", 0, w - 1)
+            k = stdscr.getch()
+            if k in (ord("q"), 27):
+                return
+            continue
+        rows = h - HEAD - 2
+        lw = min(max(42, w // 3), 48)
+        rw = w - lw - 2
+        vis = visible(data.items, st["filt"], st["query"])
+        st["sel"] = max(0, min(st["sel"], len(vis) - 1))
+        if st["sel"] < st["ltop"]:
+            st["ltop"] = st["sel"]
+        if st["sel"] >= st["ltop"] + rows:
+            st["ltop"] = st["sel"] - rows + 1
+
+        cur = vis[st["sel"]] if vis else None
+        key = (id(cur), rw, st["ver"], st["script"], len(data.items))
+        if key != dkey:
+            if cur:
+                doc = build_doc(cur, rw - 1, data, st["ver"], st["script"])
+            else:
+                doc = [("No entries for this filter (f = change filter, / = clear search)."
+                        + ("  " + "; ".join(data.errs) if data.errs else ""), "dim")]
+            if dkey is None or dkey[0] != key[0]:
+                st["top"] = 0
+            dkey = key
+        maxtop = max(0, len(doc) - rows)
+        st["top"] = max(0, min(st["top"], maxtop))
+
+        # header: same look as upd-config
+        pct = 100 if maxtop == 0 else int(100 * st["top"] / maxtop)
+        put(stdscr, 0, 0, " upd · logs", S["title"], w - 1)
+        put(stdscr, 0, 13, "pacman transactions + upd runs", S["dim"], w - 14)
+        hint_line(stdscr, 1, w, HINTS1)
+        hint_line(stdscr, 2, w, HINTS2)
+        legend_line(stdscr, 3, w)
+        put(stdscr, 4, 0, "─" * lw + "┬" + "─" * max(0, w - lw - 2), S["dim"], w - 1)
+
+        # left list
+        for r in range(rows):
+            i = st["ltop"] + r
+            if i >= len(vis):
+                break
+            y = HEAD + r
+            sel = i == st["sel"]
+            extra = curses.A_REVERSE if sel else 0
+            it = vis[i]
+            put(stdscr, y, 1, "▸" if sel else " ", S["ok"], 1)
+            put(stdscr, y, 3, left_text(it)[0], S[SEV_STYLE[it.sev]], 1)
+            x = put_segs(stdscr, y, 5, [(t, S[sy] | extra) for t, sy in left_segments(it)], lw - 1)
+            if sel and x < lw - 1:
+                put(stdscr, y, x, " " * (lw - 1 - x), extra, lw - 1 - x)
+        for r in range(rows):
+            put(stdscr, HEAD + r, lw, "│", S["dim"], 1)
+
+        # right pane
+        for r in range(rows):
+            i = st["top"] + r
+            if i >= len(doc):
+                break
+            t, sty = doc[i]
+            put(stdscr, HEAD + r, lw + 2, t, S.get(sty, 0), rw - 1)
+
+        # footer: rule + status (counter dim, active filter/search like [modified] in upd-config)
+        put(stdscr, HEAD + rows, 0, "─" * lw + "┴" + "─" * max(0, w - lw - 2), S["dim"], w - 1)
+        segs = [(" %d/%d" % (st["sel"] + 1 if vis else 0, len(vis)), S["dim"])]
+        if st["filt"] != 0:
+            segs.append(("  [filter: %s]" % FILTERS[st["filt"]], S["key"]))
+        if st["query"]:
+            segs.append(("  [search: %s]" % st["query"], S["key"]))
+        segs.append(("  %d%%" % pct, S["dim"]))
+        if msg:
+            segs.append(("  " + msg, S["warn"]))
+        put_segs(stdscr, h - 1, 0, segs, w - 1)
+        stdscr.refresh()
+
+        k = stdscr.getch()
+        msg = ""
+        if k == curses.KEY_RESIZE:
+            dkey = None
+            continue
+        if k in (ord("q"), 27):
+            return
+        elif k == curses.KEY_UP:
+            st["sel"] -= 1
+        elif k == curses.KEY_DOWN:
+            st["sel"] += 1
+        elif k == curses.KEY_PPAGE:
+            st["top"] -= rows - 1
+        elif k == curses.KEY_NPAGE:
+            st["top"] += rows - 1
+        elif k == curses.KEY_HOME:
+            st["top"] = 0
+        elif k == curses.KEY_END:
+            st["top"] = maxtop
+        elif k == curses.KEY_LEFT:
+            st["top"] -= 1
+        elif k == curses.KEY_RIGHT:
+            st["top"] += 1
+        elif k in (ord("["), ord("]")):
+            marks = [i for i, (_, s) in enumerate(doc) if s in ("warn", "err", "stop")]
+            if k == ord("]"):
+                nxt = [i for i in marks if i > st["anchor"]]
+                tgt = nxt[0] if nxt else None
+            else:
+                prv = [i for i in marks if i < st["anchor"]]
+                tgt = prv[-1] if prv else None
+            if tgt is None:
+                msg = "no more warnings in this direction"
+            else:
+                st["anchor"], st["top"] = tgt, tgt
+            continue
+        elif k == ord("f"):
+            st["filt"] = (st["filt"] + 1) % len(FILTERS)
+            st["sel"] = st["ltop"] = 0
+        elif k == ord("v"):
+            st["ver"] = not st["ver"]
+        elif k == ord("s"):
+            st["script"] = not st["script"]
+        elif k == ord("r"):
+            data = Data(DAYS)
+            dkey = None
+            msg = data.errs[0] if data.errs else "reloaded"
+        elif k == ord("/"):
+            put(stdscr, h - 1, 0, " " * (w - 1), 0, w - 1)
+            put(stdscr, h - 1, 0, " package (Enter, empty = clear): ", S["warn"], w - 1)
+            curses.echo()
+            curses.curs_set(1)
+            try:
+                q = stdscr.getstr(h - 1, 34, 40).decode("utf-8", "replace").strip().lower()
+            except curses.error:
+                q = ""
+            curses.noecho()
+            curses.curs_set(0)
+            st["query"] = q
+            st["sel"] = st["ltop"] = 0
+        st["anchor"] = max(0, min(st["top"], maxtop)) if k in (
+            curses.KEY_LEFT, curses.KEY_RIGHT, curses.KEY_PPAGE, curses.KEY_NPAGE,
+            curses.KEY_HOME, curses.KEY_END) else st["anchor"]
+        if k in (curses.KEY_UP, curses.KEY_DOWN):
+            st["anchor"] = 0
+
+
+# ------------------------------------------------------------------ main
+DAYS = 90
+
+
+def main():
+    global DAYS
+    args = sys.argv[1:]
+    dump, filt, color = None, 1, sys.stdout.isatty()
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a in ("-h", "--help"):
+            print(__doc__.strip())
+            return 0
+        if a in ("-V", "--version"):
+            print("upd-logs " + __version__)
+            return 0
+        if a == "--dump":
+            dump = 10
+            if i + 1 < len(args) and args[i + 1].isdigit():
+                i += 1
+                dump = int(args[i])
+        elif a == "--days" and i + 1 < len(args) and args[i + 1].isdigit():
+            i += 1
+            DAYS = int(args[i])
+        elif a == "--all":
+            filt = 0
+        elif a == "--no-color":
+            color = False
+        else:
+            print("upd-logs: unknown argument: " + a, file=sys.stderr)
+            return 2
+        i += 1
+    data = Data(DAYS)
+    if dump is not None:
+        do_dump(data, dump, filt, color)
+        return 0
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        print("upd-logs: needs a terminal (use --dump for plain text)", file=sys.stderr)
+        return 1
+    locale.setlocale(locale.LC_ALL, "")
+    curses.wrapper(ui, data, filt)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

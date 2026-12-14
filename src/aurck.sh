@@ -1,0 +1,431 @@
+# ============================================================ aurck (built in)
+# AUR sanity check + aur-scan security scan, run before every update (as the normal user).
+# It was the separate "aurck" script; now it lives here: "upd --aurck [-v] [package...]" runs it
+# by hand, UPD_AURCK=0 skips it. Needs curl, jq, git (+ aur-scan for the security scan).
+read -r -d '' AURCK_SH <<'AURCKEOF'
+# aurck [-v] [package...]
+#   no arguments: pacman -Qm plus packages installed from chaotic-aur,
+#   minus the built-in and file ignore lists
+#   -v, --versions          also compare versions (installed vs Atoll); off by default,
+#                           because differing versions are normal for AUR packages
+#   ATOLL_CHAOTIC=0         skip the chaotic-aur packages
+#   AURCK_AUR=0             skip the AUR packages (pacman -Qm): only chaotic-aur is checked
+#   ATOLL_CHAOTIC_REPO=x    repo name as shown in "Installed From" (default: chaotic-aur)
+#   ATOLL_JOBS=N            parallel git checks (default: 16)
+#   ATOLL_GIT_TIMEOUT=S     per-package git timeout in seconds (default: 25)
+#   AURCK_SCAN=0            disable the aur-scan security scan
+#   AURCK_ATOLL=0           skip the Atoll mirror check (RPC + git; curl/jq/git not needed)
+#   AURCK_SCAN_BIN=path     aur-scan binary (default: aur-scan)
+#   AURCK_SCAN_JOBS=N       parallel aur-scan runs (default: 16)
+#   AURCK_SCAN_FAIL_ON=lvl  critical|high|medium|low|info (default: high)
+#   AURCK_SCAN_TIMEOUT=S    per-package aur-scan timeout in seconds (default: 90)
+#   NO_COLOR=1              disable colors
+# exit: 0 all fine, 1 problems found, 2 usage/tool/RPC error,
+#       3 nothing wrong found but aur-scan could not reach AUR (packages not scanned)
+set -u
+export LC_ALL=C   # stable pacman field names + consistent sort/comm
+export GIT_TERMINAL_PROMPT=0
+SECONDS=0
+
+BASE="${ATOLL_URL:-https://atoll.seafoam-labs.org}"; BASE="${BASE%/}"
+IGNORE="${ATOLL_IGNORE:-${XDG_CONFIG_HOME:-$HOME/.config}/atoll-check/ignore}"
+CHAOTIC_REPO="${ATOLL_CHAOTIC_REPO:-chaotic-aur}"
+JOBS="${ATOLL_JOBS:-16}"
+SCAN_ON="${AURCK_SCAN:-1}"
+ATOLL_ON="${AURCK_ATOLL:-1}"; [ "$ATOLL_ON" = 0 ] || ATOLL_ON=1
+SCAN_BIN="${AURCK_SCAN_BIN:-aur-scan}"
+SCAN_JOBS="${AURCK_SCAN_JOBS:-16}"
+SCAN_FAIL_ON="${AURCK_SCAN_FAIL_ON:-high}"
+SCAN_TIMEOUT="${AURCK_SCAN_TIMEOUT:-90}"
+VERBOSE="${AURCK_VERBOSE:-0}"
+export BASE SCAN_BIN SCAN_FAIL_ON SCAN_TIMEOUT
+export GIT_TIMEOUT="${ATOLL_GIT_TIMEOUT:-25}"
+RPC_CHUNK=100   # packages per RPC request (keeps the URL short)
+
+die() { echo "aurck: $*" >&2; exit 2; }
+
+# option parsing: -v/--versions, everything else is a package name
+pk=()
+for a in "$@"; do
+  case $a in
+    -v|--versions) VERBOSE=1 ;;
+    *) pk+=("$a") ;;
+  esac
+done
+set -- ${pk[@]+"${pk[@]}"}
+
+# required tools and sane numeric settings, before anything is started
+need="pacman xargs timeout setsid pkill awk sort comm"
+[ "$ATOLL_ON" != 0 ] && need="curl jq git $need"
+for t in $need; do
+  command -v "$t" >/dev/null 2>&1 || die "required tool not found: $t"
+done
+posint() { [[ ${2:-} =~ ^[1-9][0-9]*$ ]] || die "$1 must be a positive integer (got: '${2:-}')"; }
+posint ATOLL_JOBS "$JOBS"
+posint ATOLL_GIT_TIMEOUT "$GIT_TIMEOUT"
+if [ "$SCAN_ON" != 0 ]; then
+  posint AURCK_SCAN_JOBS "$SCAN_JOBS"
+  posint AURCK_SCAN_TIMEOUT "$SCAN_TIMEOUT"
+  case $SCAN_FAIL_ON in
+    critical|high|medium|low|info) ;;
+    *) die "AURCK_SCAN_FAIL_ON must be critical|high|medium|low|info (got: '$SCAN_FAIL_ON')" ;;
+  esac
+fi
+
+if [ "$ATOLL_ON" = 0 ] && [ "$SCAN_ON" = 0 ]; then
+  echo "aurck: the Atoll check and aur-scan are both off in the config: nothing to check."
+  exit 0
+fi
+if [ "${AURCK_AUR:-1}" = 0 ] && [ "${ATOLL_CHAOTIC:-1}" = 0 ] && [ $# -eq 0 ]; then
+  echo "aurck: AUR and chaotic-aur are both off in the config: nothing to check."
+  exit 0
+fi
+
+# packages never worth checking (not in AUR by design)
+BUILTIN_IGNORE=(chaotic-mirrorlist)
+
+# colors only on a terminal and when NO_COLOR is unset
+if { [ -t 1 ] || [ "${AURCK_COLOR:-}" = 1 ]; } && [ -z "${NO_COLOR:-}" ]; then
+  C_OK=$'\e[32m'; C_BAD=$'\e[31m'; C_WARN=$'\e[33m'; C_DIM=$'\e[2m'; C_OFF=$'\e[0m'
+else
+  C_OK=""; C_BAD=""; C_WARN=""; C_DIM=""; C_OFF=""
+fi
+colorize() {
+  if [ -n "$C_OFF" ]; then
+    sed -e "s/\[CRITICAL\]/${C_BAD}&${C_OFF}/" \
+        -e "s/\[HIGH\]/${C_BAD}&${C_OFF}/" \
+        -e "s/\[MEDIUM\]/${C_WARN}&${C_OFF}/"
+  else
+    cat
+  fi
+}
+
+# padn TEXT WIDTH VISIBLE_LEN: TEXT followed by spaces up to WIDTH visible columns
+padn() {
+  local k=$(( $2 - $3 ))
+  [ "$k" -lt 0 ] && k=0
+  printf '%s%*s' "$1" "$k" ""
+}
+
+add_note() { note+="${note:+ }$1"; }
+
+# background jobs run in their own session (setsid), so on exit, error or Ctrl-C the
+# whole tree (xargs, bash, timeout, git, aur-scan) is stopped, not only xargs.
+# (A process group is not enough: timeout moves its command into a group of its own.)
+tmp=$(mktemp -d) || exit 2
+export tmp
+bg_pids=()
+cleanup() {
+  local p
+  for p in ${bg_pids[@]+"${bg_pids[@]}"}; do
+    # repeat: a child forked while the signal is on its way would otherwise escape
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+      pkill -TERM -s "$p" 2>/dev/null || break
+      sleep 0.1
+    done
+    pkill -KILL -s "$p" 2>/dev/null
+  done
+  rm -rf "$tmp"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+# "name<TAB>version" of the packages in a `pacman -Qi` dump that were installed from $CHAOTIC_REPO
+qi_from_repo() {
+  awk -v RS= -F'\n' -v repo="$CHAOTIC_REPO" '{
+    n=""; v=""; r=""
+    for (i=1;i<=NF;i++) { x=$i; sub(/^[^:]*: /,"",x)
+      if ($i ~ /^Name /) n=x
+      else if ($i ~ /^Version /) v=x
+      else if ($i ~ /^Installed From /) r=x }
+    if (r==repo) print n "\t" v }' "$1"
+}
+
+declare -A inst idx srv src
+n_chaotic=0
+if [ $# -gt 0 ]; then
+  for n; do
+    [[ $n =~ ^[A-Za-z0-9@_+][A-Za-z0-9@._+-]*$ ]] || { echo "skipped invalid name: $n" >&2; continue; }
+    inst[$n]=$(pacman -Q -- "$n" 2>/dev/null | awk '{print $2}')
+  done
+
+  # source detection works the same for explicit names: mark the installed ones that came from chaotic-aur
+  if [ "${ATOLL_CHAOTIC:-1}" != 0 ] && [ -n "${inst[*]+x}" ]; then
+    instd=()
+    for n in "${!inst[@]}"; do [ -n "${inst[$n]}" ] && instd+=("$n"); done
+    if [ ${#instd[@]} -gt 0 ]; then
+      mapfile -t cand < <(comm -12 <(printf '%s\n' "${instd[@]}" | sort) <(pacman -Slq "$CHAOTIC_REPO" 2>/dev/null | sort))
+      if [ ${#cand[@]} -gt 0 ]; then
+        pacman -Qi -- "${cand[@]}" > "$tmp/qi" 2>/dev/null
+        while IFS=$'\t' read -r n v; do
+          [ -n "${inst[$n]+x}" ] || continue
+          src[$n]=$CHAOTIC_REPO
+          n_chaotic=$((n_chaotic + 1))
+        done < <(qi_from_repo "$tmp/qi")
+      fi
+    fi
+  fi
+else
+  pats=("${BUILTIN_IGNORE[@]}")
+  [ -f "$IGNORE" ] && mapfile -t -O "${#pats[@]}" pats < <(sed 's/#.*//; s/[[:space:]]//g; /^$/d' "$IGNORE")
+  if [ -n "${UPD_AURCK_IGNORE:-}" ]; then read -ra _extra <<<"$UPD_AURCK_IGNORE"; pats+=("${_extra[@]}"); fi
+  ignored() {
+    local p
+    for p in "${pats[@]}"; do [[ $1 == $p ]] && return 0; done   # glob intentionally unquoted
+    return 1
+  }
+
+  # gather in parallel: foreign packages and chaotic candidates
+  if [ "${AURCK_AUR:-1}" != 0 ]; then
+    pacman -Qm > "$tmp/foreign" 2>/dev/null &
+  else
+    : > "$tmp/foreign"
+  fi
+  if [ "${ATOLL_CHAOTIC:-1}" != 0 ]; then
+    (
+      mapfile -t cand < <(comm -12 <(pacman -Qq | sort) <(pacman -Slq "$CHAOTIC_REPO" 2>/dev/null | sort))
+      [ ${#cand[@]} -gt 0 ] && pacman -Qi -- "${cand[@]}" > "$tmp/qi" 2>/dev/null
+    ) &
+  fi
+  wait
+
+  while read -r n v; do
+    ignored "$n" && continue
+    inst[$n]=$v
+  done < "$tmp/foreign"
+
+  if [ -s "$tmp/qi" ]; then
+    grep -q '^Installed From' "$tmp/qi" \
+      || echo "warning: pacman -Qi has no 'Installed From' field; chaotic packages not detected" >&2
+    while IFS=$'\t' read -r n v; do
+      ignored "$n" && continue
+      inst[$n]=$v; src[$n]=$CHAOTIC_REPO
+      n_chaotic=$((n_chaotic + 1))
+    done < <(qi_from_repo "$tmp/qi")
+  fi
+fi
+# safe emptiness test for an associative array under set -u
+[ -n "${inst[*]+x}" ] || { echo "No packages to check."; exit 0; }
+mapfile -t names < <(printf '%s\n' "${!inst[@]}" | sort)
+printf '%s\n' "${names[@]}" > "$tmp/names"
+
+git_pid=""; : > "$tmp/srv"
+if [ "$ATOLL_ON" != 0 ]; then
+# 2) is the repository served (at least one ref): start now, in the background
+setsid xargs -a "$tmp/names" -P "$JOBS" -I{} bash -c '
+  refs=$(timeout "$GIT_TIMEOUT" git ls-remote "$BASE/$1.git" 2>/dev/null < /dev/null) \
+    && [ -n "$refs" ] && echo "$1 1" || echo "$1 0"' _ {} > "$tmp/srv" &
+git_pid=$!
+bg_pids+=("$git_pid")
+fi
+
+# 4) aur-scan security scan of the SAME list (all packages at once, in the background)
+scan_pid=""
+if [ "$SCAN_ON" != 0 ]; then
+  if command -v "$SCAN_BIN" >/dev/null 2>&1; then
+    mkdir -p "$tmp/scan"
+    setsid xargs -a "$tmp/names" -P "$SCAN_JOBS" -I{} bash -c '
+      timeout "$SCAN_TIMEOUT" "$SCAN_BIN" check --no-deps --no-confirm \
+        --fail-on "$SCAN_FAIL_ON" "$1" > "$tmp/scan/$1.out" 2>&1 < /dev/null
+      echo "$?" > "$tmp/scan/$1.rc"' _ {} &
+    scan_pid=$!
+    bg_pids+=("$scan_pid")
+  else
+    echo "warning: '$SCAN_BIN' not found; security scan skipped (AURCK_SCAN=0 silences this)" >&2
+    SCAN_ON=0
+  fi
+fi
+
+# 1) index (RPC) in chunks, validated; git and aur-scan keep running meanwhile
+: > "$tmp/idx"
+for ((off = 0; ATOLL_ON && off < ${#names[@]}; off += RPC_CHUNK)); do
+  args=(); for n in "${names[@]:off:RPC_CHUNK}"; do args+=(--data-urlencode "arg[]=$n"); done
+  out=$(curl -gfsS -m 20 -G "$BASE/rpc" -d v=5 -d type=info "${args[@]}") \
+    || die "RPC request failed ($BASE/rpc)"
+  err=$(jq -r 'if (.results | type) == "array" then empty else (.error // "no results array in the response") end' <<<"$out" 2>&1) \
+    || die "malformed RPC response: ${err:-not JSON}"
+  [ -z "$err" ] || die "RPC error: $err"
+  jq -r '.results[] | "\(.Name)\t\(.Version)"' <<<"$out" >> "$tmp/idx" \
+    || die "malformed RPC response (could not read results)"
+done
+while IFS=$'\t' read -r n v; do idx[$n]=$v; done < "$tmp/idx"
+
+[ -n "$git_pid" ] && wait "$git_pid"
+while read -r n s; do srv[$n]=$s; done < "$tmp/srv"
+[ -n "$scan_pid" ] && wait "$scan_pid"
+bg_pids=()
+
+# 3) results: one table row per package, problems first
+src_short=${CHAOTIC_REPO%%-*}
+wn=7; wf=${#src_short}; [ "$wf" -lt 4 ] && wf=4; wa=10
+for n in "${names[@]}"; do [ "${#n}" -gt "$wn" ] && wn=${#n}; done
+
+bad=0; n_diff=0; n_unscanned=0; scan_failed=(); net_failed=(); rows=()
+for n in "${names[@]}"; do
+  note=""
+  [ -z "${inst[$n]}" ] && add_note "(not installed)"
+
+  if [ -n "${src[$n]:-}" ]; then frm=$src_short
+  elif [ -z "${inst[$n]}" ]; then frm="-"
+  else frm=aur; fi
+
+  prob=0
+  if [ "$ATOLL_ON" = 0 ]; then
+    at_c=$C_DIM; at_t="-"; at_v=${#at_t}
+  elif [ -z "${idx[$n]:-}" ]; then
+    at_c=$C_BAD; at_t="missing"; at_v=${#at_t}; prob=1
+    pacman -Si -- "$n" &>/dev/null && add_note "(in pacman repos, not AUR)"
+  elif [ "${srv[$n]:-0}" != 1 ]; then
+    at_c=$C_BAD; at_t="no content"; at_v=${#at_t}; prob=1
+    add_note "-> $BASE/package/$n"
+  elif [ "$VERBOSE" != 0 ] && [ -n "${inst[$n]}" ] && [ "${idx[$n]}" != "${inst[$n]}" ]; then
+    at_c=$C_WARN; at_t="≠ ver"; at_v=5; n_diff=$((n_diff + 1))
+    add_note "installed ${inst[$n]}, Atoll ${idx[$n]}"
+  else
+    at_c=$C_OK; at_t="ok"; at_v=${#at_t}
+  fi
+
+  sc_t="-"; sc_c=""; sc_bad=0; sc_net=0
+  if [ "$SCAN_ON" != 0 ]; then
+    rc=$(cat "$tmp/scan/$n.rc" 2>/dev/null); rc=${rc:-?}
+    case $rc in
+      0)   sc_t="ok"; sc_c=$C_OK ;;
+      124) sc_t="TIMEOUT"; sc_c=$C_BAD; sc_bad=1; scan_failed+=("$n") ;;
+      *)
+        # the scanner could not reach AUR: not a finding about the package, so keep it apart
+        if grep -qiE 'network error|error sending request' "$tmp/scan/$n.out" 2>/dev/null; then
+          sc_t="no net"; sc_c=$C_WARN; sc_net=1; net_failed+=("$n")
+        else
+          sc_t="FAIL($rc)"; sc_c=$C_BAD; sc_bad=1; scan_failed+=("$n")
+        fi ;;
+    esac
+  fi
+
+  [ "$sc_bad" -eq 1 ] && prob=1
+  if [ "$prob" -eq 1 ]; then
+    bad=$((bad + 1)); mc=$C_BAD; mark="✘"; nc=$C_BAD; prio=0
+  elif [ "$sc_net" -eq 1 ]; then
+    n_unscanned=$((n_unscanned + 1)); mc=$C_WARN; mark="?"; nc=""; prio=1
+  else
+    mc=$C_OK; mark="✔"; nc=""; prio=2
+  fi
+
+  line=" ${mc}${mark}${C_OFF} $(padn "${nc}${n}${C_OFF}" "$wn" "${#n}")"
+  line+="  $(padn "$frm" "$wf" "${#frm}")"
+  line+="  $(padn "${at_c}${at_t}${C_OFF}" "$wa" "$at_v")"
+  if [ "$SCAN_ON" != 0 ]; then
+    if [ -n "$note" ]; then
+      line+="  $(padn "${sc_c}${sc_t}${C_OFF}" 9 "${#sc_t}")"
+    else
+      line+="  ${sc_c}${sc_t}${C_OFF}"
+    fi
+  fi
+  [ -n "$note" ] && line+="  ${C_DIM}${note}${C_OFF}"
+  rows+=("${prio}${n}"$'\t'"$line")
+done
+
+# header, then problems first, each group alphabetical
+hdr=$(printf '   %-*s  %-*s  %-*s' "$wn" PACKAGE "$wf" FROM "$wa" ATOLL)
+[ "$SCAN_ON" != 0 ] && hdr+="  SCAN"
+printf '%s%s%s\n' "$C_DIM" "$hdr" "$C_OFF"
+printf '%s\n' "${rows[@]}" | sort -t $'\t' -k1,1 | cut -f2-
+
+# aur-scan could not reach AUR: say it once, not once per package
+if [ "${#net_failed[@]}" -gt 0 ]; then
+  host=$(grep -ohE 'https?://[^/ )]+' "$tmp/scan/${net_failed[0]}.out" 2>/dev/null | head -1)
+  host=${host#*://}; host=${host:-AUR}
+  [ "${#net_failed[@]}" -eq 1 ] && pl="package" || pl="packages"
+  printf '\n%saur-scan: cannot reach %s - %d %s not scanned%s\n' \
+    "$C_WARN" "$host" "${#net_failed[@]}" "$pl" "$C_OFF"
+  printf '%s  retry later, or AURCK_SCAN=0 to skip the scan%s\n' "$C_DIM" "$C_OFF"
+fi
+
+# aur-scan output for packages that did not pass
+for n in ${scan_failed[@]+"${scan_failed[@]}"}; do
+  printf '\n%s--- aur-scan: %s ---%s\n' "$C_BAD" "$n" "$C_OFF"
+  sed 's/^/  /' "$tmp/scan/$n.out" 2>/dev/null | colorize
+done
+
+# footer
+total=${#names[@]}
+[ "$total" -eq 1 ] && foot="1 package" || foot="$total packages"
+[ "$n_chaotic" -gt 0 ] && foot+=" ($n_chaotic chaotic)"
+foot+=" · $((total - bad - n_unscanned)) OK · "
+if [ "$bad" -eq 0 ]; then
+  foot+="0 problems"
+else
+  [ "$bad" -eq 1 ] && pw="problem" || pw="problems"
+  foot+="${C_BAD}${bad} ${pw}${C_OFF}"
+fi
+[ "$n_diff" -gt 0 ] && foot+=" · $n_diff differ from Atoll"
+if [ "$SCAN_ON" != 0 ]; then
+  foot+=" · aur-scan ×$SCAN_JOBS"
+  [ "${#net_failed[@]}" -gt 0 ] && foot+=" (${C_WARN}${#net_failed[@]} not scanned${C_OFF})"
+else
+  foot+=" · aur-scan off"
+fi
+[ "$ATOLL_ON" = 0 ] && foot+=" · atoll off"
+foot+=" · ${SECONDS}s"
+printf '\n%s\n' "$foot"
+[ "$bad" -eq 0 ] || exit 1
+[ "$n_unscanned" -eq 0 ] || exit 3
+exit 0
+AURCKEOF
+
+# ---- the parts around the check, shared by upd and upd-root (upd-config does not need them)
+
+aurck_ignore_value() { local i; i=$(idx_of ck.ignore); [ "$i" -ge 0 ] && printf '%s' "${V[i]}"; return 0; }
+
+# yes/no item of the config -> 1/0 for the AUR check (missing item = on; aur.enable also needs aur.master)
+aurck_flag() { local i; [ "$1" = aur.enable ] && [ "$(aur_master)" = no ] && { echo 0; return; }; i=$(idx_of "$1"); if [ "$i" -ge 0 ]; then mode_val "$i"; [ "$MV" = no ] && { echo 0; return; }; fi; echo 1; }
+
+# is there anything for the check to look at? (AUR and chaotic-aur both off = no)
+aurck_wanted() { [ "$(aurck_flag aur.enable)" = 1 ] || [ "$(aurck_flag ck.chaotic)" = 1 ]; }
+
+# the first tool the check needs and cannot find (empty = all there)
+aurck_missing() {
+  local t need="curl jq git"
+  [ "$(aurck_flag ck.atoll)" = 0 ] && need=""
+  for t in $need; do
+    command -v "$t" >/dev/null 2>&1 || { printf '%s' "$t"; return 0; }
+  done
+  return 0
+}
+
+# the check as the normal user; the ignore list and switches come from the root-owned config.
+# As root (service, sudo upd) it runs in a fresh empty HOME with a clean environment: none of your
+# dotfiles (~/.gitconfig, ~/.curlrc, ...) can bend it, and it works under ProtectHome=yes.
+run_aurck() {
+  local ig sc at ch au home rc
+  ig=$(aurck_ignore_value); sc=$(aurck_flag ck.scan); at=$(aurck_flag ck.atoll); ch=$(aurck_flag ck.chaotic); au=$(aurck_flag aur.enable)
+  if [ "$(id -u)" = 0 ] && [ -n "$RUSER" ]; then
+    home=$(mktemp -d) || return 2
+    chown -- "$RUSER:" "$home" && chmod 700 -- "$home" || { rm -rf -- "$home"; return 2; }
+    runuser -u "$RUSER" -- env -i PATH="$PATH" HOME="$home" USER="$RUSER" LOGNAME="$RUSER" \
+      UPD_AURCK_IGNORE="$ig" ATOLL_IGNORE=/dev/null AURCK_SCAN="$sc" AURCK_ATOLL="$at" ATOLL_CHAOTIC="$ch" AURCK_AUR="$au" \
+      AURCK_COLOR="${AURCK_COLOR:-}" bash -c "$AURCK_SH" aurck "$@"
+    rc=$?
+    rm -rf -- "$home"
+    return $rc
+  fi
+  as_user env UPD_AURCK_IGNORE="$ig" ATOLL_IGNORE=/dev/null AURCK_SCAN="$sc" AURCK_ATOLL="$at" ATOLL_CHAOTIC="$ch" AURCK_AUR="$au" \
+    AURCK_COLOR="${AURCK_COLOR:-}" bash -c "$AURCK_SH" aurck "$@"
+}
+
+# run the check and judge it. Sets AURCK_RC, AURCK_OUT (colors kept), AURCK_BAD (names that failed) and
+# AURCK_HOLD (what held_back must hold back: names, "*" = every chaotic-aur package, "" = nothing).
+# Returns 0 = check passed.
+aurck_verdict() {
+  AURCK_OUT=$(run_aurck 2>&1); AURCK_RC=$?
+  AURCK_BAD=""; AURCK_HOLD=""; AURCK_INFRA=0
+  # warnings of a passing check (for example "aur-scan not found, scan skipped") must not vanish
+  AURCK_WARN=$(printf '%s\n' "$AURCK_OUT" | sed 's/\x1b\[[0-9;]*m//g' | grep -a '^warning:' | head -n 3 | paste -sd';' -)
+  [ "$AURCK_RC" = 0 ] && return 0
+  AURCK_BAD=$(printf '%s\n' "$AURCK_OUT" | sed 's/\x1b\[[0-9;]*m//g' | grep -aE '^ (✘|\?) ' | awk '{print $2}' | grep -aE '^[A-Za-z0-9@_+][A-Za-z0-9@._+-]*$' | tr '\n' ' ')
+  # exit 2/3 or no package named = the check itself failed (no verdict about any package): AURCK_INFRA=1
+  if [ "$AURCK_RC" = 2 ] || [ "$AURCK_RC" = 3 ] || [ -z "${AURCK_BAD// }" ]; then AURCK_HOLD='*'; AURCK_INFRA=1; else AURCK_HOLD=$AURCK_BAD; fi
+  # chaotic-aur not checked on purpose: a failed check must not hold all of it back
+  [ "$AURCK_HOLD" = '*' ] && [ "$(aurck_flag ck.chaotic)" = 0 ] && { AURCK_HOLD=""; AURCK_INFRA=0; }
+  return 1
+}

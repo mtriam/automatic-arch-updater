@@ -1,0 +1,36 @@
+# tests/config.sh - sourced by tests/run.sh: config_text -> file -> load_config round trip
+
+conf_trusted() { return 0; }   # the real check wants a root-owned file; this test writes into a temp dir
+CONF="$TMPD/etc/upd.conf"; mkdir -p "$TMPD/etc"
+
+reset_catalog() { K=(); S=(); L=(); D=(); T=(); DOM=(); IDS=(); TI=(); DE=(); V=(); VS=(); HAVE=(); load_catalog; }
+snap() { local i out=""; for ((i = 0; i < ${#K[@]}; i++)); do out+="${K[i]}=${V[i]}|${VS[i]}"$'\n'; done; printf '%s' "$out"; }
+setv() { local i; i=$(idx_of "$1"); V[i]=$2; [ $# -lt 3 ] || VS[i]=$3; }
+getv() { local i; i=$(idx_of "$1"); printf '%s|%s' "${V[i]}" "${VS[i]}"; }
+
+reset_catalog
+setv au.news ask skip; setv pm.install ask yes; setv au.reboot ask yes; setv au.pacnew ask stop
+setv au.services smart stop; setv hm.none ask stop; setv pr.review yy; setv opt.hm yes; setv aur.master yes
+setv ck.ignore "foo-git lib32-*"; setv ab.allow "bar-* baz"; setv ab.cooldown 7; setv svc.every 30m
+setv au.keep "foo.service bar-*"
+before=$(snap)
+config_text > "$CONF"
+reset_catalog; load_config
+eq "config round trip: every value and every service value survives" "$before" "$(snap)"
+if grep -qx "# upd-config-version: $CONFIG_VERSION" "$CONF"; then ok; else bad "config: version header" "# upd-config-version: $CONFIG_VERSION" "missing"; fi
+eq "config: version read back" "$CONFIG_VERSION" "$CONF_VERSION"
+eq "config: nothing is new in a freshly written file" 0 "${#CONF_NEW[@]}"
+
+# a key that the file does not mention (an option added after the file was written)
+awk -F'\t' '/^#/ || $NF != "au.cache"' "$CONF" > "$CONF.2" && mv -f "$CONF.2" "$CONF"
+reset_catalog; load_config
+eq "config: a missing key is reported as new" "au.cache" "${CONF_NEW[*]}"
+eq "config: a missing key keeps its default" "yes|" "$(getv au.cache)"
+
+# invalid values and unsafe text never get in (later lines win, so they replace the valid ones above)
+printf '%s\t%s\n' bogus pm.install bogus pm.install@service 9x ab.cooldown 1h30m svc.every 'a$(x) b' ck.ignore >> "$CONF"
+reset_catalog; load_config
+eq "config: invalid yes/no value -> default" "yes|" "$(getv pm.install)"
+eq "config: invalid cooldown -> default" "3|" "$(getv ab.cooldown)"
+eq "config: invalid interval -> default" "1h|" "$(getv svc.every)"
+eq "config: unsafe list entries are dropped" "b|" "$(getv ck.ignore)"

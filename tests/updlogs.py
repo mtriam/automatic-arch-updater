@@ -1,0 +1,136 @@
+#!/usr/bin/env python3
+# tests/updlogs.py - tests of the pure parts of src/upd-logs (run by tests/run.sh from the repository root)
+import datetime as dt
+import importlib.machinery
+import importlib.util
+import os
+import sys
+import tempfile
+from types import SimpleNamespace as NS
+
+loader = importlib.machinery.SourceFileLoader("updlogs", "src/upd-logs")
+spec = importlib.util.spec_from_loader("updlogs", loader)
+m = importlib.util.module_from_spec(spec)
+loader.exec_module(m)
+
+fails = 0
+
+
+def eq(name, want, got):
+    global fails
+    if want != got:
+        fails += 1
+        print("FAIL: %s\n  expected: %r\n  actual:   %r" % (name, want, got))
+
+
+eq("classify ignored warning", "dim", m.classify("==> WARNING: Possibly missing firmware for module x"))
+eq("classify ERROR marker", "err", m.classify("==> ERROR: boom"))
+eq("classify error:", "err", m.classify("error: failed to commit"))
+eq("classify cross", "err", m.classify("foo \u274c bar"))
+eq("classify stop", "stop", m.classify("\u26d4 upd --auto: stopped"))
+eq("classify warning:", "warn", m.classify("warning: something"))
+eq("classify warning sign", "warn", m.classify("\u26a0 x"))
+eq("classify progress", "dim", m.classify("(1/3) upgrading foo"))
+eq("classify success", "add", m.classify("\u2705 Update completed"))
+eq("classify nothing", None, m.classify("hello"))
+
+eq("clean_log", ["a", "red", "last"], m.clean_log("a\r\n\x1b[31mred\x1b[0m\n\n   \nspawn /x --core\nlast\r"))
+eq("clean_log progress", ["100%"], m.clean_log("10%\r50%\r100%"))
+eq("clean_log C1 control", ["ab"], m.clean_log("a\x9bb"))
+eq("parse_ts", dt.datetime(2025, 1, 2, 3, 4, 0), m.parse_ts("2025-01-02", "03:04"))
+eq("LG_RE ok", True, bool(m.LG_RE.match("upd-20250101-120000-123.log")))
+eq("LG_RE rejects ../", False, bool(m.LG_RE.match("../upd-20250101-120000-123.log")))
+eq("LG_RE rejects a path", False, bool(m.LG_RE.match("keep/upd-20250101-120000-123.log")))
+
+
+def run(rc=0, warn=0, repo=0, aur=0, fp=0, mode="service", start=None, ts=None):
+    return NS(rc=rc, warn=warn, repo=repo, aur=aur, fp=fp, mode=mode, start=start, ts=ts, stop="", lg="x", dir="")
+
+
+eq("run_sev failed", 4, m.run_sev(run(rc=1)))
+eq("run_sev stopped", 3, m.run_sev(run(rc=3)))
+eq("run_sev rc 2", 2, m.run_sev(run(rc=2)))
+eq("run_sev warnings", 2, m.run_sev(run(warn=1)))
+eq("run_sev updated", 1, m.run_sev(run(repo=1)))
+eq("run_sev nothing", 0, m.run_sev(run()))
+eq("run_info changes", ("repo2 fp1", "add"), m.run_info([run(repo=2, fp=1)]))
+eq("run_info failed", ("failed", "err"), m.run_info([run(rc=1)]))
+eq("run_info stopped", ("needs you", "stop"), m.run_info([run(rc=3)]))
+eq("run_info nothing", ("no change", "dim"), m.run_info([run()]))
+eq("tag empty", "", m.tag_of(NS(runs=[])))
+eq("tag manual", "manual", m.tag_of(NS(runs=[run(mode="manual")])))
+eq("tag service", "service", m.tag_of(NS(runs=[run(mode="service"), run(mode="agent")])))
+eq("tag mixed", "mixed", m.tag_of(NS(runs=[run(mode="manual"), run(mode="service")])))
+
+# ---- parse_pacman: a completed transaction with warnings, one that never completed, a plain one
+FIXTURE = """[2026-01-01T10:00:00+0100] [PACMAN] Running 'pacman -Syu'
+[2026-01-01T10:00:01+0100] [ALPM] transaction started
+[2026-01-01T10:00:02+0100] [ALPM] upgraded foo (1.0-1 -> 1.1-1)
+[2026-01-01T10:00:02+0100] [ALPM] installed bar (2.0-1)
+[2026-01-01T10:00:02+0100] [ALPM] warning: /etc/foo installed as /etc/foo.pacnew
+[2026-01-01T10:00:03+0100] [ALPM-SCRIPTLET] ==> WARNING: something odd
+[2026-01-01T10:00:04+0100] [ALPM] transaction completed
+[2026-01-02T10:00:00+0100] [PACMAN] Running 'pacman -R baz'
+[2026-01-02T10:00:01+0100] [ALPM] transaction started
+[2026-01-02T10:00:02+0100] [ALPM] removed baz (1.0-1)
+[2026-01-03T10:00:00+0100] [PACMAN] Running 'pacman -Syu'
+[2026-01-03T10:00:01+0100] [ALPM] transaction started
+[2026-01-03T10:00:02+0100] [ALPM] upgraded qux (1-1 -> 2-1)
+[2026-01-03T10:00:03+0100] [ALPM] transaction completed
+"""
+with tempfile.TemporaryDirectory() as d:
+    path = os.path.join(d, "pacman.log")
+    with open(path, "w") as f:
+        f.write(FIXTURE)
+    txs, err = m.parse_pacman(path)
+    eq("parse_pacman: no error", None, err)
+    eq("parse_pacman: three transactions", 3, len(txs))
+    eq("parse_pacman: command", "pacman -Syu", txs[0].cmd)
+    eq("parse_pacman: counts (+ = -)", (1, 1, 0), txs[0].counts())
+    eq("parse_pacman: warnings (err, warn)", (0, 2), txs[0].problems())
+    eq("parse_pacman: completed", True, txs[0].done)
+    eq("parse_pacman: interrupted one is failed", True, txs[1].failed)
+    eq("parse_pacman: removal counted", (0, 0, 1), txs[1].counts())
+    eq("parse_pacman: plain one is fine", (0, 0), txs[2].problems())
+    eq("parse_pacman: missing file", ([], "pacman.log: missing"), m.parse_pacman(os.path.join(d, "nope")))
+
+# ---- group_runs / build_items: service + agent of one round are one entry, matched to the transaction by time
+t0 = dt.datetime(2026, 1, 1, 10, 0, 0)
+s = dt.timedelta(seconds=1)
+svc = run(repo=1, start=t0, ts=t0 + 30 * s)
+agent = run(rc=2, mode="agent", start=t0 + 40 * s, ts=t0 + 60 * s)
+svc2 = run(rc=3, start=t0 + 3600 * s, ts=t0 + 3630 * s)
+man = run(mode="manual", start=t0 - 3600 * s, ts=t0 - 3570 * s)
+eq("group_runs: service + agent merge, others stay apart", 3, len(m.group_runs([svc, agent, svc2, man])))
+tx = m.Tx(t0 + 10 * s, "pacman -Syu")
+tx.pk = [("=", "foo", "1 -> 2")]
+tx.done = True
+items = m.build_items([tx], [svc, agent, svc2, man])
+eq("build_items: newest first, severities", [3, 2, 0], [i.sev for i in items])
+eq("build_items: the transaction got both runs", 2, len(items[1].runs))
+eq("build_items: the tag of that entry", "service", m.tag_of(items[1]))
+tx2 = m.Tx(t0, "pacman -S x")
+tx2.pk = [("+", "x", "1")]
+tx2.notes = [("warn", "warning: x")]
+eq("build_items: a warning in pacman.log makes the entry yellow", 2, m.build_items([tx2], [])[0].sev)
+
+# ---- runs without a history line (still going, or killed)
+with tempfile.TemporaryDirectory() as d:
+    fresh_n, old_n, done_n = "upd-20260101-100000-11.log", "upd-20260101-090000-10.log", "upd-20260101-080000-9.log"
+    for n_ in (fresh_n, old_n, done_n):
+        with open(os.path.join(d, n_), "w") as f:
+            f.write("x")
+    t_ = (dt.datetime.now() - dt.timedelta(hours=2)).timestamp()
+    for n_ in (old_n, done_n):
+        os.utime(os.path.join(d, n_), (t_, t_))
+    got = {r.lg: r for r in m.unrecorded_runs([d], {(d, done_n)})}
+    eq("unrecorded_runs: a recorded log is skipped", sorted([fresh_n, old_n]), sorted(got))
+    eq("unrecorded_runs: fresh = running", (True, False), (got[fresh_n].running, got[fresh_n].unfinished))
+    eq("unrecorded_runs: old = unfinished", (False, True), (got[old_n].running, got[old_n].unfinished))
+    eq("unrecorded_runs: mode", "manual", got[fresh_n].mode)
+    eq("run_sev running", 1, m.run_sev(got[fresh_n]))
+    eq("run_sev unfinished", 2, m.run_sev(got[old_n]))
+    eq("run_info running", ("running...", "warn"), m.run_info([got[fresh_n]]))
+    eq("run_info unfinished", ("unfinished", "warn"), m.run_info([got[old_n]]))
+
+sys.exit(1 if fails else 0)

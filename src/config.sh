@@ -1,0 +1,1099 @@
+# src/config.sh
+# the menu of upd-config: four tabs (General, Service, Manual, Advanced)
+
+ky() { printf '%s%s%s' "$YEL$B" "$1" "$R"; }
+
+# fit STRING MAX -> $FIT: STRING cut to MAX visible columns (color codes are free)
+fit() {
+  local s=$1 max=$2 p=$1 pre rest ch out="" vis=0 i=0 n=${#1} esc
+  while [[ $p == *$'\e['* ]]; do
+    pre=${p%%$'\e['*}; rest=${p#*$'\e['}; rest=${rest#*m}; p=$pre$rest
+  done
+  if [ "${#p}" -le "$max" ]; then FIT=$s; return; fi
+  while [ "$i" -lt "$n" ]; do
+    ch=${s:i:1}
+    if [ "$ch" = $'\e' ]; then
+      esc=$ch; i=$((i + 1))
+      while [ "$i" -lt "$n" ]; do
+        ch=${s:i:1}; esc+=$ch; i=$((i + 1))
+        [ "$ch" = m ] && break
+      done
+      out+=$esc; continue
+    fi
+    [ "$vis" -ge $((max - 1)) ] && break
+    out+=$ch; vis=$((vis + 1)); i=$((i + 1))
+  done
+  FIT=$out…$R
+}
+
+# pill_v VALUE [dim] -> PV (no subshell: the menu draws many of these per frame)
+pill_v() {
+  local c=''
+  case "$1" in
+    yes|go) c=$GRN ;; no) c=$RED ;; ask|stop|warn) c=$YEL ;; hold|yy|yh|smart) c=$CYN ;; skip|all) c=$BLU ;;
+  esac
+  if [ "${2:-0}" = 1 ]; then printf -v PV '%s‹ %-5s ›%s' "$DIM" "$1" "$R"; return 0; fi
+  printf -v PV '%s‹ %-5s ›%s' "$c$B" "$1" "$R"
+}
+
+# ====================================================================== tabs
+TAB_IDS=(general service manual advanced)
+declare -A TAB_TITLE=([general]=General [service]=Service [manual]=Manual [advanced]=Advanced)
+declare -A TAB_HINT=(
+  [general]="shared by the service and manual runs"
+  [service]="background service: what it does and answers unattended"
+  [manual]="what upd answers when you run it yourself"
+  [advanced]="rare questions, one value for both modes"
+)
+TAB_SECS_general="service mirrors aur check display"
+TAB_SECS_service="run mirrors update questions cleanup autobuild"
+TAB_SECS_manual="update mirrors questions cleanup aur"
+TAB_SECS_advanced="rare"
+declare -A SECKEYS=(
+  [general.service]="svc.enable"
+  [general.check]="ck.chaotic ck.atoll ck.scan ck.ignore"
+  [general.mirrors]="opt.hm"
+  [general.aur]="aur.master"
+  [service.mirrors]="hm.partial hm.none hm.api"
+  [manual.mirrors]="hm.partial hm.none hm.api"
+  [general.display]="opt.squeeze opt.summary"
+  [service.run]="svc.every aur.enable fp.update"
+  [service.update]="au.news pm.install au.services au.keep au.reboot"
+  [service.questions]="pm.pgp pm.replace pm.remove pm.delete pm.provider"
+  [service.cleanup]="au.orphans au.cache au.pacnew au.flatpak"
+  [service.autobuild]="ab.enable ab.allow ab.vcs ab.cooldown ab.deps"
+  [manual.update]="au.update au.news pm.install au.services au.keep au.reboot fp.update"
+  [manual.questions]="pm.pgp pm.replace pm.remove pm.delete pm.provider"
+  [manual.cleanup]="au.orphans au.cache au.pacnew au.flatpak"
+  [manual.aur]="aur.enable pr.review pr.accept"
+)
+
+TABID=general
+TABLIST=(general manual advanced)
+declare -A TCUR=() TTOP=()           # cursor / scroll position remembered per tab
+declare -A RWC=() OPTC=() STC=()     # caches: risk warning (by index), option lists, section titles
+declare -a SD=()                     # recommended SERVICE value of split items
+declare -a RBC=() RCC=()             # risk bar / color per level
+RULE=""; RULEW=0; RHDR_OK=0; SKIP=0; ROWS=24; COLS=80; LASTSIZE=""; KL1=""; KL2=""; TB=""
+
+# ====================================================================== risk
+# Every option has a risk level that depends on its VALUE: 0 safe, 1 low, 2 medium, 3 high.
+# "ask" is safe (the service stops and waits for you). The overall level is the MAXIMUM over all
+# shown options, not an average: one red option must not be diluted by many safe ones.
+RISK_LABEL=(safe low medium high)
+RISK=0; RCOL=""; RBAR=""; RLAB=""; RT=(0 0 0 0); RTMAX=0
+RHDR=""; RVL=""; RREASON=""
+
+# ============================================================ manual / service columns
+COL=0   # 1 while the Service tab is shown, else 0
+# what is suggested for the service (only a hint in the menu; the default is "same as manual")
+declare -A SSUG=([au.news]=stop [pm.install]=yes [au.pacnew]=no [au.orphans]=no [au.services]=skip [au.flatpak]=no [au.reboot]=warn
+                 [pm.pgp]=stop [pm.replace]=stop [pm.remove]=stop [pm.delete]=stop [pm.provider]=stop [au.cache]=yes
+                 [fp.update]=yes [aur.enable]=yes
+                 [hm.partial]=warn [hm.none]=stop [hm.api]=warn)
+
+# is the menu on the service column of a split item?
+on_service() { [ "${COL:-0}" = 1 ] && is_split "$1"; }
+
+# colv IDX -> CV: the value shown in the current column
+colv() {
+  if [ "${COL:-0}" = 1 ] && [ -n "${VS[$1]-}" ] && is_split "$1"; then CV=${VS[$1]}; else CV=${V[$1]}; fi
+}
+
+# recv IDX -> RV: the recommended value in the current column
+recv() {
+  if on_service "$1"; then RV=${SD[$1]:-${D[$1]}}; else RV=${D[$1]}; fi
+}
+
+# rowpill IDX [dim] -> PV: the label of the row: pill of the value, or the number of entries of a text item
+rowpill() {
+  local i=$1 a=() l
+  if [ "${T[i]}" = text ]; then
+    read -ra a <<<"${V[i]}"
+    if [ "${#a[@]}" -eq 0 ]; then l=none; else l=${#a[@]}; fi
+    case "${K[i]}" in svc.every|ab.cooldown) l=${V[i]} ;; esac
+    printf -v PV '%s‹ %-5s ›%s' "$CYN$B" "$l" "$R"
+  else
+    colv "$i"; pill_v "$CV" "${2:-0}"
+  fi
+}
+
+# opts_arr IDX -> OPT: allowed values in the current column (cached)
+opts_arr() {
+  local key="$1|${COL:-0}"
+  if [ -z "${OPTC[$key]+x}" ]; then
+    if on_service "$1"; then OPTC[$key]=$(sopts_of "$1"); else OPTC[$key]=$(opts_of "$1"); fi
+  fi
+  read -ra OPT <<<"${OPTC[$key]}"
+}
+
+# 0 = at least one built-in protected service is missing from the list $1
+keep_missing() {
+  local p; local -a have=() def=()
+  read -ra have <<<"$1"; read -ra def <<<"$SERVICES_KEEP_DEFAULT"
+  for p in "${def[@]}"; do
+    [[ " ${have[*]} " == *" $p "* ]] || return 0
+  done
+  return 1
+}
+
+# risk_of IDX [VALUE] -> RISK (VALUE defaults to the service value of a split item, else the normal one)
+risk_of() {
+  local i=$1 v k abi ab=yes svc=0 sci
+  if [ $# -ge 2 ]; then v=$2; [ "${COL:-0}" = 1 ] && svc=1
+  elif [ -n "${VS[i]-}" ]; then v=${VS[i]}; svc=1
+  else v=${V[i]}; fi
+  k=${K[i]}; RISK=0
+  if [ "$k" = au.keep ]; then if keep_missing "$v"; then RISK=1; fi; return 0; fi
+  case "$k" in
+    ab.allow|ab.vcs|ab.cooldown|ab.deps)   # without auto-build these lists do nothing
+      abi=${KIDX[ab.enable]-}
+      [ -n "$abi" ] && ab=${V[abi]}
+      [ "$ab" = yes ] || return 0 ;;
+  esac
+  case "$k:$v" in
+    au.services:all) if [ "$svc" = 1 ]; then RISK=3; else RISK=1; fi; return 0 ;;
+    au.reboot:yes)   if [ "$svc" = 1 ]; then RISK=3; else RISK=2; fi; return 0 ;;
+  esac
+  case "$k:$v" in
+    ab.cooldown:*)
+      if [[ $v =~ ^[0-9]+$ ]] && [ "$v" -lt 3 ]; then RISK=1; fi ;;
+    ab.enable:yes)
+      # aur-scan checks the exact commit before it is built: one level lower while the scan is on
+      RISK=3; sci=${KIDX[ck.scan]-}
+      if [ -n "$sci" ] && [ "${V[sci]}" = yes ]; then RISK=2; fi ;;
+    ab.vcs:?*|ck.scan:no|ck.chaotic:no|pm.pgp:yes|pm.hold:yes|pm.conflict:yes)
+      RISK=3 ;;
+    ab.allow:?*|ab.deps:yes|au.news:skip|pm.install:yes|pm.replace:yes|pm.remove:yes|au.orphans:yes|pm.delete:yes|pm.ignore:yes|ck.atoll:no|pr.review:yy|au.reboot:yes|x.*:yes|x.*:no|hm.none:go)
+      RISK=2 ;;
+    fp.update:yes|au.services:all|au.services:smart|opt.hm:yes|pm.skip:yes|ck.ignore:?*|hm.partial:go|hm.api:go|hm.none:warn)
+      RISK=1 ;;
+  esac
+  return 0
+}
+
+# risk_set LEVEL -> RCOL, RLAB, RBAR (dot for safe, otherwise bars; the shape carries the level too,
+# so it still reads with NO_COLOR). Cached per level.
+risk_set() {
+  local l=$1 j b
+  RLAB=${RISK_LABEL[l]}
+  if [ -z "${RBC[l]+x}" ]; then
+    case "$l" in 1) RCC[l]=$BLU ;; 2) RCC[l]=$YEL ;; 3) RCC[l]=$RED ;; *) RCC[l]=$DIM ;; esac
+    if [ "$l" -eq 0 ]; then
+      RBC[l]="${DIM}·  ${R}"
+    else
+      b=${RCC[l]}$B
+      for ((j = 1; j <= 3; j++)); do
+        if [ "$j" -le "$l" ]; then b+="▮"; else b+="▯"; fi
+      done
+      RBC[l]=$b$R
+    fi
+  fi
+  RCOL=${RCC[l]}; RBAR=${RBC[l]}
+}
+
+# counts of the shown options per level (RT[0..3]) and the highest level (RTMAX)
+risk_totals() {
+  local i
+  RT=(0 0 0 0); RTMAX=0
+  for ((i = 0; i < ${#K[@]}; i++)); do
+    item_shown "$i" || continue
+    case "${K[i]}" in pr.*|x.paru.*) continue ;; esac   # paru questions: manual runs only, the service never asks them
+    risk_of "$i"
+    RT[RISK]=$((RT[RISK] + 1))
+    [ "$RISK" -gt "$RTMAX" ] && RTMAX=$RISK
+  done
+  return 0
+}
+
+# the overall line (RHDR)
+risk_header() {
+  local p="" l
+  if [ "$F_SVC" != yes ]; then
+    RHDR=" Auto-answer risk: ${DIM}n/a - the service is off (General tab: Service enabled)${R}"
+    return 0
+  fi
+  risk_totals
+  for l in 3 2 1; do
+    [ "${RT[l]}" -gt 0 ] || continue
+    risk_set "$l"
+    p+="${p:+ · }${RCOL}${RT[l]} ${RISK_LABEL[l]}${R}"
+  done
+  p+="${p:+ · }${DIM}${RT[0]} safe${R}"
+  risk_set "$RTMAX"
+  RHDR=" Auto-answer risk: ${RBAR} ${RCOL}${B}${RLAB^^}${R}   ${p}   ${DIM}(service profile)${R}"
+}
+
+# one line: the risk of every value of item $1 (the current one in bold) -> RVL
+risk_values_line() {
+  local i=$1 cur="" j out="" b=""
+  local -a labs=() vals=()
+  if [ "${T[i]}" = text ]; then
+    case "${K[i]}" in
+      svc.every)   labs=(any); vals=(1h); cur=any ;;
+      ab.cooldown) labs=("0-2 days" "3+ days"); vals=(0 3)
+                   if [[ ${V[i]} =~ ^[0-9]+$ ]] && [ "${V[i]}" -lt 3 ]; then cur="0-2 days"; else cur="3+ days"; fi ;;
+      au.keep)     labs=("all kept" "some removed"); vals=("$SERVICES_KEEP_DEFAULT" "x")
+                   if keep_missing "${V[i]}"; then cur="some removed"; else cur="all kept"; fi ;;
+      *)           labs=(empty entries); vals=("" x)
+                   if [ -z "${V[i]}" ]; then cur=empty; else cur=entries; fi ;;
+    esac
+  else
+    opts_arr "$i"; labs=("${OPT[@]}"); vals=("${OPT[@]}")
+    colv "$i"; cur=$CV
+  fi
+  for ((j = 0; j < ${#labs[@]}; j++)); do
+    risk_of "$i" "${vals[j]}"; risk_set "$RISK"
+    b=""; [ "${labs[j]}" = "$cur" ] && b=$B
+    out+="${out:+   }${b}${labs[j]}${R} ${RBAR} ${RCOL}${RLAB}${R}"
+  done
+  RVL="  ${DIM}Risk by value:${R}  $out"
+}
+
+# why it is risky (text of the risky value); empty = nothing to say
+risk_warning() {
+  case "$1" in
+    pm.install)  echo "yes = the service installs updates without you reading the package list" ;;
+    pm.pgp)      echo "a wrong key lets attackers sign malicious packages. yes = imports ANY key unattended" ;;
+    pm.replace)  echo "yes = an installed package is replaced by another one unattended" ;;
+    pm.remove)   echo "yes = pacman removes packages unattended (needed when orphans = yes)" ;;
+    pm.hold)     echo "yes = removes system-critical (HoldPkg) packages unattended: can BREAK the system" ;;
+    pm.ignore)   echo "yes = overrides your own IgnorePkg rule unattended" ;;
+    pm.conflict) echo "yes = removes an installed package unattended to resolve the conflict" ;;
+    pm.delete)   echo "yes = deletes the corrupted file unattended; the cause (disk, mirror) stays unknown" ;;
+    pm.skip)     echo "yes = packages that cannot be upgraded safely are left out of the upgrade unattended" ;;
+    au.orphans)  echo "yes = orphans and their dependencies are removed unattended" ;;
+    au.reboot)   echo "yes = the computer reboots after a kernel update (service: 60 s countdown, can be cancelled)" ;;
+    au.news)     echo "skip = news are not read: updates go on even if a news item needs manual steps first" ;;
+    au.services) echo "all = every service on old code is restarted, also display manager and network (can log you out)" ;;
+    au.keep)     echo "a name removed from this list may be restarted by smart: display manager, login, network, ssh" ;;
+    fp.update)   echo "yes = Flatpak apps are updated unattended" ;;
+    opt.hm)      echo "yes = upd changes the mirror lists (#UH#) as root before and after the update" ;;
+    ck.scan)     echo "no = AUR / chaotic-aur packages are NOT security-scanned before the update" ;;
+    ck.atoll)    echo "no = the Atoll mirror check is skipped: nobody checks the package still exists there" ;;
+    ck.chaotic)  echo "no = chaotic-aur packages are NOT checked and never held back by the AUR check" ;;
+    ck.ignore)   echo "listed packages are neither checked against Atoll nor scanned with aur-scan" ;;
+    pr.review)   echo "yy = the review is printed without the pager and accepted automatically: you do not read it" ;;
+    ab.enable)   echo "yes = the service builds and installs AUR updates as root WITHOUT your review of the build files" ;;
+    ab.allow)    echo "every listed package may be built and installed unattended: list only what you trust" ;;
+    ab.vcs)      echo "-git packages are built from the upstream HEAD with no review at all: list only projects you trust" ;;
+    ab.deps)     echo "yes = the service installs repo packages a build file asks for, as root, unreviewed" ;;
+    ab.cooldown) echo "a short cooldown leaves little time for others to notice a bad AUR update" ;;
+    hm.partial)  echo "go/warn = update goes on although some mirror lists could not be made safe" ;;
+    hm.none)     echo "go/warn = update goes on with no verified mirror for the affected repositories" ;;
+    hm.api)      echo "go/warn = the update goes on without a mirror check because the status could not be downloaded" ;;
+    x.*)         echo "rare question you do not know: yes/no answers it blindly. Safe choice: ask" ;;
+  esac
+}
+
+# the 3 risk lines under the description: appended to PANE (values, reason, mitigation)
+pane_risk() {
+  local i=$1 k w note="" abi ab=yes lvl
+  k=${K[i]}
+  risk_values_line "$i"
+  colv "$i"; risk_of "$i" "$CV"; lvl=$RISK
+  risk_set "$lvl"
+  if [ -z "${RWC[$i]+x}" ]; then RWC[$i]=$(risk_warning "$k"); fi
+  w=${RWC[$i]}
+  if [ "$k" = ab.enable ] && [ "$lvl" = 2 ]; then
+    w="yes = the service builds and installs AUR updates as root WITHOUT your review (aur-scan checks the commit)"
+  fi
+  if [ "$lvl" -gt 0 ]; then
+    RREASON="  ${RCOL}${B}RISK ${RLAB^^}:${R} ${RCOL}${w}${R}"
+  else
+    RREASON="  ${DIM}Risk: none with this value${w:+  ·  watch out: $w}${R}"
+  fi
+  case "$k" in
+    ab.allow|ab.vcs|ab.cooldown)
+      abi=${KIDX[ab.enable]-}
+      [ -n "$abi" ] && ab=${V[abi]}
+      [ "$ab" = yes ] || note="Note: no effect while \"Auto-build AUR updates\" is no" ;;
+  esac
+  if [ -z "$note" ]; then
+    case "$k" in
+      ab.deps)   note="Only repo packages (pacman -S --asdeps, your Install-the-packages rule applies); make dependencies stay installed and show up as orphans" ;;
+      ab.enable) note="Mitigation: refused on new maintainer, new source host, new or changed .install, cooldown, aur-scan finding; no network while compiling. Only the host of a source is compared, not its path: a new repository on the same host passes (cooldown and aur-scan are the other gates)" ;;
+      ab.allow)  note="Mitigation: only updates of installed packages, never new ones; same gates as auto-build" ;;
+      ab.vcs)    note="Mitigation: https git sources only, cooldown from the newest upstream commit; scan and baseline cover only the PKGBUILD" ;;
+      ck.ignore) note="Mitigation: the baseline, maintainer, source-host, .install and cooldown gates of auto-build still apply" ;;
+      au.pacnew)  note="Service: stop (the pacdiff merge needs you); only no lets the run go on" ;;
+      pm.install) note="Service: stop ends the run before the install and notifies you; yes installs unattended" ;;
+      au.orphans) note="yes (manual or service) also sets Allow removing packages = yes in the same column" ;;
+      aur.enable) note="Separate values: AUR can be on in manual runs (paru, review) and off in the service; counts only while AUR support (General) is yes" ;;
+    esac
+  fi
+  PANE+=("$RVL" "$RREASON" "${note:+  ${DIM}${note}${R}}")
+}
+
+# ====================================================================== tabs: layout and rows
+# section titles (cached): key = "<tab>.<section>"
+section_title() {
+  case "$1" in
+    general.service)   echo "service   (turn it on to get the Service tab)" ;;
+    general.check)     echo "package check (AUR / chaotic-aur)   (before every update; service and manual)" ;;
+    general.mirrors)   echo "mirrors" ;;
+    general.aur)       echo "AUR   (master switch for both modes: no = no AUR at all, in the service and in manual runs)" ;;
+    general.display)   echo "output   (how a run looks)" ;;
+    service.run)       echo "run   (how the background service works)" ;;
+    service.update)    echo "update   (what the service answers during an update)" ;;
+    service.questions) echo "questions from pacman   (what the service answers when pacman asks)" ;;
+    service.cleanup)   echo "cleanup   (after the update: orphans, cache, pacnew, Flatpak)" ;;
+    service.autobuild) echo "AUR auto-build   (the service builds allowlisted AUR updates itself)" ;;
+    manual.update)     echo "update   (what an update run does when you run upd)" ;;
+    manual.questions)  echo "questions from pacman   (what upd answers when pacman asks)" ;;
+    manual.cleanup)    echo "cleanup   (after the update: orphans, cache, pacnew, Flatpak)" ;;
+    manual.aur)        echo "AUR   (paru in manual runs; AUR updates here is for manual runs only)" ;;
+    service.mirrors)   echo "mirror check   (what the service does when hm finds a problem)" ;;
+    manual.mirrors)    echo "mirror check   (what upd does when hm finds a problem)" ;;
+    advanced.rare)     echo "rarely seen questions   (one value for both modes; safe to ignore)" ;;
+    *)                 echo "$1" ;;
+  esac
+}
+sec_title() { [ -n "${STC[$1]+x}" ] || STC[$1]=$(section_title "$1"); ST=${STC[$1]}; }
+
+declare -A KIDX=()
+F_AM=yes; F_AURM=yes; F_AURS=yes; F_CHA=yes; F_AB=no; F_SVC=yes; F_HM=no; F_SM=no
+RONLY=0   # 1 = the menu shows only options that carry risk (key !)
+
+# reads the switches that decide what is shown and indexes the items by key
+set_flags() {
+  local i
+  F_AM=yes; F_AURM=yes; F_AURS=yes; F_CHA=yes; F_AB=no; F_SVC=yes; F_HM=no; F_SM=no; KIDX=()
+  for ((i = 0; i < ${#K[@]}; i++)); do
+    [[ ${K[i]} == x.* ]] && continue
+    KIDX["${K[i]}"]=$i
+    case "${K[i]}" in
+      aur.master) F_AM=${V[i]} ;;
+      aur.enable) if [ "$(aur_master)" = yes ]; then F_AURM=${V[i]}; F_AURS=${VS[i]:-${V[i]}}; else F_AURM=no; F_AURS=no; fi ;;
+      ck.chaotic) F_CHA=${V[i]} ;;
+      ab.enable)  F_AB=${V[i]} ;;
+      svc.enable) F_SVC=${V[i]} ;;
+      opt.hm)     F_HM=${V[i]} ;;
+      au.services) if [ "${V[i]}" = smart ] || [ "${VS[i]-}" = smart ]; then F_SM=yes; fi ;;
+    esac
+  done
+  return 0
+}
+
+# AUR off in a mode hides the AUR items of that mode. The package check items stay while AUR or chaotic-aur is on.
+item_shown() {
+  case "${K[$1]}" in
+    au.keep)         [ "$F_SM" = yes ] ;;
+    aur.enable)      [ "$F_AM" = yes ] ;;
+    hm.*)            [ "$F_HM" = yes ] ;;
+    ab.enable)       [ "$F_SVC" = yes ] && [ "$F_AURS" = yes ] ;;
+    ab.*)            [ "$F_SVC" = yes ] && [ "$F_AURS" = yes ] && [ "$F_AB" = yes ] ;;
+    pr.*|x.paru.*)   [ "$F_AURM" = yes ] ;;
+    ck.atoll|ck.scan|ck.ignore)
+                     [ "$F_AURM" = yes ] || { [ "$F_SVC" = yes ] && [ "$F_AURS" = yes ]; } || [ "$F_CHA" = yes ] ;;
+    *) return 0 ;;
+  esac
+}
+
+# shown in the menu: item_shown, and with "risks only" (!) also a risk above safe (in the current column)
+item_visible() {
+  item_shown "$1" || return 1
+  if [ "${RONLY:-0}" = 1 ]; then
+    colv "$1"; risk_of "$1" "$CV"
+    [ "$RISK" -ge 1 ] || return 1
+  fi
+  return 0
+}
+
+# rows of the current tab: RTYPE h (section header, RREF "<tab>.<section>") / i (item, RREF index)
+build_rows() {
+  RTYPE=(); RREF=(); ITEMROWS=()
+  local sec k i var first=1
+  local -a ids=()
+  if [ "$TABID" = service ]; then COL=1; else COL=0; fi
+  set_flags
+  if [ "$TABID" = advanced ]; then
+    for ((i = 0; i < ${#K[@]}; i++)); do
+      [ "${L[i]}" = a ] && item_visible "$i" || continue
+      if [ "$first" = 1 ]; then RTYPE+=(h); RREF+=("advanced.rare"); first=0; fi
+      ITEMROWS+=("${#RTYPE[@]}"); RTYPE+=(i); RREF+=("$i")
+    done
+    return 0
+  fi
+  var=TAB_SECS_$TABID
+  for sec in ${!var}; do
+    ids=()
+    for k in ${SECKEYS["$TABID.$sec"]-}; do
+      i=${KIDX[$k]-}; [ -n "$i" ] || continue
+      item_visible "$i" || continue
+      ids+=("$i")
+    done
+    [ "${#ids[@]}" -gt 0 ] || continue
+    RTYPE+=(h); RREF+=("$TABID.$sec")
+    for i in "${ids[@]}"; do
+      ITEMROWS+=("${#RTYPE[@]}"); RTYPE+=(i); RREF+=("$i")
+    done
+  done
+  return 0
+}
+
+tabs_visible() {
+  TABLIST=(general)
+  [ "$F_SVC" = yes ] && TABLIST+=(service)
+  TABLIST+=(manual advanced)
+  return 0
+}
+
+tabbar() {
+  local t i
+  TB=""
+  for ((i = 0; i < ${#TABLIST[@]}; i++)); do
+    t=${TABLIST[i]}
+    if [ "$t" = "$TABID" ]; then TB+="${REV}${B} ${TAB_TITLE[$t]} ${R} "; else TB+="${DIM} ${TAB_TITLE[$t]} ${R} "; fi
+  done
+}
+
+# switch to tab $1 (cursor and scroll of the tab you leave are remembered)
+tab_set() {
+  local new=$1 n
+  [ "$new" = "$TABID" ] && return 0
+  TCUR[$TABID]=$CUR; TTOP[$TABID]=$TOP
+  TABID=$new
+  build_rows
+  if [ "${#ITEMROWS[@]}" -eq 0 ] && [ "$RONLY" = 1 ]; then
+    RONLY=0; build_rows; MSG="${DIM}no option on this tab carries risk: showing all${R}"
+  fi
+  CUR=${TCUR[$TABID]:-0}; TOP=${TTOP[$TABID]:-0}
+  n=${#ITEMROWS[@]}
+  [ "$CUR" -ge "$n" ] && CUR=$((n - 1))
+  [ "$CUR" -lt 0 ] && CUR=0
+  return 0
+}
+
+tab_step() { # +1 / -1
+  local n=${#TABLIST[@]} p=0 j
+  for ((j = 0; j < n; j++)); do [ "${TABLIST[j]}" = "$TABID" ] && p=$j; done
+  tab_set "${TABLIST[$(((p + $1 + n) % n))]}"
+}
+
+tab_goto() { # 1-based position among the visible tabs
+  local p=$(($1 - 1))
+  if [ "$p" -ge 0 ] && [ "$p" -lt "${#TABLIST[@]}" ]; then tab_set "${TABLIST[p]}"; fi
+  return 0
+}
+
+# ====================================================================== drawing
+# pure bash word wrap: wrap_to WIDTH TEXT -> WL
+wrap_to() {
+  local w=$1 line="" word
+  local -a words=()
+  WL=()
+  read -ra words <<<"$2"
+  for word in "${words[@]}"; do
+    if [ -z "$line" ]; then line=$word
+    elif [ $((${#line} + 1 + ${#word})) -le "$w" ]; then line+=" $word"
+    else WL+=("$line"); line=$word; fi
+  done
+  [ -n "$line" ] && WL+=("$line")
+  return 0
+}
+
+# list_summary IDX -> LS: short form of a text item (first entries, then "+N more")
+list_summary() {
+  local i=$1 a=() n max=4 noun=entries
+  case "${K[i]}" in svc.every|ab.cooldown) LS=${V[i]:-(none)}; return 0 ;; esac
+  read -ra a <<<"${V[i]}"; n=${#a[@]}
+  if [ "$n" -eq 0 ]; then LS="(none)"; return 0; fi
+  case "${K[i]}" in au.keep) noun=services ;; ab.allow|ab.vcs|ck.ignore) noun=entries ;; esac
+  if [ "${K[i]}" = au.keep ] && [ "${V[i]}" = "$SERVICES_KEEP_DEFAULT" ]; then
+    LS="the built-in list ($n services)"; return 0
+  fi
+  if [ "$n" -gt "$max" ]; then
+    LS="$n $noun: ${a[*]:0:max} … (+$((n - max)) more, Enter = edit)"
+  else
+    LS="$n $noun: ${a[*]}"
+  fi
+}
+
+pane_lines() { # idx cols
+  local i=$1 w=$(($2 - 4)) txt l n=0 first rd sg="" room
+  local maxd=5; [[ "${K[$1]}" = pr.review || "${K[$1]}" = au.pacnew ]] && maxd=4
+  PANE=("${B}${TI[i]}${R}")
+  if is_split "$i"; then
+    if [ "$COL" = 1 ]; then
+      PANE[0]+="  ${CYN}${B}service${R}${DIM}  (what the background service answers; the Manual tab has its own value)${R}"
+    else
+      PANE[0]+="  ${CYN}${B}manual${R}${DIM}  (what upd answers when you run it; the Service tab has its own value)${R}"
+    fi
+  fi
+  txt=${DE[i]}
+  [ -n "$txt" ] || txt="No description yet. This question comes from the ${DOM[i]} translation file and is rarely seen. If you do not know what it does, leave it on \"ask\": then you decide every time it appears."
+  wrap_to "$w" "$txt"
+  for l in "${WL[@]:0:maxd}"; do PANE+=("  $l"); n=$((n + 1)); done
+  [ "${#WL[@]}" -gt "$maxd" ] && PANE[maxd]="${PANE[maxd]} …"
+  while [ "$n" -lt "$maxd" ]; do PANE+=(""); n=$((n + 1)); done
+  first=${IDS[i]%%;;*}
+  recv "$i"; rd=$RV
+  [ "${K[i]}" != au.keep ] || rd="the built-in list"
+  on_service "$i" && sg="   Service: suggested ${SSUG[${K[i]}]-}"
+  room=$((w - 22 - ${#rd} - ${#sg}))
+  [ "$room" -lt 8 ] && room=8
+  [ "${#first}" -gt "$room" ] && first="${first:0:$((room - 1))}…"
+  PANE+=("${DIM}  Recommended: ${rd}${sg}   Question: \"${first}\"${R}")
+  if [[ ${K[i]} == hm.* ]]; then
+    if on_service "$i"; then
+      PANE+=("  ${GRN}${B}g${R} go on, note in the log   ${YEL}${B}W${R} go on + warning   ${RED}${B}S${R} stop: the service stops and notifies you")
+    else
+      PANE+=("  ${GRN}${B}g${R} go on, note in the log   ${YEL}${B}W${R} go on + warning   ${YEL}${B}a${R} you decide   ${RED}${B}S${R} do not start")
+    fi
+    PANE+=("  Applies whenever hm reports this outcome (original hm: no per-repository check)")
+  elif [ "${T[i]}" = opt ]; then
+    PANE+=("  ${GRN}${B}yes${R} on   ${RED}${B}no${R} off   (an option of upd, not a question)")
+    PANE+=("")
+  elif [ "${T[i]}" = text ]; then
+    list_summary "$i"; PANE+=("  Current: $LS")
+    if [ "${K[i]}" = svc.every ]; then
+      PANE+=("  ${YEL}${B}← →${R} common values   ${YEL}${B}Enter${R} type any (90s, 30m, 2h, 1d)   ${YEL}${B}r${R} back to 1h")
+    else
+      if [ "${K[i]}" = au.keep ]; then
+        PANE+=("  ${YEL}${B}Enter${R} edit the list (delete names, add your own)   ${YEL}${B}r${R} back to the built-in list")
+      else
+        PANE+=("  ${YEL}${B}Enter${R} edit the list   ${YEL}${B}r${R} clear")
+      fi
+    fi
+  elif [ "${T[i]}" = list ]; then
+    if on_service "$i"; then PANE+=("  ${YEL}${B}stop${R} the service stops and notifies you   ${BLU}${B}skip${R} the service presses Enter (nothing chosen)"); else PANE+=("  ${YEL}${B}ask${R} you choose   ${BLU}${B}skip${R} upd presses Enter (you choose nothing)"); fi
+    if [ "${K[i]}" = au.services ]; then PANE+=("  ${RED}${B}all${R} restart every service (also display manager, network)   ${CYN}${B}smart${R} (m) only harmless ones"); else PANE+=(""); fi
+  else
+    if [ "${K[i]}" = au.update ]; then PANE+=("  ${GRN}${B}yes${R} goes on at once   ${YEL}${B}ask${R} you confirm (manual runs only; the service always goes on)"); elif [ "${K[i]}" = pr.review ]; then PANE+=("  ${RED}${B}no${R} aborts the whole upgrade (paru stops)"); elif [ "${K[i]}" = au.reboot ] && on_service "$i"; then PANE+=("  ${YEL}${B}warn${R} (W) the service only notifies you   ${RED}${B}yes${R} restarts by itself: buttons Restart now / Postpone / Cancel, then 60 s"); elif [ "${K[i]}" = pm.install ] && on_service "$i"; then PANE+=("  ${GRN}${B}yes${R} installs without asking   ${YEL}${B}stop${R} the service stops before the install and notifies you (you answer in upd)"); elif [ "${K[i]}" = au.pacnew ] && on_service "$i"; then PANE+=("  ${YEL}${B}stop${R} the service stops and notifies you (pacdiff needs you)   ${RED}${B}no${R} skips the pacnew files"); elif on_service "$i"; then PANE+=("  ${GRN}${B}yes${R} answers yes   ${RED}${B}no${R} answers no   ${YEL}${B}stop${R} the service stops and notifies you (you answer in upd)"); else PANE+=("  ${GRN}${B}yes${R} answers yes   ${RED}${B}no${R} answers no   ${YEL}${B}ask${R} you type the answer"); fi
+    if [[ $HOLD_KEYS == *" ${K[i]} "* ]]; then
+      PANE+=("  ${GRN}${B}yes${R} you answer the review question and read it in the pager (manual runs only; Ctrl-] = back)")
+      if [ "${K[i]}" = pr.review ]; then PANE+=("  ${CYN}${B}yy${R}   yes + accept: review is printed (pager off), upd accepts the changes"); fi
+    else
+      PANE+=("")
+    fi
+  fi
+}
+
+declare -A KLC=()
+# line 1 depends on the row: only the keys that work for it, with full names. Line 2 is fixed.
+build_keylines() { # [idx]
+  local i=${1:-} key o k out=""
+  [ -n "$KL2" ] || KL2=" $(ky 'Tab/S-Tab') ${DIM}tab${R}  $(ky Enter) ${DIM}next${R}  $(ky w) ${DIM}save & quit${R}  $(ky q) ${DIM}quit${R}  $(ky R) ${DIM}reset all${R}  $(ky '!') ${DIM}risks only${R}"
+  key="$i|${COL:-0}"
+  if [ -n "${KLC[$key]+x}" ]; then KL1=${KLC[$key]}; return 0; fi
+  if [ -z "$i" ]; then
+    KL1=" $(ky '↑ ↓') ${DIM}move${R}  $(ky '← →') ${DIM}change${R}  $(ky r) ${DIM}recommended${R}"
+  elif [ "${T[i]}" = text ]; then
+    if [ "${K[i]}" = svc.every ]; then
+      KL1=" $(ky '↑ ↓') ${DIM}move${R}  $(ky '← →') ${DIM}common values${R}  $(ky Enter) ${DIM}type any${R}  $(ky r) ${DIM}recommended${R}"
+    else
+      KL1=" $(ky '↑ ↓') ${DIM}move${R}  $(ky Enter) ${DIM}edit${R}  $(ky r) ${DIM}reset${R}"
+    fi
+  else
+    opts_arr "$i"
+    for o in "${OPT[@]}"; do
+      case "$o" in
+        yes) k=y ;; no) k=n ;; ask) k=a ;; yy) k=Y ;; skip) k=e ;; all) k=A ;;
+        go) k=g ;; warn) k=W ;; smart) k=m ;; stop) k=S ;; *) continue ;;
+      esac
+      out+="${out:+  }$(ky "$k") ${DIM}$o${R}"
+    done
+    KL1=" $(ky '↑ ↓') ${DIM}move${R}  $(ky '← →') ${DIM}change${R}  ${DIM}set:${R} $out  $(ky r) ${DIM}recommended${R}"
+  fi
+  KLC[$key]=$KL1
+}
+
+# layout: 5 header lines (title+tabs, 2 key lines, risk line, rule) + list + rule + 12 pane lines + status = rows
+render() {
+  local vp nrows crow idx r tw line out maxw plain rest mk pv l
+  vp=$((ROWS - 19)); [ "$vp" -lt 5 ] && vp=5
+  nrows=${#RTYPE[@]}
+  crow=${ITEMROWS[CUR]}
+  if [ "$TABID" = service ]; then COL=1; else COL=0; fi
+
+  if [ "$crow" -lt "$TOP" ]; then
+    TOP=$crow
+    [ "$crow" -gt 0 ] && [ "${RTYPE[crow - 1]}" = h ] && TOP=$((crow - 1))
+  fi
+  [ "$crow" -ge $((TOP + vp)) ] && TOP=$((crow - vp + 1))
+  [ "$TOP" -lt 0 ] && TOP=0
+
+  maxw=$((COLS - 1))
+  if [ "$ROWS" -lt 24 ] || [ "$COLS" -lt 50 ]; then
+    printf '\e[H\e[J%s' "Terminal too small (need at least 50x24, now ${COLS}x${ROWS}). Enlarge it, or press q."
+    return
+  fi
+  if [ "$RULEW" != "$maxw" ]; then printf -v RULE '%*s' "$maxw" ''; RULE=${RULE// /─}; RULEW=$maxw; fi
+  tw=$((COLS - 34)); [ "$tw" -lt 20 ] && tw=20
+
+  tabbar
+  build_keylines "${RREF[crow]}"
+  line="${B}${CYN} upd · configuration${R}  ${TB}"
+  fit "$line" "$maxw"; out=$FIT$'\e[K\n'
+  fit "$KL1" "$maxw"; out+=$FIT$'\e[K\n'
+  fit "$KL2" "$maxw"; out+=$FIT$'\e[K\n'
+  if [ "$RHDR_OK" != 1 ]; then risk_header; RHDR_OK=1; fi
+  fit "$RHDR" "$maxw"; out+=$FIT$'\e[K\n'
+  plain="   answer      risk  ${TAB_HINT[$TABID]}"
+  rest=$((maxw - ${#plain})); [ "$rest" -lt 0 ] && rest=0
+  out+="${DIM}${plain}${RULE:0:rest}${R}"$'\e[K\n'
+
+  for ((r = TOP; r < TOP + vp; r++)); do
+    if [ "$r" -ge "$nrows" ]; then out+=$'\e[K\n'; continue; fi
+    case "${RTYPE[r]}" in
+      h) sec_title "${RREF[r]}"
+         line="${B}${CYN}  ── ${ST} ──${R}"; fit "$line" "$maxw"; out+=$FIT$'\e[K\n' ;;
+      i)
+        idx=${RREF[r]}
+        line=${TI[idx]:0:tw}
+        rowpill "$idx" 0; pv=$PV
+        colv "$idx"; recv "$idx"
+        mk=" "; [ "$CV" != "$RV" ] && mk="${YEL}*${R}"
+        risk_of "$idx" "$CV"; risk_set "$RISK"
+        if [ "$r" = "$crow" ]; then
+          line=" ${GRN}${B}▸${R} ${pv} ${mk} ${RBAR} ${REV} ${line} ${R}"
+        else
+          line="   ${pv} ${mk} ${RBAR}  ${line}"
+        fi
+        fit "$line" "$maxw"; out+=$FIT$'\e[K\n'
+        ;;
+    esac
+  done
+
+  out+="${DIM}${RULE}${R}"$'\e[K\n'
+  pane_lines "${RREF[crow]}" "$COLS"
+  if [ "${K[${RREF[crow]}]}" = au.pacnew ] && [ "$COL" != 1 ]; then PANE[6]="  ${YEL}${B}ask${R} you type the answer (y + Enter), then you keep the keyboard"; PANE[7]="  ${GRN}${B}yes${R} upd answers yes, then you keep the keyboard   ${RED}${B}no${R} answers no"; PANE[8]="  Ctrl-] = back to automatic mode"; fi
+  pane_risk "${RREF[crow]}"
+  for l in "${PANE[@]}"; do fit "$l" "$maxw"; out+=$FIT$'\e[K\n'; done
+  line="${DIM} $((CUR + 1))/${#ITEMROWS[@]}${R}"
+  [ "$DIRTY" = 1 ] && line+="  ${YEL}${B}[modified]${R}"
+  [ "${RONLY:-0}" = 1 ] && line+="  ${CYN}${B}[risks only]${R}"
+  [ -n "$MSG" ] && line+="  ${MSG}"
+  fit "$line" "$maxw"; out+=$FIT$'\e[K'
+  printf '\e[H%s\e[J' "$out"
+}
+
+# ====================================================================== input
+# window size (one fork, only at start and on resize)
+term_size() {
+  local s
+  s=$(stty size 2>/dev/null)
+  ROWS=${s% *}; COLS=${s#* }
+  [[ $ROWS =~ ^[0-9]+$ ]] || ROWS=24
+  [[ $COLS =~ ^[0-9]+$ ]] || COLS=80
+  LASTSIZE=$s
+}
+
+# is more input waiting? (then the frame is not drawn: fast key repeat no longer lags behind)
+key_pending() { read -t 0 2>/dev/null; }
+
+read_key() {
+  local k r r2 rc cur
+  KEY=""
+  while :; do
+    IFS= read -rsn1 -t 0.3 k; rc=$?
+    [ "$rc" -eq 0 ] && break
+    [ "$rc" -gt 128 ] || return 1
+    # idle: redraw when the window size changed
+    cur=$(stty size 2>/dev/null)
+    if [ "$cur" != "$LASTSIZE" ]; then term_size; KEY=__resize; return 0; fi
+  done
+  if [ "$k" = $'\e' ]; then
+    r=""; IFS= read -rsn2 -t 0.05 r || true
+    k+=$r
+    case "$r" in "["[0-9]) IFS= read -rsn1 -t 0.05 r2 || true; k+=$r2 ;; esac
+  fi
+  KEY=$k
+}
+
+cycle() { # idx direction
+  if [ "${K[$1]}" = svc.every ]; then interval_cycle "$1" "$2"; return 0; fi
+  [ "${T[$1]}" = text ] && return 0
+  local i=$1 d=$2 o=() n cur=0 j cv new
+  if on_service "$i"; then read -ra o <<<"$(sopts_of "$i")"; else read -ra o <<<"$(opts_of "$i")"; fi
+  cv=${V[i]}
+  if on_service "$i"; then cv=${VS[i]:-${V[i]}}; fi
+  n=${#o[@]}
+  for ((j = 0; j < n; j++)); do [ "${o[j]}" = "$cv" ] && cur=$j; done
+  new=${o[$(((cur + d + n) % n))]}; DIRTY=1; CHG=1
+  if on_service "$i"; then VS[i]=$new; else V[i]=$new; fi
+}
+
+set_val() { # idx value
+  [ "${T[$1]}" = text ] && return 0
+  local o opts
+  if on_service "$1"; then
+    [ "$2" = ask ] && set -- "$1" stop
+    opts=$(sopts_of "$1")
+  else
+    opts=$(opts_of "$1")
+  fi
+  for o in $opts; do
+    if on_service "$1"; then
+      [ "$o" = "$2" ] && { VS[$1]=$2; DIRTY=1; CHG=1; return; }
+    else
+      [ "$o" = "$2" ] && { V[$1]=$2; DIRTY=1; CHG=1; return; }
+    fi
+  done
+  case "$2" in
+    hold) MSG="${YEL}hold is only for questions that open a pager or tool (AUR review, pacnew)${R}" ;;
+    skip) MSG="${YEL}skip is only for list questions (news, services, choices)${R}" ;;
+    *)    MSG="${YEL}$2 is not available for this question${R}" ;;
+  esac
+}
+
+tui_restore() { tput rmcup 2>/dev/null; tput cnorm 2>/dev/null; }
+
+# rebuild the rows and stay on item $1 ("i<idx>") when it is still shown (else on the first one).
+# "risks only" with nothing risky left on the tab is switched off again.
+rebuild_cur() {
+  local old=$1 n
+  build_rows
+  if [ "${#ITEMROWS[@]}" -eq 0 ]; then
+    RONLY=0; build_rows; MSG="${DIM}no option carries risk${R}"
+  fi
+  CUR=0
+  for ((n = 0; n < ${#ITEMROWS[@]}; n++)); do
+    [ "${RTYPE[${ITEMROWS[n]}]}${RREF[${ITEMROWS[n]}]}" = "$old" ] && CUR=$n
+  done
+  TOP=0
+}
+
+# pr.accept follows pr.review (arg = previous pr.review value):
+# yy -> yes, no -> no, hold -> ask
+sync_accept() {
+  local ri ai want
+  ri=${KIDX[pr.review]:--1}; ai=${KIDX[pr.accept]:--1}
+  [ "$ri" -ge 0 ] && [ "$ai" -ge 0 ] || return 0
+  [ "${V[ri]}" = "$1" ] && return 0
+  case "${V[ri]}" in
+    yy) want=yes ;;
+    no) want=no ;;
+    *)  want=ask ;;
+  esac
+  if [ "${V[ai]}" != "$want" ]; then
+    V[ai]=$want; DIRTY=1; CHG=1
+    MSG="${DIM}Accept the reviewed changes set to ${want} (follows Review AUR build files)${R}"
+  fi
+}
+
+# orphans = yes  ->  "Allow removing packages" = yes in the same column (otherwise pacman's second question stops the run)
+sync_orphans() {
+  local oi ri
+  oi=${KIDX[au.orphans]:--1}; ri=${KIDX[pm.remove]:--1}
+  [ "$oi" -ge 0 ] && [ "$ri" -ge 0 ] || return 0
+  [ "${V[oi]}|${VS[oi]}" = "$1" ] && return 0
+  if [ "${V[oi]}" = yes ] && [ "${V[ri]}" != yes ]; then
+    V[ri]=yes; DIRTY=1; CHG=1
+    MSG="${DIM}Allow removing packages set to yes in Manual (follows Remove orphan packages)${R}"
+  fi
+  if [ "${VS[oi]}" = yes ] && [ "${VS[ri]}" != yes ]; then
+    VS[ri]=yes; DIRTY=1; CHG=1
+    MSG="${DIM}Allow removing packages set to yes in Service (follows Remove orphan packages)${R}"
+  fi
+  return 0
+}
+
+# left/right on the interval: common values, no wrap-around (a custom value starts from 1h)
+interval_cycle() {
+  local i=$1 d=$2 j cur=2
+  local -a p=(15m 30m 1h 2h 6h 12h 1d)
+  for ((j = 0; j < ${#p[@]}; j++)); do [ "${p[j]}" = "${V[i]}" ] && cur=$j; done
+  cur=$((cur + d))
+  [ "$cur" -lt 0 ] && cur=0
+  [ "$cur" -ge "${#p[@]}" ] && cur=$((${#p[@]} - 1))
+  if [ "${V[i]}" != "${p[cur]}" ]; then V[i]=${p[cur]}; DIRTY=1; CHG=1; fi
+}
+
+# save from inside the menu: leave the alternate screen so the sudo prompt is readable
+tui_save() {
+  local rc
+  tput rmcup 2>/dev/null; tput cnorm 2>/dev/null
+  echo "Saving $CONF (sudo may ask for your password)..."
+  save_config; rc=$?
+  tput smcup 2>/dev/null; tput civis 2>/dev/null
+  return $rc
+}
+
+# edit a text item on the normal screen (readline, current value prefilled)
+tui_edit_text() {
+  local i=$1 new
+  tput rmcup 2>/dev/null; tput cnorm 2>/dev/null
+  local hint
+  case "${K[i]}" in
+    svc.every)   hint='Interval: 90s, 30m, 2h, 1d (at least 60s). Enter = accept.' ;;
+    ab.cooldown) hint='Days to wait after the newest AUR commit (0-999). Enter = accept.' ;;
+    au.keep)     hint='Services smart restart never touches: delete names to allow restarting them, add your own (foo-* or bar.service). Enter = accept.' ;;
+    *)           hint='Names separated by spaces, globs allowed (foo-git lib32-*). Empty = none. Enter = accept.' ;;
+  esac
+  printf '\n%s\n%s\n' "${TI[i]}" "$hint"
+  IFS= read -e -r -i "${V[i]}" -p "> " new || new=${V[i]}
+  tput smcup 2>/dev/null; tput civis 2>/dev/null
+  SKIP=0
+  new=$(clean_list "$new")
+  if [ "${K[i]}" = svc.every ] && ! valid_interval "$new"; then
+    MSG="${RED}${B}invalid interval: use e.g. 90s, 30m, 2h, 1d (at least 60s)${R}"; return 0
+  fi
+  if [ "${K[i]}" = ab.cooldown ] && ! [[ $new =~ ^[0-9]{1,3}$ ]]; then
+    MSG="${RED}${B}invalid: use a number of days (0-999)${R}"; return 0
+  fi
+  if [ "${K[i]}" = au.keep ] && [ -z "$new" ]; then
+    MSG="${RED}${B}the list cannot be empty (use restart = all to restart everything; r = built-in list)${R}"; return 0
+  fi
+  if [ "$new" != "${V[i]}" ]; then
+    V[i]=$new; DIRTY=1; CHG=1; MSG="${GRN}changed (w = write to $CONF)${R}"
+  fi
+}
+
+# every split question gets its own explicit service value (= the manual one until you change it);
+# the menu item "Service enabled" shows the real systemd state
+init_svc_item() {
+  local si j
+  for ((j = 0; j < ${#K[@]}; j++)); do
+    if is_split "$j"; then
+      SD[j]=$(svc_norm "${K[j]}" "${D[j]}")
+      [ -z "${VS[j]}" ] && VS[j]=$(svc_norm "${K[j]}" "${V[j]}")
+    fi
+  done
+  si=$(idx_of svc.enable); [ "$si" -ge 0 ] || return 0
+  if [ -f "$AGENT_UNIT" ] && systemctl is-enabled --quiet upd-agent.service 2>/dev/null; then V[si]=yes; else V[si]=no; fi
+}
+
+# snapshot of the values when the menu opens: DIRTY means "differs from the snapshot", so a change that is
+# undone again is not a modification
+declare -a SNAP_V=() SNAP_VS=()
+snap_take() { SNAP_V=("${V[@]}"); SNAP_VS=("${VS[@]}"); }
+dirty_check() {
+  local i
+  DIRTY=0
+  for ((i = 0; i < ${#K[@]}; i++)); do
+    if [ "${V[i]}" != "${SNAP_V[i]-}" ] || [ "${VS[i]-}" != "${SNAP_VS[i]-}" ]; then DIRTY=1; return 0; fi
+  done
+  return 0
+}
+
+# returns 0 when saved, 1 when left without saving
+tui() {
+  if ! { [ -t 0 ] && [ -t 1 ]; }; then
+    echo "upd --config needs a terminal" >&2; return 1
+  fi
+  setup_colors
+  CUR=0; TOP=0; DIRTY=0; CHG=0; MSG=""; RONLY=0; COL=0; RHDR_OK=0; RULEW=0; SKIP=0
+  TABID=general; TCUR=(); TTOP=()
+  init_svc_item
+  snap_take
+  build_keylines
+  term_size
+  set_flags; tabs_visible
+  build_rows
+  tput smcup 2>/dev/null; tput civis 2>/dev/null
+  if [ "${#CONF_NEW[@]}" -gt 0 ]; then
+    MSG="${YEL}${#CONF_NEW[@]} new option(s) since this file was written (defaults shown, w saves them)${R}"
+  fi
+  trap 'tui_restore; exit 130' INT TERM
+  trap ':' WINCH
+
+  local idx n vp result=1 oldidx rk crow_ rv ri_ oi_ prev_rev prev_orph oflags
+  while :; do
+    # more keys waiting: do not draw this frame (at most 8 in a row)
+    if [ "$SKIP" -lt 8 ] && key_pending; then SKIP=$((SKIP + 1)); else SKIP=0; render; fi
+    read_key || break
+    n=${#ITEMROWS[@]}
+    crow_=${ITEMROWS[CUR]}; idx=${RREF[crow_]}; rk=i$idx
+    vp=$((ROWS - 19)); [ "$vp" -lt 5 ] && vp=5
+    MSG=""; CHG=0
+    ri_=${KIDX[pr.review]:--1}; prev_rev=; [ "$ri_" -ge 0 ] && prev_rev=${V[ri_]}
+    oi_=${KIDX[au.orphans]:--1}; prev_orph=; [ "$oi_" -ge 0 ] && prev_orph="${V[oi_]}|${VS[oi_]}"
+    oflags=$F_AM$F_AURM$F_AURS$F_SVC$F_CHA$F_AB$F_HM$F_SM
+    case "$KEY" in
+      $'\e[A') CUR=$((CUR - 1)) ;;
+      $'\e[B') CUR=$((CUR + 1)) ;;
+      $'\e[C') cycle "$idx" 1 ;;
+      $'\e[D') cycle "$idx" -1 ;;
+      $'\e[5~') CUR=$((CUR - vp)) ;;
+      $'\e[6~') CUR=$((CUR + vp)) ;;
+      $'\e[H'|$'\e[1~') CUR=0 ;;
+      $'\e[F'|$'\e[4~') CUR=$((n - 1)) ;;
+      $'\t') tab_step 1 ;;
+      $'\e[Z') tab_step -1 ;;
+      1|2|3|4) tab_goto "$KEY" ;;
+      __resize) TOP=0 ;;
+      "") if [ "${T[idx]}" = text ]; then tui_edit_text "$idx"; else CUR=$((CUR + 1)); fi ;;
+      y) set_val "$idx" yes ;;
+      n) set_val "$idx" no ;;
+      a) set_val "$idx" ask ;;
+      Y) set_val "$idx" yy ;;
+      e) set_val "$idx" skip ;;
+      A) set_val "$idx" all ;;
+      g) set_val "$idx" go ;;
+      W) set_val "$idx" warn ;;
+      m) set_val "$idx" smart ;;
+      S) set_val "$idx" stop ;;
+      r) if on_service "$idx"; then
+           rv=${SD[idx]:-${D[idx]}}
+           if [ "${VS[idx]}" != "$rv" ]; then VS[idx]=$rv; DIRTY=1; CHG=1; MSG="${GRN}reset to recommended: $rv${R}"; else MSG="${DIM}already the recommended value ($rv)${R}"; fi
+         elif [ "${V[idx]}" != "${D[idx]}" ]; then
+           V[idx]=${D[idx]}; DIRTY=1; CHG=1; MSG="${GRN}reset to recommended: ${D[idx]}${R}"
+         else
+           MSG="${DIM}already the recommended value (${D[idx]})${R}"
+         fi ;;
+      R) for ((n = 0; n < ${#K[@]}; n++)); do
+           [ "${K[n]}" = svc.enable ] && continue
+           V[n]=${D[n]}; VS[n]=""
+           is_split "$n" && VS[n]=${SD[n]:-${D[n]}}
+         done
+         DIRTY=1; CHG=1; MSG="${YEL}all reset to recommended${R}" ;;
+      '!')
+        oldidx=$rk
+        [ "$RONLY" = 1 ] && RONLY=0 || RONLY=1
+        rebuild_cur "$oldidx"
+        [ "$RONLY" = 1 ] && MSG="${DIM}only options that carry risk (! = all options)${R}"
+        ;;
+      w) if tui_save; then result=0; break; else MSG="${RED}${B}Could not save $CONF${R}"; fi ;;
+      q)
+        if [ "$DIRTY" = 1 ]; then
+          MSG="${YEL}${B}Unsaved changes - save? [y]es / [n]o / [c]ancel${R}"
+          render; read_key
+          case "$KEY" in
+            y|Y) if tui_save; then result=0; break; else MSG="${RED}${B}Could not save $CONF${R}"; fi ;;
+            n|N) break ;;
+            *)   MSG="" ;;
+          esac
+        else
+          break
+        fi
+        ;;
+    esac
+    if [ "$CHG" = 1 ]; then
+      sync_accept "$prev_rev"
+      sync_orphans "$prev_orph"
+      dirty_check
+      set_flags; tabs_visible; RHDR_OK=0
+      case " ${TABLIST[*]} " in *" $TABID "*) ;; *) tab_set general ;; esac
+      if [ "$F_AM$F_AURM$F_AURS$F_SVC$F_CHA$F_AB$F_HM$F_SM" != "$oflags" ]; then rebuild_cur "$rk"; fi
+    fi
+    n=${#ITEMROWS[@]}
+    [ "$CUR" -lt 0 ] && CUR=0
+    [ "$CUR" -ge "$n" ] && CUR=$((n - 1))
+  done
+
+  trap - INT TERM WINCH
+  tui_restore
+  [ "$result" = 0 ] && echo "Saved: $CONF"
+  return $result
+}
+
+# ====================================================================== listing / checks
+list_items() {
+  setup_colors
+  local tab r idx first variants=0 basic=0 adv=0 x i
+  RONLY=0
+  set_flags
+  risk_header; echo "$RHDR"
+  if [ "${#CONF_NEW[@]}" -gt 0 ]; then
+    echo "${YEL}new since the config was last saved (defaults in use): ${CONF_NEW[*]}${R}"
+  fi
+  for tab in "${TAB_IDS[@]}"; do
+    if [ "$tab" = service ] && [ "$F_SVC" != yes ]; then
+      echo
+      echo "${B}${CYN}══ Service ══${R}  ${DIM}hidden: the service is off (General tab: Service enabled)${R}"
+      continue
+    fi
+    TABID=$tab
+    build_rows
+    echo
+    echo "${B}${CYN}══ ${TAB_TITLE[$tab]} ══${R}  ${DIM}${TAB_HINT[$tab]}${R}"
+    for ((r = 0; r < ${#RTYPE[@]}; r++)); do
+      case "${RTYPE[r]}" in
+        h) sec_title "${RREF[r]}"; echo; echo "${B}${CYN}── ${ST} ──${R}" ;;
+        i)
+          idx=${RREF[r]}
+          rowpill "$idx" 0
+          colv "$idx"; risk_of "$idx" "$CV"; risk_set "$RISK"
+          recv "$idx"
+          first=${IDS[idx]%%;;*}
+          printf '  %s %s  %s%s%s\n' "$PV" "$RBAR" "$B" "${TI[idx]}" "$R"
+          [ -n "${DE[idx]}" ] && wrap 88 "${DE[idx]}" | sed "s/^/      ${DIM}/; s/\$/${R}/"
+          printf '      %sQuestion: "%s"   Recommended: %s%s\n' "$DIM" "$first" "$RV" "$R"
+          ;;
+      esac
+    done
+  done
+  for ((i = 0; i < ${#K[@]}; i++)); do
+    variants=$((variants + 1))
+    x=${IDS[i]//;;/$'\n'}; variants=$((variants + $(grep -c . <<<"$x") - 1))
+    [ "${L[i]}" = b ] && basic=$((basic + 1)) || adv=$((adv + 1))
+  done
+  echo
+  echo "${DIM}${#K[@]} menu entries ($basic basic, $adv advanced) cover $variants question texts;${R}"
+  echo "${DIM}singular/plural variants of one question share a single entry; split questions show up in Service and in Manual.${R}"
+}
+
+# questions without a description (the menu shows a generic text for them): status 0 = none
+undescribed() {
+  local i n=0
+  for ((i = 0; i < ${#K[@]}; i++)); do
+    [ -n "${DE[i]}" ] && continue
+    [ "${1:-}" = --catalog ] && [[ ${K[i]} == x.* ]] && continue   # --catalog: only the entries of the catalog
+    n=$((n + 1))
+    printf '%s\t%s\t%s\n' "${K[i]}" "${DOM[i]}" "${IDS[i]%%;;*}"
+  done
+  echo "$n question(s) without a description"
+  [ "$n" -eq 0 ]
+}
+
+# self-test: for every text of every question, the FIRST rule that matches must be its own
+check_rules() {
+  grep -qP x <<<x 2>/dev/null || { echo "--check needs grep with -P (PCRE)" >&2; return 2; }
+  local dom i j t sample hit tested=0 bad=0 n=${#K[@]}
+  local -a RE=()
+  for dom in Arch-Update pacman paru; do load_loc "$dom"; done
+  for ((i = 0; i < n; i++)); do RE[i]=$(item_regex "$i"); done
+  for ((i = 0; i < n; i++)); do
+    while IFS= read -r t; do
+      [ -n "$t" ] || continue
+      sample=$(sed -E 's/%[0-9]*\$?[-0-9.]*(ll|l|z)?[sdiu]/X/g' <<<"$t")
+      if [ "${T[i]}" = list ]; then sample="-> $sample (e.g. 1 3 5):"; else sample=":: $sample [Y/n]"; fi
+      hit=-1
+      for ((j = 0; j < n; j++)); do
+        [ "${T[j]}" = "${T[i]}" ] || continue
+        if grep -qiP -e "${RE[j]}" <<<"$sample"; then hit=$j; break; fi
+      done
+      tested=$((tested + 1))
+      if [ "$hit" != "$i" ]; then
+        bad=$((bad + 1))
+        if [ "$hit" -lt 0 ]; then echo "NO RULE MATCHES : \"$t\" (${K[i]})"
+        else echo "WRONG RULE FIRST: \"$t\" (${K[i]}) is caught by ${K[hit]}"; fi
+      fi
+    done < <(item_texts "$i")
+  done
+  echo "Checked $tested question texts against $n rules: $bad problem(s)."
+  [ "$bad" -eq 0 ]
+}
+
+# after "upd --config" saved: restart the service so it uses the new config at once
+restart_after_config() {
+  command -v systemctl >/dev/null 2>&1 || return 0
+  local si want=yes
+  si=$(idx_of svc.enable); [ "$si" -ge 0 ] && want=${V[si]}
+  if [ "$want" = no ]; then
+    [ -f "$AGENT_UNIT" ] || return 0
+    if systemctl is-enabled --quiet upd-agent.service 2>/dev/null || systemctl is-active --quiet upd-agent.service 2>/dev/null; then
+      echo "Service switched off: disabling and stopping upd-agent.service..."
+      as_root systemctl disable --now upd-agent.service && echo "upd-agent.service disabled." \
+        || echo "upd: could not disable upd-agent.service" >&2
+    fi
+    return 0
+  fi
+  if [ ! -f "$AGENT_UNIT" ]; then
+    echo "Service switched on but not installed yet: installing it..."
+    "$INSTALL_BIN" --install
+    return 0
+  fi
+  local ai; ai=$(idx_of ab.enable); set_flags
+  if [ "$ai" -ge 0 ] && [ "${V[ai]}" = yes ] && [ "$F_AURS" = yes ] && ! getent passwd upd-build >/dev/null 2>&1; then
+    echo "AUR auto-build is on but the build user is missing: running upd --install..."
+    "$INSTALL_BIN" --install
+    return 0
+  fi
+  as_root systemctl enable --now upd-agent.service >/dev/null 2>&1
+  # every run (root part, AUR check, AUR/Flatpak) reads the config again: no restart, and a restart
+  # could cut a running update
+  echo "Saved. The new settings apply from the next run (every run reads $CONF again)."
+}

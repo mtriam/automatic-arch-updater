@@ -1,0 +1,50 @@
+# tests/collect.sh - sourced by tests/run.sh: ab_collect with stubs (no root, no network, no real packages)
+AB_DIR="$TMPD/abdir"; AB_PKGS="$TMPD/abpkgs"; STATE_DIR="$TMPD/csd"; UPD_STATUS="$TMPD/cst"
+mkdir -p "$AB_DIR/out/pkg" "$AB_PKGS" "$STATE_DIR"
+
+save_fn ab_pkg_gate; save_fn ab_run
+ab_run() { [ "${1:-}" = -n ] && shift; "$@"; }
+pacman() {
+  case "$1" in
+    -Qp)  printf '%s\n' "$MOCK_PKGINFO" ;;
+    -Qq)  [ -n "$MOCK_INSTALLED" ] ;;
+    -Qmq) printf '%s' "$MOCK_FOREIGN" ;;
+  esac
+}
+install() { # install -m 644 -o root -g root -- SRC DST: as a normal user it is only a copy
+  cp -- "${@: -2:1}" "${@: -1}"
+  [ "${MOCK_CORRUPT:-0}" = 1 ] && printf 'x' >> "${@: -1}"
+  return 0
+}
+ab_pkg_gate() { AB_WHY=$MOCK_GATE_WHY; [ -z "$MOCK_GATE_WHY" ]; }
+
+defaults() {
+  MOCK_PKGINFO="foo 1.0-1"; MOCK_INSTALLED=1; MOCK_FOREIGN=$'foo\n'; MOCK_GATE_WHY=""; MOCK_CORRUPT=0
+  UPD_AB_ALLOW=foo; UPD_AB_VCS=""
+}
+col() { # label want-accepted want-refused
+  rm -rf "$AB_DIR/out/pkg" "${AB_PKGS:?}"/*; mkdir -p "$AB_DIR/out/pkg"
+  printf 'data' > "$AB_DIR/out/pkg/foo-1.0-1-x86_64.pkg.tar.zst"
+  AB_FILES=(); AB_NAMES=(); AB_NOTE=""; AB_ISVCS=0; : > "$UPD_STATUS"
+  ab_collect pkg 1.0-1 >/dev/null 2>&1
+  eq "ab_collect $1: packages accepted" "$2" "${#AB_FILES[@]}"
+  eq "ab_collect $1: refused flag" "$3" "$AB_REFUSED"
+}
+refused_with() { # label text
+  case "$(st_get ab_refused)" in *"$2"*) ok ;; *) bad "ab_collect $1: refusal reported" "contains [$2]" "$(st_get ab_refused)" ;; esac
+}
+
+defaults; col "clean package" 1 0
+eq "ab_collect: nothing reported as refused" "" "$(st_get ab_refused)"
+defaults; MOCK_FOREIGN=""; col "not a foreign package" 0 1; refused_with "not a foreign package" "not a foreign"
+defaults; MOCK_PKGINFO="foo 2.0-1"; col "unexpected version" 0 0
+eq "ab_collect unexpected version: reason reported (not a security refusal)" 1 "$AB_REPORTED"
+defaults; UPD_AB_ALLOW=other; col "not on the allowlist" 0 0
+defaults; MOCK_INSTALLED=""; col "not installed" 0 0
+defaults; MOCK_GATE_WHY="new setuid/setgid file usr/bin/x"; col "package gate refuses" 0 1
+refused_with "package gate refuses" "new setuid/setgid file usr/bin/x"
+if grep -q 'new setuid/setgid file usr/bin/x' "$STATE_DIR/ab-refused.log" 2>/dev/null; then ok; else bad "ab_collect: refusal logged in ab-refused.log" "logged" "missing"; fi
+defaults; MOCK_CORRUPT=1; col "file changed while checked" 0 1; refused_with "file changed while checked" "changed while it was checked"
+
+unset -f pacman install
+restore_fn ab_pkg_gate; restore_fn ab_run
