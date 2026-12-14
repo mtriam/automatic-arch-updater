@@ -13,7 +13,7 @@ eq "risk: a default config has no high-risk option" 0 "${RT[3]}"
 
 # ---- the package checks are a risk only where there is something to check
 fresh; i=$(idx_of ck.chaotic)
-HAS_CHAOTIC=1; risk_of "$i"; eq "risk: ck.chaotic=no is high when chaotic-aur is configured" 3 "$RISK"
+HAS_CHAOTIC=1; risk_of "$i"; eq "risk: ck.chaotic=no is medium when chaotic-aur is configured" 2 "$RISK"
 HAS_CHAOTIC=0; risk_of "$i"; eq "risk: ck.chaotic=no is harmless without chaotic-aur" 0 "$RISK"
 i=$(idx_of ck.scan); risk_of "$i"; eq "risk: ck.scan=no is harmless while AUR is off" 0 "$RISK"
 setv aur.master yes; set_flags; risk_of "$i"; eq "risk: ck.scan=no is high once AUR is on" 3 "$RISK"

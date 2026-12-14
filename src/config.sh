@@ -181,9 +181,9 @@ risk_of() {
       # aur-scan checks the exact commit before it is built: one level lower while the scan is on
       RISK=3; sci=${KIDX[ck.scan]-}
       if [ -n "$sci" ] && [ "${V[sci]}" = yes ]; then RISK=2; fi ;;
-    ab.vcs:?*|ck.scan:no|ck.chaotic:no|pm.pgp:yes|pm.hold:yes|pm.conflict:yes)
+    ab.vcs:?*|ck.scan:no|pm.pgp:yes|pm.hold:yes|pm.conflict:yes)
       RISK=3 ;;
-    ab.allow:?*|ab.deps:yes|au.news:skip|pm.install:yes|pm.replace:yes|pm.remove:yes|au.orphans:yes|pm.delete:yes|pm.ignore:yes|ck.atoll:no|pr.review:yy|au.reboot:yes|x.*:yes|x.*:no|hm.none:go)
+    ab.allow:?*|ab.deps:yes|au.news:skip|pm.install:yes|pm.replace:yes|pm.remove:yes|au.orphans:yes|pm.delete:yes|pm.ignore:yes|ck.atoll:no|ck.chaotic:no|pr.review:yy|au.reboot:yes|x.*:yes|x.*:no|hm.none:go)
       RISK=2 ;;
     fp.update:yes|au.services:all|au.services:smart|opt.hm:yes|pm.skip:yes|ck.ignore:?*|hm.partial:go|hm.api:go|hm.none:warn)
       RISK=1 ;;
