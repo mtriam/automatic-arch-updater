@@ -19,7 +19,9 @@ Keys  : Up/Down change the entry, Shift+Up/Down (or K/J) jump 10 entries,
         m source (all / service / upd), c collapse repeated entries (xN),
         v versions, s scriptlets, / search (package, pacman notes, log text),
         u undo the selected transaction (runs "upd --rollback N"); a ↺ in the list marks the transactions
-        that can be undone: the old versions are in the package cache (installs and removals always can),
+        that can be undone: the old versions are in the package cache (installs and removals always can);
+        green = installs / removals or an exact restore, yellow = downgrade while later transactions
+        changed packages (partial upgrade risk),
         r reload (keeps the selected entry), ? show / hide the legend
         (shown at start on terminals of 30+ rows and 80+ columns), q quit
         While an upd run is still going the data is reloaded every 5 seconds.
@@ -604,6 +606,11 @@ def undoable(it):
     return bool(tx and tx.rb and tx.rb[0])
 
 
+def undo_style(it):
+    """green = installs / removals or an exact restore, yellow = downgrade with later changes (partial upgrade risk)"""
+    return "warn" if getattr(getattr(it, "tx", None), "rbk", "") == "partial" else "ok"
+
+
 def left_text(it, mw=MODE_W):
     return SYMS[it.sev], "".join(t for t, _ in left_segments(it, mw))
 
@@ -613,7 +620,7 @@ def left_segments(it, mw=MODE_W):
     tag = tag_of(it)
     segs = [(it.ts.strftime(DATE_FMT), "norm" if it.sev else "dim"), ("  ", "norm"),
             ("%-*s" % (mw, tag), "sep" if tag else "norm"), ("  ", "norm"),
-            (UNDO if undoable(it) else " ", "ok"), (" ", "norm")]
+            (UNDO if undoable(it) else " ", undo_style(it)), (" ", "norm")]
     if it.tx:
         a, u, d = it.tx.counts()
         segs += [("=%d" % u, "p=" if u else "dim"), (" ", "norm"),
@@ -662,7 +669,17 @@ def build_doc(it, width, data, ver=True, script=False):
         state = "completed" if tx.done else ("FAILED / not completed" if tx.failed else "not completed")
         add("transaction: =%d  +%d  -%d  · %s" % (u, a, d, state), "err" if tx.failed else "dim")
         if tx.rb is not None:
-            if tx.rb[0]:
+            if tx.rb[0] and tx.rbk == "partial":
+                add("undo: possible, but check first (u = upd --rollback %d): it puts older versions back while %d later "
+                    "transaction(s) changed packages after it, so the result can be a partial upgrade: versions that "
+                    "never ran together" % (tx.rbn, tx.rbn - 1), "warn")
+            elif tx.rb[0] and tx.rbk == "exact":
+                add("undo: possible, press u (upd --rollback %d): nothing changed packages after this transaction, "
+                    "so the system returns to the state it had before" % tx.rbn, "add")
+            elif tx.rb[0] and tx.rbk == "plain":
+                add("undo: possible, press u (upd --rollback %d): only installs / removals, no version goes back"
+                    % tx.rbn, "add")
+            elif tx.rb[0]:
                 add("undo: possible, press u (upd --rollback %d)" % tx.rbn, "add")
             else:
                 add("cannot be undone, not in the package cache: " + ", ".join(tx.rb[1][:6])
@@ -856,8 +873,8 @@ def legend_line(win, y, w):
 
 
 def legend_line2(win, y, w):
-    put_segs(win, y, 0, [(" ", 0), (UNDO, S["ok"]),
-                         (" can be undone (u): the old versions are in the package cache, or it only installed / removed packages", S["dim"])], w - 1)
+    put_segs(win, y, 0, [(" ", 0), (UNDO, S["ok"]), (" undo possible (u)  ", S["dim"]),
+                         (UNDO, S["warn"]), (" downgrade, later changes exist: partial-upgrade risk", S["dim"])], w - 1)
 
 
 def run_rollback(stdscr, n):

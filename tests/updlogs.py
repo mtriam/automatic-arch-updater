@@ -225,4 +225,24 @@ eq("rollback_kind: a plain reinstall is plain", "plain", m.rollback_kind(tx_n))
 tx_r.rb, tx_r.rbn = (True, []), 5
 eq("rollback_kind: a removal is plain even when it is old", "plain", m.rollback_kind(tx_r))
 
+# ---- the undo mark and the panel line follow the kind
+tx_k.rb, tx_k.rbk = (True, []), "partial"
+it_p = NS(ts=t0, sev=1, tx=tx_k, runs=[])
+eq("left_segments: yellow undo mark for a partial-upgrade risk", (m.UNDO, "warn"), m.left_segments(it_p)[4])
+tx_k.rbk = "exact"
+eq("left_segments: green undo mark for an exact restore", (m.UNDO, "ok"), m.left_segments(it_p)[4])
+tx_k.rbk = "plain"
+eq("left_segments: green undo mark for installs / removals", (m.UNDO, "ok"), m.left_segments(it_p)[4])
+
+
+def undo_line(rbk):
+    tx_k.rbk = rbk
+    return [(t, s) for t, s in m.build_doc(it_p, 400, None) if t.startswith("undo:")]
+
+
+eq("build_doc: partial = yellow warning", "warn", undo_line("partial")[0][1])
+eq("build_doc: partial names the risk", True, "partial upgrade" in undo_line("partial")[0][0])
+eq("build_doc: exact = green", "add", undo_line("exact")[0][1])
+eq("build_doc: plain = green", "add", undo_line("plain")[0][1])
+
 sys.exit(1 if fails else 0)
