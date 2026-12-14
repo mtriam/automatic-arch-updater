@@ -1488,19 +1488,20 @@ devel_sync_pending() {
   return 0
 }
 
-# Terminal emulator for the notification buttons: AAU_TERMINAL ("foot --app-id aau") or the first one found.
+# Terminal emulator for the notification buttons: AAU_TERMINAL ("foot --app-id aau"), else TERMINAL, else the first
+# one found. Same variables and the same list/order as src/aau-terminal (tests/aaterminal.py compares the lists).
 # Prints the ABSOLUTE path of the program (systemd-run does not search the caller's PATH) plus the given options.
 find_terminal() {
-  local t p
+  local t p pref=${AAU_TERMINAL:-${TERMINAL:-}}
   local -a parts=()
-  if [ -n "${AAU_TERMINAL:-}" ]; then
-    read -ra parts <<<"$AAU_TERMINAL"
+  if [ -n "$pref" ]; then
+    read -ra parts <<<"$pref"
     p=$(command -v "${parts[0]}" 2>/dev/null) || return 1
     printf '%s' "$p"
     [ "${#parts[@]}" -le 1 ] || printf ' %s' "${parts[@]:1}"
     return 0
   fi
-  for t in foot kitty alacritty wezterm konsole gnome-terminal xterm; do
+  for t in foot kitty alacritty wezterm konsole xfce4-terminal gnome-terminal xterm urxvt x-terminal-emulator; do
     p=$(command -v "$t" 2>/dev/null) && { printf '%s' "$p"; return 0; }
   done
   return 1
@@ -1517,6 +1518,7 @@ term_argv() {
     kitty)          TERM_ARGV=("${tparts[@]}" "$@") ;;
     wezterm)        TERM_ARGV=("${tparts[@]}" start -- "$@") ;;
     gnome-terminal) TERM_ARGV=("${tparts[@]}" -- "$@") ;;
+    xfce4-terminal) TERM_ARGV=("${tparts[@]}" --disable-server --execute "$@") ;;
     *)              TERM_ARGV=("${tparts[@]}" -e "$@") ;;
   esac
 }

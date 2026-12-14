@@ -387,9 +387,12 @@ load_config() {
     exit 1
   }
   declare -A cfg=()
-  local a k i v o ok dom id
-  while IFS=$'\t' read -r a k; do
-    case "$a" in ''|'#'*) continue ;; esac
+  local a k i v o ok dom id line
+  # no "read -r a k" with a tab IFS: it swallows a leading tab, so an empty value would lose its key
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in ''|'#'*) continue ;; esac
+    [[ $line == *$'\t'* ]] || continue
+    a=${line%%$'\t'*}; k=${line#*$'\t'}
     [ -n "$k" ] && cfg["$k"]=$a
   done < <(cat -- "$CONF" 2>/dev/null)
 
@@ -442,8 +445,8 @@ load_config() {
       v=${cfg["${K[i]}@service"]-}
       if [ -n "$v" ]; then v=$(svc_norm "${K[i]}" "$v"); for o in $(sopts_of "$i"); do [ "$o" = "$v" ] && VS[i]=$v; done; fi
     fi
-    v=${cfg["${K[i]}"]-}
-    [ -n "$v" ] || continue
+    [ -n "${cfg["${K[i]}"]+x}" ] || continue
+    v=${cfg["${K[i]}"]}
     if [ "${T[i]}" = text ]; then
       v=$(clean_list "$v")
       case "${K[i]}" in
@@ -453,6 +456,7 @@ load_config() {
         nt.warnmax)  [[ $v =~ ^([1-9]|1[0-9]|20)$ ]] && V[i]=$v ;;
         nt.stale)    [[ $v =~ ^(0|[1-9][0-9]{0,4})$ ]] && V[i]=$v ;;
         nt.repeat)   valid_interval "$v" && V[i]=$v ;;
+        au.keep)     [ -n "$v" ] && V[i]=$v ;;   # this list cannot be empty (the menu refuses it too)
         *)           V[i]=$v ;;
       esac
       continue

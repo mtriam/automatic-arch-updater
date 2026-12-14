@@ -14,10 +14,11 @@ COMMANDS = {
     "logs": ["aau-logs"],
     "update": ["aau"],
 }
+# Keep this list and its order in sync with find_terminal() in src/engine.sh (tests/aaterminal.py checks it).
 TERMINALS = (
     ("foot", ["-e"]),
-    ("alacritty", ["-e"]),
     ("kitty", ["--"]),
+    ("alacritty", ["-e"]),
     ("wezterm", ["start", "--"]),
     ("konsole", ["-e"]),
     ("xfce4-terminal", ["--disable-server", "--execute"]),
@@ -52,7 +53,7 @@ def build_command(
         executable = which(terminal)
         if executable:
             return [executable] + separator + COMMANDS[action]
-    raise RuntimeError("no supported terminal found; install one or set TERMINAL")
+    raise RuntimeError("no supported terminal found; install one or set AAU_TERMINAL")
 
 
 def main(argv: Optional[List[str]] = None) -> int:
@@ -61,7 +62,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         print("usage: aau-terminal {config|logs|update}", file=sys.stderr)
         return 2
     try:
-        command = build_command(args[0], os.environ.get("TERMINAL") or None)
+        command = build_command(
+            args[0],
+            os.environ.get("AAU_TERMINAL") or os.environ.get("TERMINAL") or None,
+        )
         subprocess.Popen(command)
     except (OSError, RuntimeError, ValueError) as exc:
         print("aau-terminal: {}".format(exc), file=sys.stderr)

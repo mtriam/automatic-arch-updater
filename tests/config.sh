@@ -50,3 +50,11 @@ reset_catalog; load_config
 eq "config: invalid notification warning limit -> default" "4|" "$(getv nt.warnmax)"
 eq "config: invalid stale limit -> default" "72|" "$(getv nt.stale)"
 eq "config: invalid repeat interval -> default" "1d|" "$(getv nt.repeat)"
+
+# an empty value after the tab is a value (it clears a list), not a missing one
+printf '\t%s\n' ck.ignore >> "$CONF"
+reset_catalog; load_config
+eq "config: an empty value clears a text list" "|" "$(getv ck.ignore)"
+printf '\t%s\n' au.keep >> "$CONF"
+reset_catalog; load_config
+eq "config: an empty protected-services list is ignored (it cannot be empty)" "$SERVICES_KEEP_DEFAULT|" "$(getv au.keep)"

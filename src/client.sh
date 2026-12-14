@@ -843,17 +843,21 @@ aau_rollback() {
   if [ "$miss" = 1 ]; then echo "aau: not every old version is in the cache: nothing was changed" >&2; return 1; fi
   [ $(( ${#files[@]} + ${#reinst[@]} + ${#gone[@]} )) -gt 0 ] || { echo "Nothing to restore."; return 0; }
   [ "$dry" = 0 ] || return 0
-  if command -v flock >/dev/null 2>&1 && [ -e /run/aau.lock ] && ! flock -n /run/aau.lock true 2>/dev/null; then
-    echo "aau: another aau run (the service?) is in progress, try again in a moment" >&2; return 1
+  # take the lock (fd 9) and keep it until aau exits: the service cannot start in the middle of the undo
+  if command -v flock >/dev/null 2>&1 && [ -e /run/aau.lock ] && { exec 9</run/aau.lock; } 2>/dev/null; then
+    if ! flock -n 9; then
+      echo "aau: another aau run (the service?) is in progress, try again in a moment" >&2
+      exec 9<&-; return 1
+    fi
   fi
   [ "${#files[@]}" -eq 0 ] || q="restore ${#files[@]} package(s) from the cache"
   [ "${#reinst[@]}" -eq 0 ] || q+="${q:+, }reinstall ${#reinst[@]} from the repositories"
   [ "${#gone[@]}" -eq 0 ] || q+="${q:+, }remove ${#gone[@]}"
   ask_yn "Undo that transaction ($q)?" || { echo "Cancelled."; return 0; }
   # first the old versions come back, then what it added goes (that package may have needed the newer ones)
-  if [ "${#files[@]}" -gt 0 ]; then pm_run pacman -U -- "${files[@]}" || return 1; fi
-  if [ "${#reinst[@]}" -gt 0 ]; then pm_run pacman -S --needed -- "${reinst[@]}" || return 1; fi
-  if [ "${#gone[@]}" -gt 0 ]; then pm_run pacman -R -- "${gone[@]}" || return 1; fi
+  if [ "${#files[@]}" -gt 0 ]; then pm_run pacman -U -- "${files[@]}" 9<&- || return 1; fi
+  if [ "${#reinst[@]}" -gt 0 ]; then pm_run pacman -S --needed -- "${reinst[@]}" 9<&- || return 1; fi
+  if [ "${#gone[@]}" -gt 0 ]; then pm_run pacman -R -- "${gone[@]}" 9<&- || return 1; fi
   echo "Done. The next aau run will update these packages again; to keep the old versions put them in IgnorePkg (/etc/pacman.conf)."
 }
 

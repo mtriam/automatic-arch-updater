@@ -1,5 +1,5 @@
 # tests/terminal.sh - sourced by tests/run.sh: find_terminal, term_argv (terminal for the notification buttons)
-unset AAU_TERMINAL
+unset AAU_TERMINAL TERMINAL
 mkdir -p "$TMPD/tbin"
 mk()   { printf '#!/bin/sh\n' > "$TMPD/tbin/$1"; chmod +x "$TMPD/tbin/$1"; }
 ft()   { ( export PATH="$TMPD/tbin"; find_terminal ); }
@@ -23,3 +23,8 @@ eq "term_argv: kitty needs no -e"     "kitty a b"                 "$(ta kitty a 
 eq "term_argv: wezterm"               "wezterm start -- a"        "$(ta wezterm a)"
 eq "term_argv: gnome-terminal"        "gnome-terminal -- a"       "$(ta gnome-terminal a)"
 eq "term_argv: absolute path"         "/usr/bin/kitty a"          "$(ta /usr/bin/kitty a)"
+
+mk xterm; mk kitty
+eq "terminal: TERMINAL is used when AAU_TERMINAL is not set" "$TMPD/tbin/xterm" "$(TERMINAL=xterm ft)"
+eq "terminal: AAU_TERMINAL wins over TERMINAL" "$TMPD/tbin/kitty" "$(AAU_TERMINAL=kitty TERMINAL=xterm ft)"
+eq "term_argv: xfce4-terminal" "xfce4-terminal --disable-server --execute a b" "$(ta xfce4-terminal a b)"

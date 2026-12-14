@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
+import re
 import runpy
 import unittest
 from pathlib import Path
 
 
-TERMINAL = runpy.run_path(str(Path(__file__).resolve().parents[1] / "src" / "aau-terminal"))
+ROOT = Path(__file__).resolve().parents[1]
+TERMINAL = runpy.run_path(str(ROOT / "src" / "aau-terminal"))
 
 
 class TerminalCommandTests(unittest.TestCase):
@@ -33,6 +35,18 @@ class TerminalCommandTests(unittest.TestCase):
     def test_only_known_actions_are_allowed(self):
         with self.assertRaisesRegex(ValueError, "config, logs, update"):
             TERMINAL["build_command"]("shell", which=lambda name: "/usr/bin/" + name)
+
+    def test_xfce4_terminal_separator(self):
+        self.assertEqual(
+            TERMINAL["build_command"]("update", "xfce4-terminal", lambda name: "/usr/bin/" + name),
+            ["/usr/bin/xfce4-terminal", "--disable-server", "--execute", "aau"],
+        )
+
+    def test_terminal_list_matches_notification_buttons(self):
+        text = (ROOT / "src" / "engine.sh").read_text(encoding="utf-8")
+        found = re.search(r"for t in (foot [^;]*); do", text)
+        self.assertIsNotNone(found, "find_terminal() list not found in src/engine.sh")
+        self.assertEqual(found.group(1).split(), [name for name, _ in TERMINAL["TERMINALS"]])
 
 
 if __name__ == "__main__":
