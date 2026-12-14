@@ -1321,8 +1321,9 @@ need_cmd() { local c; for c; do command -v "$c" >/dev/null 2>&1 || MISS+="${MISS
 
 # item_warn IDX -> IW: one line about a setting that contradicts another one, or needs a program that is not here
 item_warn() {
-  local i=$1 k=${K[i]} t ab a1 a2 m=""
+  local i=$1 k t ab a1 a2 m=""
   local -a w=()
+  k=${K[i]}
   IW=""; MISS=""
   kget ab.enable; ab=$KG
   case "$k" in
