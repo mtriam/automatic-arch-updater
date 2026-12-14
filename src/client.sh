@@ -164,6 +164,16 @@ install_service() {
   done
   [ -x "$ROOT_BIN" ] || { echo "aau: $ROOT_BIN is not executable" >&2; return 1; }
 
+  # Arch news: on the FIRST install mark everything published so far as seen, so the first round does not stop
+  # with "needs you" on news from before aau existed; only newer news stops it. An existing file is never touched.
+  if [ ! -e "$NEWS_LAST" ] && [ ! -L "$NEWS_LAST" ]; then
+    if date +%s | as_root tee -- "$NEWS_LAST" >/dev/null && as_root chmod 644 -- "$NEWS_LAST"; then
+      echo "Arch news published before now are marked as seen (only newer ones will stop the service)"
+    else
+      echo "aau: could not create $NEWS_LAST: the first round may stop on old Arch news" >&2
+    fi
+  fi
+
   # state dir: root writes, the user's group reads (setgid keeps the group on new files)
   as_root install -d -m 2750 -o root -g "$g" /var/lib/aau || return 1
   as_root chgrp -R "$g" /var/lib/aau 2>/dev/null
