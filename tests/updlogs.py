@@ -141,16 +141,11 @@ eq("list_layout: capped at half of the screen (but not below the minimum)", 30, 
 
 # ---- names, flags, identity
 eq("mode_name", ("upd", "service", "agent"), (m.mode_name("manual"), m.mode_name("service"), m.mode_name("agent")))
-eq("run_flag failed", ("failed", "err"), m.run_flag([run(rc=1)]))
-eq("run_flag needs you", ("needs you", "stop"), m.run_flag([run(rc=3)]))
-eq("run_flag warnings", ("warnings", "warn"), m.run_flag([run(warn=2)]))
-eq("run_flag fine", None, m.run_flag([run(repo=1)]))
 txf = m.Tx(t0, "pacman -Syu")
 txf.pk = [("=", "foo", "1 -> 2")]
 txf.done = True
 ti = m.build_items([txf], [run(rc=1, start=t0 - 5 * s, ts=t0 + 20 * s)])[0]
-eq("left_segments: a failed upd run is shown next to its transaction",
-   [(" · ", "dim"), ("failed", "err")], m.left_segments(ti)[-2:])
+eq("left_segments: no run note next to a transaction", ("-0", "dim"), m.left_segments(ti)[-1])
 eq("ident of a transaction", ("tx", t0), m.ident(ti))
 
 # ---- repeats collapse into one entry (the newest); different results stay apart
