@@ -331,7 +331,7 @@ def parse_desc(text):
 
 def dep_token(s):
     """'bash>=5' -> 'bash', 'libfoo.so=1-64' -> 'libfoo.so'"""
-    return re.split(r"[<>=]", s, 1)[0].strip()
+    return re.split(r"[<>=]", s, maxsplit=1)[0].strip()
 
 
 def load_graph():
