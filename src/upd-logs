@@ -15,7 +15,7 @@ Keys  : Up/Down change the entry, Shift+Up/Down (or K/J) jump 10 entries,
         Left/Right scroll the right pane, Shift+Left/Right (or H/L) scroll it 10 lines,
         PgUp/PgDn/Home/End scroll the right pane faster, the mouse wheel scrolls
         (over the list it moves the entry),
-        [ ] previous/next warning (wraps around), f filter (all / changes / problems),
+        [ ] previous/next warning (wraps around, the current one is marked), f filter (all / changes / problems),
         m source (all / service / upd), c collapse repeated entries (xN),
         v versions, s scriptlets, / search (package, pacman notes, log text),
         r reload (keeps the selected entry), ? show / hide the legend
@@ -753,7 +753,7 @@ def ui(stdscr, data, filt, mouse=True):
         except curses.error:
             pass
     st = {"sel": 0, "ltop": 0, "top": 0, "anchor": -1, "filt": filt, "query": "", "ver": True,
-          "script": False, "src": 0, "coll": True, "legend": None, "gen": 0}
+          "script": False, "src": 0, "coll": True, "legend": None, "gen": 0, "hl": -1}
     doc, dkey = [], None
     msg = data.errs[0] if data.errs else ""
 
@@ -809,6 +809,7 @@ def ui(stdscr, data, filt, mouse=True):
             if dkey is None or dkey[0] != key[0]:
                 st["top"] = 0
                 st["anchor"] = -1
+            st["hl"] = -1
             dkey = key
         maxtop = max(0, len(doc) - rows)
         st["top"] = max(0, min(st["top"], maxtop))
@@ -846,7 +847,11 @@ def ui(stdscr, data, filt, mouse=True):
             if i >= len(doc):
                 break
             t, sty = doc[i]
-            put(stdscr, head + r, lw + 2, t, S.get(sty, 0), rw - 1)
+            if i == st["hl"]:
+                put(stdscr, head + r, lw + 1, "▸", S["ok"], 1)
+                put(stdscr, head + r, lw + 2, t, S.get(sty, 0) | curses.A_BOLD, rw - 1)
+            else:
+                put(stdscr, head + r, lw + 2, t, S.get(sty, 0), rw - 1)
 
         # footer: rule + status (counter dim, active filter/search like [modified] in upd-config)
         put(stdscr, head + rows, 0, "─" * lw + "┴" + "─" * max(0, w - lw - 2), S["dim"], w - 1)
@@ -929,7 +934,7 @@ def ui(stdscr, data, filt, mouse=True):
                     if not prv:
                         prv, wrapped = marks, True
                     tgt = prv[-1]
-                st["anchor"], st["top"] = tgt, tgt
+                st["anchor"], st["top"], st["hl"] = tgt, tgt, tgt
                 msg = "warning %d/%d%s" % (marks.index(tgt) + 1, len(marks), " (wrapped)" if wrapped else "")
             continue
         elif k == ord("f"):
