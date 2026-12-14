@@ -60,11 +60,11 @@ declare -A SECKEYS=(
   [service.run]="svc.every aur.enable fp.update"
   [service.update]="au.news pm.install au.services au.keep au.reboot"
   [service.questions]="pm.pgp pm.replace pm.remove pm.delete pm.provider"
-  [service.cleanup]="au.orphans au.cache au.pacnew au.flatpak"
+  [service.cleanup]="au.orphans au.cache au.keepn au.dl au.pacnew au.flatpak"
   [service.autobuild]="ab.enable ab.allow ab.vcs ab.cooldown ab.deps"
   [manual.update]="au.update au.news pm.install au.services au.keep au.reboot fp.update"
   [manual.questions]="pm.pgp pm.replace pm.remove pm.delete pm.provider"
-  [manual.cleanup]="au.orphans au.cache au.pacnew au.flatpak"
+  [manual.cleanup]="au.orphans au.cache au.keepn au.dl au.pacnew au.flatpak"
   [manual.aur]="aur.enable pr.review pr.accept"
 )
 
@@ -91,7 +91,7 @@ COL=0   # 1 while the Service tab is shown, else 0
 # what is suggested for the service (only a hint in the menu; the default is "same as manual")
 declare -A SSUG=([au.news]=stop [pm.install]=yes [au.pacnew]=no [au.orphans]=no [au.services]=skip [au.flatpak]=no [au.reboot]=warn
                  [pm.pgp]=stop [pm.replace]=stop [pm.remove]=stop [pm.delete]=stop [pm.provider]=stop [au.cache]=yes
-                 [fp.update]=yes [aur.enable]=yes
+                 [fp.update]=yes [aur.enable]=yes [au.dl]=yes
                  [hm.partial]=warn [hm.none]=stop [hm.api]=warn)
 
 # is the menu on the service column of a split item?
@@ -113,7 +113,7 @@ rowpill() {
   if [ "${T[i]}" = text ]; then
     read -ra a <<<"${V[i]}"
     if [ "${#a[@]}" -eq 0 ]; then l=none; else l=${#a[@]}; fi
-    case "${K[i]}" in svc.every|ab.cooldown) l=${V[i]} ;; esac
+    case "${K[i]}" in svc.every|ab.cooldown|au.keepn) l=${V[i]} ;; esac
     printf -v PV '%s‹ %-5s ›%s' "$CYN$B" "$l" "$R"
   else
     colv "$i"; pill_v "$CV" "${2:-0}"
@@ -240,7 +240,7 @@ risk_values_line() {
   local -a labs=() vals=()
   if [ "${T[i]}" = text ]; then
     case "${K[i]}" in
-      svc.every)   labs=(any); vals=(1h); cur=any ;;
+      svc.every|au.keepn) labs=(any); vals=(1h); cur=any ;;
       ab.cooldown) labs=("0-2 days" "3+ days"); vals=(0 3)
                    if [[ ${V[i]} =~ ^[0-9]+$ ]] && [ "${V[i]}" -lt 3 ]; then cur="0-2 days"; else cur="3+ days"; fi ;;
       au.keep)     labs=("all kept" "some removed"); vals=("$SERVICES_KEEP_DEFAULT" "x")
@@ -363,13 +363,13 @@ section_title() {
 sec_title() { [ -n "${STC[$1]+x}" ] || STC[$1]=$(section_title "$1"); ST=${STC[$1]}; }
 
 declare -A KIDX=()
-F_AM=yes; F_AURM=yes; F_AURS=yes; F_CHA=yes; F_AB=no; F_SVC=yes; F_HM=no; F_SM=no
+F_AM=yes; F_AURM=yes; F_AURS=yes; F_CHA=yes; F_AB=no; F_SVC=yes; F_HM=no; F_SM=no; F_CL=yes
 RONLY=0   # 1 = the menu shows only options that carry risk (key !)
 
 # reads the switches that decide what is shown and indexes the items by key
 set_flags() {
   local i
-  F_AM=yes; F_AURM=yes; F_AURS=yes; F_CHA=yes; F_AB=no; F_SVC=yes; F_HM=no; F_SM=no; KIDX=()
+  F_AM=yes; F_AURM=yes; F_AURS=yes; F_CHA=yes; F_AB=no; F_SVC=yes; F_HM=no; F_SM=no; F_CL=no; KIDX=()
   for ((i = 0; i < ${#K[@]}; i++)); do
     [[ ${K[i]} == x.* ]] && continue
     KIDX["${K[i]}"]=$i
@@ -381,6 +381,7 @@ set_flags() {
       svc.enable) F_SVC=${V[i]} ;;
       opt.hm)     F_HM=${V[i]} ;;
       au.services) if [ "${V[i]}" = smart ] || [ "${VS[i]-}" = smart ]; then F_SM=yes; fi ;;
+      au.cache)    if [ "${V[i]}" != no ] || { [ -n "${VS[i]-}" ] && [ "${VS[i]}" != no ]; }; then F_CL=yes; fi ;;
     esac
   done
   return 0
@@ -390,6 +391,7 @@ set_flags() {
 item_shown() {
   case "${K[$1]}" in
     au.keep)         [ "$F_SM" = yes ] ;;
+    au.keepn)        [ "$F_CL" = yes ] ;;
     fp.update|au.flatpak) command -v flatpak >/dev/null 2>&1 ;;
     aur.enable)      [ "$F_AM" = yes ] ;;
     hm.*)            [ "$F_HM" = yes ] ;;
@@ -508,7 +510,7 @@ wrap_to() {
 # list_summary IDX -> LS: short form of a text item (first entries, then "+N more")
 list_summary() {
   local i=$1 a=() n max=4 noun=entries
-  case "${K[i]}" in svc.every|ab.cooldown) LS=${V[i]:-(none)}; return 0 ;; esac
+  case "${K[i]}" in svc.every|ab.cooldown|au.keepn) LS=${V[i]:-(none)}; return 0 ;; esac
   read -ra a <<<"${V[i]}"; n=${#a[@]}
   if [ "$n" -eq 0 ]; then LS="(none)"; return 0; fi
   case "${K[i]}" in au.keep) noun=services ;; ab.allow|ab.vcs|ck.ignore) noun=entries ;; esac
@@ -562,7 +564,9 @@ pane_lines() { # idx cols
     if [ "${K[i]}" = svc.every ]; then
       PANE+=("  ${YEL}${B}← →${R} common values   ${YEL}${B}Enter${R} type any (90s, 30m, 2h, 1d)   ${YEL}${B}r${R} back to 1h")
     else
-      if [ "${K[i]}" = au.keep ]; then
+      if [ "${K[i]}" = au.keepn ]; then
+        PANE+=("  ${YEL}${B}Enter${R} type a number (1-99)   ${YEL}${B}r${R} back to 3")
+      elif [ "${K[i]}" = au.keep ]; then
         PANE+=("  ${YEL}${B}Enter${R} edit the list (delete names, add your own)   ${YEL}${B}r${R} back to the built-in list")
       else
         PANE+=("  ${YEL}${B}Enter${R} edit the list   ${YEL}${B}r${R} clear")
@@ -851,6 +855,7 @@ tui_edit_text() {
   case "${K[i]}" in
     svc.every)   hint='Interval: 90s, 30m, 2h, 1d (at least 60s). Enter = accept.' ;;
     ab.cooldown) hint='Days to wait after the newest AUR commit (0-999). Enter = accept.' ;;
+    au.keepn)    hint='How many versions of every installed package stay in the cache (1-99). Enter = accept.' ;;
     au.keep)     hint='Services smart restart never touches: delete names to allow restarting them, add your own (foo-* or bar.service). Enter = accept.' ;;
     *)           hint='Names separated by spaces, globs allowed (foo-git lib32-*). Empty = none. Enter = accept.' ;;
   esac
@@ -864,6 +869,9 @@ tui_edit_text() {
   fi
   if [ "${K[i]}" = ab.cooldown ] && ! [[ $new =~ ^[0-9]{1,3}$ ]]; then
     MSG="${RED}${B}invalid: use a number of days (0-999)${R}"; return 0
+  fi
+  if [ "${K[i]}" = au.keepn ] && ! [[ $new =~ ^[1-9][0-9]?$ ]]; then
+    MSG="${RED}${B}invalid: use a number of versions (1-99)${R}"; return 0
   fi
   if [ "${K[i]}" = au.keep ] && [ -z "$new" ]; then
     MSG="${RED}${B}the list cannot be empty (use restart = all to restart everything; r = built-in list)${R}"; return 0
@@ -943,7 +951,7 @@ tui() {
     MSG=""; CHG=0
     ri_=${KIDX[pr.review]:--1}; prev_rev=; [ "$ri_" -ge 0 ] && prev_rev=${V[ri_]}
     oi_=${KIDX[au.orphans]:--1}; prev_orph=; [ "$oi_" -ge 0 ] && prev_orph="${V[oi_]}|${VS[oi_]}"
-    oflags=$F_AM$F_AURM$F_AURS$F_SVC$F_CHA$F_AB$F_HM$F_SM
+    oflags=$F_AM$F_AURM$F_AURS$F_SVC$F_CHA$F_AB$F_HM$F_SM$F_CL
     case "$KEY" in
       $'\e[A') CUR=$((CUR - 1)) ;;
       $'\e[B') CUR=$((CUR + 1)) ;;
@@ -1037,7 +1045,7 @@ tui() {
       dirty_check
       set_flags; tabs_visible; RHDR_OK=0
       case " ${TABLIST[*]} " in *" $TABID "*) ;; *) tab_set general ;; esac
-      if [ "$F_AM$F_AURM$F_AURS$F_SVC$F_CHA$F_AB$F_HM$F_SM" != "$oflags" ]; then rebuild_cur "$rk"; fi
+      if [ "$F_AM$F_AURM$F_AURS$F_SVC$F_CHA$F_AB$F_HM$F_SM$F_CL" != "$oflags" ]; then rebuild_cur "$rk"; fi
     fi
     n=${#ITEMROWS[@]}
     [ "$CUR" -lt 0 ] && CUR=0
@@ -1385,6 +1393,7 @@ cli_valid() { # idx service(0|1) value
     svc.enable)  return 1 ;;   # the real state lives in systemd, not in the file
     svc.every)   valid_interval "$v"; return ;;
     ab.cooldown) [[ $v =~ ^[0-9]{1,3}$ ]]; return ;;
+    au.keepn)    [[ $v =~ ^[1-9][0-9]?$ ]]; return ;;
     au.keep)     [ -n "$v" ] && [ "$(clean_list "$v")" = "$v" ]; return ;;
   esac
   if [ "${T[i]}" = text ]; then [ "$(clean_list "$v")" = "$v" ]; return; fi

@@ -12,7 +12,7 @@ reset_catalog
 setv au.news ask skip; setv pm.install ask yes; setv au.reboot ask yes; setv au.pacnew ask stop
 setv au.services smart stop; setv hm.none ask stop; setv pr.review yy; setv opt.hm yes; setv aur.master yes
 setv ck.ignore "foo-git lib32-*"; setv ab.allow "bar-* baz"; setv ab.cooldown 7; setv svc.every 30m
-setv au.keep "foo.service bar-*"
+setv au.keep "foo.service bar-*"; setv au.keepn 7; setv au.dl no stop
 before=$(snap)
 config_text > "$CONF"
 reset_catalog; load_config
@@ -34,3 +34,12 @@ eq "config: invalid yes/no value -> default" "yes|" "$(getv pm.install)"
 eq "config: invalid cooldown -> default" "3|" "$(getv ab.cooldown)"
 eq "config: invalid interval -> default" "1h|" "$(getv svc.every)"
 eq "config: unsafe list entries are dropped" "b|" "$(getv ck.ignore)"
+
+# a config written before "Remove stale download directories" existed: au.dl follows au.cache
+awk -F'\t' '/^#/ || ($NF != "au.dl" && $NF != "au.dl@service")' "$CONF" > "$CONF.2" && mv -f "$CONF.2" "$CONF"
+printf 'no\tau.cache\n' >> "$CONF"
+reset_catalog; load_config
+eq "config: au.dl inherits au.cache from an older file" "no|" "$(getv au.dl)"
+printf '0\tau.keepn\n' >> "$CONF"
+reset_catalog; load_config
+eq "config: an invalid number of versions -> default" "3|" "$(getv au.keepn)"

@@ -20,7 +20,8 @@ upd --refused [N]    what the AUR auto-build refused and why (each refusal also 
 upd --notify-test    send a test notification with the buttons (show logs, run update)
 upd --doctor         check the installation: files, programs, config, service, last runs (alias: --status)
 upd --plan [--manual]  what a run would do now: updates, AUR check, where it would stop; installs nothing
-upd --rollback [-n] [N]  undo the N-th newest pacman transaction from the package cache (-n = only show the plan)
+upd --rollback [-n] [N]  undo the N-th newest pacman transaction (-n = only show the plan): old versions come back from
+                     the package cache, what it installed is removed, what it removed is reinstalled (cache, else repositories)
 upd --check          self-test of the rule order only (not of the expect run)
 upd --aurck [-v] [pkg]  the built-in AUR check by hand (it also runs before every update; UPD_AURCK=0 skips it)
 one run now:         systemctl start upd-run.service (as you; log: upd --log -s)
@@ -724,6 +725,18 @@ upd_doctor() {
   dr_tool pacdiff opt ".pacnew handling (pacman-contrib)"
   dr_tool msgunfmt opt "localized questions (gettext)"
   dr_tool notify-send opt "notifications (libnotify)"
+  # upd-hm: the root-owned copy of hm (src/upd-hm, installed by deploy.sh) that runs the mirror check (opt.hm)
+  i=$(idx_of opt.hm)
+  if [ -e "$HM_BIN" ] || [ -L "$HM_BIN" ]; then
+    if hm_trusted; then dr_ok "$HM_BIN (mirror check)"
+    else dr_bad "$HM_BIN must be a regular executable file, owned by root and not writable by others (run ./deploy.sh)"; fi
+    if [ "$i" -ge 0 ] && [ "${V[i]}" = yes ]; then
+      dr_tool curl opt "mirror check (hm)"
+      dr_tool jq opt "mirror check (hm)"
+    fi
+  elif [ "$i" -ge 0 ] && [ "${V[i]}" = yes ]; then
+    dr_bad "$HM_BIN is missing, but the mirror check (opt.hm) is on: every run records a warning (the service stops on it). Add src/upd-hm and run ./deploy.sh, or set opt.hm = no"
+  fi
   if [ "$aur_on" = 1 ]; then dr_tool paru opt "AUR updates"; fi
   if [ "$cok" = 1 ] && [ "${UPD_AURCK:-1}" != 0 ] && aurck_wanted; then
     t=$(aurck_missing)
@@ -797,7 +810,7 @@ upd_doctor() {
   dr_head "cache"
   n=$(count "$(stale_downloads)")
   if [ "$n" -gt 0 ]; then
-    dr_warn "$n stale download-XXXXXX dir(s) in pacman's cache (interrupted downloads, older than ${UPD_DL_STALE_MIN:-1440} min): 'Clean the package cache' (au.cache) removes them; if new ones keep appearing, something interrupts the downloads"
+    dr_warn "$n stale download-XXXXXX dir(s) in pacman's cache (interrupted downloads, older than ${UPD_DL_STALE_MIN:-1440} min): 'Remove stale download directories' (au.dl) removes them; if new ones keep appearing, something interrupts the downloads"
   else
     dr_ok "no stale download dirs in pacman's cache"
   fi
@@ -914,14 +927,23 @@ upd_plan() {
         *) stops+=("$n orphan package(s): remove them? (au.orphans = $v)") ;; esac
     fi
     n=0
-    if command -v paccache >/dev/null 2>&1; then n=$(( $(cache_count -d) + $(cache_count -duk0) )); fi
-    t=$(count "$(stale_downloads)")
-    if [ $((n + t)) -gt 0 ]; then
+    if command -v paccache >/dev/null 2>&1; then n=$(( $(cache_count -dk"${UPD_CACHE_KEEP:-3}") + $(cache_count -duk0) )); fi
+    if [ "$n" -gt 0 ]; then
       v=$(pl_val au.cache)
-      lbl=""
-      [ "$n" -eq 0 ] || lbl="$n cached package file(s)"
-      [ "$t" -eq 0 ] || lbl+="${lbl:+ and }$t stale download dir(s)"
-      case "$v" in yes) notes+=("$lbl would be removed") ;; no) ;; *) stops+=("$lbl: remove them? (au.cache = $v)") ;; esac
+      case "$v" in
+        yes) notes+=("$n cached package file(s) would be removed (the newest ${UPD_CACHE_KEEP:-3} version(s) stay)") ;;
+        no)  ;;
+        *)   stops+=("$n cached package file(s): remove them? (au.cache = $v)") ;;
+      esac
+    fi
+    t=$(count "$(stale_downloads)")
+    if [ "$t" -gt 0 ]; then
+      v=$(pl_val au.dl)
+      case "$v" in
+        yes) notes+=("$t stale download dir(s) would be removed") ;;
+        no)  ;;
+        *)   stops+=("$t stale download dir(s): remove them? (au.dl = $v)") ;;
+      esac
     fi
     if command -v pacdiff >/dev/null 2>&1; then
       t=$(probe_root pacdiff -o 2>/dev/null) || true; n=$(count "$t")
@@ -957,11 +979,14 @@ upd_plan() {
 }
 
 # ============================================================ upd --rollback
-# Undo the N-th newest pacman transaction: the old versions of upgraded / downgraded / removed packages are
-# reinstalled from the package cache (pacman -U). All or nothing: if one old file is missing, nothing is changed.
+# Undo the N-th newest pacman transaction: the old versions of upgraded / downgraded packages come back from the
+# package cache (pacman -U), a removed package from the cache or else from the repositories (pacman -S), and what the
+# transaction installed is removed (pacman -R, in the end; it refuses while something needs the package).
+# All or nothing: if an old file is missing (and the repositories do not have the package), nothing is changed.
 upd_rollback() {
   local n=1 a data ts op name o nw cur f cd found miss=0 re='^[A-Za-z0-9@_+][A-Za-z0-9@._+-]*$' vre='^[A-Za-z0-9._+:~-]+$'
-  local -a cdirs=() files=()
+  local -a cdirs=() files=() reinst=() gone=()
+  local q=""
   local dry=0
   for a in "$@"; do
     case "$a" in
@@ -982,11 +1007,18 @@ upd_rollback() {
   while IFS=$'\t' read -r op name o nw; do
     [ -n "$op" ] || continue
     case "$op" in
-      installed) printf '  %s+ %s %s was installed by it: NOT removed (pacman -Rns %s if you want it gone)%s\n' "$DIM" "$name" "$o" "$name" "$R"; continue ;;
-      upgraded|downgraded|removed) ;;
+      installed|upgraded|downgraded|removed) ;;
       *) continue ;;
     esac
     [[ $name =~ $re && $o =~ $vre ]] || { printf '  %s? skipping an unusual entry: %s%s\n' "$YEL" "$name" "$R"; continue; }
+    cur=$(pacman -Q -- "$name" 2>/dev/null | awk '{print $2}')
+    if [ "$op" = installed ]; then
+      # what the transaction added goes away again (pacman -R refuses when something still needs the package)
+      if [ -z "$cur" ]; then printf '  %s· %s %s: installed by it, already gone%s\n' "$DIM" "$name" "$o" "$R"
+      elif [ "$cur" != "$o" ]; then printf '  %s! %s: installed now: %s, that transaction installed %s: left alone%s\n' "$YEL" "$name" "$cur" "$o" "$R"
+      else gone+=("$name"); printf '  %s✔ %s %s: remove (it was installed by that transaction)%s\n' "$GRN" "$name" "$o" "$R"; fi
+      continue
+    fi
     found=""
     for cd in "${cdirs[@]}"; do
       for f in "${cd%/}/$name-$o-"*.pkg.tar.*; do
@@ -996,23 +1028,32 @@ upd_rollback() {
       done
     done
     if [ -z "$found" ]; then
+      # a removed package that is not in the cache can still come back from the repositories (their current version)
+      if [ "$op" = removed ] && pacman -Si -- "$name" >/dev/null 2>&1; then
+        reinst+=("$name"); printf '  %s✔ %s %s: not in the package cache, reinstall the repository version%s\n' "$GRN" "$name" "$o" "$R"; continue
+      fi
       miss=1; printf '  %s✘ %s %s: not in the package cache%s\n' "$RED" "$name" "$o" "$R"; continue
     fi
     files+=("$found")
-    cur=$(pacman -Q -- "$name" 2>/dev/null | awk '{print $2}')
     if [ "$op" = removed ]; then printf '  %s✔ %s %s: reinstall%s\n' "$GRN" "$name" "$o" "$R"
     elif [ -n "$cur" ] && [ -n "$nw" ] && [ "$cur" != "$nw" ]; then
       printf '  %s! %s: back to %s (installed now: %s, that transaction installed %s: changed since)%s\n' "$YEL" "$name" "$o" "$cur" "$nw" "$R"
     else printf '  %s✔ %s: %s -> %s%s\n' "$GRN" "$name" "${cur:-?}" "$o" "$R"; fi
   done < <(tail -n +2 <<<"$data")
   if [ "$miss" = 1 ]; then echo "upd: not every old version is in the cache: nothing was changed" >&2; return 1; fi
-  [ "${#files[@]}" -gt 0 ] || { echo "Nothing to restore."; return 0; }
+  [ $(( ${#files[@]} + ${#reinst[@]} + ${#gone[@]} )) -gt 0 ] || { echo "Nothing to restore."; return 0; }
   [ "$dry" = 0 ] || return 0
   if command -v flock >/dev/null 2>&1 && [ -e /run/upd.lock ] && ! flock -n /run/upd.lock true 2>/dev/null; then
     echo "upd: another upd run (the service?) is in progress, try again in a moment" >&2; return 1
   fi
-  ask_yn "Restore ${#files[@]} package(s) with pacman -U?" || { echo "Cancelled."; return 0; }
-  pm_run pacman -U -- "${files[@]}" || return 1
+  [ "${#files[@]}" -eq 0 ] || q="restore ${#files[@]} package(s) from the cache"
+  [ "${#reinst[@]}" -eq 0 ] || q+="${q:+, }reinstall ${#reinst[@]} from the repositories"
+  [ "${#gone[@]}" -eq 0 ] || q+="${q:+, }remove ${#gone[@]}"
+  ask_yn "Undo that transaction ($q)?" || { echo "Cancelled."; return 0; }
+  # first the old versions come back, then what it added goes (that package may have needed the newer ones)
+  if [ "${#files[@]}" -gt 0 ]; then pm_run pacman -U -- "${files[@]}" || return 1; fi
+  if [ "${#reinst[@]}" -gt 0 ]; then pm_run pacman -S --needed -- "${reinst[@]}" || return 1; fi
+  if [ "${#gone[@]}" -gt 0 ]; then pm_run pacman -R -- "${gone[@]}" || return 1; fi
   echo "Done. The next upd run will update these packages again; to keep the old versions put them in IgnorePkg (/etc/pacman.conf)."
 }
 

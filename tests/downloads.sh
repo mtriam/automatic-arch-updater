@@ -7,8 +7,8 @@ pacman-conf() { case "$1" in CacheDir) echo "$CD/" ;; DBPath) echo "$DBP/" ;; es
 pgrep() { return "${MOCK_PGREP:-1}"; }
 ask_yn() { MOCK_ASKED=$((MOCK_ASKED + 1)); return "${MOCK_ASK_RC:-0}"; }
 cache_count() { echo "${MOCK_CC:-0}"; }
-paccache() { MOCK_PACCACHE=$((MOCK_PACCACHE + 1)); }
-MOCK_ASKED=0; MOCK_PACCACHE=0
+paccache() { MOCK_PACCACHE=$((MOCK_PACCACHE + 1)); MOCK_PCARGS+="$* "; }
+MOCK_ASKED=0; MOCK_PACCACHE=0; MOCK_PCARGS=""
 
 mk_dl() {
   rm -rf "$CD" "$DBP/db.lck"; mkdir -p "$CD"
@@ -49,18 +49,31 @@ there "remove: a package file stays" "$CD/foo-1-1-x86_64.pkg.tar.zst"
 there "remove: a symlink stays" "$CD/download-link00"
 there "remove: the target of the symlink is untouched" "$OUT/keep"
 
-# step_cache: asks once, runs paccache and removes the directories
-mk_dl; MOCK_ASKED=0; MOCK_PACCACHE=0; MOCK_CC=0; MOCK_ASK_RC=0
+# step_cache: old package files and stale download dirs are two separate questions
+mk_dl; MOCK_ASKED=0; MOCK_PACCACHE=0; MOCK_PCARGS=""; MOCK_CC=0; MOCK_ASK_RC=0
 step_cache >/dev/null
-eq "step_cache: asked once" 1 "$MOCK_ASKED"
+eq "step_cache (only directories): one question" 1 "$MOCK_ASKED"
+eq "step_cache (only directories): paccache did not run" 0 "$MOCK_PACCACHE"
+gone "step_cache (only directories): stale directory removed" "$CD/download-AbC123"
+mk_dl; MOCK_ASKED=0; MOCK_PACCACHE=0; MOCK_PCARGS=""; MOCK_CC=2
+step_cache >/dev/null
+eq "step_cache: packages and directories = two questions" 2 "$MOCK_ASKED"
 eq "step_cache: paccache ran twice" 2 "$MOCK_PACCACHE"
-gone "step_cache: stale directory removed" "$CD/download-AbC123"
+eq "step_cache: keeps 3 versions by default" "-rk3 -ruk0 " "$MOCK_PCARGS"
+gone "step_cache: stale directory removed too" "$CD/download-AbC123"
+mk_dl; MOCK_PCARGS=""
+UPD_CACHE_KEEP=5 step_cache >/dev/null
+eq "step_cache: UPD_CACHE_KEEP=5" "-rk5 -ruk0 " "$MOCK_PCARGS"
+mk_dl; MOCK_PCARGS=""
+UPD_CACHE_KEEP=abc step_cache >/dev/null
+eq "step_cache: an invalid number falls back to 3" "-rk3 -ruk0 " "$MOCK_PCARGS"
 # you say no: nothing changes
 mk_dl; MOCK_ASKED=0; MOCK_PACCACHE=0; MOCK_ASK_RC=1
 step_cache >/dev/null
-eq "step_cache (no): asked" 1 "$MOCK_ASKED"
+eq "step_cache (no): both asked" 2 "$MOCK_ASKED"
 eq "step_cache (no): paccache did not run" 0 "$MOCK_PACCACHE"
 there "step_cache (no): directory stays" "$CD/download-AbC123"
+MOCK_CC=0
 # nothing to clean: no question
 rm -rf "$CD"; mkdir -p "$CD"; MOCK_ASKED=0; MOCK_ASK_RC=0
 step_cache >/dev/null

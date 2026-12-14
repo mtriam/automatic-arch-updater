@@ -103,7 +103,7 @@ SUMMARY="${UPD_SUMMARY:-0}"
 
 CONF=/etc/upd/upd.conf   # root-owned: the service refuses it otherwise (see conf_trusted)
 # written into the config header; bump it when an option is renamed or its meaning changes
-CONFIG_VERSION=2
+CONFIG_VERSION=3
 # set by load_config: the version of the file, and the catalog keys the file does not mention yet
 CONF_VERSION=0
 declare -a CONF_NEW=()
@@ -144,7 +144,9 @@ au.news|update|b|ask|list|Arch-Update|Select the news to read|Read Arch Linux ne
 au.services|update|b|ask|list|Arch-Update|Select the service(s) to restart|Restart services after the update|Shown when updated packages left running services on old code (their process still uses deleted files). "ask": you type numbers (0 = all) or Enter to restart nothing. "skip": nothing is restarted (the service lists them in its notification). "all": restarts every one of them, also the display manager, login and network services, which can log you out or cut the connection: fine when you sit at the computer, dangerous in the background service. "smart": restarts only harmless services and leaves display manager, login, network, dbus, polkit, udev, docker/libvirt, ssh, VPN and similar ones alone (they stay on the "still running old code" list); the protected list can be edited in the menu ("Smart restart: protected services"). In the service "stop" stops the whole run at this question and notifies you (the cleanup steps after it are skipped).
 au.keep|update|b||text|upd|upd setting|Smart restart: protected services|Services that "smart" restart never touches (they stay on the "still running old code" list). It starts as the built-in list: display manager, login, network, dbus, polkit, udev, docker/libvirt, ssh, VPN. Delete a name to let smart restart it, add your own to protect it (names with or without .service, globs allowed: foo-*). One list for Manual and Service; used only while a restart setting is smart.
 au.orphans|cleanup|b|ask|yn|Arch-Update|Would you like to remove this orphan package (and its potential dependencies) now?;;Would you like to remove these orphan packages (and their potential dependencies) now?|Remove orphan packages|Orphans are packages installed as dependencies that nothing needs any more. "ask": you decide each time (recommended). "no" always keeps them, "yes" always removes them together with their dependencies. pacman then asks its own confirmation (see "Allow removing packages").
-au.cache|cleanup|b|yes|yn|Arch-Update|Would you like to remove it from the cache now?;;Would you like to remove them from the cache now?|Clean the package cache|Deletes old and uninstalled package files from pacman's cache to free disk space (paccache: keeps the 3 newest versions of installed packages). It also removes the download-XXXXXX directories that interrupted downloads leave in the cache (only those older than 24 h, and only while no package manager is running). Safe in normal use; you only lose the ability to downgrade from the cache.
+au.cache|cleanup|b|yes|yn|Arch-Update|Would you like to remove it from the cache now?;;Would you like to remove them from the cache now?|Clean old packages from the cache|Deletes old and uninstalled package files from pacman's cache to free disk space (paccache): of every installed package the newest N versions stay (N = "Package cache: versions to keep", 3 by default), packages that are no longer installed are removed completely. Safe in normal use; you only lose the ability to downgrade to the versions that are removed. The leftovers of interrupted downloads are a separate option (Remove stale download directories).
+au.keepn|cleanup|b|3|text|upd|upd setting|Package cache: versions to keep|How many versions of every installed package "Clean old packages from the cache" leaves in pacman's cache (paccache -k). 3 = the installed one and the two before it, so you can downgrade. 1 = only the installed version: no downgrade from the cache, and upd --rollback / the u key in upd-logs need the old files. A number from 1 to 99. Shown while cache cleaning is on in at least one mode; one value for both modes.
+au.dl|cleanup|b|yes|yn|upd|Would you like to remove this stale download directory now?;;Would you like to remove these stale download directories now?|Remove stale download directories|Interrupted downloads leave download-XXXXXX directories (with .part files) in pacman's cache, and paccache never touches them. This removes the ones older than 24 h (UPD_DL_STALE_MIN), and only while no package manager is running. Independent of "Clean old packages from the cache". Safe: they only hold unfinished downloads.
 au.reboot|update|b|no|yn|Arch-Update|Would you like to reboot now?|Reboot after a kernel update|Shown when the running kernel was replaced (its /usr/lib/modules directory is gone) and a reboot is needed to use the new one. Manual runs: "no" never reboots by itself (recommended), "yes" reboots right away, "ask" asks you. Service: "warn" only notifies you that a reboot is needed (recommended). "yes" lets the service restart the computer: if someone is logged in it shows a notification with the buttons Restart now / Postpone / Cancel and restarts after 60 s without a reaction (closing the notification = postpone, Cancel = no restart for this kernel); if nobody is logged in it restarts at once; if the notification with buttons cannot be shown it does NOT restart and only notifies you. A scheduled restart can be stopped with: systemctl stop upd-reboot.timer.
 au.pacnew|cleanup|b|yes|yn|Arch-Update|Would you like to process this file now?;;Would you like to process these files now?|Handle .pacnew / .pacsave files|Config files that updates left next to your edited versions. "yes" (recommended) = upd answers yes and gives you the keyboard at once for the interactive pacdiff merge tool (Ctrl-] = back to automatic mode). "ask" = you type the yes yourself, then you keep the keyboard for pacdiff. "no" = skip pacnew files. The service cannot merge files: with yes/ask it stops and waits for you to run upd.
 au.flatpak|cleanup|b|ask|yn|Arch-Update|Would you like to remove this Flatpak unused package now?;;Would you like to remove these Flatpak unused packages now?|Remove unused Flatpak packages|Only shown when Flatpak is installed and has runtimes nothing uses. "ask": you decide each time (recommended). "no" always keeps them, "yes" always removes them and frees the disk space.
@@ -199,7 +201,7 @@ HOLD_KEYS=" pr.review "
 
 # options with a separate value for the background service (line "<value><TAB><key>@service" in the config).
 # No such line = the service answers like a manual run.
-SPLIT_KEYS=" au.news pm.install au.pacnew au.orphans au.services au.flatpak au.reboot pm.pgp pm.replace pm.remove pm.delete pm.provider au.cache fp.update aur.enable hm.partial hm.none hm.api "
+SPLIT_KEYS=" au.news pm.install au.pacnew au.orphans au.services au.flatpak au.reboot pm.pgp pm.replace pm.remove pm.delete pm.provider au.cache au.dl fp.update aur.enable hm.partial hm.none hm.api "
 is_split() { [[ $SPLIT_KEYS == *" ${K[$1]} "* ]]; }
 
 # the service value of a split question: what a manual run calls "ask" is "stop" there (the run stops and
@@ -255,6 +257,7 @@ catalog_has() {
 opts_of() {
   [ "${K[$1]}" = svc.every ] && { echo "interval: 90s, 30m, 2h, 1d (min 60s)"; return; }
   [ "${K[$1]}" = ab.cooldown ] && { echo "days: 0-999"; return; }
+  [ "${K[$1]}" = au.keepn ] && { echo "number of versions: 1-99"; return; }
   [ "${K[$1]}" = au.update ] && { echo "yes ask"; return; }
   case "${K[$1]}" in hm.partial|hm.none|hm.api) echo "go warn ask stop"; return ;; esac
   [ "${T[$1]}" = text ] && { echo "text (names separated by spaces)"; return; }
@@ -393,6 +396,16 @@ load_config() {
   # "AUR support" is newer than the first configs: an existing config without it keeps AUR (yes);
   # only a new config gets the default (no)
   if [ -z "${cfg[aur.master]-}" ]; then i=$(idx_of aur.master); [ "$i" -ge 0 ] && V[i]=yes; fi
+  # "Remove stale download directories" (au.dl) used to be part of "Clean the package cache" (au.cache):
+  # a config written before it existed takes over the value of au.cache (both modes)
+  if [ -z "${cfg[au.dl]-}" ] && [ -n "${cfg[au.cache]-}" ]; then
+    i=$(idx_of au.dl)
+    if [ "$i" -ge 0 ]; then
+      for o in $(opts_of "$i"); do [ "$o" = "${cfg[au.cache]}" ] && V[i]=$o; done
+      v=${cfg["au.cache@service"]-}
+      if [ -n "$v" ]; then v=$(svc_norm au.dl "$v"); for o in $(sopts_of "$i"); do [ "$o" = "$v" ] && VS[i]=$v; done; fi
+    fi
+  fi
   # extra questions that are in the config but not (yet) discovered
   for k in "${!cfg[@]}"; do
     [[ $k == x.* ]] || continue
@@ -414,6 +427,7 @@ load_config() {
       case "${K[i]}" in
         svc.every)   valid_interval "$v" && V[i]=$v ;;
         ab.cooldown) [[ $v =~ ^[0-9]{1,3}$ ]] && V[i]=$v ;;
+        au.keepn)    [[ $v =~ ^[1-9][0-9]?$ ]] && V[i]=$v ;;
         *)           V[i]=$v ;;
       esac
       continue

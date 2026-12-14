@@ -18,6 +18,8 @@ Keys  : Up/Down change the entry, Shift+Up/Down (or K/J) jump 10 entries,
         [ ] previous/next warning (wraps around, the current one is marked), f filter (all / changes / problems),
         m source (all / service / upd), c collapse repeated entries (xN),
         v versions, s scriptlets, / search (package, pacman notes, log text),
+        u undo the selected transaction (runs "upd --rollback N"); a ↺ in the list marks the transactions
+        that can be undone: the old versions are in the package cache (installs and removals always can),
         r reload (keeps the selected entry), ? show / hide the legend
         (shown at start on terminals of 30+ rows and 80+ columns), q quit
         While an upd run is still going the data is reloaded every 5 seconds.
@@ -35,6 +37,7 @@ import datetime as dt
 import locale
 import os
 import re
+import shutil
 import subprocess
 import sys
 import textwrap
@@ -57,6 +60,8 @@ LG_RE = re.compile(r"^upd-\d{8}-\d{6}-\d+\.log$")
 CTRL_RE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")   # also C1 controls (U+009B = CSI)
 SPAWN_RE = re.compile(r"^spawn \S+ --core\s*$")
 FILTERS = ["all", "changes", "problems"]
+UNDO = "↺"       # marks a transaction that upd --rollback can undo
+PKGFILE_RE = re.compile(r"\.pkg\.tar(\.[A-Za-z0-9]+)?$")
 
 
 # ------------------------------------------------------------------ helpers
@@ -122,6 +127,8 @@ class Tx:
         self.script = []    # scriptlet / hook lines
         self.done = False
         self.failed = False
+        self.rbn = 0        # number for upd --rollback N (1 = newest completed transaction), 0 = none
+        self.rb = None      # rollback_check(): None = nothing to undo, else (possible, missing)
 
     def counts(self):
         return (sum(1 for p in self.pk if p[0] == "+"),
@@ -188,7 +195,78 @@ def parse_pacman(path):
             cur.script.append(body[17:])
         elif body.startswith("[ALPM] running "):
             cur.script.append("» " + body[7:])
+    # the number that "upd --rollback N" uses: the N-th newest COMPLETED transaction that changed packages
+    n = 0
+    for t in reversed(txs):
+        if t.done and t.pk:
+            n += 1
+            t.rbn = n
     return [t for t in txs if t.pk or t.failed], None
+
+
+# ------------------------------------------------------------------ undo (upd --rollback)
+def cache_index():
+    """{(name, version)} of the package files in pacman's cache (UPD_LOGS_CACHE = directories separated by ':', for tests)"""
+    env = os.environ.get("UPD_LOGS_CACHE")
+    if env is not None:
+        dirs = [d for d in env.split(":") if d]
+    else:
+        dirs = []
+        try:
+            r = subprocess.run(["pacman-conf", "CacheDir"], capture_output=True,
+                               stdin=subprocess.DEVNULL, timeout=10)
+            dirs = [d for d in r.stdout.decode("utf-8", "replace").split("\n") if d]
+        except (OSError, subprocess.SubprocessError):
+            pass
+        dirs = dirs or ["/var/cache/pacman/pkg/"]
+    idx = set()
+    for d in dirs:
+        try:
+            names = os.listdir(d)
+        except OSError:
+            continue
+        for fn in names:
+            if fn.endswith(".sig"):
+                continue
+            base = PKGFILE_RE.sub("", fn)
+            if base == fn:
+                continue
+            p = base.rsplit("-", 3)          # name-pkgver-pkgrel-arch
+            if len(p) == 4:
+                idx.add((p[0], p[1] + "-" + p[2]))
+    return idx
+
+
+def repo_names():
+    try:
+        r = subprocess.run(["pacman", "-Slq"], capture_output=True, stdin=subprocess.DEVNULL, timeout=20)
+        return set(r.stdout.decode("utf-8", "replace").split())
+    except (OSError, subprocess.SubprocessError):
+        return set()
+
+
+def rollback_check(tx, cache, repo):
+    """None = there is nothing to undo, else (possible, missing).
+    Same rules as upd --rollback: an install is undone by removing the package (always possible), a removal by the
+    cache or else the repositories, an upgrade / downgrade only from the package cache."""
+    if not (tx.done and tx.pk and tx.rbn):
+        return None
+    miss, acts = [], 0
+    for op, name, v in tx.pk:
+        if op == "=":
+            if " -> " not in v:          # a reinstall: nothing to go back to
+                continue
+            old = v.split(" -> ", 1)[0].strip()
+            acts += 1
+            if (name, old) not in cache:
+                miss.append("%s %s" % (name, old))
+        elif op == "-":
+            acts += 1
+            if (name, v.strip()) not in cache and name not in repo:
+                miss.append("%s %s" % (name, v.strip()))
+        else:
+            acts += 1
+    return (not miss, miss) if acts else None
 
 
 # ------------------------------------------------------------------ upd runs
@@ -384,6 +462,11 @@ class Data:
         self.errs += errs
         txs = [t for t in txs if t.ts >= cutoff]
         runs = [r for r in runs if r.ts >= cutoff]
+        if any(t.rbn for t in txs):
+            cache = cache_index()
+            repo = repo_names() if any(p[0] == "-" for t in txs for p in t.pk) else set()
+            for t in txs:
+                t.rb = rollback_check(t, cache, repo)
         self.items = build_items(txs, runs)
         self.collapsed = collapse(self.items)
         # a year in the date only when the list reaches into another year (one format for the whole
@@ -499,6 +582,11 @@ def tag_of(it):
     return modes.pop() if len(modes) == 1 else "mixed"
 
 
+def undoable(it):
+    tx = getattr(it, "tx", None)
+    return bool(tx and tx.rb and tx.rb[0])
+
+
 def left_text(it, mw=MODE_W):
     return SYMS[it.sev], "".join(t for t, _ in left_segments(it, mw))
 
@@ -507,7 +595,8 @@ def left_segments(it, mw=MODE_W):
     """list entry as (text, style) pieces: date, mode column, then =N yellow, +N green, -N red, a note, xN"""
     tag = tag_of(it)
     segs = [(it.ts.strftime(DATE_FMT), "norm" if it.sev else "dim"), ("  ", "norm"),
-            ("%-*s" % (mw, tag), "sep" if tag else "norm"), ("  ", "norm")]
+            ("%-*s" % (mw, tag), "sep" if tag else "norm"), ("  ", "norm"),
+            (UNDO if undoable(it) else " ", "ok"), (" ", "norm")]
     if it.tx:
         a, u, d = it.tx.counts()
         segs += [("=%d" % u, "p=" if u else "dim"), (" ", "norm"),
@@ -555,6 +644,12 @@ def build_doc(it, width, data, ver=True, script=False):
         add("%s   %s" % (tx.ts.strftime("%Y-%m-%d %H:%M:%S"), tx.cmd), "head")
         state = "completed" if tx.done else ("FAILED / not completed" if tx.failed else "not completed")
         add("transaction: =%d  +%d  -%d  · %s" % (u, a, d, state), "err" if tx.failed else "dim")
+        if tx.rb is not None:
+            if tx.rb[0]:
+                add("undo: possible, press u (upd --rollback %d)" % tx.rbn, "add")
+            else:
+                add("cannot be undone, not in the package cache: " + ", ".join(tx.rb[1][:6])
+                    + (" …" if len(tx.rb[1]) > 6 else ""), "dim")
         out.append(("", "norm"))
         nw = min(max([len(p[1]) for p in tx.pk] + [8]), 34)
         for op, name, v in tx.pk:
@@ -616,7 +711,7 @@ def build_doc(it, width, data, ver=True, script=False):
 
 # ------------------------------------------------------------------ dump mode
 ANSI_STYLE = {"err": "1;31", "warn": "33", "stop": "1;35", "add": "32", "sep": "1;36", "gray": "37",
-              "dim": "90", "head": "1", "p+": "32", "p=": "33", "p-": "31", "red": "31", "norm": "0"}
+              "dim": "90", "ok": "1;32", "head": "1", "p+": "32", "p=": "33", "p-": "31", "red": "31", "norm": "0"}
 
 
 def do_dump(data, n, filt, color):
@@ -714,7 +809,7 @@ BTN_DOWN = getattr(curses, "BUTTON5_PRESSED", 0)
 HINTS = [
     [("↑ ↓", "entry"), ("S-↑ S-↓", "jump 10"), ("f", "filter"), ("m", "source"), ("c", "collapse"), ("/", "search")],
     [("← →", "scroll"), ("S-← S-→", "scroll 10"), ("PgUp PgDn", "page"), ("Home End", "top / bottom")],
-    [("[ ]", "warnings"), ("v", "versions"), ("s", "scriptlets"), ("r", "reload"), ("?", "legend"), ("q", "quit")],
+    [("[ ]", "warnings"), ("v", "versions"), ("s", "scriptlets"), ("u", "undo"), ("r", "reload"), ("?", "legend"), ("q", "quit")],
 ]
 
 
@@ -741,6 +836,27 @@ def legend_line(win, y, w):
             ("✘", S["err"]), (" error  ", d), ("■", S["stop"]), (" needs you  ", d),
             ("!", S["warn"]), (" warning  ", d), ("●", S["gray"]), (" updated", d)]
     put_segs(win, y, 0, segs, w - 1)
+
+
+def legend_line2(win, y, w):
+    put_segs(win, y, 0, [(" ", 0), (UNDO, S["ok"]),
+                         (" can be undone (u): the old versions are in the package cache, or it only installed / removed packages", S["dim"])], w - 1)
+
+
+def run_rollback(stdscr, n):
+    """leave curses, run 'upd --rollback N' on the normal screen (it shows the plan and asks), come back"""
+    exe = shutil.which("upd") or "/usr/local/bin/upd"
+    curses.def_prog_mode()
+    curses.endwin()
+    try:
+        print("upd-logs: %s --rollback %d\n" % (exe, n))
+        subprocess.run([exe, "--rollback", str(n)])
+        input("\nEnter = back to upd-logs ")
+    except (OSError, EOFError, KeyboardInterrupt):
+        pass
+    curses.reset_prog_mode()
+    stdscr.clear()
+    stdscr.refresh()
 
 
 def ui(stdscr, data, filt, mouse=True):
@@ -787,7 +903,7 @@ def ui(stdscr, data, filt, mouse=True):
                 return
             continue
         legend = st["legend"] if st["legend"] is not None else (h >= LEGEND_ROWS and w >= LEGEND_COLS)
-        head = 6 if legend else 5
+        head = 7 if legend else 5
         rows = h - head - 2
         vis = view()
         mw, lw = list_layout(vis, w)
@@ -822,6 +938,7 @@ def ui(stdscr, data, filt, mouse=True):
             hint_line(stdscr, n, w, hints)
         if legend:
             legend_line(stdscr, len(HINTS) + 1, w)
+            legend_line2(stdscr, len(HINTS) + 2, w)
         put(stdscr, head - 1, 0, "─" * lw + "┬" + "─" * max(0, w - lw - 2), S["dim"], w - 1)
 
         # left list
@@ -955,6 +1072,16 @@ def ui(stdscr, data, filt, mouse=True):
             st["script"] = not st["script"]
         elif k == ord("?"):
             st["legend"] = not legend
+        elif k == ord("u"):
+            tx_ = cur.tx if cur else None
+            if tx_ is None or tx_.rb is None:
+                msg = "nothing to undo in this entry (only completed pacman transactions)"
+            elif not tx_.rb[0]:
+                msg = "cannot be undone, not in the package cache: " + ", ".join(tx_.rb[1][:3])
+            else:
+                run_rollback(stdscr, tx_.rbn)
+                reload()
+                msg = "back from upd --rollback"
         elif k == ord("r"):
             reload()
             msg = data.errs[0] if data.errs else "reloaded"

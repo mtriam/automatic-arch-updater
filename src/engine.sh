@@ -42,6 +42,7 @@ apply_opts() {
       hm.api)      mode_val "$i"; UPD_HM_API=$MV; export UPD_HM_API ;;
       au.services) mode_val "$i"; UPD_SERVICES=$MV; export UPD_SERVICES ;;
       au.keep)     UPD_SERVICES_PROT=${V[i]}; export UPD_SERVICES_PROT ;;
+      au.keepn)    UPD_CACHE_KEEP=${V[i]}; export UPD_CACHE_KEEP ;;
       au.orphans)  mode_val "$i"; UPD_ORPHANS=$MV; export UPD_ORPHANS ;;
       au.reboot)   mode_val "$i"; UPD_REBOOT=$MV; export UPD_REBOOT ;;
       fp.update)   mode_val "$i"; if [ "$MV" = yes ]; then UPD_FLATPAK=1; else UPD_FLATPAK=0; fi; export UPD_FLATPAK ;;
@@ -412,25 +413,37 @@ remove_stale_downloads() {
   return 0
 }
 
+# two separate questions: old package files (au.cache, keeps UPD_CACHE_KEEP versions) and the leftovers of
+# interrupted downloads (au.dl)
 step_cache() {
-  local n1=0 n2=0 n3 n q msg dl
+  local n1=0 n2=0 n q keep=${UPD_CACHE_KEEP:-3}
+  [[ $keep =~ ^[1-9][0-9]?$ ]] || keep=3
   if command -v paccache >/dev/null 2>&1; then
-    n1=$(cache_count -d); n2=$(cache_count -duk0)
+    n1=$(cache_count -dk"$keep"); n2=$(cache_count -duk0)
   fi
-  dl=$(stale_downloads); n3=$(count "$dl")
-  n=$((n1 + n2 + n3))
-  [ "$n" -gt 0 ] || return 0
-  msg="Package cache: $n1 old and $n2 uninstalled package file(s)"
-  [ "$n3" -eq 0 ] || msg+=", $n3 stale download dir(s)"
-  cinfo "$msg can be removed"
-  if [ "$n" -eq 1 ]; then q="Would you like to remove it from the cache now?"
-  else q="Would you like to remove them from the cache now?"; fi
+  n=$((n1 + n2))
+  if [ "$n" -gt 0 ]; then
+    cinfo "Package cache: $n1 old (the newest $keep version(s) stay) and $n2 uninstalled package file(s) can be removed"
+    if [ "$n" -eq 1 ]; then q="Would you like to remove it from the cache now?"
+    else q="Would you like to remove them from the cache now?"; fi
+    if ask_yn "$q"; then
+      as_root paccache -rk"$keep" || true
+      as_root paccache -ruk0 || true
+    fi
+  fi
+  step_downloads
+  return 0
+}
+
+step_downloads() {
+  local n3 q
+  n3=$(count "$(stale_downloads)")
+  [ "$n3" -gt 0 ] || return 0
+  cinfo "Package cache: $n3 stale download dir(s) (interrupted downloads) can be removed"
+  if [ "$n3" -eq 1 ]; then q="Would you like to remove this stale download directory now?"
+  else q="Would you like to remove these stale download directories now?"; fi
   ask_yn "$q" || return 0
-  if command -v paccache >/dev/null 2>&1; then
-    as_root paccache -r || true
-    as_root paccache -ruk0 || true
-  fi
-  [ "$n3" -eq 0 ] || remove_stale_downloads
+  remove_stale_downloads
   return 0
 }
 
