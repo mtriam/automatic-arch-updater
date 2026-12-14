@@ -27,12 +27,13 @@ rc_is "menu: AUR items are shown once AUR support is on" 0 item_shown "$(idx_of 
 rc_is "menu: auto-build lists are hidden while auto-build is off" 1 item_shown "$(idx_of ab.allow)"
 setv ab.enable yes; set_flags
 rc_is "menu: auto-build lists are shown with auto-build on" 0 item_shown "$(idx_of ab.allow)"
-fresh
-rc_is "menu: versions to keep are shown while cache cleaning is on" 0 item_shown "$(idx_of au.keepn)"
-setv au.cache no; set_flags
-rc_is "menu: versions to keep are hidden when cleaning is off in both modes" 1 item_shown "$(idx_of au.keepn)"
-VS[$(idx_of au.cache)]=yes; set_flags
-rc_is "menu: versions to keep are back when the service still cleans" 0 item_shown "$(idx_of au.keepn)"
+fresh; setv au.cache no; set_flags
+rc_is "menu: versions to keep are always shown (General)" 0 item_shown "$(idx_of au.keepn)"
+tab_count() { local t r n=0; for t in general service manual advanced; do TABID=$t; build_rows; for r in "${ITEMROWS[@]}"; do [ "${RREF[r]}" = "$1" ] && n=$((n + 1)); done; done; echo "$n"; }
+eq "menu: versions to keep are on exactly one tab" 1 "$(tab_count "$(idx_of au.keepn)")"
+eq "menu: ... and it is General" "general" "$(TABID=general; build_rows; for r in "${ITEMROWS[@]}"; do [ "${RREF[r]}" = "$(idx_of au.keepn)" ] && echo general; done)"
+fresh; setv au.services smart; set_flags
+eq "menu: protected services are on exactly one tab" 1 "$(tab_count "$(idx_of au.keep)")"
 
 # ---- options that follow other options
 fresh; setv au.orphans yes; sync_orphans "ask|"

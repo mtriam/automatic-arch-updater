@@ -45,7 +45,7 @@ declare -A TAB_HINT=(
   [manual]="what upd answers when you run it yourself"
   [advanced]="rare questions, one value for both modes"
 )
-TAB_SECS_general="service mirrors aur check display"
+TAB_SECS_general="service mirrors aur check cache restart display"
 TAB_SECS_service="run mirrors update questions cleanup autobuild"
 TAB_SECS_manual="update mirrors questions cleanup aur"
 TAB_SECS_advanced="rare"
@@ -57,14 +57,16 @@ declare -A SECKEYS=(
   [service.mirrors]="hm.partial hm.none hm.api"
   [manual.mirrors]="hm.partial hm.none hm.api"
   [general.display]="opt.squeeze opt.summary"
+  [general.cache]="au.keepn"
+  [general.restart]="au.keep"
   [service.run]="svc.every aur.enable fp.update"
-  [service.update]="au.news pm.install au.services au.keep au.reboot"
+  [service.update]="au.news pm.install au.services au.reboot"
   [service.questions]="pm.pgp pm.replace pm.remove pm.delete pm.provider"
-  [service.cleanup]="au.orphans au.cache au.keepn au.dl au.pacnew au.flatpak"
+  [service.cleanup]="au.orphans au.cache au.dl au.pacnew au.flatpak"
   [service.autobuild]="ab.enable ab.allow ab.vcs ab.cooldown ab.deps"
-  [manual.update]="au.update au.news pm.install au.services au.keep au.reboot fp.update"
+  [manual.update]="au.update au.news pm.install au.services au.reboot fp.update"
   [manual.questions]="pm.pgp pm.replace pm.remove pm.delete pm.provider"
-  [manual.cleanup]="au.orphans au.cache au.keepn au.dl au.pacnew au.flatpak"
+  [manual.cleanup]="au.orphans au.cache au.dl au.pacnew au.flatpak"
   [manual.aur]="aur.enable pr.review pr.accept"
 )
 
@@ -329,6 +331,8 @@ pane_risk() {
       au.pacnew)  note="Service: stop (the pacdiff merge needs you); only no lets the run go on" ;;
       pm.install) note="Service: stop ends the run before the install and notifies you; yes installs unattended" ;;
       au.orphans) note="yes (manual or service) also sets Allow removing packages = yes in the same column" ;;
+      au.keepn)   note="One value for both modes. It counts only while \"Clean old packages from the cache\" is on in a mode; 1 = no downgrade from the cache (upd --rollback needs the old files)" ;;
+      au.keep)    note="One list for both modes. It counts only while a restart setting (Manual or Service) is smart" ;;
       aur.enable) note="Separate values: AUR can be on in manual runs (paru, review) and off in the service; counts only while AUR support (General) is yes" ;;
     esac
   fi
@@ -344,6 +348,8 @@ section_title() {
     general.check)     echo "package check (AUR / chaotic-aur)   (before every update; service and manual)" ;;
     general.mirrors)   echo "mirrors" ;;
     general.aur)       echo "AUR   (master switch for both modes: no = no AUR at all, in the service and in manual runs)" ;;
+    general.cache)     echo "package cache   (one value for both modes; counts while \"Clean old packages from the cache\" is on)" ;;
+    general.restart)   echo "service restart   (one list for both modes; counts while a restart setting is smart)" ;;
     general.display)   echo "output   (how a run looks)" ;;
     service.run)       echo "run   (how the background service works)" ;;
     service.update)    echo "update   (what the service answers during an update)" ;;
@@ -363,13 +369,13 @@ section_title() {
 sec_title() { [ -n "${STC[$1]+x}" ] || STC[$1]=$(section_title "$1"); ST=${STC[$1]}; }
 
 declare -A KIDX=()
-F_AM=yes; F_AURM=yes; F_AURS=yes; F_CHA=yes; F_AB=no; F_SVC=yes; F_HM=no; F_SM=no; F_CL=yes
+F_AM=yes; F_AURM=yes; F_AURS=yes; F_CHA=yes; F_AB=no; F_SVC=yes; F_HM=no; F_SM=no
 RONLY=0   # 1 = the menu shows only options that carry risk (key !)
 
 # reads the switches that decide what is shown and indexes the items by key
 set_flags() {
   local i
-  F_AM=yes; F_AURM=yes; F_AURS=yes; F_CHA=yes; F_AB=no; F_SVC=yes; F_HM=no; F_SM=no; F_CL=no; KIDX=()
+  F_AM=yes; F_AURM=yes; F_AURS=yes; F_CHA=yes; F_AB=no; F_SVC=yes; F_HM=no; F_SM=no; KIDX=()
   for ((i = 0; i < ${#K[@]}; i++)); do
     [[ ${K[i]} == x.* ]] && continue
     KIDX["${K[i]}"]=$i
@@ -381,7 +387,6 @@ set_flags() {
       svc.enable) F_SVC=${V[i]} ;;
       opt.hm)     F_HM=${V[i]} ;;
       au.services) if [ "${V[i]}" = smart ] || [ "${VS[i]-}" = smart ]; then F_SM=yes; fi ;;
-      au.cache)    if [ "${V[i]}" != no ] || { [ -n "${VS[i]-}" ] && [ "${VS[i]}" != no ]; }; then F_CL=yes; fi ;;
     esac
   done
   return 0
@@ -391,7 +396,6 @@ set_flags() {
 item_shown() {
   case "${K[$1]}" in
     au.keep)         [ "$F_SM" = yes ] ;;
-    au.keepn)        [ "$F_CL" = yes ] ;;
     fp.update|au.flatpak) command -v flatpak >/dev/null 2>&1 ;;
     aur.enable)      [ "$F_AM" = yes ] ;;
     hm.*)            [ "$F_HM" = yes ] ;;
@@ -951,7 +955,7 @@ tui() {
     MSG=""; CHG=0
     ri_=${KIDX[pr.review]:--1}; prev_rev=; [ "$ri_" -ge 0 ] && prev_rev=${V[ri_]}
     oi_=${KIDX[au.orphans]:--1}; prev_orph=; [ "$oi_" -ge 0 ] && prev_orph="${V[oi_]}|${VS[oi_]}"
-    oflags=$F_AM$F_AURM$F_AURS$F_SVC$F_CHA$F_AB$F_HM$F_SM$F_CL
+    oflags=$F_AM$F_AURM$F_AURS$F_SVC$F_CHA$F_AB$F_HM$F_SM
     case "$KEY" in
       $'\e[A') CUR=$((CUR - 1)) ;;
       $'\e[B') CUR=$((CUR + 1)) ;;
@@ -1045,7 +1049,7 @@ tui() {
       dirty_check
       set_flags; tabs_visible; RHDR_OK=0
       case " ${TABLIST[*]} " in *" $TABID "*) ;; *) tab_set general ;; esac
-      if [ "$F_AM$F_AURM$F_AURS$F_SVC$F_CHA$F_AB$F_HM$F_SM$F_CL" != "$oflags" ]; then rebuild_cur "$rk"; fi
+      if [ "$F_AM$F_AURM$F_AURS$F_SVC$F_CHA$F_AB$F_HM$F_SM" != "$oflags" ]; then rebuild_cur "$rk"; fi
     fi
     n=${#ITEMROWS[@]}
     [ "$CUR" -lt 0 ] && CUR=0
