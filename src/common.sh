@@ -107,6 +107,7 @@ CONFIG_VERSION=2
 # set by load_config: the version of the file, and the catalog keys the file does not mention yet
 CONF_VERSION=0
 declare -a CONF_NEW=()
+declare -a CONF_UNKNOWN=()   # keys of the file that this upd does not know (dropped on save, kept in upd.conf.bak)
 USER_STATE="${XDG_STATE_HOME:-$HOME/.local/state}/upd"   # manual runs
 SVC_STATE=/var/lib/upd                                    # the service (root only)
 AUTO=0
@@ -380,6 +381,14 @@ load_config() {
     case "${K[i]}" in svc.enable|x.*) continue ;; esac
     [ -n "${present[${K[i]}]+x}" ] || CONF_NEW+=("${K[i]}")
   done
+  CONF_UNKNOWN=()
+  for k in "${!present[@]}"; do
+    case "$k" in x.*) continue ;; esac
+    [ -n "${HAVE["$k"]-}" ] || CONF_UNKNOWN+=("$k")
+  done
+  if [ "${#CONF_UNKNOWN[@]}" -gt 1 ]; then
+    mapfile -t CONF_UNKNOWN < <(printf '%s\n' "${CONF_UNKNOWN[@]}" | LC_ALL=C sort)
+  fi
 
   # "AUR support" is newer than the first configs: an existing config without it keeps AUR (yes);
   # only a new config gets the default (no)

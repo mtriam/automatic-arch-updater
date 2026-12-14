@@ -45,6 +45,8 @@ config_text() {
 save_config() {
   # no temp file that your user can write: the text goes through a pipe straight into a root-owned file
   as_root install -d -m 755 -o root -g root -- "${CONF%/*}" || return 1
+  # the previous file (hand-written comments, keys this version does not know) stays next to the new one
+  if [ -f "$CONF" ] && [ ! -L "$CONF" ]; then as_root cp -p -- "$CONF" "$CONF.bak" || return 1; fi
   if ( set -o pipefail; config_text | as_root tee -- "$CONF.new" >/dev/null ) \
      && as_root chown root:root -- "$CONF.new" \
      && as_root chmod 644 -- "$CONF.new" \
@@ -63,4 +65,36 @@ setup_colors() {
   else
     R=''; B=''; DIM=''; REV=''; GRN=''; RED=''; YEL=''; CYN=''; BLU=''
   fi
+}
+
+# is [chaotic-aur] configured in pacman.conf? (cached; tests set HAS_CHAOTIC or UPD_PACMAN_CONF)
+has_chaotic() {
+  if [ -z "${HAS_CHAOTIC:-}" ]; then
+    if grep -qs '^\[chaotic-aur\]' "${UPD_PACMAN_CONF:-/etc/pacman.conf}"; then HAS_CHAOTIC=1; else HAS_CHAOTIC=0; fi
+  fi
+  [ "$HAS_CHAOTIC" = 1 ]
+}
+
+# set the value of a catalog key and remember it in DETECTED
+setk() { # key value
+  local i
+  i=$(idx_of "$1"); [ "$i" -ge 0 ] || return 0
+  V[i]=$2; DETECTED+="${DETECTED:+ }$1"
+  return 0
+}
+
+# first config only: switch on what this machine uses (paru, chaotic-aur, aur-scan, the tools of the Atoll check).
+# Sets DETECTED (the keys that were switched on).
+detect_defaults() {
+  local aur=0 cha=0
+  DETECTED=""
+  command -v paru >/dev/null 2>&1 && aur=1
+  has_chaotic && cha=1
+  [ "$aur" = 0 ] || setk aur.master yes
+  [ "$cha" = 0 ] || setk ck.chaotic yes
+  if [ "$aur" = 1 ] || [ "$cha" = 1 ]; then
+    if command -v aur-scan >/dev/null 2>&1; then setk ck.scan yes; fi
+    if command -v curl >/dev/null 2>&1 && command -v jq >/dev/null 2>&1 && command -v git >/dev/null 2>&1; then setk ck.atoll yes; fi
+  fi
+  return 0
 }
