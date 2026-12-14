@@ -15,7 +15,7 @@ Keys  : Up/Down change the entry, Shift+Up/Down (or K/J) jump 10 entries,
         Left/Right scroll the right pane, Shift+Left/Right (or H/L) scroll it 10 lines,
         PgUp/PgDn/Home/End scroll the right pane faster, the mouse wheel scrolls
         (over the list it moves the entry),
-        [ ] previous/next warning, f filter (all / changes / problems),
+        [ ] previous/next warning (wraps around), f filter (all / changes / problems),
         m source (all / service / upd), c collapse repeated entries (xN),
         v versions, s scriptlets, / search (package, pacman notes, log text),
         r reload (keeps the selected entry), ? show / hide the legend
@@ -914,19 +914,23 @@ def ui(stdscr, data, filt, mouse=True):
         elif k in (ord("["), ord("]")):
             marks = [i for i, (_, s) in enumerate(doc) if s in ("warn", "err", "stop")]
             ref = st["anchor"] if st["anchor"] >= 0 else st["top"]
-            if k == ord("]"):
-                nxt = [i for i in marks if i > ref]
-                tgt = nxt[0] if nxt else None
-            else:
-                prv = [i for i in marks if i < ref]
-                tgt = prv[-1] if prv else None
             if not marks:
                 msg = "no warnings in this entry"
-            elif tgt is None:
-                msg = "no more warnings in this direction (%d in this entry)" % len(marks)
             else:
+                # cycling: after the last warning ] goes to the first, before the first [ goes to the last
+                wrapped = False
+                if k == ord("]"):
+                    nxt = [i for i in marks if i > ref]
+                    if not nxt:
+                        nxt, wrapped = marks, True
+                    tgt = nxt[0]
+                else:
+                    prv = [i for i in marks if i < ref]
+                    if not prv:
+                        prv, wrapped = marks, True
+                    tgt = prv[-1]
                 st["anchor"], st["top"] = tgt, tgt
-                msg = "warning %d/%d" % (marks.index(tgt) + 1, len(marks))
+                msg = "warning %d/%d%s" % (marks.index(tgt) + 1, len(marks), " (wrapped)" if wrapped else "")
             continue
         elif k == ord("f"):
             st["filt"] = (st["filt"] + 1) % len(FILTERS)
