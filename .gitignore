@@ -2,8 +2,8 @@
 build/
 
 # backups left by one-off fix scripts
-.upd-fix-backup-*/
-*.upd-bak
+.aau-fix-backup-*/
+*.aau-bak
 *.bak
 
 # python

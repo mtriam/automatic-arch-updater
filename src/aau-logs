@@ -1,37 +1,37 @@
 #!/usr/bin/env python3
-"""upd-logs - browse pacman transactions (+ / = / -) together with the logs of upd runs.
+"""aau-logs - browse pacman transactions (+ / = / -) together with the logs of aau runs.
 
 Main source : /var/log/pacman.log   (every transaction, with versions)
-Addition    : history.log + run logs of upd (~/.local/state/upd and /var/lib/upd)
+Addition    : history.log + run logs of aau (~/.local/state/aau and /var/lib/aau)
 
-Left  : one entry per pacman transaction (or per upd run that changed nothing in pacman.log);
-        mode column: service (background run, service+agent in one entry), upd (you ran upd),
-        empty = pacman run directly, without upd
+Left  : one entry per pacman transaction (or per aau run that changed nothing in pacman.log);
+        mode column: service (background run, service+agent in one entry), aau (you ran aau),
+        empty = pacman run directly, without aau
         red = error, magenta = stopped (needs you), yellow = warnings,
         gray = normal update, dark = no change
-Right : packages of the transaction, pacman warnings, then the log of the upd run(s) that did it
+Right : packages of the transaction, pacman warnings, then the log of the aau run(s) that did it
 
 Keys  : Up/Down change the entry, Shift+Up/Down (or K/J) jump 10 entries,
         Left/Right scroll the right pane, Shift+Left/Right (or H/L) scroll it 10 lines,
         PgUp/PgDn/Home/End scroll the right pane faster, the mouse wheel scrolls
         (over the list it moves the entry),
         [ ] previous/next warning (wraps around, the current one is marked), f filter (all / changes / problems),
-        m source (all / service / upd), c collapse repeated entries (xN),
+        m source (all / service / aau), c collapse repeated entries (xN),
         v versions, s scriptlets, / search (package, pacman notes, log text),
-        u undo the selected transaction (runs "upd --rollback N"); a ↺ in the list marks the transactions
+        u undo the selected transaction (runs "aau --rollback N"); a ↺ in the list marks the transactions
         that can be undone: the old versions are in the package cache (installs and removals always can);
         green = installs / removals, an exact restore, or a downgrade where nothing linked by
         dependencies changed later; yellow = a linked package changed later (partial upgrade risk),
         r reload (keeps the selected entry), ? show / hide the legend
         (shown at start on terminals of 30+ rows and 80+ columns), q quit
-        While an upd run is still going the data is reloaded every 5 seconds.
-Other : upd-logs --dump [N]  print the N newest entries as plain text (no TUI)
-        upd-logs --days N    only the last N days (default 90)
-        upd-logs --all       start with every entry (default filter: changes)
-        upd-logs --no-color  --dump without colors
-        upd-logs --no-mouse  do not grab the mouse (the terminal keeps its text selection)
-        upd-logs --version
-        upd-logs --help
+        While an aau run is still going the data is reloaded every 5 seconds.
+Other : aau-logs --dump [N]  print the N newest entries as plain text (no TUI)
+        aau-logs --days N    only the last N days (default 90)
+        aau-logs --all       start with every entry (default filter: changes)
+        aau-logs --no-color  --dump without colors
+        aau-logs --no-mouse  do not grab the mouse (the terminal keeps its text selection)
+        aau-logs --version
+        aau-logs --help
 """
 import copy
 import curses
@@ -46,23 +46,23 @@ import textwrap
 
 __version__ = "@VERSION@"   # stamped by deploy.sh
 
-PACLOG = os.environ.get("UPD_LOGS_PACLOG", "/var/log/pacman.log")
-USER_STATE = os.environ.get("UPD_LOGS_USER_STATE") or os.path.join(
-    os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "upd")
-SVC_STATE = os.environ.get("UPD_LOGS_SVC_STATE", "/var/lib/upd")
+PACLOG = os.environ.get("AAU_LOGS_PACLOG", "/var/log/pacman.log")
+USER_STATE = os.environ.get("AAU_LOGS_USER_STATE") or os.path.join(
+    os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "aau")
+SVC_STATE = os.environ.get("AAU_LOGS_SVC_STATE", "/var/lib/aau")
 
-# harmless "==> WARNING:" texts: shown dim, not counted as warnings (same idea as WARN_IGNORE in upd)
+# harmless "==> WARNING:" texts: shown dim, not counted as warnings (same idea as WARN_IGNORE in aau)
 WARN_IGNORE = ("Possibly missing firmware",)  # @WARN_IGNORE@ synced by deploy.sh from src/warn-ignore.txt
 
 OPS = {"installed": "+", "upgraded": "=", "downgraded": "=", "reinstalled": "=", "removed": "-"}
 TS_RE = re.compile(r"^\[(\d{4}-\d\d-\d\d)[T ](\d\d:\d\d(?::\d\d)?)(?:[+-]\d{4})?\] (.*)$")
 PKG_RE = re.compile(r"^\[ALPM\] (installed|upgraded|downgraded|reinstalled|removed) (\S+) \((.*)\)\s*$")
 ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
-LG_RE = re.compile(r"^upd-\d{8}-\d{6}-\d+\.log$")
+LG_RE = re.compile(r"^aau-\d{8}-\d{6}-\d+\.log$")
 CTRL_RE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")   # also C1 controls (U+009B = CSI)
 SPAWN_RE = re.compile(r"^spawn \S+ --core\s*$")
 FILTERS = ["all", "changes", "problems"]
-UNDO = "↺"       # marks a transaction that upd --rollback can undo
+UNDO = "↺"       # marks a transaction that aau --rollback can undo
 PKGFILE_RE = re.compile(r"\.pkg\.tar(\.[A-Za-z0-9]+)?$")
 
 
@@ -129,7 +129,7 @@ class Tx:
         self.script = []    # scriptlet / hook lines
         self.done = False
         self.failed = False
-        self.rbn = 0        # number for upd --rollback N (1 = newest completed transaction), 0 = none
+        self.rbn = 0        # number for aau --rollback N (1 = newest completed transaction), 0 = none
         self.rb = None      # rollback_check(): None = nothing to undo, else (possible, missing)
         self.rbk = ""       # rollback_kind(): "" / plain / exact / clean / partial
         self.rbwhy = []     # classify_undo(): why an undo is "partial" (what is linked and changed later)
@@ -199,7 +199,7 @@ def parse_pacman(path):
             cur.script.append(body[17:])
         elif body.startswith("[ALPM] running "):
             cur.script.append("» " + body[7:])
-    # the number that "upd --rollback N" uses: the N-th newest COMPLETED transaction that changed packages
+    # the number that "aau --rollback N" uses: the N-th newest COMPLETED transaction that changed packages
     n = 0
     for t in reversed(txs):
         if t.done and t.pk:
@@ -208,10 +208,10 @@ def parse_pacman(path):
     return [t for t in txs if t.pk or t.failed], None
 
 
-# ------------------------------------------------------------------ undo (upd --rollback)
+# ------------------------------------------------------------------ undo (aau --rollback)
 def cache_index():
-    """{(name, version)} of the package files in pacman's cache (UPD_LOGS_CACHE = directories separated by ':', for tests)"""
-    env = os.environ.get("UPD_LOGS_CACHE")
+    """{(name, version)} of the package files in pacman's cache (AAU_LOGS_CACHE = directories separated by ':', for tests)"""
+    env = os.environ.get("AAU_LOGS_CACHE")
     if env is not None:
         dirs = [d for d in env.split(":") if d]
     else:
@@ -251,7 +251,7 @@ def repo_names():
 
 def rollback_check(tx, cache, repo):
     """None = there is nothing to undo, else (possible, missing).
-    Same rules as upd --rollback: an install is undone by removing the package (always possible), a removal by the
+    Same rules as aau --rollback: an install is undone by removing the package (always possible), a removal by the
     cache or else the repositories, an upgrade / downgrade only from the package cache."""
     if not (tx.done and tx.pk and tx.rbn):
         return None
@@ -301,7 +301,7 @@ GRAPH_CACHE = {}
 
 
 def db_local_dir():
-    env = os.environ.get("UPD_LOGS_DBPATH")
+    env = os.environ.get("AAU_LOGS_DBPATH")
     if env is not None:
         base = env
     else:
@@ -412,7 +412,7 @@ def classify_undo(txs, graph=None):
         later.update(p[1] for p in t.pk)
 
 
-# ------------------------------------------------------------------ upd runs
+# ------------------------------------------------------------------ aau runs
 RUNNING_SECS = 1800
 
 
@@ -465,7 +465,7 @@ def unrecorded_runs(dirs, recorded):
                 continue
             r = Run()
             r.dir, r.lg, r.mode = d, name, mode
-            m = re.match(r"upd-(\d{8})-(\d{6})-", name)
+            m = re.match(r"aau-(\d{8})-(\d{6})-", name)
             try:
                 r.start = dt.datetime.strptime(m.group(1) + m.group(2), "%Y%m%d%H%M%S")
             except (ValueError, AttributeError):
@@ -492,7 +492,7 @@ def load_runs():
         text, err = read_text(os.path.join(d, "history.log"))
         if text is None:
             if err != "missing":
-                errs.append("upd history: " + err)
+                errs.append("aau history: " + err)
             continue
         for line in text.split("\n"):
             p = line.split("\t")
@@ -510,7 +510,7 @@ def load_runs():
                     continue
             except ValueError:
                 continue
-            m = re.match(r"upd-(\d{8})-(\d{6})-", r.lg)
+            m = re.match(r"aau-(\d{8})-(\d{6})-", r.lg)
             try:
                 r.start = dt.datetime.strptime(m.group(1) + m.group(2), "%Y%m%d%H%M%S") if m else None
             except ValueError:
@@ -641,7 +641,7 @@ def ident(it):
 
 
 def mode_name(mode):
-    return "upd" if mode == "manual" else mode
+    return "aau" if mode == "manual" else mode
 
 
 def sig_of(it):
@@ -719,8 +719,8 @@ DATE_FMT = "%m-%d %H:%M"   # Data() switches it to a format with the year when t
 
 
 def tag_of(it):
-    # service (the service + the agent of one round) / upd (you ran upd) / "" = pacman run directly, without upd
-    modes = {"upd" if r.mode == "manual" else "service" for r in it.runs}
+    # service (the service + the agent of one round) / aau (you ran aau) / "" = pacman run directly, without aau
+    modes = {"aau" if r.mode == "manual" else "service" for r in it.runs}
     if not modes:
         return ""
     return modes.pop() if len(modes) == 1 else "mixed"
@@ -795,7 +795,7 @@ def build_doc(it, width, data, ver=True, script=False):
         add("transaction: =%d  +%d  -%d  · %s" % (u, a, d, state), "err" if tx.failed else "dim")
         if tx.rb is not None:
             if tx.rb[0] and tx.rbk == "partial":
-                add("undo: possible, but check first (u = upd --rollback %d): it puts older versions back while %d later "
+                add("undo: possible, but check first (u = aau --rollback %d): it puts older versions back while %d later "
                     "transaction(s) changed packages after it, so the result can be a partial upgrade: versions that "
                     "never ran together" % (tx.rbn, tx.rbn - 1), "warn")
                 for why in tx.rbwhy[:8]:
@@ -803,17 +803,17 @@ def build_doc(it, width, data, ver=True, script=False):
                 if len(tx.rbwhy) > 8:
                     add("  \u00b7 \u2026 +%d more" % (len(tx.rbwhy) - 8), "warn")
             elif tx.rb[0] and tx.rbk == "clean":
-                add("undo: possible, press u (upd --rollback %d): later transactions changed other packages, but none "
+                add("undo: possible, press u (aau --rollback %d): later transactions changed other packages, but none "
                     "of them is linked by dependencies to the packages this undo puts back (hidden couplings are "
                     "not visible)" % tx.rbn, "add")
             elif tx.rb[0] and tx.rbk == "exact":
-                add("undo: possible, press u (upd --rollback %d): nothing changed packages after this transaction, "
+                add("undo: possible, press u (aau --rollback %d): nothing changed packages after this transaction, "
                     "so the system returns to the state it had before" % tx.rbn, "add")
             elif tx.rb[0] and tx.rbk == "plain":
-                add("undo: possible, press u (upd --rollback %d): only installs / removals, no version goes back"
+                add("undo: possible, press u (aau --rollback %d): only installs / removals, no version goes back"
                     % tx.rbn, "add")
             elif tx.rb[0]:
-                add("undo: possible, press u (upd --rollback %d)" % tx.rbn, "add")
+                add("undo: possible, press u (aau --rollback %d)" % tx.rbn, "add")
             else:
                 add("cannot be undone, not in the package cache: " + ", ".join(tx.rb[1][:6])
                     + (" …" if len(tx.rb[1]) > 6 else ""), "dim")
@@ -872,7 +872,7 @@ def build_doc(it, width, data, ver=True, script=False):
         elif kind == "err":
             add(lines, "warn")
         else:
-            add("(log removed: upd keeps only the newest runs; problem runs are kept longer)", "dim")
+            add("(log removed: aau keeps only the newest runs; problem runs are kept longer)", "dim")
     return out
 
 
@@ -929,8 +929,8 @@ def init_styles():
 SEV_STYLE = {4: "err", 3: "stop", 2: "warn", 1: "gray", 0: "dim"}
 
 
-SRC = ["all", "service", "upd"]
-SRC_TAGS = [None, ("service", "mixed"), ("upd", "mixed")]
+SRC = ["all", "service", "aau"]
+SRC_TAGS = [None, ("service", "mixed"), ("aau", "mixed")]
 
 
 def visible(data, filt, query, src=0, coll=False):
@@ -962,7 +962,7 @@ def put(win, y, x, text, attr, maxlen):
 JUMP = 10          # entries per Shift+Up / Shift+Down
 SCROLL = 10        # lines per Shift+Left / Shift+Right
 WHEEL = 3          # lines (or entries) per notch of the mouse wheel
-REFRESH_MS = 5000  # reload interval while an upd run is still going
+REFRESH_MS = 5000  # reload interval while an aau run is still going
 LEGEND_ROWS, LEGEND_COLS = 30, 80   # the legend starts shown on a terminal at least this big
 # Shift+arrows (terminfo kri / kind / kLFT / kRIT); the letters are a fallback for terminals that send something else
 KEYS_JUMP_UP = {curses.KEY_SR, ord("K")}
@@ -1011,14 +1011,14 @@ def legend_line2(win, y, w):
 
 
 def run_rollback(stdscr, n):
-    """leave curses, run 'upd --rollback N' on the normal screen (it shows the plan and asks), come back"""
-    exe = shutil.which("upd") or "/usr/local/bin/upd"
+    """leave curses, run 'aau --rollback N' on the normal screen (it shows the plan and asks), come back"""
+    exe = shutil.which("aau") or "/usr/local/bin/aau"
     curses.def_prog_mode()
     curses.endwin()
     try:
-        print("upd-logs: %s --rollback %d\n" % (exe, n))
+        print("aau-logs: %s --rollback %d\n" % (exe, n))
         subprocess.run([exe, "--rollback", str(n)])
-        input("\nEnter = back to upd-logs ")
+        input("\nEnter = back to aau-logs ")
     except (OSError, EOFError, KeyboardInterrupt):
         pass
     curses.reset_prog_mode()
@@ -1097,10 +1097,10 @@ def ui(stdscr, data, filt, mouse=True):
         maxtop = max(0, len(doc) - rows)
         st["top"] = max(0, min(st["top"], maxtop))
 
-        # header: same look as upd-config
+        # header: same look as aau-config
         pct = 100 if maxtop == 0 else int(100 * st["top"] / maxtop)
-        put(stdscr, 0, 0, " upd · logs", S["title"], w - 1)
-        put(stdscr, 0, 13, "pacman transactions + upd runs", S["dim"], w - 14)
+        put(stdscr, 0, 0, " aau · logs", S["title"], w - 1)
+        put(stdscr, 0, 13, "pacman transactions + aau runs", S["dim"], w - 14)
         for n, hints in enumerate(HINTS, 1):
             hint_line(stdscr, n, w, hints)
         if legend:
@@ -1137,7 +1137,7 @@ def ui(stdscr, data, filt, mouse=True):
             else:
                 put(stdscr, head + r, lw + 2, t, S.get(sty, 0), rw - 1)
 
-        # footer: rule + status (counter dim, active filter/search like [modified] in upd-config)
+        # footer: rule + status (counter dim, active filter/search like [modified] in aau-config)
         put(stdscr, head + rows, 0, "─" * lw + "┴" + "─" * max(0, w - lw - 2), S["dim"], w - 1)
         segs = [(" %d/%d" % (st["sel"] + 1 if vis else 0, len(vis)), S["dim"])]
         if st["filt"] != 0:
@@ -1157,7 +1157,7 @@ def ui(stdscr, data, filt, mouse=True):
         running = any(getattr(r, "running", False) for it_ in data.items for r in it_.runs)
         stdscr.timeout(REFRESH_MS if running else -1)
         k = stdscr.getch()
-        if k == -1:                      # timeout: an upd run is going, look again
+        if k == -1:                      # timeout: an aau run is going, look again
             if running:
                 reload()
             continue
@@ -1248,7 +1248,7 @@ def ui(stdscr, data, filt, mouse=True):
             else:
                 run_rollback(stdscr, tx_.rbn)
                 reload()
-                msg = "back from upd --rollback"
+                msg = "back from aau --rollback"
         elif k == ord("r"):
             reload()
             msg = data.errs[0] if data.errs else "reloaded"
@@ -1294,7 +1294,7 @@ def main():
             print(__doc__.strip())
             return 0
         if a in ("-V", "--version"):
-            print("upd-logs " + __version__)
+            print("aau-logs " + __version__)
             return 0
         if a == "--dump":
             dump = 10
@@ -1311,7 +1311,7 @@ def main():
         elif a == "--no-mouse":
             mouse = False
         else:
-            print("upd-logs: unknown argument: " + a, file=sys.stderr)
+            print("aau-logs: unknown argument: " + a, file=sys.stderr)
             return 2
         i += 1
     data = Data(DAYS)
@@ -1319,7 +1319,7 @@ def main():
         do_dump(data, dump, filt, color)
         return 0
     if not (sys.stdin.isatty() and sys.stdout.isatty()):
-        print("upd-logs: needs a terminal (use --dump for plain text)", file=sys.stderr)
+        print("aau-logs: needs a terminal (use --dump for plain text)", file=sys.stderr)
         return 1
     locale.setlocale(locale.LC_ALL, "")
     os.environ.setdefault("ESCDELAY", "25")   # Esc / q without the 1 s wait of curses

@@ -1,7 +1,7 @@
 # tests/config.sh - sourced by tests/run.sh: config_text -> file -> load_config round trip
 
 conf_trusted() { return 0; }   # the real check wants a root-owned file; this test writes into a temp dir
-CONF="$TMPD/etc/upd.conf"; mkdir -p "$TMPD/etc"
+CONF="$TMPD/etc/aau.conf"; mkdir -p "$TMPD/etc"
 
 reset_catalog() { K=(); S=(); L=(); D=(); T=(); DOM=(); IDS=(); TI=(); DE=(); V=(); VS=(); HAVE=(); load_catalog; }
 snap() { local i out=""; for ((i = 0; i < ${#K[@]}; i++)); do out+="${K[i]}=${V[i]}|${VS[i]}"$'\n'; done; printf '%s' "$out"; }
@@ -17,7 +17,7 @@ before=$(snap)
 config_text > "$CONF"
 reset_catalog; load_config
 eq "config round trip: every value and every service value survives" "$before" "$(snap)"
-if grep -qx "# upd-config-version: $CONFIG_VERSION" "$CONF"; then ok; else bad "config: version header" "# upd-config-version: $CONFIG_VERSION" "missing"; fi
+if grep -qx "# aau-config-version: $CONFIG_VERSION" "$CONF"; then ok; else bad "config: version header" "# aau-config-version: $CONFIG_VERSION" "missing"; fi
 eq "config: version read back" "$CONFIG_VERSION" "$CONF_VERSION"
 eq "config: nothing is new in a freshly written file" 0 "${#CONF_NEW[@]}"
 

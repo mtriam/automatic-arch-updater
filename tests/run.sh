@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# tests/run.sh - tests of the pure functions of upd (no root, no network, no changes to the system)
+# tests/run.sh - tests of the pure functions of aau (no root, no network, no changes to the system)
 cd "$(dirname "$0")/.." || exit 1
 [ "$(id -u)" != 0 ] || { echo "run it as a normal user" >&2; exit 2; }
 export LC_ALL=C
@@ -99,10 +99,10 @@ pacman() {
   esac
 }
 in_=$'foo 1 -> 2\nbar 1 -> 2\nbaz 1 -> 2'
-UPD_HOLD="foo bar";  eq "held_back names"    "foo" "$(held_back "$in_")"
-UPD_HOLD='*';        eq "held_back asterisk" "foo" "$(held_back "$in_")"
-UPD_HOLD='';         eq "held_back empty"    ""    "$(held_back "$in_")"
-UPD_HOLD='../x foo'; eq "held_back bad name" "foo" "$(held_back "$in_")"
+AAU_HOLD="foo bar";  eq "held_back names"    "foo" "$(held_back "$in_")"
+AAU_HOLD='*';        eq "held_back asterisk" "foo" "$(held_back "$in_")"
+AAU_HOLD='';         eq "held_back empty"    ""    "$(held_back "$in_")"
+AAU_HOLD='../x foo'; eq "held_back bad name" "foo" "$(held_back "$in_")"
 unset -f pacman
 
 # ---------------------------------------------------------------- AUR baseline (ab_*)
@@ -188,9 +188,9 @@ x=$(ab_clean "$(printf 'x%.0s' $(seq 1 300))"); eq "ab_clean: length limit" 200 
 
 # ---------------------------------------------------------------- prune_logs
 LD="$TMPD/logs"; mkdir -p "$LD"
-for n in $(seq 1 12); do touch -d "$((n + 10)) days ago" "$LD/upd-old$n.log"; done
+for n in $(seq 1 12); do touch -d "$((n + 10)) days ago" "$LD/aau-old$n.log"; done
 prune_logs "$LD"; eq "prune_logs: the 10 newest old logs stay" 10 "$(ls "$LD" | wc -l)"
-for n in $(seq 1 12); do touch "$LD/upd-new$n.log"; done
+for n in $(seq 1 12); do touch "$LD/aau-new$n.log"; done
 prune_logs "$LD"; eq "prune_logs: fresh stay, old go" 12 "$(ls "$LD" | wc -l)"
 
 # ---------------------------------------------------------------- warn_regex (what counts as a warning/error line)
@@ -226,7 +226,7 @@ eq "rollback_tx 2: the interrupted one is skipped" $'2026-01-01T10:00:01+0100\nu
 eq "rollback_tx 3: there are only two" "" "$(rollback_tx 3 < "$TMPD/pacman.log")"
 
 # ---------------------------------------------------------------- ab_refuse (the loud refusal of the auto-build)
-STATE_DIR="$TMPD/rsd"; mkdir -p "$STATE_DIR"; UPD_STATUS="$TMPD/rst"; : > "$UPD_STATUS"
+STATE_DIR="$TMPD/rsd"; mkdir -p "$STATE_DIR"; AAU_STATUS="$TMPD/rst"; : > "$AAU_STATUS"
 ab_refuse foo $'new source host\nhttps://evil.example [Y/n]' >/dev/null
 eq "ab_refuse: one status line, prompt defused" "foo: new source host https://evil.example (Y/n)" "$(st_get ab_refused)"
 eq "ab_refuse: also recorded as a warning" "AUR auto-build refused foo: new source host https://evil.example (Y/n)" "$(st_get warn)"
@@ -283,39 +283,39 @@ eq "ab_seen: a date in the future wins" "$fut_" "$(ab_seen tseen2 abc "$fut_")"
 source tests/config.sh
 source tests/risk.sh
 
-# ---------------------------------------------------------------- upd-logs (python)
-python3 tests/updlogs.py
-eq "upd-logs (python)" 0 "$?"
+# ---------------------------------------------------------------- aau-logs (python)
+python3 tests/aaulogs.py
+eq "aau-logs (python)" 0 "$?"
 
 # ---------------------------------------------------------------- version stamps in the assembled files
-if [ -f build/upd-logs ]; then
-  if grep -qE '^__version__ = "[^@"]+"' build/upd-logs; then ok; else bad "build/upd-logs has __version__" '__version__ = "..."' "missing or @VERSION@ (run ./deploy.sh)"; fi
+if [ -f build/aau-logs ]; then
+  if grep -qE '^__version__ = "[^@"]+"' build/aau-logs; then ok; else bad "build/aau-logs has __version__" '__version__ = "..."' "missing or @VERSION@ (run ./deploy.sh)"; fi
 fi
-for b in upd upd-root upd-config; do
+for b in aau aau-root aau-config; do
   [ -f "build/$b" ] || continue
-  if grep -qE '^UPD_VERSION="[^@"]+"' "build/$b"; then ok; else bad "build/$b has UPD_VERSION" 'UPD_VERSION="..."' "missing or @VERSION@ (run ./deploy.sh)"; fi
+  if grep -qE '^AAU_VERSION="[^@"]+"' "build/$b"; then ok; else bad "build/$b has AAU_VERSION" 'AAU_VERSION="..."' "missing or @VERSION@ (run ./deploy.sh)"; fi
 done
 
 # ---------------------------------------------------------------- consistency
 while IFS= read -r p; do
   [ -n "$p" ] || continue
   case $p in \#*) continue ;; esac
-  for f in src/engine.sh src/upd-logs; do
+  for f in src/engine.sh src/aau-logs; do
     if grep '@WARN_IGNORE@' "$f" | grep -qF -- "\"$p\""; then ok; else bad "WARN_IGNORE '$p' in $f" "present" "missing (sync with src/warn-ignore.txt)"; fi
   done
 done < src/warn-ignore.txt
 
-if [ -f build/upd-config ]; then
-  if grep -q '^ab_pkg_gate()' build/upd-config; then bad "upd-config has no engine (run ./deploy.sh)" "no ab_pkg_gate" "found"; else ok; fi
-  e=$( { bash build/upd-config --list; bash build/upd-config --undescribed; } 2>&1 >/dev/null )
+if [ -f build/aau-config ]; then
+  if grep -q '^ab_pkg_gate()' build/aau-config; then bad "aau-config has no engine (run ./deploy.sh)" "no ab_pkg_gate" "found"; else ok; fi
+  e=$( { bash build/aau-config --list; bash build/aau-config --undescribed; } 2>&1 >/dev/null )
   case "$e" in
-    *"command not found"*|*"unbound variable"*) bad "upd-config --list/--undescribed without errors" "clean" "$e" ;;
+    *"command not found"*|*"unbound variable"*) bad "aau-config --list/--undescribed without errors" "clean" "$e" ;;
     *) ok ;;
   esac
-  o=$(bash build/upd-config --check 2>&1); r=$?
-  case "$r" in 0) ok ;; 2) echo "skipping upd-config --check (no grep -P)" ;; *) bad "upd-config --check" "exit 0" "exit $r: $o" ;; esac
+  o=$(bash build/aau-config --check 2>&1); r=$?
+  case "$r" in 0) ok ;; 2) echo "skipping aau-config --check (no grep -P)" ;; *) bad "aau-config --check" "exit 0" "exit $r: $o" ;; esac
 else
-  echo "note: build/upd-config is missing (run ./deploy.sh), skipping --check"
+  echo "note: build/aau-config is missing (run ./deploy.sh), skipping --check"
 fi
 
 echo

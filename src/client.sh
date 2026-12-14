@@ -1,37 +1,37 @@
 
 usage() {
   cat <<'EOT'
-upd                  run the update yourself (first run: opens the setup menu)
-upd --install [30m]  install and start the service: upd-agent.service (you) + upd-run.service (root)
+aau                  run the update yourself (first run: opens the setup menu)
+aau --install [30m]  install and start the service: aau-agent.service (you) + aau-run.service (root)
                      (every 1h by default; 90s, 30m, 2h, 1d; min 60s; saved to the config).
                      Run it again with a new interval to change it. ./deploy.sh restarts the agent.
-upd --remove         stop and remove the service (the binary and your config stay)
-upd --agent          what upd-agent.service runs (user): starts upd-run.service (the root part, it runs the AUR check), AUR/Flatpak, notifies
-upd --config         menu: choose what upd answers for every question
-upd --defaults       write the recommended defaults, no menu
-upd --list           show every question with its current setting
-upd --get KEY / --set KEY=VALUE / --diff   read, change or compare the config without the menu (see: upd-config --help)
-upd --undescribed    list questions that still have no description (should be none)
-upd --log [-s|-m] [-k] [-f] [N]  open the N-th newest run log (default 1) in a pager;
+aau --remove         stop and remove the service (the binary and your config stay)
+aau --agent          what aau-agent.service runs (user): starts aau-run.service (the root part, it runs the AUR check), AUR/Flatpak, notifies
+aau --config         menu: choose what aau answers for every question
+aau --defaults       write the recommended defaults, no menu
+aau --list           show every question with its current setting
+aau --get KEY / --set KEY=VALUE / --diff   read, change or compare the config without the menu (see: aau-config --help)
+aau --undescribed    list questions that still have no description (should be none)
+aau --log [-s|-m] [-k] [-f] [N]  open the N-th newest run log (default 1) in a pager;
                      -s service, -m manual runs, -k kept logs (runs with problems), -f follow live
-upd --history [-q] [N]   one line per run (last 30); -q hides runs where nothing happened
-upd --warnings [-a] [N]  short log: last warnings/errors/stops, repeats merged (-a = every one)
-upd --refused [N]    what the AUR auto-build refused and why (each refusal also sends its own critical notification)
-upd --notify-test    send a test notification with the buttons (show logs, run update)
-upd --doctor         check the installation: files, programs, config, service, last runs (alias: --status)
-upd --plan [--manual]  what a run would do now: updates, AUR check, where it would stop; installs nothing
-upd --rollback [-n] [N]  undo the N-th newest pacman transaction (-n = only show the plan): old versions come back from
+aau --history [-q] [N]   one line per run (last 30); -q hides runs where nothing happened
+aau --warnings [-a] [N]  short log: last warnings/errors/stops, repeats merged (-a = every one)
+aau --refused [N]    what the AUR auto-build refused and why (each refusal also sends its own critical notification)
+aau --notify-test    send a test notification with the buttons (show logs, run update)
+aau --doctor         check the installation: files, programs, config, service, last runs (alias: --status)
+aau --plan [--manual]  what a run would do now: updates, AUR check, where it would stop; installs nothing
+aau --rollback [-n] [N]  undo the N-th newest pacman transaction (-n = only show the plan): old versions come back from
                      the package cache, what it installed is removed, what it removed is reinstalled (cache, else repositories)
-upd --check          self-test of the rule order only (not of the expect run)
-upd --aurck [-v] [pkg]  the built-in AUR check by hand (it also runs before every update; UPD_AURCK=0 skips it)
-one run now:         systemctl start upd-run.service (as you; log: upd --log -s)
-upd --version        version of upd, upd-root and upd-config as installed (differences = partial install)
-upd --help           this text
+aau --check          self-test of the rule order only (not of the expect run)
+aau --aurck [-v] [pkg]  the built-in AUR check by hand (it also runs before every update; AAU_AURCK=0 skips it)
+one run now:         systemctl start aau-run.service (as you; log: aau --log -s)
+aau --version        version of aau, aau-root and aau-config as installed (differences = partial install)
+aau --help           this text
 
-How the two fit together: there is ONE config (/etc/upd/upd.conf, root-owned; saving it asks for sudo).
+How the two fit together: there is ONE config (/etc/aau/aau.conf, root-owned; saving it asks for sudo).
          The service installs what the config allows (yes/no/skip/all). The moment it meets
          "ask", a warning/error, or new Arch news it STOPS (exit 3) and notifies you. Then you
-         run "upd": the same steps, the same config, and now you answer the "ask" questions.
+         run "aau": the same steps, the same config, and now you answer the "ask" questions.
          The service installs on its own because "Install the packages" (pm.install) defaults to yes.
 Actions: yes  answer yes automatically
          no   answer no automatically
@@ -39,37 +39,37 @@ Actions: yes  answer yes automatically
          (pacnew: "yes" = answers yes, then you keep the keyboard (Ctrl-] = back); AUR review: "yes" = you
           answer it and read the diff in the pager. In the service both stop it)
          skip press Enter for you (list questions only)
-Output:  empty lines are removed (UPD_SQUEEZE=0 upd keeps them)
-Summary: warnings/errors listed again at the end (menu option; UPD_SUMMARY=1 upd)
-Logs:    ~/.local/state/upd/ (service: /var/lib/upd/), private, the 10 newest runs plus everything from the last 3 days (UPD_LOG_DAYS)
+Output:  empty lines are removed (AAU_SQUEEZE=0 aau keeps them)
+Summary: warnings/errors listed again at the end (menu option; AAU_SUMMARY=1 aau)
+Logs:    ~/.local/state/aau/ (service: /var/lib/aau/), private, the 10 newest runs plus everything from the last 3 days (AAU_LOG_DAYS)
          Runs with a warning/error/exit != 0 are also kept in keep/ (30 newest). The service logs are
          group-readable (your group); if not, --log/--history/--warnings fall back to sudo.
 AUR:     the service never builds AUR packages (paru needs your sudo and your review): it reports
-         "N AUR updates waiting": run "upd" to review and build them. pr.review=yy works in manual runs only.
-         With nothing to update a run ends at once (UPD_AUTO_HOUSEKEEPING=1 = still check
-         orphans / cache / pacnew); silence longer than UPD_AUTO_IDLE seconds (1200) stops it.
+         "N AUR updates waiting": run "aau" to review and build them. pr.review=yy works in manual runs only.
+         With nothing to update a run ends at once (AAU_AUTO_HOUSEKEEPING=1 = still check
+         orphans / cache / pacnew); silence longer than AAU_AUTO_IDLE seconds (1200) stops it.
          Exception: with "Auto-build AUR updates" = yes the service builds the AUR updates of the allowlisted
-         packages itself (user upd-build, no network while compiling, no review by you): see upd --config.
-AUR off: "AUR support" = no (General tab of upd --config) switches AUR off completely, in the service and in manual runs: no paru, no auto-build, no AUR check, no "AUR updates waiting" notice, and every AUR entry leaves the menu.
+         packages itself (user aau-build, no network while compiling, no review by you): see aau --config.
+AUR off: "AUR support" = no (General tab of aau --config) switches AUR off completely, in the service and in manual runs: no paru, no auto-build, no AUR check, no "AUR updates waiting" notice, and every AUR entry leaves the menu.
          "AUR updates" (Manual / Service tab) switches AUR off for one mode only. chaotic-aur packages are a
          separate source: they are still checked, see "Check chaotic-aur packages").
-Notify:  UPD_NOTIFY=1 (default) tells about updates, notices, stops and errors; =all also "up to
-         date"; =0 off. An identical notice is repeated at most every UPD_NOTIFY_REPEAT seconds
-         (86400). notify-send goes to the session bus of the user (UPD_AUR_USER / SUDO_USER).
-         Buttons (when the notification daemon supports actions): "Show logs" (upd-logs) on every report,
-         "Run update" (upd in a terminal) only when something waits for you. Terminal: the first of foot, kitty,
-         alacritty, wezterm, konsole, gnome-terminal, xterm, or UPD_TERMINAL="foot --app-id upd".
-         UPD_NOTIFY_ACTIONS=0 = no buttons; upd --notify-test sends a test notification.
-Security: the service runs as root, so: the config lives in /etc/upd, root-owned (the service refuses it
+Notify:  AAU_NOTIFY=1 (default) tells about updates, notices, stops and errors; =all also "up to
+         date"; =0 off. An identical notice is repeated at most every AAU_NOTIFY_REPEAT seconds
+         (86400). notify-send goes to the session bus of the user (AAU_AUR_USER / SUDO_USER).
+         Buttons (when the notification daemon supports actions): "Show logs" (aau-logs) on every report,
+         "Run update" (aau in a terminal) only when something waits for you. Terminal: the first of foot, kitty,
+         alacritty, wezterm, konsole, gnome-terminal, xterm, or AAU_TERMINAL="foot --app-id aau".
+         AAU_NOTIFY_ACTIONS=0 = no buttons; aau --notify-test sends a test notification.
+Security: the service runs as root, so: the config lives in /etc/aau, root-owned (the service refuses it
          otherwise; saving it asks for sudo); PGP key import, HoldPkg, IgnorePkg, corrupt-file delete stop it unless YOU set yes/no in the config; unknown
          questions not in the config always stop it; root ignores the caller's PATH;
          the unit is sandboxed as far as a package manager allows (systemd-analyze security
-         upd-run.service). The service never builds AUR packages through paru. The only exception is the opt-in
+         aau-run.service). The service never builds AUR packages through paru. The only exception is the opt-in
          AUR auto-build (off by default): it builds allowlisted packages WITHOUT your review, behind the gates
          described under AUR: (maintainer, source host, .install, cooldown, aur-scan, package checks).
-Other:   UPD_DEVEL=1 includes AUR -git/-svn packages, UPD_NEWS_NUM=5 sets how many news are
-         listed, UPD_DIFFPROG="nvim -d" sets the pacdiff program, UPD_KEEP_SUDO=0 stops the
-         ticket refresh when upd runs as root, UPD_DL_STALE_MIN=1440 sets the age (minutes) after
+Other:   AAU_DEVEL=1 includes AUR -git/-svn packages, AAU_NEWS_NUM=5 sets how many news are
+         listed, AAU_DIFFPROG="nvim -d" sets the pacdiff program, AAU_KEEP_SUDO=0 stops the
+         ticket refresh when aau runs as root, AAU_DL_STALE_MIN=1440 sets the age (minutes) after
          which a pacman download-XXXXXX directory left in the cache counts as stale
 Exit:    0 ok, 1 a step failed, 2 finished with warnings, 3 stopped (needs you)
 EOT
@@ -96,52 +96,52 @@ root_trusted_file() {
   [ "$o" = 0 ] && [ $(( 8#$m & 022 )) -eq 0 ]
 }
 
-# upd --install [interval]: the split setup
-#   /usr/local/bin/upd                   client + agent (normal user)
-#   /usr/local/lib/upd/upd-root          the root part (built by deploy.sh)
-#   upd-run.service   root, oneshot      upd-agent.service   normal user, long running
-#   polkit rule: that user may START upd-run.service, nothing else
+# aau --install [interval]: the split setup
+#   /usr/local/bin/aau                   client + agent (normal user)
+#   /usr/local/lib/aau/aau-root          the root part (built by deploy.sh)
+#   aau-run.service   root, oneshot      aau-agent.service   normal user, long running
+#   polkit rule: that user may START aau-run.service, nothing else
 install_service() {
-  local u g uid every=${EVERY:-${UPD_AUTO_INTERVAL:-1h}} secs pi d
-  command -v systemctl >/dev/null 2>&1 || { echo "upd: systemd not found" >&2; return 1; }
+  local u g uid every=${EVERY:-${AAU_AUTO_INTERVAL:-1h}} secs pi d
+  command -v systemctl >/dev/null 2>&1 || { echo "aau: systemd not found" >&2; return 1; }
   for d in expect checkupdates; do
-    command -v "$d" >/dev/null 2>&1 || { echo "upd: '$d' is missing (sudo pacman -S expect pacman-contrib)" >&2; return 1; }
+    command -v "$d" >/dev/null 2>&1 || { echo "aau: '$d' is missing (sudo pacman -S expect pacman-contrib)" >&2; return 1; }
   done
   [ -d /etc/polkit-1/rules.d ] || {
-    echo "upd: polkit is missing (sudo pacman -S polkit): the agent needs it to start upd-run.service" >&2
+    echo "aau: polkit is missing (sudo pacman -S polkit): the agent needs it to start aau-run.service" >&2
     return 1
   }
   if [ "$(id -u)" = 0 ]; then u=$RUSER; else u=$(id -un); fi
   [ -n "$u" ] && [ "$u" != root ] || {
-    echo "upd: the service runs for a normal user: use 'upd --install' as that user (or sudo upd --install)," >&2
-    echo "     or set UPD_AUR_USER=name" >&2
+    echo "aau: the service runs for a normal user: use 'aau --install' as that user (or sudo aau --install)," >&2
+    echo "     or set AAU_AUR_USER=name" >&2
     return 1
   }
-  uid=$(id -u "$u"); g=${UPD_LOG_GROUP:-$(id -gn "$u")}
-  getent group "$g" >/dev/null || { echo "upd: unknown group: $g" >&2; return 1; }
+  uid=$(id -u "$u"); g=${AAU_LOG_GROUP:-$(id -gn "$u")}
+  getent group "$g" >/dev/null || { echo "aau: unknown group: $g" >&2; return 1; }
   if [ -n "$(getent group "$g" | cut -d: -f4)" ]; then
-    echo "upd: note: group '$g' has other members: they can read the upd logs in /var/lib/upd." >&2
-    echo "     a group of its own: sudo groupadd -f upd && sudo usermod -aG upd $u, then: UPD_LOG_GROUP=upd upd --install" >&2
+    echo "aau: note: group '$g' has other members: they can read the aau logs in /var/lib/aau." >&2
+    echo "     a group of its own: sudo groupadd -f aau && sudo usermod -aG aau $u, then: AAU_LOG_GROUP=aau aau --install" >&2
   fi
-  secs=$(parse_interval "$every") || { echo "upd: bad interval '$every' (use e.g. 90s, 30m, 2h, 1d)" >&2; return 1; }
-  [ "$secs" -ge 60 ] || { echo "upd: the interval must be at least 60s" >&2; return 1; }
+  secs=$(parse_interval "$every") || { echo "aau: bad interval '$every' (use e.g. 90s, 30m, 2h, 1d)" >&2; return 1; }
+  [ "$secs" -ge 60 ] || { echo "aau: the interval must be at least 60s" >&2; return 1; }
 
-  # the config lives in /etc/upd (root-owned)
+  # the config lives in /etc/aau (root-owned)
   load_catalog; collect_extras
   if ! conf_exists; then
     detect_defaults
-    save_config || { echo "upd: could not write $CONF" >&2; return 1; }
-    echo "Created $CONF with the recommended defaults (change it with: upd --config)"
+    save_config || { echo "aau: could not write $CONF" >&2; return 1; }
+    echo "Created $CONF with the recommended defaults (change it with: aau --config)"
     [ -z "$DETECTED" ] || echo "  switched on because they were found here: $DETECTED"
   fi
   load_config
   local ei; ei=$(idx_of svc.every)
   if [ "$ei" -ge 0 ]; then
     if [ -n "$EVERY" ]; then
-      valid_interval "$EVERY" || { echo "upd: bad interval '$EVERY' (use e.g. 90s, 30m, 2h, 1d; at least 60s)" >&2; return 1; }
+      valid_interval "$EVERY" || { echo "aau: bad interval '$EVERY' (use e.g. 90s, 30m, 2h, 1d; at least 60s)" >&2; return 1; }
       if [ "${V[ei]}" != "$EVERY" ]; then
         V[ei]=$EVERY
-        save_config || { echo "upd: could not write $CONF" >&2; return 1; }
+        save_config || { echo "aau: could not write $CONF" >&2; return 1; }
         echo "Interval $EVERY saved to $CONF"
       fi
     else
@@ -150,59 +150,59 @@ install_service() {
   fi
   pi=$(idx_of pm.install)
   if [ "${V[pi]}" != yes ]; then
-    echo "upd: note: 'Install the packages' (pm.install) is '${V[pi]}': the service will stop and notify you" >&2
-    echo "     instead of installing. Set it to yes in 'upd --config' if it should install on its own." >&2
+    echo "aau: note: 'Install the packages' (pm.install) is '${V[pi]}': the service will stop and notify you" >&2
+    echo "     instead of installing. Set it to yes in 'aau --config' if it should install on its own." >&2
   fi
 
   # what root runs must belong to root and be unwritable for others
   for d in "$INSTALL_BIN" "$ROOT_BIN" "${ROOT_BIN%/*}" /usr/local/bin /usr/local/lib; do
     [ -e "$d" ] && root_trusted_file "$d" || {
-      echo "upd: $d must exist, be owned by root and not be writable by others." >&2
-      echo "     deploy:  ./deploy.sh   (builds upd-root and installs both files)" >&2
+      echo "aau: $d must exist, be owned by root and not be writable by others." >&2
+      echo "     deploy:  ./deploy.sh   (builds aau-root and installs both files)" >&2
       return 1
     }
   done
-  [ -x "$ROOT_BIN" ] || { echo "upd: $ROOT_BIN is not executable" >&2; return 1; }
+  [ -x "$ROOT_BIN" ] || { echo "aau: $ROOT_BIN is not executable" >&2; return 1; }
 
   # state dir: root writes, the user's group reads (setgid keeps the group on new files)
-  as_root install -d -m 2750 -o root -g "$g" /var/lib/upd || return 1
-  as_root chgrp -R "$g" /var/lib/upd 2>/dev/null
-  as_root chmod -R g+rX /var/lib/upd 2>/dev/null
-  as_root chmod 2750 /var/lib/upd
+  as_root install -d -m 2750 -o root -g "$g" /var/lib/aau || return 1
+  as_root chgrp -R "$g" /var/lib/aau 2>/dev/null
+  as_root chmod -R g+rX /var/lib/aau 2>/dev/null
+  as_root chmod 2750 /var/lib/aau
 
   # AUR auto-build (only used when "Auto-build AUR updates" = yes): unprivileged build user, root-owned state
   as_root install -d -m 755 /etc/sysusers.d || return 1
-  printf 'u upd-build - "upd AUR builder" /var/cache/upd-build /usr/bin/nologin\n' \
-    | as_root tee /etc/sysusers.d/upd-build.conf >/dev/null || return 1
-  as_root systemd-sysusers /etc/sysusers.d/upd-build.conf || return 1
-  as_root install -d -m 700 -o upd-build -g upd-build /var/cache/upd-build /var/cache/upd-build/src /var/cache/upd-build/out || return 1
-  as_root install -d -m 700 -o root -g root /var/lib/upd/aur /var/lib/upd/pkgs || return 1
+  printf 'u aau-build - "aau AUR builder" /var/cache/aau-build /usr/bin/nologin\n' \
+    | as_root tee /etc/sysusers.d/aau-build.conf >/dev/null || return 1
+  as_root systemd-sysusers /etc/sysusers.d/aau-build.conf || return 1
+  as_root install -d -m 700 -o aau-build -g aau-build /var/cache/aau-build /var/cache/aau-build/src /var/cache/aau-build/out || return 1
+  as_root install -d -m 700 -o root -g root /var/lib/aau/aur /var/lib/aau/pkgs || return 1
 
   # the old single unit goes
   if [ -f "$UNIT" ]; then
-    as_root systemctl disable --now upd.service 2>/dev/null
+    as_root systemctl disable --now aau.service 2>/dev/null
     as_root rm -f -- "$UNIT"
     echo "Removed the old $UNIT"
   fi
 
   as_root tee "$RUN_UNIT" >/dev/null <<EOT || return 1
 [Unit]
-Description=upd root part (one update run, started by upd-agent.service)
+Description=aau root part (one update run, started by aau-agent.service)
 Wants=network-online.target
 After=network-online.target
 
 [Service]
 Type=oneshot
 TimeoutStartSec=infinity
-Environment=UPD_AUR_USER=$u
-Environment=UPD_PART=root
+Environment=AAU_AUR_USER=$u
+Environment=AAU_PART=root
 Environment=TERM=dumb
 Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/bin
 ExecStart=$ROOT_BIN --auto --once
-# exit 2 (warnings) and 3 (stopped, needs you) are reported by upd itself, not as a failed unit
+# exit 2 (warnings) and 3 (stopped, needs you) are reported by aau itself, not as a failed unit
 SuccessExitStatus=2 3 75
-# hardening (check: systemd-analyze security upd-run.service). If a package hook ever breaks,
-# relax with: systemctl edit upd-run.service  ->  [Service] NoNewPrivileges=no / ProtectHome=no
+# hardening (check: systemd-analyze security aau-run.service). If a package hook ever breaks,
+# relax with: systemctl edit aau-run.service  ->  [Service] NoNewPrivileges=no / ProtectHome=no
 NoNewPrivileges=yes
 ProtectHome=yes
 PrivateTmp=yes
@@ -222,7 +222,7 @@ SystemCallErrorNumber=EPERM
 EOT
   as_root tee "$AGENT_UNIT" >/dev/null <<EOT || return 1
 [Unit]
-Description=upd agent (AUR/Flatpak, notifications; starts upd-run.service)
+Description=aau agent (AUR/Flatpak, notifications; starts aau-run.service)
 Wants=network-online.target
 After=network-online.target user@$uid.service
 
@@ -237,7 +237,7 @@ ExecStart=$INSTALL_BIN --agent --every $every
 Restart=on-failure
 RestartSec=120
 # the agent only runs paru -Qua / flatpak as you (the service never builds AUR): no new privileges needed.
-# If something breaks (flatpak/bwrap), remove this line or: systemctl edit upd-agent.service
+# If something breaks (flatpak/bwrap), remove this line or: systemctl edit aau-agent.service
 NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectHostname=yes
@@ -253,10 +253,10 @@ SystemCallArchitectures=native
 WantedBy=multi-user.target
 EOT
   as_root tee "$RULE_FILE" >/dev/null <<EOT || return 1
-// upd: $u may START upd-run.service (nothing else: no stop, no restart, no other unit)
+// aau: $u may START aau-run.service (nothing else: no stop, no restart, no other unit)
 polkit.addRule(function(action, subject) {
     if (action.id == "org.freedesktop.systemd1.manage-units" &&
-        action.lookup("unit") == "upd-run.service" &&
+        action.lookup("unit") == "aau-run.service" &&
         action.lookup("verb") == "start" &&
         subject.user == "$u") {
         return polkit.Result.YES;
@@ -265,30 +265,30 @@ polkit.addRule(function(action, subject) {
 EOT
   as_root chmod 644 "$RUN_UNIT" "$AGENT_UNIT" "$RULE_FILE"
   # lock file shared by the service and your manual runs (created at boot, readable for everyone)
-  printf 'f /run/upd.lock 0640 root %s -\n' "$g" | as_root tee /etc/tmpfiles.d/upd.conf >/dev/null \
-    && as_root systemd-tmpfiles --create /etc/tmpfiles.d/upd.conf
+  printf 'f /run/aau.lock 0640 root %s -\n' "$g" | as_root tee /etc/tmpfiles.d/aau.conf >/dev/null \
+    && as_root systemd-tmpfiles --create /etc/tmpfiles.d/aau.conf
   as_root systemctl daemon-reload || return 1
-  as_root systemctl enable upd-agent.service || return 1
-  as_root systemctl restart upd-agent.service || return 1
+  as_root systemctl enable aau-agent.service || return 1
+  as_root systemctl restart aau-agent.service || return 1
   echo "Installed (user: $u, group of the logs: $g, every $every):"
   echo "  $INSTALL_BIN   $ROOT_BIN"
   echo "  $RUN_UNIT   $AGENT_UNIT   $RULE_FILE"
-  echo "  status:  systemctl status upd-agent.service     logs: upd --log -s / upd --history"
-  echo "  one run by hand:  systemctl start upd-run.service   (as you: polkit allows exactly this)"
-  echo "  when it notifies 'needs you': run  upd"
+  echo "  status:  systemctl status aau-agent.service     logs: aau --log -s / aau --history"
+  echo "  one run by hand:  systemctl start aau-run.service   (as you: polkit allows exactly this)"
+  echo "  when it notifies 'needs you': run  aau"
 }
 
-# upd --remove: the units and the polkit rule go; the programs, config and logs stay
+# aau --remove: the units and the polkit rule go; the programs, config and logs stay
 remove_service() {
-  command -v systemctl >/dev/null 2>&1 || { echo "upd: systemd not found" >&2; return 1; }
-  as_root systemctl disable --now upd-agent.service 2>/dev/null || true
-  as_root systemctl disable --now upd.service 2>/dev/null || true
-  as_root systemctl stop upd-run.service 2>/dev/null || true
-  as_root rm -f -- "$AGENT_UNIT" "$RUN_UNIT" "$UNIT" "$RULE_FILE" /etc/tmpfiles.d/upd.conf || return 1
+  command -v systemctl >/dev/null 2>&1 || { echo "aau: systemd not found" >&2; return 1; }
+  as_root systemctl disable --now aau-agent.service 2>/dev/null || true
+  as_root systemctl disable --now aau.service 2>/dev/null || true
+  as_root systemctl stop aau-run.service 2>/dev/null || true
+  as_root rm -f -- "$AGENT_UNIT" "$RUN_UNIT" "$UNIT" "$RULE_FILE" /etc/tmpfiles.d/aau.conf || return 1
   as_root systemctl daemon-reload
-  echo "Removed: upd-agent.service, upd-run.service, the polkit rule (kept: $INSTALL_BIN, $ROOT_BIN, $CONF)"
-  echo "  remove the programs too:  sudo rm -r $INSTALL_BIN /usr/local/lib/upd"
-  echo "  AUR auto-build leftovers: sudo rm /etc/sysusers.d/upd-build.conf; sudo userdel upd-build; sudo rm -r /var/cache/upd-build /var/lib/upd"
+  echo "Removed: aau-agent.service, aau-run.service, the polkit rule (kept: $INSTALL_BIN, $ROOT_BIN, $CONF)"
+  echo "  remove the programs too:  sudo rm -r $INSTALL_BIN /usr/local/lib/aau"
+  echo "  AUR auto-build leftovers: sudo rm /etc/sysusers.d/aau-build.conf; sudo userdel aau-build; sudo rm -r /var/cache/aau-build /var/lib/aau"
 }
 
 # notify-send reads markup (<b>, <a href>): text that came from pacman or the network is shown as plain text
@@ -311,9 +311,9 @@ notify_send() {
 }
 
 # "Updated N <what> package(s)" plus the names, when they fit in a notification
-# (UPD_NOTIFY_LIST_MAX characters, default 160); too many -> only the count
-upd_line() { # count names what
-  if [ -n "$2" ] && [ "${#2}" -le "${UPD_NOTIFY_LIST_MAX:-160}" ]; then
+# (AAU_NOTIFY_LIST_MAX characters, default 160); too many -> only the count
+aau_line() { # count names what
+  if [ -n "$2" ] && [ "${#2}" -le "${AAU_NOTIFY_LIST_MAX:-160}" ]; then
     printf 'Updated %s %s package(s): %s' "$1" "$3" "$2"
   else
     printf 'Updated %s %s package(s)' "$1" "$3"
@@ -325,7 +325,7 @@ upd_line() { # count names what
 notify_has_actions() {
   local caps
   [ "$(id -u)" != 0 ] || return 1
-  [ "${UPD_NOTIFY_ACTIONS:-1}" != 0 ] || return 1
+  [ "${AAU_NOTIFY_ACTIONS:-1}" != 0 ] || return 1
   command -v gdbus >/dev/null 2>&1 && command -v notify-send >/dev/null 2>&1 || return 1
   caps=$(notify-send --help 2>&1)
   grep -q -- '--action' <<<"$caps" || return 1
@@ -358,112 +358,112 @@ gui_env() {
 launch_gui() { # command...
   local term e
   local -a sargs=()
-  term=$(find_terminal) || { printf '%s upd --agent: no terminal emulator found (set UPD_TERMINAL)\n' "$(date '+%F %T')"; return 1; }
+  term=$(find_terminal) || { printf '%s aau --agent: no terminal emulator found (set AAU_TERMINAL)\n' "$(date '+%F %T')"; return 1; }
   term_argv "$term" "$@"
   gui_env
   for e in "${GUI_ENV[@]}"; do sargs+=(-E "$e"); done
-  systemd-run --user --collect --quiet --description="upd: notification button" "${sargs[@]}" -- "${TERM_ARGV[@]}" \
-    || printf '%s upd --agent: could not start %s\n' "$(date '+%F %T')" "$term"
+  systemd-run --user --collect --quiet --description="aau: notification button" "${sargs[@]}" -- "${TERM_ARGV[@]}" \
+    || printf '%s aau --agent: could not start %s\n' "$(date '+%F %T')" "$term"
   return 0
 }
 
 # Shows a notification with buttons and WAITS for the answer, so it runs in the background (notify-send
 # prints the name of the pressed button; closing the notification prints nothing). The wait is limited (12 h).
 notify_wait_action() { # notify-send options, -A buttons, -- title body
-  local out c w=${UPD_NOTIFY_WAIT:-43200}
+  local out c w=${AAU_NOTIFY_WAIT:-43200}
   [[ $w =~ ^[0-9]+$ ]] || w=43200
   out=$(timeout "$w" notify-send "$@" 2>/dev/null </dev/null)
   c=$(printf '%s\n' "$out" | head -n 1 | tr -cd 'a-z')
   case "$c" in
-    logs)   launch_gui /usr/local/bin/upd-logs ;;
-    update) launch_gui bash -c '"$1"; printf "\n"; read -r -p "upd finished: Enter closes this window " _' _ "$INSTALL_BIN" ;;
+    logs)   launch_gui /usr/local/bin/aau-logs ;;
+    update) launch_gui bash -c '"$1"; printf "\n"; read -r -p "aau finished: Enter closes this window " _' _ "$INSTALL_BIN" ;;
   esac
   return 0
 }
 
-# upd --notify-test: a test notification with the same buttons as a real report
+# aau --notify-test: a test notification with the same buttons as a real report
 notify_test() {
-  local -a nargs=(-u normal -a upd -i dialog-information) aa=(-A "logs=Show logs" -A "update=Run update")
+  local -a nargs=(-u normal -a aau -i dialog-information) aa=(-A "logs=Show logs" -A "update=Run update")
   if ! notify_has_actions; then
-    echo "upd: no buttons here (daemon without actions, no gdbus, old libnotify, or UPD_NOTIFY_ACTIONS=0): notifications stay plain"
-    notify_send "${nargs[@]}" -- "upd: test" "A plain notification: no buttons available."
+    echo "aau: no buttons here (daemon without actions, no gdbus, old libnotify, or AAU_NOTIFY_ACTIONS=0): notifications stay plain"
+    notify_send "${nargs[@]}" -- "aau: test" "A plain notification: no buttons available."
     return 0
   fi
-  echo "upd: test notification sent: press a button (waits up to 5 min)"
-  UPD_NOTIFY_WAIT=300 notify_wait_action "${nargs[@]}" "${aa[@]}" -- "upd: test" "Buttons: Show logs, Run update"
+  echo "aau: test notification sent: press a button (waits up to 5 min)"
+  AAU_NOTIFY_WAIT=300 notify_wait_action "${nargs[@]}" "${aa[@]}" -- "aau: test" "Buttons: Show logs, Run update"
 }
 
 # after a --auto run: build the message from the status file and send it
 auto_notify() {
-  local rc=$1 mode=${UPD_NOTIFY:-1} urg=normal title body="" v w stop upd=0 now key lh="" le=0 f
+  local rc=$1 mode=${AAU_NOTIFY:-1} urg=normal title body="" v w stop aau=0 now key lh="" le=0 f
   local -a NL=()
   [ "$mode" = 0 ] && return 0
   refusal_notify
-  v=$(st_get repo_updated);    [ -n "$v" ] && { NL+=("$(upd_line "$v" "$(st_get repo_names)" repo)"); upd=1; }
-  v=$(st_get aur_updated);     [ -n "$v" ] && { NL+=("$(upd_line "$v" "$(st_get aur_names)" AUR)"); upd=1; }
-  v=$(st_get flatpak_updated); [ -n "$v" ] && { NL+=("$(upd_line "$v" "$(st_get flatpak_names)" Flatpak)"); upd=1; }
-  v=$(st_get aur_pending);     [ -n "$v" ] && NL+=("$v AUR update(s) waiting: run 'upd' to review and build them")
+  v=$(st_get repo_updated);    [ -n "$v" ] && { NL+=("$(aau_line "$v" "$(st_get repo_names)" repo)"); aau=1; }
+  v=$(st_get aur_updated);     [ -n "$v" ] && { NL+=("$(aau_line "$v" "$(st_get aur_names)" AUR)"); aau=1; }
+  v=$(st_get flatpak_updated); [ -n "$v" ] && { NL+=("$(aau_line "$v" "$(st_get flatpak_names)" Flatpak)"); aau=1; }
+  v=$(st_get aur_pending);     [ -n "$v" ] && NL+=("$v AUR update(s) waiting: run 'aau' to review and build them")
   v=$(st_get aur_note);        [ -n "$v" ] && NL+=("$v")
   v=$(st_get held);            [ -n "$v" ] && NL+=("Held back, not verified by the AUR check: $v")
   [ "$(st_get reboot)" = 1 ] && NL+=("Reboot needed: a newer kernel is installed")
   v=$(st_get reboot_hint); [ -n "$v" ] && [ "$(st_get reboot)" != 1 ] && NL+=("Reboot recommended: updated $v")
   v=$(st_get restarted);       [ -n "$v" ] && NL+=("Restarted service(s): $v")
   v=$(st_get stale);           [ -n "$v" ] && NL+=("Service(s) still running old code: $v")
-  v=$(st_get orphans);         [ -n "$v" ] && NL+=("$v orphan package(s) left: run 'upd' to remove them")
-  v=$(st_get pacnew);          [ -n "$v" ] && NL+=("$v .pacnew/.pacsave file(s) to review: run 'upd'")
+  v=$(st_get orphans);         [ -n "$v" ] && NL+=("$v orphan package(s) left: run 'aau' to remove them")
+  v=$(st_get pacnew);          [ -n "$v" ] && NL+=("$v .pacnew/.pacsave file(s) to review: run 'aau'")
   v=$(st_get rebuild); [ -n "$v" ] && NL+=("$v AUR package(s) linked against changed libraries, rebuild: $(st_get rebuild_names | cut -c1-120)")
   v=$(st_get failed_units); [ -n "$v" ] && NL+=("Service(s) failed during the update: ${v:0:150}")
-  local nw=0 maxw=${UPD_NOTIFY_WARN_MAX:-4}
+  local nw=0 maxw=${AAU_NOTIFY_WARN_MAX:-4}
   while IFS= read -r w; do
     [ -n "$w" ] || continue
     nw=$((nw + 1))
     [ "$nw" -le "$maxw" ] && NL+=("⚠ ${w:0:200}")
   done < <(st_all warn | awk '!seen[$0]++')
-  [ "$nw" -gt "$maxw" ] && NL+=("… and $((nw - maxw)) more warning(s): upd --warnings")
+  [ "$nw" -gt "$maxw" ] && NL+=("… and $((nw - maxw)) more warning(s): aau --warnings")
   stop=$(st_get stop)
   case "$rc" in
-    0) title="upd: system updated"; [ "$upd" = 1 ] || title="upd: notice" ;;
-    2) title="upd: updated, with warnings" ;;
-    3) title="upd: needs you"; urg=critical
+    0) title="aau: system updated"; [ "$aau" = 1 ] || title="aau: notice" ;;
+    2) title="aau: updated, with warnings" ;;
+    3) title="aau: needs you"; urg=critical
        case "$stop" in
-         *"Select the news"*) NL=("New Arch Linux news: read them with 'upd' (updates wait until then)" "${NL[@]}") ;;
-         *) NL=("Stopped: ${stop:0:200} - run 'upd'" "${NL[@]}") ;;
+         *"Select the news"*) NL=("New Arch Linux news: read them with 'aau' (updates wait until then)" "${NL[@]}") ;;
+         *) NL=("Stopped: ${stop:0:200} - run 'aau'" "${NL[@]}") ;;
        esac ;;
-    *) title="upd: failed (exit $rc)"; urg=critical
+    *) title="aau: failed (exit $rc)"; urg=critical
        [ -n "$stop" ] && NL=("Stopped: ${stop:0:200}" "${NL[@]}") ;;
   esac
-  [ "$rc" != 0 ] && NL+=("Details: upd --log")
+  [ "$rc" != 0 ] && NL+=("Details: aau --log")
   if [ "${#NL[@]}" -eq 0 ]; then
     [ "$mode" = all ] || return 0
-    title="upd: up to date"; NL=("No updates available")
+    title="aau: up to date"; NL=("No updates available")
   fi
   for w in "${NL[@]}"; do body+="${body:+$'\n'}$w"; done
   printf '%s [%s] %s\n%s\n' "$(date '+%F %T')" "$urg" "$title" "$body"
-  # an identical notice (not an update report) is not repeated within UPD_NOTIFY_REPEAT seconds
-  if [ "$upd" = 0 ]; then
+  # an identical notice (not an update report) is not repeated within AAU_NOTIFY_REPEAT seconds
+  if [ "$aau" = 0 ]; then
     f="$STATE_DIR/notify.last"; now=$(date +%s)
     key=$(printf '%s\n%s' "$title" "$body" | sha1sum | cut -d' ' -f1)
     [ -f "$f" ] && read -r lh le < "$f"
-    if [ "$lh" = "$key" ] && [ $((now - ${le:-0})) -lt "${UPD_NOTIFY_REPEAT:-86400}" ]; then return 0; fi
+    if [ "$lh" = "$key" ] && [ $((now - ${le:-0})) -lt "${AAU_NOTIFY_REPEAT:-86400}" ]; then return 0; fi
   fi
   local ico=software-update-available
   case "$rc" in
-    0) [ "$upd" = 1 ] || ico=dialog-information
+    0) [ "$aau" = 1 ] || ico=dialog-information
        [ "$(st_get reboot)" = 1 ] && ico=system-reboot
-       [ "$title" = "upd: up to date" ] && ico=emblem-default ;;
+       [ "$title" = "aau: up to date" ] && ico=emblem-default ;;
     2) ico=dialog-warning ;;
     3) ico=dialog-question ;;
     *) ico=dialog-error ;;
   esac
-  [ -n "${UPD_NOTIFY_ICON:-}" ] && ico=$UPD_NOTIFY_ICON
+  [ -n "${AAU_NOTIFY_ICON:-}" ] && ico=$AAU_NOTIFY_ICON
   local sent=0 etitle ebody k a need=0
-  local -a nargs=(-u "$urg" -a upd) acts=() aa=()
+  local -a nargs=(-u "$urg" -a aau) acts=() aa=()
   etitle=$(esc_markup "$title"); ebody=$(esc_markup "$body")
-  [ "${UPD_NOTIFY_ICONS:-1}" = 0 ] || nargs+=(-i "$ico")
+  [ "${AAU_NOTIFY_ICONS:-1}" = 0 ] || nargs+=(-i "$ico")
   # buttons: the logs on every report; a manual run only when something waits for you
   [ "$rc" = 3 ] && need=1
   for k in aur_pending orphans pacnew; do [ -n "$(st_get "$k")" ] && need=1; done
-  [ "$title" = "upd: up to date" ] || acts+=("logs=Show logs")
+  [ "$title" = "aau: up to date" ] || acts+=("logs=Show logs")
   [ "$need" = 0 ] || acts+=("update=Run update")
   if [ "${#acts[@]}" -gt 0 ] && notify_has_actions; then
     for a in "${acts[@]}"; do aa+=(-A "$a"); done
@@ -473,8 +473,8 @@ auto_notify() {
     notify_send "${nargs[@]}" -- "$etitle" "$ebody" && sent=1
   fi
   # remember the notice only once it was really delivered (else it is retried next round)
-  if [ "$sent" = 1 ] && [ "$upd" = 0 ]; then printf '%s %s\n' "$key" "$now" > "$f"; fi
-  [ "$sent" = 1 ] || printf '%s upd: notification not delivered (no session bus yet?)\n' "$(date '+%F %T')"
+  if [ "$sent" = 1 ] && [ "$aau" = 0 ]; then printf '%s %s\n' "$key" "$now" > "$f"; fi
+  [ "$sent" = 1 ] || printf '%s aau: notification not delivered (no session bus yet?)\n' "$(date '+%F %T')"
   return 0
 }
 
@@ -482,7 +482,7 @@ auto_notify() {
 
 # wait until DNS answers (right after a wake-up the network needs a moment); 0 = network is up
 wait_net() {
-  local max=${1:-120} t=0 host=${UPD_NET_HOST:-archlinux.org}
+  local max=${1:-120} t=0 host=${AAU_NET_HOST:-archlinux.org}
   while :; do
     getent hosts "$host" >/dev/null 2>&1 && return 0
     [ "$t" -ge "$max" ] && return 1
@@ -507,16 +507,16 @@ list_logs() {
   local base=$1 dir=$1${2:+/$2}
   [ -d "$base" ] || return 0
   if [ -x "$base" ] && [ -r "$base" ]; then
-    find "$dir" -maxdepth 1 -name 'upd-*.log' -printf '%T@\t%p\n' 2>/dev/null
+    find "$dir" -maxdepth 1 -name 'aau-*.log' -printf '%T@\t%p\n' 2>/dev/null
   else
-    as_root find "$dir" -maxdepth 1 -name 'upd-*.log' -printf '%T@\t%p\n' 2>/dev/null
+    as_root find "$dir" -maxdepth 1 -name 'aau-*.log' -printf '%T@\t%p\n' 2>/dev/null
   fi
 }
 
 # terminal output -> readable text: \r overwrites, cursor codes removed, colors (SGR) kept for less -R
 log_clean() { LC_ALL=C sed -E 's/\r$//; s/.*\r//; s/\x1b\][^\x07]*(\x07|\x1b\\)//g; s/\x1b\[[0-9;?]*[A-Za-ln-z]//g; /^spawn .* --core$/d'; }
 
-# upd --log [-s|-m] [-k] [-f] [N]
+# aau --log [-s|-m] [-k] [-f] [N]
 view_log() {
   local src=all keep=0 follow=0 n=1 a sub="" lines="" f
   for a in "$@"; do
@@ -525,7 +525,7 @@ view_log() {
       -m|--manual)  src=user ;;
       -k|--keep)    keep=1 ;;
       -f|--follow)  follow=1 ;;
-      ''|*[!0-9]*)  echo "usage: upd --log [-s|-m] [-k] [-f] [N]" >&2; return 1 ;;
+      ''|*[!0-9]*)  echo "usage: aau --log [-s|-m] [-k] [-f] [N]" >&2; return 1 ;;
       *)            n=$a ;;
     esac
   done
@@ -534,8 +534,8 @@ view_log() {
   [ "$src" != svc ] && lines+=$(list_logs "$USER_STATE" "$sub")$'\n'
   [ "$src" != user ] && [ "$SVC_STATE" != "$USER_STATE" ] && lines+=$(list_logs "$SVC_STATE" "$sub")$'\n'
   f=$(printf '%s' "$lines" | grep . | LC_ALL=C sort -t$'\t' -k1,1nr | sed -n "${n}p" | cut -f2-)
-  [ -n "$f" ] || { echo "upd: no log found (-k = kept logs; the service logs need sudo)" >&2; return 1; }
-  echo "upd: $f" >&2
+  [ -n "$f" ] || { echo "aau: no log found (-k = kept logs; the service logs need sudo)" >&2; return 1; }
+  echo "aau: $f" >&2
   if [ "$follow" = 1 ]; then
     if [ -r "$f" ]; then tail -n 60 -f -- "$f"; else as_root tail -n 60 -f -- "$f"; fi | log_clean
     return 0
@@ -552,13 +552,13 @@ view_log() {
   fi
 }
 
-# upd --history [-q] [N]
+# aau --history [-q] [N]
 show_history() {
   local n=30 quiet=0 a data d m rc r au fp w s l c
   for a in "$@"; do
     case "$a" in
       -q|--quiet) quiet=1 ;;
-      ''|*[!0-9]*) echo "usage: upd --history [-q] [N]" >&2; return 1 ;;
+      ''|*[!0-9]*) echo "usage: aau --history [-q] [N]" >&2; return 1 ;;
       *) n=$a ;;
     esac
   done
@@ -575,16 +575,16 @@ show_history() {
     [ "$s" = - ] && s=""
     printf '%s%-19s  %-7s  %-4s  %4s %4s %4s  %4s  %s%s\n' "$c" "$d" "$m" "$rc" "$r" "$au" "$fp" "$w" "$s" "$R"
   done < <(printf '%s\n' "$data" | tail -n "$n")
-  echo "${DIM}exit: 0 ok · 1 a step failed · 2 finished with warnings · 3 stopped (needs you)   |   details: upd --log [-k]${R}"
+  echo "${DIM}exit: 0 ok · 1 a step failed · 2 finished with warnings · 3 stopped (needs you)   |   details: aau --log [-k]${R}"
 }
 
-# upd --warnings [-a] [N]   (identical repeats are merged unless -a)
+# aau --warnings [-a] [N]   (identical repeats are merged unless -a)
 show_warnings() {
   local n=20 all=0 a data rows d m rc cnt first t c extra
   for a in "$@"; do
     case "$a" in
       -a|--all) all=1 ;;
-      ''|*[!0-9]*) echo "usage: upd --warnings [-a] [N]" >&2; return 1 ;;
+      ''|*[!0-9]*) echo "usage: aau --warnings [-a] [N]" >&2; return 1 ;;
       *) n=$a ;;
     esac
   done
@@ -607,7 +607,7 @@ show_warnings() {
     extra=""; [ "$cnt" -gt 1 ] && extra="  ${DIM}(×$cnt, since $first)${R}"
     printf '%s%s  %-7s%s  %s%s%s%s\n' "$DIM" "$d" "$m" "$R" "$c" "$t" "$R" "$extra"
   done < <(printf '%s\n' "$rows" | tail -n "$n")
-  echo "${DIM}full log of a run: upd --log -k${R}"
+  echo "${DIM}full log of a run: aau --log -k${R}"
 }
 
 
@@ -615,9 +615,9 @@ show_warnings() {
 # ============================================================ refused AUR auto-builds
 # A package the auto-build REFUSED on security grounds is not a routine event: it gets its own critical
 # notification that stays on screen (not merged into the round report, not hidden by the "identical notice" rule
-# of the main one). While the list is unchanged it is repeated at most every UPD_NOTIFY_REPEAT seconds (86400).
+# of the main one). While the list is unchanged it is repeated at most every AAU_NOTIFY_REPEAT seconds (86400).
 refusal_notify() {
-  local f="$STATE_DIR/notify.refused" now key lh="" le=0 body="" n=0 max=${UPD_NOTIFY_WARN_MAX:-4} l
+  local f="$STATE_DIR/notify.refused" now key lh="" le=0 body="" n=0 max=${AAU_NOTIFY_WARN_MAX:-4} l
   local -a RL=()
   mapfile -t RL < <(st_all ab_refused | awk '!seen[$0]++')
   [ "${#RL[@]}" -gt 0 ] || return 0
@@ -625,26 +625,26 @@ refusal_notify() {
     n=$((n + 1))
     [ "$n" -le "$max" ] && body+="${body:+$'\n'}⛔ ${l:0:300}"
   done
-  [ "$n" -gt "$max" ] && body+=$'\n'"… and $((n - max)) more: upd --refused"
-  body+=$'\n'"NOT installed. Review the package, then update it with 'upd' or take it off the allowlist. Details: upd --refused"
-  printf '%s [critical] upd: AUR auto-build REFUSED (%s)\n%s\n' "$(date '+%F %T')" "$n" "$body"
+  [ "$n" -gt "$max" ] && body+=$'\n'"… and $((n - max)) more: aau --refused"
+  body+=$'\n'"NOT installed. Review the package, then update it with 'aau' or take it off the allowlist. Details: aau --refused"
+  printf '%s [critical] aau: AUR auto-build REFUSED (%s)\n%s\n' "$(date '+%F %T')" "$n" "$body"
   now=$(date +%s)
   key=$(printf '%s' "${RL[*]}" | sha1sum | cut -d' ' -f1)
   [ -f "$f" ] && read -r lh le < "$f"
-  if [ "$lh" = "$key" ] && [ $((now - ${le:-0})) -lt "${UPD_NOTIFY_REPEAT:-86400}" ]; then return 0; fi
-  if notify_send -u critical -t 0 -a upd -i dialog-warning -- "$(esc_markup "upd: ⛔ AUR auto-build REFUSED ($n)")" "$(esc_markup "$body")"; then
+  if [ "$lh" = "$key" ] && [ $((now - ${le:-0})) -lt "${AAU_NOTIFY_REPEAT:-86400}" ]; then return 0; fi
+  if notify_send -u critical -t 0 -a aau -i dialog-warning -- "$(esc_markup "aau: ⛔ AUR auto-build REFUSED ($n)")" "$(esc_markup "$body")"; then
     printf '%s %s\n' "$key" "$now" > "$f"
   else
-    printf '%s upd: refusal notification not delivered (no session bus yet?)\n' "$(date '+%F %T')"
+    printf '%s aau: refusal notification not delivered (no session bus yet?)\n' "$(date '+%F %T')"
   fi
   return 0
 }
 
-# upd --refused [N]
+# aau --refused [N]
 show_refused() {
   local n=20 a data d name why
   for a in "$@"; do
-    case "$a" in ''|*[!0-9]*) echo "usage: upd --refused [N]" >&2; return 1 ;; *) n=$a ;; esac
+    case "$a" in ''|*[!0-9]*) echo "usage: aau --refused [N]" >&2; return 1 ;; *) n=$a ;; esac
   done
   setup_colors
   data=$(read_state_file ab-refused.log | LC_ALL=C sort -t$'\t' -k1,1)
@@ -652,10 +652,10 @@ show_refused() {
   while IFS=$'\t' read -r d name why; do
     printf '%s%s%s  %s%s%s\n      %s\n' "$DIM" "$d" "$R" "$RED$B" "$name" "$R" "$why"
   done < <(printf '%s\n' "$data" | tail -n "$n")
-  echo "${DIM}Nothing was installed for these. Review the package (AUR page, diff), then update it with 'upd', or take it off the allowlist (upd --config).${R}"
+  echo "${DIM}Nothing was installed for these. Review the package (AUR page, diff), then update it with 'aau', or take it off the allowlist (aau --config).${R}"
 }
 
-# ============================================================ upd --doctor
+# ============================================================ aau --doctor
 DR_OK=0; DR_WARN=0; DR_BAD=0
 dr_ok()   { DR_OK=$((DR_OK + 1));     printf '  %s✔%s %s\n' "$GRN" "$R" "$*"; }
 dr_warn() { DR_WARN=$((DR_WARN + 1)); printf '  %s!%s %s\n' "$YEL" "$R" "$*"; }
@@ -674,47 +674,47 @@ dr_ago() { # seconds -> "40s" / "5 min" / "3 h" / "2 d"
   else echo "$((s / 86400)) d"; fi
 }
 
-upd_doctor() {
+aau_doctor() {
   local f v i k t cok=0 aur_on=0 ab=0 now rc ep secs ok_ep lim n cut
   setup_colors
   DR_OK=0; DR_WARN=0; DR_BAD=0
-  printf '%supd doctor%s   upd %s\n' "$B" "$R" "$UPD_VERSION"
+  printf '%saau doctor%s   aau %s\n' "$B" "$R" "$AAU_VERSION"
 
   dr_head "installed files"
-  for f in "$INSTALL_BIN" "$ROOT_BIN" "$CONFIG_BIN" /usr/local/bin/upd-logs; do
+  for f in "$INSTALL_BIN" "$ROOT_BIN" "$CONFIG_BIN" /usr/local/bin/aau-logs; do
     if [ ! -x "$f" ]; then dr_bad "$f is missing (run ./deploy.sh)"
     elif ! root_trusted_file "$f"; then dr_bad "$f is not root-owned, or is writable by others"
     else dr_ok "$f"; fi
   done
   for f in "$ROOT_BIN" "$CONFIG_BIN"; do
-    v=$(sed -n 's/^UPD_VERSION="\([^"]*\)".*$/\1/p' "$f" 2>/dev/null | head -n 1)
-    [ -z "$v" ] || [ "$v" = "$UPD_VERSION" ] || dr_warn "${f##*/} is version $v, upd is $UPD_VERSION: partial install (run ./deploy.sh)"
+    v=$(sed -n 's/^AAU_VERSION="\([^"]*\)".*$/\1/p' "$f" 2>/dev/null | head -n 1)
+    [ -z "$v" ] || [ "$v" = "$AAU_VERSION" ] || dr_warn "${f##*/} is version $v, aau is $AAU_VERSION: partial install (run ./deploy.sh)"
   done
-  v=$(sed -n 's/^__version__ = "\([^"]*\)".*$/\1/p' /usr/local/bin/upd-logs 2>/dev/null | head -n 1)
-  [ -z "$v" ] || [ "$v" = "$UPD_VERSION" ] || dr_warn "upd-logs is version $v, upd is $UPD_VERSION: partial install (run ./deploy.sh)"
-  # upd-hm: root-owned copy of hm (src/upd-hm), optional: only the mirror check (opt.hm) uses it
+  v=$(sed -n 's/^__version__ = "\([^"]*\)".*$/\1/p' /usr/local/bin/aau-logs 2>/dev/null | head -n 1)
+  [ -z "$v" ] || [ "$v" = "$AAU_VERSION" ] || dr_warn "aau-logs is version $v, aau is $AAU_VERSION: partial install (run ./deploy.sh)"
+  # aau-hm: root-owned copy of hm (src/aau-hm), optional: only the mirror check (opt.hm) uses it
   if [ -e "$HM_BIN" ] || [ -L "$HM_BIN" ]; then
     if hm_trusted; then dr_ok "$HM_BIN"
     else dr_bad "$HM_BIN must be a regular executable file, owned by root and not writable by others (run ./deploy.sh)"; fi
   else
-    dr_warn "$HM_BIN is missing (optional: only the mirror check needs it; deploy.sh installs it when src/upd-hm exists)"
+    dr_warn "$HM_BIN is missing (optional: only the mirror check needs it; deploy.sh installs it when src/aau-hm exists)"
   fi
 
   dr_head "config ($CONF)"
   load_catalog
-  if ! conf_exists; then dr_warn "no config yet: run upd --config"
+  if ! conf_exists; then dr_warn "no config yet: run aau --config"
   elif ! conf_trusted; then dr_bad "refused: $CONF and ${CONF%/*} must be regular, root-owned and not writable by others"
   else
     load_config; cok=1
-    dr_ok "readable (file version $CONF_VERSION, this upd writes version $CONFIG_VERSION)"
-    if [ "$CONF_VERSION" -lt "$CONFIG_VERSION" ]; then dr_warn "written by an older upd: open upd --config and save (w) to bring it up to date"; fi
+    dr_ok "readable (file version $CONF_VERSION, this aau writes version $CONFIG_VERSION)"
+    if [ "$CONF_VERSION" -lt "$CONFIG_VERSION" ]; then dr_warn "written by an older aau: open aau --config and save (w) to bring it up to date"; fi
     if [ "${#CONF_NEW[@]}" -gt 0 ]; then
       t=""
       for k in "${CONF_NEW[@]}"; do i=$(idx_of "$k"); t+="${t:+, }${TI[i]}"; done
       dr_warn "${#CONF_NEW[@]} option(s) not in the file yet (defaults in use): $t"
     fi
     if [ "${#CONF_UNKNOWN[@]}" -gt 0 ]; then
-      dr_warn "${#CONF_UNKNOWN[@]} key(s) in the file are unknown to this upd (dropped on the next save, kept in $CONF.bak): ${CONF_UNKNOWN[*]}"
+      dr_warn "${#CONF_UNKNOWN[@]} key(s) in the file are unknown to this aau (dropped on the next save, kept in $CONF.bak): ${CONF_UNKNOWN[*]}"
     fi
     aur_on=$(aurck_flag aur.enable)
     i=$(idx_of ab.enable)
@@ -727,23 +727,23 @@ upd_doctor() {
   dr_tool sudo req "saving the config, manual runs"
   dr_tool systemctl req "the service"
   dr_tool python3 opt "Arch news"
-  dr_tool flock opt "one upd run at a time"
+  dr_tool flock opt "one aau run at a time"
   dr_tool paccache opt "cache cleanup (pacman-contrib)"
   dr_tool pacdiff opt ".pacnew handling (pacman-contrib)"
   dr_tool msgunfmt opt "localized questions (gettext)"
   dr_tool notify-send opt "notifications (libnotify)"
-  # the mirror check (opt.hm) runs upd-hm as root: it needs curl and jq, and the file itself (see "installed files")
+  # the mirror check (opt.hm) runs aau-hm as root: it needs curl and jq, and the file itself (see "installed files")
   i=$(idx_of opt.hm)
   if [ "$i" -ge 0 ] && [ "${V[i]}" = yes ]; then
     if [ -e "$HM_BIN" ]; then
       dr_tool curl opt "mirror check (hm)"
       dr_tool jq opt "mirror check (hm)"
     else
-      dr_bad "the mirror check (opt.hm) is on, but $HM_BIN is missing: every run records a warning (the service stops on it). Add src/upd-hm and run ./deploy.sh, or set opt.hm = no"
+      dr_bad "the mirror check (opt.hm) is on, but $HM_BIN is missing: every run records a warning (the service stops on it). Add src/aau-hm and run ./deploy.sh, or set opt.hm = no"
     fi
   fi
   if [ "$aur_on" = 1 ]; then dr_tool paru opt "AUR updates"; fi
-  if [ "$cok" = 1 ] && [ "${UPD_AURCK:-1}" != 0 ] && aurck_wanted; then
+  if [ "$cok" = 1 ] && [ "${AAU_AURCK:-1}" != 0 ] && aurck_wanted; then
     t=$(aurck_missing)
     if [ -z "$t" ]; then dr_ok "AUR check: curl, jq, git"
     else dr_bad "the AUR check needs '$t' (without it the chaotic-aur updates are held back)"; fi
@@ -753,35 +753,35 @@ upd_doctor() {
     for t in git curl jq makepkg fakeroot bsdtar unshare runuser timeout vercmp pkill pgrep nice ionice chrt; do
       dr_tool "$t" opt "AUR auto-build (it is skipped without it)"
     done
-    if getent passwd upd-build >/dev/null 2>&1; then dr_ok "user upd-build"
-    else dr_warn "user upd-build is missing (run: upd --install)"; fi
-    for f in /var/lib/upd/aur /var/lib/upd/pkgs /var/cache/upd-build; do
-      if [ -d "$f" ]; then dr_ok "$f"; else dr_warn "$f is missing (run: upd --install)"; fi
+    if getent passwd aau-build >/dev/null 2>&1; then dr_ok "user aau-build"
+    else dr_warn "user aau-build is missing (run: aau --install)"; fi
+    for f in /var/lib/aau/aur /var/lib/aau/pkgs /var/cache/aau-build; do
+      if [ -d "$f" ]; then dr_ok "$f"; else dr_warn "$f is missing (run: aau --install)"; fi
     done
   fi
 
   dr_head "service"
   if [ ! -f "$AGENT_UNIT" ] && [ ! -f "$RUN_UNIT" ]; then
-    dr_warn "the service is not installed (upd --install); manual runs work without it"
+    dr_warn "the service is not installed (aau --install); manual runs work without it"
   else
     for f in "$RUN_UNIT" "$AGENT_UNIT" "$RULE_FILE"; do
       if [ -f "$f" ]; then dr_ok "$f"
       elif [ "$f" = "$RULE_FILE" ] && [ -d "${f%/*}" ] && [ ! -x "${f%/*}" ]; then
         dr_warn "$f: ${f%/*} is not readable for you, cannot check (check: sudo ls -l $f)"
-      else dr_bad "$f is missing (run: upd --install)"; fi
+      else dr_bad "$f is missing (run: aau --install)"; fi
     done
     if command -v systemctl >/dev/null 2>&1; then
-      if systemctl is-enabled --quiet upd-agent.service 2>/dev/null; then dr_ok "upd-agent.service is enabled"
-      else dr_warn "upd-agent.service is not enabled"; fi
-      if systemctl is-active --quiet upd-agent.service 2>/dev/null; then dr_ok "upd-agent.service is running"
-      else dr_bad "upd-agent.service is not running (systemctl status upd-agent.service)"; fi
-      v=$(systemctl show -p Result --value upd-run.service 2>/dev/null)
-      case "$v" in ''|success) ;; *) dr_bad "the last upd-run.service ended with: $v (journalctl -u upd-run.service)" ;; esac
+      if systemctl is-enabled --quiet aau-agent.service 2>/dev/null; then dr_ok "aau-agent.service is enabled"
+      else dr_warn "aau-agent.service is not enabled"; fi
+      if systemctl is-active --quiet aau-agent.service 2>/dev/null; then dr_ok "aau-agent.service is running"
+      else dr_bad "aau-agent.service is not running (systemctl status aau-agent.service)"; fi
+      v=$(systemctl show -p Result --value aau-run.service 2>/dev/null)
+      case "$v" in ''|success) ;; *) dr_bad "the last aau-run.service ended with: $v (journalctl -u aau-run.service)" ;; esac
     fi
     if [ -d "$SVC_STATE" ]; then
       if [ -x "$SVC_STATE" ] && [ -r "$SVC_STATE" ]; then dr_ok "$SVC_STATE is readable"
       else dr_warn "$SVC_STATE is not readable for you: the log commands fall back to sudo"; fi
-    else dr_bad "$SVC_STATE is missing (run: upd --install)"; fi
+    else dr_bad "$SVC_STATE is missing (run: aau --install)"; fi
   fi
 
   dr_head "runs"
@@ -790,9 +790,9 @@ upd_doctor() {
     n="root run $(date -d "@$ep" '+%F %T') ($(dr_ago $((now - ep))) ago), exit $rc"
     case "$rc" in
       0) dr_ok "$n" ;;
-      2) dr_warn "$n (warnings: upd --warnings)" ;;
-      3) dr_warn "$n (stopped, needs you: run upd)" ;;
-      *) dr_bad "$n (failed: upd --log -s)" ;;
+      2) dr_warn "$n (warnings: aau --warnings)" ;;
+      3) dr_warn "$n (stopped, needs you: run aau)" ;;
+      *) dr_bad "$n (failed: aau --log -s)" ;;
     esac
     if [ -f "$AGENT_UNIT" ]; then
       conf_every 1h; secs=$(parse_interval "$CONF_EVERY")
@@ -802,20 +802,20 @@ upd_doctor() {
   else
     dr_warn "no service run recorded yet ($SVC_STATE/last-run)"
   fi
-  lim=${UPD_STALE_HOURS:-72}
+  lim=${AAU_STALE_HOURS:-72}
   if [ -r "$USER_STATE/last-ok" ] && read -r ok_ep < "$USER_STATE/last-ok" && [[ $ok_ep =~ ^[0-9]+$ ]]; then
     n="last successful round $(dr_ago $((now - ok_ep))) ago"
     if [[ $lim =~ ^[0-9]+$ ]] && [ "$lim" -gt 0 ] && [ $((now - ok_ep)) -ge $((lim * 3600)) ]; then dr_bad "$n (limit ${lim} h)"; else dr_ok "$n"; fi
   fi
   cut=$(date -d '7 days ago' '+%F %T')
   n=$(read_state_file ab-refused.log | awk -F'\t' -v c="$cut" '$1 >= c' | wc -l)
-  if [ "$n" -gt 0 ]; then dr_warn "$n AUR auto-build refusal(s) in the last 7 days: upd --refused"
+  if [ "$n" -gt 0 ]; then dr_warn "$n AUR auto-build refusal(s) in the last 7 days: aau --refused"
   elif [ "$ab" = 1 ]; then dr_ok "the AUR auto-build refused nothing in the last 7 days"; fi
 
   dr_head "cache"
   n=$(count "$(stale_downloads)")
   if [ "$n" -gt 0 ]; then
-    dr_warn "$n stale download-XXXXXX dir(s) in pacman's cache (interrupted downloads, older than ${UPD_DL_STALE_MIN:-1440} min): 'Remove stale download directories' (au.dl) removes them; if new ones keep appearing, something interrupts the downloads"
+    dr_warn "$n stale download-XXXXXX dir(s) in pacman's cache (interrupted downloads, older than ${AAU_DL_STALE_MIN:-1440} min): 'Remove stale download directories' (au.dl) removes them; if new ones keep appearing, something interrupts the downloads"
   else
     dr_ok "no stale download dirs in pacman's cache"
   fi
@@ -824,29 +824,29 @@ upd_doctor() {
   [ "$DR_BAD" -eq 0 ]
 }
 
-# ============================================================ upd --plan
+# ============================================================ aau --plan
 pl_asks() { [ "$1" = ask ] || [ "$1" = stop ]; }
 pl_val() { local i; i=$(idx_of "$1"); [ "$i" -ge 0 ] || return 0; mode_val "$i"; printf '%s' "$MV"; }
 
 # What a run would do now, without doing it: pending updates, the AUR check, what would be held back and the
-# questions on which the service would stop. Read-only (the AUR check and checkupdates are what upd runs anyway).
-upd_plan() {
+# questions on which the service would stop. Read-only (the AUR check and checkupdates are what aau runs anyway).
+aau_plan() {
   local prof=service repo aur fp nrepo naur nfp held t v rc n o names tdir last out lbl
   local -a stops=() notes=() blocked=()
-  case "${1:-}" in --manual) prof=manual ;; "") ;; *) echo "usage: upd --plan [--manual]" >&2; return 1 ;; esac
-  conf_exists || { echo "upd: $CONF does not exist (create it: upd --config)" >&2; return 1; }
-  command -v checkupdates >/dev/null 2>&1 || { echo "upd: 'checkupdates' is missing (sudo pacman -S pacman-contrib)" >&2; return 1; }
+  case "${1:-}" in --manual) prof=manual ;; "") ;; *) echo "usage: aau --plan [--manual]" >&2; return 1 ;; esac
+  conf_exists || { echo "aau: $CONF does not exist (create it: aau --config)" >&2; return 1; }
+  command -v checkupdates >/dev/null 2>&1 || { echo "aau: 'checkupdates' is missing (sudo pacman -S pacman-contrib)" >&2; return 1; }
   setup_colors
   load_catalog; load_config
   if [ "$prof" = service ]; then AUTO=1; else AUTO=0; fi
   apply_opts
-  printf '%supd plan%s   %s profile: nothing is installed, removed or changed\n' "$B" "$R" "$prof"
+  printf '%saau plan%s   %s profile: nothing is installed, removed or changed\n' "$B" "$R" "$prof"
 
   repo=$(checkupdates 2>/dev/null); rc=$?
-  case "$rc" in 0) ;; 2) repo="" ;; *) echo "upd: checkupdates failed (code $rc) - no network?" >&2; return 1 ;; esac
+  case "$rc" in 0) ;; 2) repo="" ;; *) echo "aau: checkupdates failed (code $rc) - no network?" >&2; return 1 ;; esac
   aur=""; fp=""
-  if [ "${UPD_AUR_ON:-0}" = 1 ] && command -v paru >/dev/null 2>&1; then aur=$(paru -Qua 2>/dev/null) || true; fi
-  if [ "${UPD_FLATPAK:-1}" = 1 ] && have_user && command -v flatpak >/dev/null 2>&1; then
+  if [ "${AAU_AUR_ON:-0}" = 1 ] && command -v paru >/dev/null 2>&1; then aur=$(paru -Qua 2>/dev/null) || true; fi
+  if [ "${AAU_FLATPAK:-1}" = 1 ] && have_user && command -v flatpak >/dev/null 2>&1; then
     fp=$(flatpak remote-ls --updates --columns=application 2>/dev/null) || true
   fi
   nrepo=$(count "$repo"); naur=$(count "$aur"); nfp=$(count "$fp")
@@ -856,24 +856,24 @@ upd_plan() {
   [ "$naur" -gt 0 ] && sed 's/^/    AUR  /' <<<"$aur"
 
   dr_head "AUR check"
-  UPD_HOLD=""; UPD_HOLD_INFRA=0
-  if [ "${UPD_AURCK:-1}" = 0 ] || ! aurck_wanted; then
+  AAU_HOLD=""; AAU_HOLD_INFRA=0
+  if [ "${AAU_AURCK:-1}" = 0 ] || ! aurck_wanted; then
     echo "  off"
   else
     t=$(aurck_missing)
     if [ -n "$t" ]; then
       echo "  cannot run ('$t' is missing)"
-      if [ "$(aurck_flag ck.chaotic)" = 1 ]; then UPD_HOLD='*'; UPD_HOLD_INFRA=1; fi
+      if [ "$(aurck_flag ck.chaotic)" = 1 ]; then AAU_HOLD='*'; AAU_HOLD_INFRA=1; fi
     elif aurck_verdict; then
       printf '  %spassed%s\n' "$GRN" "$R"
     else
       printf '  %sfailed (exit %s)%s\n' "$RED" "$AURCK_RC" "$R"
       printf '%s\n' "$AURCK_OUT" | sed 's/\x1b\[[0-9;]*m//g; s/^/    /'
-      UPD_HOLD=$AURCK_HOLD; UPD_HOLD_INFRA=$AURCK_INFRA
+      AAU_HOLD=$AURCK_HOLD; AAU_HOLD_INFRA=$AURCK_INFRA
     fi
   fi
   held=$(held_back "$repo")
-  if [ -n "$held" ] && [ "$UPD_HOLD_INFRA" = 1 ]; then
+  if [ -n "$held" ] && [ "$AAU_HOLD_INFRA" = 1 ]; then
     blocked+=("the update would NOT run: the AUR check could not vouch for the pending chaotic-aur updates ($held), no partial upgrade")
   elif [ -n "$held" ]; then
     notes+=("held back from pacman -Syu (partial upgrade): $held")
@@ -883,7 +883,7 @@ upd_plan() {
     if command -v python3 >/dev/null 2>&1 && tdir=$(mktemp -d); then
       last=0; [ -r "$NEWS_LAST" ] && last=$(<"$NEWS_LAST")
       case "$last" in ''|*[!0-9]*) last=0 ;; esac
-      out=$(python3 -I -c "$NEWS_PY" list "${UPD_NEWS_NUM:-5}" "$last" "$tdir/news.json" 2>&1); rc=$?
+      out=$(python3 -I -c "$NEWS_PY" list "${AAU_NEWS_NUM:-5}" "$last" "$tdir/news.json" 2>&1); rc=$?
       rm -rf -- "$tdir"
       case "$rc" in
         0) v=$(pl_val au.news)
@@ -895,8 +895,8 @@ upd_plan() {
     fi
     if [ "$prof" = manual ] && [ "$(pl_val au.update)" = ask ]; then stops+=("Proceed with update?"); fi
     if [ "$nrepo" -gt 0 ]; then
-      if [ "${UPD_HM:-0}" = 1 ]; then
-        notes+=("mirror check (hm) runs first; lists left unchanged = $UPD_HM_PARTIAL, no healthy mirror = $UPD_HM_NONE, status unavailable = $UPD_HM_API")
+      if [ "${AAU_HM:-0}" = 1 ]; then
+        notes+=("mirror check (hm) runs first; lists left unchanged = $AAU_HM_PARTIAL, no healthy mirror = $AAU_HM_NONE, status unavailable = $AAU_HM_API")
       fi
       v=$(pl_val pm.install)
       case "$v" in
@@ -909,7 +909,7 @@ upd_plan() {
     if [ "$naur" -gt 0 ]; then
       if [ "$prof" = service ]; then
         notes+=("$naur AUR update(s) wait for a manual run (the service never builds through paru)")
-        if [ "${UPD_AB:-0}" = 1 ]; then
+        if [ "${AAU_AB:-0}" = 1 ]; then
           names=""
           while read -r n _; do
             [ -n "$n" ] || continue
@@ -924,7 +924,7 @@ upd_plan() {
     notes+=("services left on old code after the update: au.services = $(pl_val au.services)")
   fi
 
-  if [ $((nrepo + naur + nfp)) -gt 0 ] || [ "$prof" = manual ] || [ "${UPD_AUTO_HOUSEKEEPING:-0}" = 1 ]; then
+  if [ $((nrepo + naur + nfp)) -gt 0 ] || [ "$prof" = manual ] || [ "${AAU_AUTO_HOUSEKEEPING:-0}" = 1 ]; then
     o=$(pacman -Qdtq 2>/dev/null) || true; n=$(count "$o")
     if [ "$n" -gt 0 ]; then
       v=$(pl_val au.orphans)
@@ -932,11 +932,11 @@ upd_plan() {
         *) stops+=("$n orphan package(s): remove them? (au.orphans = $v)") ;; esac
     fi
     n=0
-    if command -v paccache >/dev/null 2>&1; then n=$(( $(cache_count -dk"${UPD_CACHE_KEEP:-3}") + $(cache_count -duk0) )); fi
+    if command -v paccache >/dev/null 2>&1; then n=$(( $(cache_count -dk"${AAU_CACHE_KEEP:-3}") + $(cache_count -duk0) )); fi
     if [ "$n" -gt 0 ]; then
       v=$(pl_val au.cache)
       case "$v" in
-        yes) notes+=("$n cached package file(s) would be removed (the newest ${UPD_CACHE_KEEP:-3} version(s) stay)") ;;
+        yes) notes+=("$n cached package file(s) would be removed (the newest ${AAU_CACHE_KEEP:-3} version(s) stay)") ;;
         no)  ;;
         *)   stops+=("$n cached package file(s): remove them? (au.cache = $v)") ;;
       esac
@@ -983,12 +983,12 @@ upd_plan() {
   return 0
 }
 
-# ============================================================ upd --rollback
+# ============================================================ aau --rollback
 # Undo the N-th newest pacman transaction: the old versions of upgraded / downgraded packages come back from the
 # package cache (pacman -U), a removed package from the cache or else from the repositories (pacman -S), and what the
 # transaction installed is removed (pacman -R, in the end; it refuses while something needs the package).
 # All or nothing: if an old file is missing (and the repositories do not have the package), nothing is changed.
-upd_rollback() {
+aau_rollback() {
   local n=1 a data ts op name o nw cur f cd found miss=0 re='^[A-Za-z0-9@_+][A-Za-z0-9@._+-]*$' vre='^[A-Za-z0-9._+:~-]+$'
   local -a cdirs=() files=() reinst=() gone=()
   local q=""
@@ -996,14 +996,14 @@ upd_rollback() {
   for a in "$@"; do
     case "$a" in
       -n|--dry-run) dry=1 ;;
-      ''|*[!0-9]*)  echo "usage: upd --rollback [-n] [N]   (N-th newest pacman transaction, default 1; -n = only show the plan)" >&2; return 1 ;;
+      ''|*[!0-9]*)  echo "usage: aau --rollback [-n] [N]   (N-th newest pacman transaction, default 1; -n = only show the plan)" >&2; return 1 ;;
       *)            n=$a ;;
     esac
   done
   [ "$n" -ge 1 ] || n=1
-  [ -r /var/log/pacman.log ] || { echo "upd: cannot read /var/log/pacman.log" >&2; return 1; }
+  [ -r /var/log/pacman.log ] || { echo "aau: cannot read /var/log/pacman.log" >&2; return 1; }
   data=$(rollback_tx "$n" < /var/log/pacman.log)
-  [ -n "$data" ] || { echo "upd: there is no completed pacman transaction number $n in /var/log/pacman.log" >&2; return 1; }
+  [ -n "$data" ] || { echo "aau: there is no completed pacman transaction number $n in /var/log/pacman.log" >&2; return 1; }
   ts=$(head -n 1 <<<"$data")
   mapfile -t cdirs < <(pacman-conf CacheDir 2>/dev/null)
   [ "${#cdirs[@]}" -gt 0 ] || cdirs=(/var/cache/pacman/pkg/)
@@ -1045,11 +1045,11 @@ upd_rollback() {
       printf '  %s! %s: back to %s (installed now: %s, that transaction installed %s: changed since)%s\n' "$YEL" "$name" "$o" "$cur" "$nw" "$R"
     else printf '  %s✔ %s: %s -> %s%s\n' "$GRN" "$name" "${cur:-?}" "$o" "$R"; fi
   done < <(tail -n +2 <<<"$data")
-  if [ "$miss" = 1 ]; then echo "upd: not every old version is in the cache: nothing was changed" >&2; return 1; fi
+  if [ "$miss" = 1 ]; then echo "aau: not every old version is in the cache: nothing was changed" >&2; return 1; fi
   [ $(( ${#files[@]} + ${#reinst[@]} + ${#gone[@]} )) -gt 0 ] || { echo "Nothing to restore."; return 0; }
   [ "$dry" = 0 ] || return 0
-  if command -v flock >/dev/null 2>&1 && [ -e /run/upd.lock ] && ! flock -n /run/upd.lock true 2>/dev/null; then
-    echo "upd: another upd run (the service?) is in progress, try again in a moment" >&2; return 1
+  if command -v flock >/dev/null 2>&1 && [ -e /run/aau.lock ] && ! flock -n /run/aau.lock true 2>/dev/null; then
+    echo "aau: another aau run (the service?) is in progress, try again in a moment" >&2; return 1
   fi
   [ "${#files[@]}" -eq 0 ] || q="restore ${#files[@]} package(s) from the cache"
   [ "${#reinst[@]}" -eq 0 ] || q+="${q:+, }reinstall ${#reinst[@]} from the repositories"
@@ -1059,10 +1059,10 @@ upd_rollback() {
   if [ "${#files[@]}" -gt 0 ]; then pm_run pacman -U -- "${files[@]}" || return 1; fi
   if [ "${#reinst[@]}" -gt 0 ]; then pm_run pacman -S --needed -- "${reinst[@]}" || return 1; fi
   if [ "${#gone[@]}" -gt 0 ]; then pm_run pacman -R -- "${gone[@]}" || return 1; fi
-  echo "Done. The next upd run will update these packages again; to keep the old versions put them in IgnorePkg (/etc/pacman.conf)."
+  echo "Done. The next aau run will update these packages again; to keep the old versions put them in IgnorePkg (/etc/pacman.conf)."
 }
 
-# ============================================================ agent (upd-agent.service, normal user)
+# ============================================================ agent (aau-agent.service, normal user)
 # worst exit code wins: 3 needs you > 1 failed > 2 warnings > 0
 merge_rc() {
   local c
@@ -1082,10 +1082,10 @@ last_run_read() {
   LR_ID=$a; LR_RC=$b
 }
 
-# no successful round for UPD_STALE_HOURS (default 72): say so once a day, whatever the cause
+# no successful round for AAU_STALE_HOURS (default 72): say so once a day, whatever the cause
 # (the same stop every hour, no network, a failing unit...). $1 = exit code of the round.
 stale_watch() {
-  local ok="$STATE_DIR/last-ok" nf="$STATE_DIR/stale.notified" last="" sent=0 now lim=${UPD_STALE_HOURS:-72} h
+  local ok="$STATE_DIR/last-ok" nf="$STATE_DIR/stale.notified" last="" sent=0 now lim=${AAU_STALE_HOURS:-72} h
   [[ $lim =~ ^[0-9]+$ ]] && [ "$lim" -gt 0 ] || return 0
   now=$(date +%s)
   case "$1" in 0|2) printf '%s\n' "$now" > "$ok"; rm -f "$nf"; return 0 ;; esac
@@ -1096,42 +1096,42 @@ stale_watch() {
   [[ $sent =~ ^[0-9]+$ ]] || sent=0
   [ $((now - sent)) -ge 86400 ] || return 0
   h=$(( (now - last) / 3600 ))
-  printf '%s upd --agent: no successful update round for %s h\n' "$(date '+%F %T')" "$h"
-  notify_send -u critical -a upd -i dialog-warning -- "upd: no successful update for ${h} h" \
-    "Last successful round: $(date -d "@$last" '+%F %T'). See: upd --history, upd --warnings" \
+  printf '%s aau --agent: no successful update round for %s h\n' "$(date '+%F %T')" "$h"
+  notify_send -u critical -a aau -i dialog-warning -- "aau: no successful update for ${h} h" \
+    "Last successful round: $(date -d "@$last" '+%F %T'). See: aau --history, aau --warnings" \
     && printf '%s\n' "$now" > "$nf"
   return 0
 }
 
 # -git packages that the root part built and installed: tell paru (as you), else it lists them as "latest-commit".
-# The root part logs them in /var/lib/upd/vcs-done (it survives later runs); what was handled is kept in $STATE_DIR/vcs-synced.
+# The root part logs them in /var/lib/aau/vcs-done (it survives later runs); what was handled is kept in $STATE_DIR/vcs-synced.
 agent_sync_devel() {
   local dev l
   dev=${XDG_STATE_HOME:-$HOME/.local/state}/paru/devel.toml
   while IFS= read -r l; do
-    printf '%s upd --agent: %s\n' "$(date '+%F %T')" "$l"
+    printf '%s aau --agent: %s\n' "$(date '+%F %T')" "$l"
   done < <(devel_sync_pending "$SVC_STATE/vcs-done" "$STATE_DIR/vcs-synced" "$dev")
   return 0
 }
 
-# one round: root part (upd-run.service, it runs the AUR check) -> AUR + Flatpak -> one notification
+# one round: root part (aau-run.service, it runs the AUR check) -> AUR + Flatpak -> one notification
 agent_cycle() {
   local before rc_root rc_user=0 rc tmp
   STATE_DIR=$(state_dir)
   ( umask 077; mkdir -p "$STATE_DIR"; : > "$STATE_DIR/run.status" ) || return 1
 
   last_run_read; before=$LR_ID
-  systemctl --no-ask-password start upd-run.service 2>&1 | sed 's/^/upd --agent: systemctl: /'
+  systemctl --no-ask-password start aau-run.service 2>&1 | sed 's/^/aau --agent: systemctl: /'
   last_run_read
   if [ -z "$LR_ID" ] || [ "$LR_ID" = "$before" ]; then
-    # a manual "upd" holds the lock (upd-root waits up to 30 min for it): not a failure, the next round tries again
-    if [ -e /run/upd.lock ] && command -v flock >/dev/null 2>&1 && ! flock -n /run/upd.lock true 2>/dev/null; then
-      printf '%s upd --agent: another upd run holds the lock, skipping this round\n' "$(date '+%F %T')"
+    # a manual "aau" holds the lock (aau-root waits up to 30 min for it): not a failure, the next round tries again
+    if [ -e /run/aau.lock ] && command -v flock >/dev/null 2>&1 && ! flock -n /run/aau.lock true 2>/dev/null; then
+      printf '%s aau --agent: another aau run holds the lock, skipping this round\n' "$(date '+%F %T')"
       return 0
     fi
-    printf '%s upd --agent: upd-run.service left no result (polkit rule missing? a long manual run holding the lock? journalctl -u upd-run.service)\n' "$(date '+%F %T')"
-    notify_send -u critical -a upd -i dialog-error -- "upd: failed" \
-      "upd-run.service left no result (polkit rule, or another upd run held the lock). Check: journalctl -u upd-run.service"
+    printf '%s aau --agent: aau-run.service left no result (polkit rule missing? a long manual run holding the lock? journalctl -u aau-run.service)\n' "$(date '+%F %T')"
+    notify_send -u critical -a aau -i dialog-error -- "aau: failed" \
+      "aau-run.service left no result (polkit rule, or another aau run held the lock). Check: journalctl -u aau-run.service"
     stale_watch 1
     return 1
   fi
@@ -1146,43 +1146,43 @@ agent_cycle() {
   rc=$(merge_rc "$rc_root" "$rc_user")
   tmp=$(mktemp) || return 1
   cat "$SVC_STATE/last.status" "$STATE_DIR/run.status" > "$tmp" 2>/dev/null
-  UPD_STATUS=$tmp auto_notify "$rc"
+  AAU_STATUS=$tmp auto_notify "$rc"
   rm -f "$tmp"
   stale_watch "$rc"
   return "$rc"
 }
 
-# what upd-agent.service runs: wall-clock ticks (a resume from sleep is noticed within 30 s).
-# The interval is re-read from /etc/upd/upd.conf on every tick; --every / UPD_AUTO_INTERVAL is the fallback.
+# what aau-agent.service runs: wall-clock ticks (a resume from sleep is noticed within 30 s).
+# The interval is re-read from /etc/aau/aau.conf on every tick; --every / AAU_AUTO_INTERVAL is the fallback.
 agent_loop() {
-  local base=${EVERY:-${UPD_AUTO_INTERVAL:-1h}} cur="" new secs=3600 last=0 retry=0 prev now rc warned_bad=""
-  valid_interval "$base" || { echo "upd: bad interval '$base' (use e.g. 90s, 30m, 2h, 1d; at least 60s)" >&2; return 1; }
+  local base=${EVERY:-${AAU_AUTO_INTERVAL:-1h}} cur="" new secs=3600 last=0 retry=0 prev now rc warned_bad=""
+  valid_interval "$base" || { echo "aau: bad interval '$base' (use e.g. 90s, 30m, 2h, 1d; at least 60s)" >&2; return 1; }
   trap 'exit 0' INT TERM
-  echo "upd --agent: upd-run.service (with the AUR check) -> AUR/Flatpak -> notification; interval from $CONF (fallback $base)"
+  echo "aau --agent: aau-run.service (with the AUR check) -> AUR/Flatpak -> notification; interval from $CONF (fallback $base)"
   prev=$(date +%s)
   while :; do
     now=$(date +%s)
     conf_every "$base"; new=$CONF_EVERY
     if [ "$CONF_EVERY_BAD" != "$warned_bad" ]; then
       warned_bad=$CONF_EVERY_BAD
-      [ -n "$warned_bad" ] && printf '%s upd --agent: invalid svc.every "%s" in %s - using %s\n' "$(date '+%F %T')" "$warned_bad" "$CONF" "$new"
+      [ -n "$warned_bad" ] && printf '%s aau --agent: invalid svc.every "%s" in %s - using %s\n' "$(date '+%F %T')" "$warned_bad" "$CONF" "$new"
     fi
     if [ "$new" != "$cur" ]; then
       cur=$new; secs=$(parse_interval "$cur")
-      printf '%s upd --agent: interval is now %s (%ss)\n' "$(date '+%F %T')" "$cur" "$secs"
+      printf '%s aau --agent: interval is now %s (%ss)\n' "$(date '+%F %T')" "$cur" "$secs"
     fi
     if [ $((now - prev)) -gt 120 ]; then
-      printf '%s upd --agent: wake-up from sleep detected, giving the network a moment\n' "$(date '+%F %T')"
+      printf '%s aau --agent: wake-up from sleep detected, giving the network a moment\n' "$(date '+%F %T')"
       sleep 15; now=$(date +%s)
     fi
     if [ "$now" -ge $((last + secs)) ] && [ "$now" -ge "$retry" ]; then
       if wait_net 180; then
         ( agent_cycle ); rc=$?
         last=$(date +%s)
-        printf '%s upd --agent: round finished (code %s), next in %ss\n' "$(date '+%F %T')" "$rc" "$secs"
+        printf '%s aau --agent: round finished (code %s), next in %ss\n' "$(date '+%F %T')" "$rc" "$secs"
       else
         retry=$(( $(date +%s) + 300 ))
-        printf '%s upd --agent: no network, trying again in 300s\n' "$(date '+%F %T')"
+        printf '%s aau --agent: no network, trying again in 300s\n' "$(date '+%F %T')"
       fi
     fi
     prev=$(date +%s)
@@ -1196,25 +1196,25 @@ EVERY=""
 case "${1:-}" in
   --core)        STATE_DIR=$(state_dir); core_main; exit $? ;;
   -h|--help)     usage; exit 0 ;;
-  -V|--version)  echo "upd $UPD_VERSION"
+  -V|--version)  echo "aau $AAU_VERSION"
                  for f in "$ROOT_BIN" "$CONFIG_BIN"; do
-                   v=$(sed -n 's/^UPD_VERSION="\([^"]*\)".*$/\1/p' "$f" 2>/dev/null | head -n 1)
+                   v=$(sed -n 's/^AAU_VERSION="\([^"]*\)".*$/\1/p' "$f" 2>/dev/null | head -n 1)
                    echo "${f##*/} ${v:-?}"
                  done
-                 v=$(sed -n 's/^__version__ = "\([^"]*\)".*$/\1/p' /usr/local/bin/upd-logs 2>/dev/null | head -n 1)
-                 echo "upd-logs ${v:-?}"
+                 v=$(sed -n 's/^__version__ = "\([^"]*\)".*$/\1/p' /usr/local/bin/aau-logs 2>/dev/null | head -n 1)
+                 echo "aau-logs ${v:-?}"
                  exit 0 ;;
   -c|--config|--defaults|-l|--list|--check|--undescribed|--get|--set|--diff)
-                 [ -x "$CONFIG_BIN" ] || { echo "upd: $CONFIG_BIN is missing (run ./deploy.sh)" >&2; exit 1; }
+                 [ -x "$CONFIG_BIN" ] || { echo "aau: $CONFIG_BIN is missing (run ./deploy.sh)" >&2; exit 1; }
                  exec "$CONFIG_BIN" "$@" ;;
   --log)         shift; view_log "$@"; exit $? ;;
   --history)     shift; show_history "$@"; exit $? ;;
   --warnings)    shift; show_warnings "$@"; exit $? ;;
   --refused)     shift; show_refused "$@"; exit $? ;;
   --notify-test) notify_test; exit $? ;;
-  --doctor|--status) upd_doctor; exit $? ;;
-  --plan)        shift; upd_plan "$@"; exit $? ;;
-  --rollback)    shift; upd_rollback "$@"; exit $? ;;
+  --doctor|--status) aau_doctor; exit $? ;;
+  --plan)        shift; aau_plan "$@"; exit $? ;;
+  --rollback)    shift; aau_rollback "$@"; exit $? ;;
   --aurck)       shift; load_catalog; load_config; run_aurck "$@"; exit $? ;;
   --install)     EVERY=${2:-}; install_service; exit $? ;;
   --remove)      remove_service; exit $? ;;
@@ -1222,18 +1222,18 @@ case "${1:-}" in
                  while [ $# -gt 0 ]; do
                    case "$1" in
                      --every) shift; EVERY=${1:-}
-                              [ -n "$EVERY" ] || { echo "upd: --every needs a value (e.g. 30m, 1h)" >&2; exit 1; } ;;
+                              [ -n "$EVERY" ] || { echo "aau: --every needs a value (e.g. 30m, 1h)" >&2; exit 1; } ;;
                      *) usage >&2; exit 1 ;;
                    esac
                    shift
                  done
-                 [ "$(id -u)" != 0 ] || { echo "upd --agent runs as your normal user, not root" >&2; exit 1; }
-                 conf_exists || { echo "upd --agent needs $CONF (create it: upd --config)" >&2; exit 1; }
+                 [ "$(id -u)" != 0 ] || { echo "aau --agent runs as your normal user, not root" >&2; exit 1; }
+                 conf_exists || { echo "aau --agent needs $CONF (create it: aau --config)" >&2; exit 1; }
                  agent_loop; exit $? ;;
   --agent-run)
-                 [ "$(id -u)" != 0 ] || { echo "upd: $1 runs as your normal user" >&2; exit 1; }
-                 conf_exists || { echo "upd: $CONF does not exist (create it: upd --config)" >&2; exit 1; }
-                 AUTO=1; export UPD_PART=user ;;
+                 [ "$(id -u)" != 0 ] || { echo "aau: $1 runs as your normal user" >&2; exit 1; }
+                 conf_exists || { echo "aau: $CONF does not exist (create it: aau --config)" >&2; exit 1; }
+                 AUTO=1; export AAU_PART=user ;;
   "") ;;
   *) usage >&2; exit 1 ;;
 esac
@@ -1241,8 +1241,8 @@ esac
 command -v expect >/dev/null || { echo "'expect' is missing (sudo pacman -S expect)" >&2; exit 127; }
 command -v checkupdates >/dev/null || { echo "'checkupdates' is missing (sudo pacman -S pacman-contrib)" >&2; exit 127; }
 if [ "$(id -u)" = 0 ] && [ -z "$RUSER" ]; then
-  echo "upd: running as root without a normal user: AUR, Flatpak and news will be skipped" >&2
-  echo "     (start it with 'sudo upd' or set UPD_AUR_USER=name)" >&2
+  echo "aau: running as root without a normal user: AUR, Flatpak and news will be skipped" >&2
+  echo "     (start it with 'sudo aau' or set AAU_AUR_USER=name)" >&2
 fi
 
 
@@ -1252,8 +1252,8 @@ if conf_exists; then
 else
   echo "No configuration yet - opening the setup menu (w = save, the defaults are recommended)."
   sleep 1
-  [ -x "$CONFIG_BIN" ] || { echo "upd: $CONFIG_BIN is missing (run ./deploy.sh)" >&2; exit 1; }
-  "$CONFIG_BIN" || { echo "No configuration saved. Run 'upd --config' when you are ready." >&2; exit 1; }
+  [ -x "$CONFIG_BIN" ] || { echo "aau: $CONFIG_BIN is missing (run ./deploy.sh)" >&2; exit 1; }
+  "$CONFIG_BIN" || { echo "No configuration saved. Run 'aau --config' when you are ready." >&2; exit 1; }
   load_config
 fi
 
@@ -1267,63 +1267,63 @@ trap cleanup EXIT
 build_rules > "$RULES"
 
 ( umask 077; mkdir -p "$STATE_DIR" ) && chmod 700 "$STATE_DIR" || { echo "cannot create $STATE_DIR" >&2; exit 1; }
-LOG="$STATE_DIR/upd-$(date +%Y%m%d-%H%M%S)-$$.log"
+LOG="$STATE_DIR/aau-$(date +%Y%m%d-%H%M%S)-$$.log"
 ( umask 077; : > "$LOG" ) || exit 1
 ln -sfn "$LOG" "$STATE_DIR/last.log"
 prune_logs "$STATE_DIR"
 # the agent's round reads run.status; a manual run (maybe at the same time) uses a file of its own
-if [ "${UPD_PART:-all}" = user ]; then STATUS_TMP=""; UPD_STATUS="$STATE_DIR/run.status"
-else STATUS_TMP="$STATE_DIR/run.$$.status"; UPD_STATUS=$STATUS_TMP; fi
-export UPD_LOG="$LOG" UPD_STATE_DIR="$STATE_DIR" UPD_STATUS
-( umask 077; : > "$UPD_STATUS" )
+if [ "${AAU_PART:-all}" = user ]; then STATUS_TMP=""; AAU_STATUS="$STATE_DIR/run.status"
+else STATUS_TMP="$STATE_DIR/run.$$.status"; AAU_STATUS=$STATUS_TMP; fi
+export AAU_LOG="$LOG" AAU_STATE_DIR="$STATE_DIR" AAU_STATUS
+( umask 077; : > "$AAU_STATUS" )
 
-# built-in AUR check (aurck), manual runs only (the service does it inside upd-root, as root's own child).
+# built-in AUR check (aurck), manual runs only (the service does it inside aau-root, as root's own child).
 # On a problem the AUR part is skipped (repo and Flatpak go on) and the packages the check could not vouch for
-# are held back from pacman -Syu (UPD_HOLD, see held_back). UPD_AURCK=0 skips it.
-export UPD_HOLD=""
-if [ "${UPD_AURCK:-1}" != 0 ] && [ "${UPD_PART:-all}" = all ] && aurck_wanted; then
+# are held back from pacman -Syu (AAU_HOLD, see held_back). AAU_AURCK=0 skips it.
+export AAU_HOLD=""
+if [ "${AAU_AURCK:-1}" != 0 ] && [ "${AAU_PART:-all}" = all ] && aurck_wanted; then
   t=$(aurck_missing)
   if [ -n "$t" ]; then
-    echo "upd: AUR check skipped ('$t' missing; UPD_AURCK=0 silences this)" >&2
+    echo "aau: AUR check skipped ('$t' missing; AAU_AURCK=0 silences this)" >&2
   else
     # the output is captured here, so aurck cannot see the terminal: ask it for colors when ours is one
     if [ -t 2 ] && [ "${TERM:-}" != dumb ]; then export AURCK_COLOR=1; fi
     aurck_verdict; vrc=$?
-    [ "$vrc" != 0 ] || [ -z "${AURCK_WARN:-}" ] || echo "upd: AUR check: $AURCK_WARN" >&2
+    [ "$vrc" != 0 ] || [ -z "${AURCK_WARN:-}" ] || echo "aau: AUR check: $AURCK_WARN" >&2
     if [ "$vrc" != 0 ]; then
       { echo "== AUR check failed (exit $AURCK_RC) =="; printf '%s\n' "$AURCK_OUT" | sed 's/\x1b\[[0-9;]*m//g'; } >> "$LOG"
       printf '%s\n' "$AURCK_OUT" >&2
-      export UPD_HOLD=$AURCK_HOLD UPD_HOLD_INFRA=$AURCK_INFRA
+      export AAU_HOLD=$AURCK_HOLD AAU_HOLD_INFRA=$AURCK_INFRA
       if [ "$(aurck_flag aur.enable)" = 1 ]; then
-        echo "upd: the AUR check failed - AUR is skipped in this run (repo and Flatpak go on)" >&2
-        export UPD_SKIP_AUR=1
+        echo "aau: the AUR check failed - AUR is skipped in this run (repo and Flatpak go on)" >&2
+        export AAU_SKIP_AUR=1
       else
-        echo "upd: the check of the chaotic-aur packages failed - those it could not vouch for are held back" >&2
+        echo "aau: the check of the chaotic-aur packages failed - those it could not vouch for are held back" >&2
       fi
     fi
   fi
 fi
-if [ -n "${UPD_DEBUG:-}" ]; then
-  DBG="$STATE_DIR/upd.debug"
+if [ -n "${AAU_DEBUG:-}" ]; then
+  DBG="$STATE_DIR/aau.debug"
   ( umask 077; : > "$DBG" )
-  export UPD_DEBUG_FILE="$DBG"
+  export AAU_DEBUG_FILE="$DBG"
 fi
 
 for ((i = 0; i < ${#K[@]}; i++)); do
   if [ "${V[i]}" = yy ]; then export PAGER=cat GIT_PAGER=cat BAT_PAGER=cat; fi
 done
 
-export UPD_AUTO="$AUTO" UPD_AUTO_IDLE="${UPD_AUTO_IDLE:-1200}" UPD_NEWS_LAST="$NEWS_LAST"
-export UPD_RULES="$RULES" UPD_BIN="$BIN" UPD_SQUEEZE="$SQUEEZE" UPD_SUMMARY="$SUMMARY"
-export UPD_TRACE="$STATE_DIR/upd.trace"; ( umask 077; : > "$UPD_TRACE" )
+export AAU_AUTO="$AUTO" AAU_AUTO_IDLE="${AAU_AUTO_IDLE:-1200}" AAU_NEWS_LAST="$NEWS_LAST"
+export AAU_RULES="$RULES" AAU_BIN="$BIN" AAU_SQUEEZE="$SQUEEZE" AAU_SUMMARY="$SUMMARY"
+export AAU_TRACE="$STATE_DIR/aau.trace"; ( umask 077; : > "$AAU_TRACE" )
 
 if [ "$AUTO" = 1 ]; then
-  echo "upd --auto: one run; stops on any warning/error and on any question that needs you (config: $CONF)"
+  echo "aau --auto: one run; stops on any warning/error and on any question that needs you (config: $CONF)"
 fi
-if [ -e /run/upd.lock ] && command -v flock >/dev/null 2>&1; then
-  flock -n /run/upd.lock true 2>/dev/null || echo "upd: another upd run (the service?) is in progress - waiting for it (up to 10 min)..." >&2
-  flock -o -w 600 -E 75 /run/upd.lock expect -c "$EXPECT_SCRIPT"; rc=$?
-  [ "$rc" = 75 ] && echo "upd: the other upd run did not finish in 10 min, try again later" >&2
+if [ -e /run/aau.lock ] && command -v flock >/dev/null 2>&1; then
+  flock -n /run/aau.lock true 2>/dev/null || echo "aau: another aau run (the service?) is in progress - waiting for it (up to 10 min)..." >&2
+  flock -o -w 600 -E 75 /run/aau.lock expect -c "$EXPECT_SCRIPT"; rc=$?
+  [ "$rc" = 75 ] && echo "aau: the other aau run did not finish in 10 min, try again later" >&2
 else
   expect -c "$EXPECT_SCRIPT"; rc=$?
 fi

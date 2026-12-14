@@ -85,7 +85,7 @@ rc_is "cli_get: unknown key" 1 cli_get no.such.key
 
 # ---- chaotic-aur detection
 printf '[core]\n[chaotic-aur]\nInclude = x\n' > "$TMPD/pc1"; printf '[core]\n' > "$TMPD/pc2"
-hc() { ( unset HAS_CHAOTIC; UPD_PACMAN_CONF=$1; has_chaotic ); }
+hc() { ( unset HAS_CHAOTIC; AAU_PACMAN_CONF=$1; has_chaotic ); }
 rc_is "has_chaotic: repository present" 0 hc "$TMPD/pc1"
 rc_is "has_chaotic: repository absent" 1 hc "$TMPD/pc2"
 fresh; HAS_CHAOTIC=1; detect_defaults

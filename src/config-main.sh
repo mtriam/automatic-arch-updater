@@ -1,26 +1,26 @@
 
-# ===================================================================== main (upd-config)
+# ===================================================================== main (aau-config)
 usage() {
   cat <<'EOT'
-upd-config             menu: choose what upd answers for every question (same as: upd --config)
-upd-config --defaults  write the recommended defaults, no menu (switches on what it finds here: paru, chaotic-aur, aur-scan)
-upd-config --list      show every question with its current setting
-upd-config --get KEY[@service]            print one value
-upd-config --set KEY=VALUE [KEY@service=VALUE ...]   change values and save (asks for sudo)
-upd-config --diff      what differs from the recommended values
-upd-config --undescribed [--catalog]  list questions that still have no description (should be none; --catalog = only the built-in catalog)
-upd-config --check     self-test of the rule order only (not of the expect run)
-upd-config --help      this text
+aau-config             menu: choose what aau answers for every question (same as: aau --config)
+aau-config --defaults  write the recommended defaults, no menu (switches on what it finds here: paru, chaotic-aur, aur-scan)
+aau-config --list      show every question with its current setting
+aau-config --get KEY[@service]            print one value
+aau-config --set KEY=VALUE [KEY@service=VALUE ...]   change values and save (asks for sudo)
+aau-config --diff      what differs from the recommended values
+aau-config --undescribed [--catalog]  list questions that still have no description (should be none; --catalog = only the built-in catalog)
+aau-config --check     self-test of the rule order only (not of the expect run)
+aau-config --help      this text
 
-The config is /etc/upd/upd.conf (root-owned; saving it asks for sudo, the previous file stays as upd.conf.bak).
+The config is /etc/aau/aau.conf (root-owned; saving it asks for sudo, the previous file stays as aau.conf.bak).
 Menu: w saves and stays, x saves and quits, q / Esc quits. / finds an option, i shows the full text, ? folds the panel.
-UPD_CONFIG_MOUSE=0 leaves the mouse to the terminal (no wheel in the menu).
+AAU_CONFIG_MOUSE=0 leaves the mouse to the terminal (no wheel in the menu).
 EOT
 }
 
 case "${1:-}" in
   -h|--help) usage; exit 0 ;;
-  -V|--version) echo "upd-config $UPD_VERSION"; exit 0 ;;
+  -V|--version) echo "aau-config $AAU_VERSION"; exit 0 ;;
   ""|-c|--config)
     conf_exists || echo "No configuration yet - w = save, the defaults are recommended."
     load_catalog; collect_extras; load_config

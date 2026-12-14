@@ -1,4 +1,4 @@
-# shared by upd and upd-config (not by upd-root)
+# shared by aau and aau-config (not by aau-root)
 
 
 wrap() { # width text...
@@ -8,21 +8,21 @@ wrap() { # width text...
 
 # the text of the config file (stdout)
 config_text() {
-    echo "# upd configuration - written by 'upd --config' ($(date '+%F %T'))"
-    echo "# upd-config-version: $CONFIG_VERSION"
+    echo "# aau configuration - written by 'aau --config' ($(date '+%F %T'))"
+    echo "# aau-config-version: $CONFIG_VERSION"
     echo "#"
     echo "# One line per question:   <action><TAB><key>      (lines starting with # are ignored)"
     echo "# Actions: yes  = answer yes automatically"
     echo "#          no   = answer no automatically"
-    echo "#          ask  = you answer (type + Enter, then upd continues)"
+    echo "#          ask  = you answer (type + Enter, then aau continues)"
     echo "#          (pacnew: yes = answers yes, then you keep the keyboard; Ctrl-] = back. AUR review: yes = you answer and read the diff)"
     echo "#          skip = press Enter for you (list questions only)"
     echo "#          stop = (service lines only) the service stops and notifies you; the same as ask there"
     echo "# One config for both: the service STOPS and notifies you at every ask / hold,"
-    echo "# then you run 'upd' and answer those questions yourself."
+    echo "# then you run 'aau' and answer those questions yourself."
     echo "# Some questions have a second line  <action><TAB><key>@service  = what the background service answers"
     echo "# (no such line = the service answers like a manual run)."
-    echo "# Edit by hand or use the menu: upd --config   (upd --list shows everything)"
+    echo "# Edit by hand or use the menu: aau --config   (aau --list shows everything)"
     local i first
     for ((i = 0; i < ${#K[@]}; i++)); do
       [ "${K[i]}" = svc.enable ] && continue   # real state lives in systemd, not in this file
@@ -67,10 +67,10 @@ setup_colors() {
   fi
 }
 
-# is [chaotic-aur] configured in pacman.conf? (cached; tests set HAS_CHAOTIC or UPD_PACMAN_CONF)
+# is [chaotic-aur] configured in pacman.conf? (cached; tests set HAS_CHAOTIC or AAU_PACMAN_CONF)
 has_chaotic() {
   if [ -z "${HAS_CHAOTIC:-}" ]; then
-    if grep -qs '^\[chaotic-aur\]' "${UPD_PACMAN_CONF:-/etc/pacman.conf}"; then HAS_CHAOTIC=1; else HAS_CHAOTIC=0; fi
+    if grep -qs '^\[chaotic-aur\]' "${AAU_PACMAN_CONF:-/etc/pacman.conf}"; then HAS_CHAOTIC=1; else HAS_CHAOTIC=0; fi
   fi
   [ "$HAS_CHAOTIC" = 1 ]
 }

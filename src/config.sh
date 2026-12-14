@@ -1,5 +1,5 @@
 # src/config.sh
-# the menu of upd-config: four tabs (General, Service, Manual, Advanced)
+# the menu of aau-config: four tabs (General, Service, Manual, Advanced)
 
 ky() { printf '%s%s%s' "$YEL$B" "$1" "$R"; }
 
@@ -42,7 +42,7 @@ declare -A TAB_TITLE=([general]=General [service]=Service [manual]=Manual [advan
 declare -A TAB_HINT=(
   [general]="shared by the service and manual runs"
   [service]="background service: what it does and answers unattended"
-  [manual]="what upd answers when you run it yourself"
+  [manual]="what aau answers when you run it yourself"
   [advanced]="rare questions, one value for both modes"
 )
 TAB_SECS_general="service mirrors aur check cache restart display"
@@ -280,7 +280,7 @@ risk_warning() {
     au.services) echo "all = every service on old code is restarted, also display manager and network (can log you out)" ;;
     au.keep)     echo "a name removed from this list may be restarted by smart: display manager, login, network, ssh" ;;
     fp.update)   echo "yes = Flatpak apps are updated unattended" ;;
-    opt.hm)      echo "yes = upd changes the mirror lists (#UH#) as root before and after the update" ;;
+    opt.hm)      echo "yes = aau changes the mirror lists (#UH#) as root before and after the update" ;;
     ck.scan)     echo "no = AUR / chaotic-aur packages are NOT security-scanned before the update" ;;
     ck.atoll)    echo "no = the Atoll mirror check is skipped: nobody checks the package still exists there" ;;
     ck.chaotic)  echo "no = chaotic-aur packages are NOT checked and never held back by the AUR check" ;;
@@ -331,7 +331,7 @@ pane_risk() {
       au.pacnew)  note="Service: stop (the pacdiff merge needs you); only no lets the run go on" ;;
       pm.install) note="Service: stop ends the run before the install and notifies you; yes installs unattended" ;;
       au.orphans) note="yes (manual or service) also sets Allow removing packages = yes in the same column" ;;
-      au.keepn)   note="One value for both modes. It counts only while \"Clean old packages from the cache\" is on in a mode; 1 = no downgrade from the cache (upd --rollback needs the old files)" ;;
+      au.keepn)   note="One value for both modes. It counts only while \"Clean old packages from the cache\" is on in a mode; 1 = no downgrade from the cache (aau --rollback needs the old files)" ;;
       au.keep)    note="One list for both modes. It counts only while a restart setting (Manual or Service) is smart" ;;
       aur.enable) note="Separate values: AUR can be on in manual runs (paru, review) and off in the service; counts only while AUR support (General) is yes" ;;
     esac
@@ -356,12 +356,12 @@ section_title() {
     service.questions) echo "questions from pacman   (what the service answers when pacman asks)" ;;
     service.cleanup)   echo "cleanup   (after the update: orphans, cache, pacnew, Flatpak)" ;;
     service.autobuild) echo "AUR auto-build   (the service builds allowlisted AUR updates itself)" ;;
-    manual.update)     echo "update   (what an update run does when you run upd)" ;;
-    manual.questions)  echo "questions from pacman   (what upd answers when pacman asks)" ;;
+    manual.update)     echo "update   (what an update run does when you run aau)" ;;
+    manual.questions)  echo "questions from pacman   (what aau answers when pacman asks)" ;;
     manual.cleanup)    echo "cleanup   (after the update: orphans, cache, pacnew, Flatpak)" ;;
     manual.aur)        echo "AUR   (paru in manual runs; AUR updates here is for manual runs only)" ;;
     service.mirrors)   echo "mirror check   (what the service does when hm finds a problem)" ;;
-    manual.mirrors)    echo "mirror check   (what upd does when hm finds a problem)" ;;
+    manual.mirrors)    echo "mirror check   (what aau does when hm finds a problem)" ;;
     advanced.rare)     echo "rarely seen questions   (one value for both modes; safe to ignore)" ;;
     *)                 echo "$1" ;;
   esac
@@ -536,7 +536,7 @@ pane_lines() { # idx cols
     if [ "$COL" = 1 ]; then
       PANE[0]+="  ${CYN}${B}service${R}${DIM}  (what the background service answers; the Manual tab has its own value)${R}"
     else
-      PANE[0]+="  ${CYN}${B}manual${R}${DIM}  (what upd answers when you run it; the Service tab has its own value)${R}"
+      PANE[0]+="  ${CYN}${B}manual${R}${DIM}  (what aau answers when you run it; the Service tab has its own value)${R}"
     fi
   fi
   txt=${DE[i]}
@@ -561,7 +561,7 @@ pane_lines() { # idx cols
     fi
     PANE+=("  Applies whenever hm reports this outcome (original hm: no per-repository check)")
   elif [ "${T[i]}" = opt ]; then
-    PANE+=("  ${GRN}${B}yes${R} on   ${RED}${B}no${R} off   (an option of upd, not a question)")
+    PANE+=("  ${GRN}${B}yes${R} on   ${RED}${B}no${R} off   (an option of aau, not a question)")
     PANE+=("")
   elif [ "${T[i]}" = text ]; then
     list_summary "$i"; PANE+=("  Current: $LS")
@@ -577,13 +577,13 @@ pane_lines() { # idx cols
       fi
     fi
   elif [ "${T[i]}" = list ]; then
-    if on_service "$i"; then PANE+=("  ${YEL}${B}stop${R} the service stops and notifies you   ${BLU}${B}skip${R} the service presses Enter (nothing chosen)"); else PANE+=("  ${YEL}${B}ask${R} you choose   ${BLU}${B}skip${R} upd presses Enter (you choose nothing)"); fi
+    if on_service "$i"; then PANE+=("  ${YEL}${B}stop${R} the service stops and notifies you   ${BLU}${B}skip${R} the service presses Enter (nothing chosen)"); else PANE+=("  ${YEL}${B}ask${R} you choose   ${BLU}${B}skip${R} aau presses Enter (you choose nothing)"); fi
     if [ "${K[i]}" = au.services ]; then PANE+=("  ${RED}${B}all${R} restart every service (also display manager, network)   ${CYN}${B}smart${R} (m) only harmless ones"); else PANE+=(""); fi
   else
-    if [ "${K[i]}" = au.update ]; then PANE+=("  ${GRN}${B}yes${R} goes on at once   ${YEL}${B}ask${R} you confirm (manual runs only; the service always goes on)"); elif [ "${K[i]}" = pr.review ]; then PANE+=("  ${RED}${B}no${R} aborts the whole upgrade (paru stops)"); elif [ "${K[i]}" = au.reboot ] && on_service "$i"; then PANE+=("  ${YEL}${B}warn${R} (W) the service only notifies you   ${RED}${B}yes${R} restarts by itself: buttons Restart now / Postpone / Cancel, then 60 s"); elif [ "${K[i]}" = pm.install ] && on_service "$i"; then PANE+=("  ${GRN}${B}yes${R} installs without asking   ${YEL}${B}stop${R} the service stops before the install and notifies you (you answer in upd)"); elif [ "${K[i]}" = au.pacnew ] && on_service "$i"; then PANE+=("  ${YEL}${B}stop${R} the service stops and notifies you (pacdiff needs you)   ${RED}${B}no${R} skips the pacnew files"); elif on_service "$i"; then PANE+=("  ${GRN}${B}yes${R} answers yes   ${RED}${B}no${R} answers no   ${YEL}${B}stop${R} the service stops and notifies you (you answer in upd)"); else PANE+=("  ${GRN}${B}yes${R} answers yes   ${RED}${B}no${R} answers no   ${YEL}${B}ask${R} you type the answer"); fi
+    if [ "${K[i]}" = au.update ]; then PANE+=("  ${GRN}${B}yes${R} goes on at once   ${YEL}${B}ask${R} you confirm (manual runs only; the service always goes on)"); elif [ "${K[i]}" = pr.review ]; then PANE+=("  ${RED}${B}no${R} aborts the whole upgrade (paru stops)"); elif [ "${K[i]}" = au.reboot ] && on_service "$i"; then PANE+=("  ${YEL}${B}warn${R} (W) the service only notifies you   ${RED}${B}yes${R} restarts by itself: buttons Restart now / Postpone / Cancel, then 60 s"); elif [ "${K[i]}" = pm.install ] && on_service "$i"; then PANE+=("  ${GRN}${B}yes${R} installs without asking   ${YEL}${B}stop${R} the service stops before the install and notifies you (you answer in aau)"); elif [ "${K[i]}" = au.pacnew ] && on_service "$i"; then PANE+=("  ${YEL}${B}stop${R} the service stops and notifies you (pacdiff needs you)   ${RED}${B}no${R} skips the pacnew files"); elif on_service "$i"; then PANE+=("  ${GRN}${B}yes${R} answers yes   ${RED}${B}no${R} answers no   ${YEL}${B}stop${R} the service stops and notifies you (you answer in aau)"); else PANE+=("  ${GRN}${B}yes${R} answers yes   ${RED}${B}no${R} answers no   ${YEL}${B}ask${R} you type the answer"); fi
     if [[ $HOLD_KEYS == *" ${K[i]} "* ]]; then
       PANE+=("  ${GRN}${B}yes${R} you answer the review question and read it in the pager (manual runs only; Ctrl-] = back)")
-      if [ "${K[i]}" = pr.review ]; then PANE+=("  ${CYN}${B}yy${R}   yes + accept: review is printed (pager off), upd accepts the changes"); fi
+      if [ "${K[i]}" = pr.review ]; then PANE+=("  ${CYN}${B}yy${R}   yes + accept: review is printed (pager off), aau accepts the changes"); fi
     else
       PANE+=("")
     fi
@@ -646,7 +646,7 @@ render() {
 
   tabbar
   build_keylines "${RREF[crow]}"
-  line="${B}${CYN} upd · configuration${R}  ${TB}"
+  line="${B}${CYN} aau · configuration${R}  ${TB}"
   fit "$line" "$maxw"; out=$FIT$'\e[K\n'
   fit "$KL1" "$maxw"; out+=$FIT$'\e[K\n'
   fit "$KL2" "$maxw"; out+=$FIT$'\e[K\n'
@@ -681,7 +681,7 @@ render() {
 
   out+="${DIM}${RULE}${R}"$'\e[K\n'
   pane_lines "${RREF[crow]}" "$COLS"
-  if [ "${K[${RREF[crow]}]}" = au.pacnew ] && [ "$COL" != 1 ]; then PANE[6]="  ${YEL}${B}ask${R} you type the answer (y + Enter), then you keep the keyboard"; PANE[7]="  ${GRN}${B}yes${R} upd answers yes, then you keep the keyboard   ${RED}${B}no${R} answers no"; PANE[8]="  Ctrl-] = back to automatic mode"; fi
+  if [ "${K[${RREF[crow]}]}" = au.pacnew ] && [ "$COL" != 1 ]; then PANE[6]="  ${YEL}${B}ask${R} you type the answer (y + Enter), then you keep the keyboard"; PANE[7]="  ${GRN}${B}yes${R} aau answers yes, then you keep the keyboard   ${RED}${B}no${R} answers no"; PANE[8]="  Ctrl-] = back to automatic mode"; fi
   pane_risk "${RREF[crow]}"
   if [ "$CPT" = 1 ]; then
     more=""; [ "${#WL[@]}" -gt 2 ] && more=" … (i = full text)"
@@ -896,7 +896,7 @@ init_svc_item() {
     fi
   done
   si=$(idx_of svc.enable); [ "$si" -ge 0 ] || return 0
-  if [ -f "$AGENT_UNIT" ] && systemctl is-enabled --quiet upd-agent.service 2>/dev/null; then V[si]=yes; else V[si]=no; fi
+  if [ -f "$AGENT_UNIT" ] && systemctl is-enabled --quiet aau-agent.service 2>/dev/null; then V[si]=yes; else V[si]=no; fi
 }
 
 # snapshot of the values when the menu opens: DIRTY means "differs from the snapshot", so a change that is
@@ -917,7 +917,7 @@ dirty_check() {
 # returns 0 when saved, 1 when left without saving
 tui() {
   if ! { [ -t 0 ] && [ -t 1 ]; }; then
-    echo "upd --config needs a terminal" >&2; return 1
+    echo "aau --config needs a terminal" >&2; return 1
   fi
   setup_colors
   CUR=0; TOP=0; DIRTY=0; NMOD=0; CHG=0; MSG=""; RONLY=0; COL=0; RHDR_OK=0; RULEW=0; SKIP=0; WINCHED=0
@@ -936,7 +936,7 @@ tui() {
     MSG="${YEL}${#CONF_NEW[@]} new option(s) since this file was written (defaults shown, w saves them)${R}"
   fi
   if [ "${#CONF_UNKNOWN[@]}" -gt 0 ]; then
-    MSG="${YEL}${#CONF_UNKNOWN[@]} key(s) this upd does not know are dropped on save (kept in upd.conf.bak): ${CONF_UNKNOWN[*]}${R}"
+    MSG="${YEL}${#CONF_UNKNOWN[@]} key(s) this aau does not know are dropped on save (kept in aau.conf.bak): ${CONF_UNKNOWN[*]}${R}"
   fi
   if [ -n "$DETECTED" ]; then
     MSG="${CYN}detected here and switched on: $DETECTED (w = save)${R}"
@@ -1074,7 +1074,7 @@ list_items() {
     echo "${YEL}new since the config was last saved (defaults in use): ${CONF_NEW[*]}${R}"
   fi
   if [ "${#CONF_UNKNOWN[@]}" -gt 0 ]; then
-    echo "${YEL}keys in the config that this upd does not know (dropped on save, kept in $CONF.bak): ${CONF_UNKNOWN[*]}${R}"
+    echo "${YEL}keys in the config that this aau does not know (dropped on save, kept in $CONF.bak): ${CONF_UNKNOWN[*]}${R}"
   fi
   for tab in "${TAB_IDS[@]}"; do
     if [ "$tab" = service ] && [ "$F_SVC" != yes ]; then
@@ -1154,17 +1154,17 @@ check_rules() {
   [ "$bad" -eq 0 ]
 }
 
-# after "upd --config" saved: restart the service so it uses the new config at once
+# after "aau --config" saved: restart the service so it uses the new config at once
 restart_after_config() {
   command -v systemctl >/dev/null 2>&1 || return 0
   local si want=yes
   si=$(idx_of svc.enable); [ "$si" -ge 0 ] && want=${V[si]}
   if [ "$want" = no ]; then
     [ -f "$AGENT_UNIT" ] || return 0
-    if systemctl is-enabled --quiet upd-agent.service 2>/dev/null || systemctl is-active --quiet upd-agent.service 2>/dev/null; then
-      echo "Service switched off: disabling and stopping upd-agent.service..."
-      as_root systemctl disable --now upd-agent.service && echo "upd-agent.service disabled." \
-        || echo "upd: could not disable upd-agent.service" >&2
+    if systemctl is-enabled --quiet aau-agent.service 2>/dev/null || systemctl is-active --quiet aau-agent.service 2>/dev/null; then
+      echo "Service switched off: disabling and stopping aau-agent.service..."
+      as_root systemctl disable --now aau-agent.service && echo "aau-agent.service disabled." \
+        || echo "aau: could not disable aau-agent.service" >&2
     fi
     return 0
   fi
@@ -1174,12 +1174,12 @@ restart_after_config() {
     return 0
   fi
   local ai; ai=$(idx_of ab.enable); set_flags
-  if [ "$ai" -ge 0 ] && [ "${V[ai]}" = yes ] && [ "$F_AURS" = yes ] && ! getent passwd upd-build >/dev/null 2>&1; then
-    echo "AUR auto-build is on but the build user is missing: running upd --install..."
+  if [ "$ai" -ge 0 ] && [ "${V[ai]}" = yes ] && [ "$F_AURS" = yes ] && ! getent passwd aau-build >/dev/null 2>&1; then
+    echo "AUR auto-build is on but the build user is missing: running aau --install..."
     "$INSTALL_BIN" --install
     return 0
   fi
-  as_root systemctl enable --now upd-agent.service >/dev/null 2>&1
+  as_root systemctl enable --now aau-agent.service >/dev/null 2>&1
   # every run (root part, AUR check, AUR/Flatpak) reads the config again: no restart, and a restart
   # could cut a running update
   echo "Saved. The new settings apply from the next run (every run reads $CONF again)."
@@ -1188,7 +1188,7 @@ restart_after_config() {
 # ====================================================================== screen, pager, info, diff
 scr_enter() {
   tput smcup 2>/dev/null; tput civis 2>/dev/null
-  [ "${UPD_CONFIG_MOUSE:-1}" = 0 ] || printf '\e[?1000h\e[?1006h'   # wheel = move the cursor (UPD_CONFIG_MOUSE=0: leave the mouse to the terminal)
+  [ "${AAU_CONFIG_MOUSE:-1}" = 0 ] || printf '\e[?1000h\e[?1006h'   # wheel = move the cursor (AAU_CONFIG_MOUSE=0: leave the mouse to the terminal)
 }
 scr_leave() {
   printf '\e[?1000l\e[?1006l'
@@ -1408,12 +1408,12 @@ cli_valid() { # idx service(0|1) value
 
 cli_get() { # key[@service]
   local k=${1:-} s=0 i
-  [ -n "$k" ] || { echo "usage: upd-config --get key[@service]" >&2; return 1; }
+  [ -n "$k" ] || { echo "usage: aau-config --get key[@service]" >&2; return 1; }
   if [[ $k == *@service ]]; then s=1; k=${k%@service}; fi
   i=$(idx_of "$k")
-  [ "$i" -ge 0 ] || { echo "upd-config: unknown key: $k" >&2; return 1; }
+  [ "$i" -ge 0 ] || { echo "aau-config: unknown key: $k" >&2; return 1; }
   if [ "$s" = 1 ]; then
-    is_split "$i" || { echo "upd-config: $k has no separate service value" >&2; return 1; }
+    is_split "$i" || { echo "aau-config: $k has no separate service value" >&2; return 1; }
     printf '%s\n' "${VS[i]}"
   else
     printf '%s\n' "${V[i]}"
@@ -1422,19 +1422,19 @@ cli_get() { # key[@service]
 
 cli_set() { # key=value[@service form: key@service=value] ...
   local a k v i s oi ri po pr
-  [ $# -gt 0 ] || { echo "usage: upd-config --set key=value [key@service=value ...]" >&2; return 1; }
+  [ $# -gt 0 ] || { echo "usage: aau-config --set key=value [key@service=value ...]" >&2; return 1; }
   setup_colors; set_flags
   for a in "$@"; do
-    case "$a" in *=*) ;; *) echo "upd-config: expected key=value, got: $a" >&2; return 1 ;; esac
+    case "$a" in *=*) ;; *) echo "aau-config: expected key=value, got: $a" >&2; return 1 ;; esac
     k=${a%%=*}; v=${a#*=}; s=0
     if [[ $k == *@service ]]; then s=1; k=${k%@service}; fi
     i=$(idx_of "$k")
-    [ "$i" -ge 0 ] || { echo "upd-config: unknown key: $k" >&2; return 1; }
+    [ "$i" -ge 0 ] || { echo "aau-config: unknown key: $k" >&2; return 1; }
     if [ "$s" = 1 ]; then
-      is_split "$i" || { echo "upd-config: $k has no separate service value" >&2; return 1; }
+      is_split "$i" || { echo "aau-config: $k has no separate service value" >&2; return 1; }
       v=$(svc_norm "$k" "$v")
     fi
-    cli_valid "$i" "$s" "$v" || { echo "upd-config: invalid value for $k: $v" >&2; return 1; }
+    cli_valid "$i" "$s" "$v" || { echo "aau-config: invalid value for $k: $v" >&2; return 1; }
     oi=${KIDX[au.orphans]:--1}; ri=${KIDX[pr.review]:--1}
     po=; [ "$oi" -ge 0 ] && po="${V[oi]}|${VS[oi]}"
     pr=; [ "$ri" -ge 0 ] && pr=${V[ri]}
@@ -1443,7 +1443,7 @@ cli_set() { # key=value[@service form: key@service=value] ...
     echo "set $k${s:+}$([ "$s" = 1 ] && echo @service)=$v"
     [ -z "$MSG" ] || echo "  $MSG"
   done
-  save_config || { echo "upd-config: could not save $CONF" >&2; return 1; }
+  save_config || { echo "aau-config: could not save $CONF" >&2; return 1; }
   echo "Saved: $CONF"
 }
 

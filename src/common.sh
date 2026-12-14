@@ -1,24 +1,24 @@
 set -u
 
 # ----------------------------------------------------------- who is who
-# As root (the service, sudo upd) config/logs/AUR still belong to the invoking user.
+# As root (the service, sudo aau) config/logs/AUR still belong to the invoking user.
 RUSER=""; RHOME=${HOME:-/root}; RUID=$(id -u)
 if [ "$(id -u)" = 0 ]; then
-  RUSER=${UPD_AUR_USER:-${SUDO_USER:-}}
+  RUSER=${AAU_AUR_USER:-${SUDO_USER:-}}
   [ "$RUSER" = root ] && RUSER=""
   if [ -n "$RUSER" ]; then
     RHOME=$(getent passwd "$RUSER" | cut -d: -f6)
     RUID=$(id -u "$RUSER" 2>/dev/null)
-    if [ -z "$RHOME" ] || [ -z "$RUID" ]; then echo "upd: unknown user: $RUSER" >&2; exit 1; fi
+    if [ -z "$RHOME" ] || [ -z "$RUID" ]; then echo "aau: unknown user: $RUSER" >&2; exit 1; fi
     export HOME=$RHOME
     unset XDG_CONFIG_HOME XDG_STATE_HOME XDG_CACHE_HOME XDG_DATA_HOME
   fi
 fi
 
-# as root never trust the caller's PATH ("sudo env PATH=$PATH upd" would hand root your ~/.local/bin)
+# as root never trust the caller's PATH ("sudo env PATH=$PATH aau" would hand root your ~/.local/bin)
 [ "$(id -u)" = 0 ] && export PATH=/usr/local/sbin:/usr/local/bin:/usr/bin
 
-# run a command as the normal user (when upd runs as root) / as root (when it does not)
+# run a command as the normal user (when aau runs as root) / as root (when it does not)
 as_user() {
   if [ "$(id -u)" = 0 ] && [ -n "$RUSER" ]; then
     runuser -u "$RUSER" -- env HOME="$RHOME" USER="$RUSER" LOGNAME="$RUSER" \
@@ -49,7 +49,7 @@ probe_root() {
 # is there a normal user to run things as? (as root without one, as_user would run them as root)
 have_user() { [ "$(id -u)" != 0 ] || [ -n "$RUSER" ]; }
 
-# the config is root-owned (/etc/upd): the service runs as root, so what it answers must not be
+# the config is root-owned (/etc/aau): the service runs as root, so what it answers must not be
 # changeable by anything that merely runs as you
 conf_exists() { [ -e "$CONF" ] || [ -L "$CONF" ]; }
 
@@ -65,53 +65,53 @@ conf_trusted() {
 }
 
 BIN=$(readlink -f -- "$0")
-INSTALL_BIN=/usr/local/bin/upd
-CONFIG_BIN=/usr/local/bin/upd-config
-UNIT=/etc/systemd/system/upd.service            # the old single unit (removed by --install)
-RUN_UNIT=/etc/systemd/system/upd-run.service    # root part, oneshot, started by the agent
-AGENT_UNIT=/etc/systemd/system/upd-agent.service  # user part, long running
-RULE_FILE=/etc/polkit-1/rules.d/50-upd.rules
-ROOT_BIN=/usr/local/lib/upd/upd-root
+INSTALL_BIN=/usr/local/bin/aau
+CONFIG_BIN=/usr/local/bin/aau-config
+UNIT=/etc/systemd/system/aau.service            # the old single unit (removed by --install)
+RUN_UNIT=/etc/systemd/system/aau-run.service    # root part, oneshot, started by the agent
+AGENT_UNIT=/etc/systemd/system/aau-agent.service  # user part, long running
+RULE_FILE=/etc/polkit-1/rules.d/50-aau.rules
+ROOT_BIN=/usr/local/lib/aau/aau-root
 # "last seen Arch news" is shared by the service (root) and your manual runs, so news you
-# read in "upd" do not stop the service again. World-readable, written through root.
-NEWS_LAST="${UPD_NEWS_LAST:-/var/lib/upd-news-last}"
+# read in "aau" do not stop the service again. World-readable, written through root.
+NEWS_LAST="${AAU_NEWS_LAST:-/var/lib/aau-news-last}"
 
 # private state (logs, run status). Root never writes into a user-owned directory
-# (symlink tricks), so as root it lives in /var/lib/upd.
+# (symlink tricks), so as root it lives in /var/lib/aau.
 state_dir() {
-  if [ "$(id -u)" = 0 ]; then echo "${UPD_STATE_DIR:-/var/lib/upd}"
-  else echo "${UPD_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/upd}"; fi
+  if [ "$(id -u)" = 0 ]; then echo "${AAU_STATE_DIR:-/var/lib/aau}"
+  else echo "${AAU_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/aau}"; fi
 }
 
-# run logs of dir $1: the 10 newest stay, older ones go only when they are also older than UPD_LOG_DAYS (3) days
+# run logs of dir $1: the 10 newest stay, older ones go only when they are also older than AAU_LOG_DAYS (3) days
 # (the hourly agent must not push the logs of your manual runs out within hours)
 prune_logs() {
   local f n=0
   while IFS= read -r f; do
     n=$((n + 1))
     [ "$n" -gt 10 ] || continue
-    [ -n "$(find "$f" -mtime +"${UPD_LOG_DAYS:-3}" 2>/dev/null)" ] && rm -f -- "$f"
-  done < <(ls -1t "$1"/upd-*.log 2>/dev/null)
+    [ -n "$(find "$f" -mtime +"${AAU_LOG_DAYS:-3}" 2>/dev/null)" ] && rm -f -- "$f"
+  done < <(ls -1t "$1"/aau-*.log 2>/dev/null)
   return 0
 }
 
-# Remove empty lines from the output (1 = on, 0 = off). One-off: UPD_SQUEEZE=0 upd
-SQUEEZE="${UPD_SQUEEZE:-1}"
+# Remove empty lines from the output (1 = on, 0 = off). One-off: AAU_SQUEEZE=0 aau
+SQUEEZE="${AAU_SQUEEZE:-1}"
 
-# Show all warnings/errors again at the end (1 = on, 0 = off). One-off: UPD_SUMMARY=1 upd
-SUMMARY="${UPD_SUMMARY:-0}"
+# Show all warnings/errors again at the end (1 = on, 0 = off). One-off: AAU_SUMMARY=1 aau
+SUMMARY="${AAU_SUMMARY:-0}"
 
-CONF=/etc/upd/upd.conf   # root-owned: the service refuses it otherwise (see conf_trusted)
+CONF=/etc/aau/aau.conf   # root-owned: the service refuses it otherwise (see conf_trusted)
 # written into the config header; bump it when an option is renamed or its meaning changes
 CONFIG_VERSION=3
 # set by load_config: the version of the file, and the catalog keys the file does not mention yet
 CONF_VERSION=0
 declare -a CONF_NEW=()
-declare -a CONF_UNKNOWN=()   # keys of the file that this upd does not know (dropped on save, kept in upd.conf.bak)
-USER_STATE="${XDG_STATE_HOME:-$HOME/.local/state}/upd"   # manual runs
-SVC_STATE=/var/lib/upd                                    # the service (root only)
+declare -a CONF_UNKNOWN=()   # keys of the file that this aau does not know (dropped on save, kept in aau.conf.bak)
+USER_STATE="${XDG_STATE_HOME:-$HOME/.local/state}/aau"   # manual runs
+SVC_STATE=/var/lib/aau                                    # the service (root only)
 AUTO=0
-LOCALE_DIR="${UPD_LOCALE_DIR:-/usr/share/locale}"
+LOCALE_DIR="${AAU_LOCALE_DIR:-/usr/share/locale}"
 SEP=$'\x1f'
 
 # =============================================================== catalog
@@ -120,58 +120,58 @@ SEP=$'\x1f'
 # type yn   = question with [Y/n]-style answer
 # type list = choose-from-a-list question (ids are prefixes of the text)
 read -r -d '' CATALOG <<'EOT'
-svc.enable|service|b|yes|opt|upd|upd setting|Service enabled (automatic updates)|upd-agent.service (as you) starts upd-run.service (as root, one update run per round) in the background and notifies you. yes = enabled and running, no = stopped and disabled. Applied when you save (w), needs sudo; if it is not installed yet, yes installs it. This shows the real systemd state and is not stored in the config file.
-svc.every|service|b|1h|text|upd|upd setting|Update check interval|How often the background service looks for updates: 90s, 30m, 2h, 1d (at least 60s). Left/right cycle common values, Enter types any. Every round reads this from the root-owned config, so a change applies within about 30 s after saving, no restart needed.
-opt.summary|display|b|no|opt|upd|upd setting|Show summary at the end|When the update finishes, upd lists every warning and error it saw (==> ERROR/WARNING lines and pacman's error:) once more, so they do not scroll away. The summary appears only when there is something to report; with no warnings or errors nothing extra is printed. "no" never shows it. UPD_SUMMARY=1 upd overrides this for one run.
-opt.squeeze|display|b|yes|opt|upd|upd setting|Remove empty lines|Removes empty lines from the output of the programs, so the update takes less screen. "no" keeps them. UPD_SQUEEZE=0 upd overrides this for one run.
-ck.atoll|check|b|no|opt|upd|upd setting|Atoll mirror check|Before every update the built-in AUR check asks the Atoll AUR mirror whether each installed AUR / chaotic-aur package still exists there and has content (needs curl, jq, git). no = this part is skipped. Off by default: turn it on together with the AUR or chaotic-aur packages you use. Kept in /etc/upd, so nothing running as you can switch it off.
-ck.scan|check|b|no|opt|upd|upd setting|aur-scan security scan|Before every update the same packages are scanned with aur-scan. A finding holds back the chaotic-aur package and skips AUR in that run. no = no scan at all. Off by default: turn it on together with the AUR or chaotic-aur packages you use. Needs aur-scan installed; without it the scan is skipped with a warning.
-ck.chaotic|check|b|no|opt|upd|upd setting|Check chaotic-aur packages|Packages installed from chaotic-aur are checked (Atoll mirror + aur-scan) together with the AUR ones, and one that fails is held back from the update. no = chaotic-aur packages are not checked and never held back by the check (they are prebuilt binaries, not built from a PKGBUILD on your machine). AUR packages are still checked. Off by default: turn it on if you have chaotic-aur packages installed.
-opt.hm|update|b|yes|opt|upd|upd setting|Mirror check (hm) around the update|Before pacman installs updates, upd runs upd-hm (the CachyOS / Arch Linux mirror health check): unhealthy mirrors are switched off with #UH# in /etc/pacman.d, and right after pacman finishes they are switched on again (hm --clean). Only mirrors that are already in your lists are toggled, none is ever added. It runs as root from the root-owned copy /usr/local/lib/upd/upd-hm and needs curl and jq. If hm itself fails the update is not started. What happens when it finds no healthy mirror, leaves lists unchanged or cannot get the mirror status is set by the three options below (separately for the service and for manual runs). upd works with the original hm: it cannot tell which repositories are affected, so these options apply whenever hm reports the problem, also when no update from the affected repository is pending.
-hm.partial|update|b|warn|opt|upd|upd setting|Mirror check: lists left unchanged|hm could not make some mirror lists safe (for example the znver4 list has no healthy server) and left them exactly as they were; the other lists were updated (hm exit 2). pacman usually copes with an old list: it tries the next server. go = go on. warn = go on and record a warning (history, notification). ask = you decide (the service stops and notifies you, like stop). stop = the update is not started. Manual runs and the service have separate values. Recommended: warn.
-hm.none|update|b|ask|opt|upd|upd setting|Mirror check: no healthy mirror|hm found no healthy server for any list it checks, so none of them could be updated (nothing was changed). pacman may still work with the old lists, but a server that is out of sync can bring an old database or mixed versions. go / warn / ask / stop as for the option above. Recommended: ask in manual runs, stop in the service.
-hm.api|update|b|warn|opt|upd|upd setting|Mirror check: status unavailable|The mirror status of the CachyOS or Arch Linux site could not be downloaded (outage, network not up yet after a wake-up), so the lists that depend on it were left unchanged (hm exit 3). go / warn / ask / stop as for the options above. Recommended: warn.
-ck.ignore|check|b||text|upd|upd setting|Ignored packages|Packages the built-in AUR check (aurck) skips: they are not checked against the Atoll AUR mirror (does the package still exist there?) and not scanned with aur-scan. Names separated by spaces, globs allowed (foo-git lib32-*). Kept here in /etc/upd, so nothing running as you can switch the scan off. With AUR auto-build on, the scan is skipped for them there too; its other gates still apply.
-aur.master|aur|b|no|opt|upd|upd setting|AUR support|Master switch for everything AUR, one value for both modes (the service and manual runs). yes = AUR is available; "AUR updates" (Manual and Service tab) then decides per mode. no = there is no AUR at all: no paru, no auto-build, no AUR check, no "AUR updates waiting" notice, and every AUR entry disappears from this menu (the values stay in the config). chaotic-aur packages are a separate source: they are still checked (see the package check group). Off by default: turn it on if you use AUR packages.
-aur.enable|aur|b|yes|opt|upd|upd setting|AUR updates|Whether AUR is used in this mode. It counts only while "AUR support" (General tab) is yes. yes = manual runs update AUR packages with paru (with your review); the service checks the AUR packages, reports "N AUR updates waiting" and, if you enable it below, builds the allowlisted ones itself. no = AUR is skipped in this mode: no paru (manual), no AUR check, no notice and no auto-build (service), and the AUR entries of this mode leave the menu (the values stay in the config). Manual runs and the service have separate values: for example AUR on in manual runs and off in the service. Recommended: yes.
-ab.enable|aur|b|no|opt|upd|upd setting|Auto-build AUR updates (service)|The service builds AUR updates of the packages in the allowlist itself, as the unprivileged user upd-build (no network while compiling), and installs them as root. YOU DO NOT REVIEW THEM. Refused on: new maintainer, new source host, new or changed .install, cooldown, aur-scan finding. Manual runs still use paru. A package whose build needs missing dependencies is skipped unless "Auto-build: install dependencies" = yes.
-ab.allow|aur|b||text|upd|upd setting|Auto-build: allowed packages|Installed AUR packages (names, globs allowed: foo bar-*) the service may build by itself. Only updates of installed packages, never new ones; VCS packages (-git, -svn...) are skipped. A baseline is recorded while a package is up to date, so a package that is outdated now needs one manual upd first.
-ab.cooldown|aur|b|3|text|upd|upd setting|Auto-build: cooldown (days)|Days to wait after the newest commit of an AUR package before the service builds it: time for others to notice a bad update. 0 = no wait. Recommended: 3.
-ab.vcs|aur|b||text|upd|upd setting|Auto-build: allowed VCS packages (-git)|Installed -git AUR packages (names, globs allowed) the service may build by itself when the upstream repository has a newer HEAD. WEAKER than the normal allowlist: the code comes straight from the upstream HEAD and nobody reviews it (the scan and the baseline cover only the PKGBUILD). The cooldown counts from the newest upstream commit. Only git sources over https; the installed version must contain the commit hash. List only projects you trust.
-ab.deps|aur|b|no|opt|upd|upd setting|Auto-build: install dependencies|Before it builds, the service installs the repository packages (depends, makedepends, checkdepends) that an allowlisted AUR package needs and that are missing: pacman -S --asdeps, as root. Without this a package with a missing dependency is NOT built: it is skipped and reported (the build would fail anyway). The names come from the PKGBUILD that the auto-build gates accepted, so this lets that file pull extra repository packages in unreviewed. AUR dependencies are never installed by the service. Make dependencies stay installed and show up as orphans until you remove them. Recommended: no, unless a package you listed needs it.
-au.update|update|b|yes|yn|Arch-Update|Proceed with update?|Start the update|upd lists the available updates and, in a manual run, asks whether to go on: "yes" continues at once, "ask" lets you type the answer. The service never asks: it always goes on (to hold it back, switch the service off). The real safety question comes later from pacman ("Install the packages"), where you see all package names and sizes.
-au.news|update|b|ask|list|Arch-Update|Select the news to read|Read Arch Linux news|Shown only when there is Arch Linux news you have not seen yet. Some news require manual steps before an update, so reading them is wise. "ask": you type numbers (0 = all) or just Enter to go on. "skip": upd presses Enter, so you read nothing (the news count as seen). The service has its own value in the service section: "stop" (default) stops and notifies you, "skip" reads nothing and lets the update go on.
+svc.enable|service|b|yes|opt|aau|aau setting|Service enabled (automatic updates)|aau-agent.service (as you) starts aau-run.service (as root, one update run per round) in the background and notifies you. yes = enabled and running, no = stopped and disabled. Applied when you save (w), needs sudo; if it is not installed yet, yes installs it. This shows the real systemd state and is not stored in the config file.
+svc.every|service|b|1h|text|aau|aau setting|Update check interval|How often the background service looks for updates: 90s, 30m, 2h, 1d (at least 60s). Left/right cycle common values, Enter types any. Every round reads this from the root-owned config, so a change applies within about 30 s after saving, no restart needed.
+opt.summary|display|b|no|opt|aau|aau setting|Show summary at the end|When the update finishes, aau lists every warning and error it saw (==> ERROR/WARNING lines and pacman's error:) once more, so they do not scroll away. The summary appears only when there is something to report; with no warnings or errors nothing extra is printed. "no" never shows it. AAU_SUMMARY=1 aau overrides this for one run.
+opt.squeeze|display|b|yes|opt|aau|aau setting|Remove empty lines|Removes empty lines from the output of the programs, so the update takes less screen. "no" keeps them. AAU_SQUEEZE=0 aau overrides this for one run.
+ck.atoll|check|b|no|opt|aau|aau setting|Atoll mirror check|Before every update the built-in AUR check asks the Atoll AUR mirror whether each installed AUR / chaotic-aur package still exists there and has content (needs curl, jq, git). no = this part is skipped. Off by default: turn it on together with the AUR or chaotic-aur packages you use. Kept in /etc/aau, so nothing running as you can switch it off.
+ck.scan|check|b|no|opt|aau|aau setting|aur-scan security scan|Before every update the same packages are scanned with aur-scan. A finding holds back the chaotic-aur package and skips AUR in that run. no = no scan at all. Off by default: turn it on together with the AUR or chaotic-aur packages you use. Needs aur-scan installed; without it the scan is skipped with a warning.
+ck.chaotic|check|b|no|opt|aau|aau setting|Check chaotic-aur packages|Packages installed from chaotic-aur are checked (Atoll mirror + aur-scan) together with the AUR ones, and one that fails is held back from the update. no = chaotic-aur packages are not checked and never held back by the check (they are prebuilt binaries, not built from a PKGBUILD on your machine). AUR packages are still checked. Off by default: turn it on if you have chaotic-aur packages installed.
+opt.hm|update|b|yes|opt|aau|aau setting|Mirror check (hm) around the update|Before pacman installs updates, aau runs aau-hm (the CachyOS / Arch Linux mirror health check): unhealthy mirrors are switched off with #UH# in /etc/pacman.d, and right after pacman finishes they are switched on again (hm --clean). Only mirrors that are already in your lists are toggled, none is ever added. It runs as root from the root-owned copy /usr/local/lib/aau/aau-hm and needs curl and jq. If hm itself fails the update is not started. What happens when it finds no healthy mirror, leaves lists unchanged or cannot get the mirror status is set by the three options below (separately for the service and for manual runs). aau works with the original hm: it cannot tell which repositories are affected, so these options apply whenever hm reports the problem, also when no update from the affected repository is pending.
+hm.partial|update|b|warn|opt|aau|aau setting|Mirror check: lists left unchanged|hm could not make some mirror lists safe (for example the znver4 list has no healthy server) and left them exactly as they were; the other lists were updated (hm exit 2). pacman usually copes with an old list: it tries the next server. go = go on. warn = go on and record a warning (history, notification). ask = you decide (the service stops and notifies you, like stop). stop = the update is not started. Manual runs and the service have separate values. Recommended: warn.
+hm.none|update|b|ask|opt|aau|aau setting|Mirror check: no healthy mirror|hm found no healthy server for any list it checks, so none of them could be updated (nothing was changed). pacman may still work with the old lists, but a server that is out of sync can bring an old database or mixed versions. go / warn / ask / stop as for the option above. Recommended: ask in manual runs, stop in the service.
+hm.api|update|b|warn|opt|aau|aau setting|Mirror check: status unavailable|The mirror status of the CachyOS or Arch Linux site could not be downloaded (outage, network not up yet after a wake-up), so the lists that depend on it were left unchanged (hm exit 3). go / warn / ask / stop as for the options above. Recommended: warn.
+ck.ignore|check|b||text|aau|aau setting|Ignored packages|Packages the built-in AUR check (aurck) skips: they are not checked against the Atoll AUR mirror (does the package still exist there?) and not scanned with aur-scan. Names separated by spaces, globs allowed (foo-git lib32-*). Kept here in /etc/aau, so nothing running as you can switch the scan off. With AUR auto-build on, the scan is skipped for them there too; its other gates still apply.
+aur.master|aur|b|no|opt|aau|aau setting|AUR support|Master switch for everything AUR, one value for both modes (the service and manual runs). yes = AUR is available; "AUR updates" (Manual and Service tab) then decides per mode. no = there is no AUR at all: no paru, no auto-build, no AUR check, no "AUR updates waiting" notice, and every AUR entry disappears from this menu (the values stay in the config). chaotic-aur packages are a separate source: they are still checked (see the package check group). Off by default: turn it on if you use AUR packages.
+aur.enable|aur|b|yes|opt|aau|aau setting|AUR updates|Whether AUR is used in this mode. It counts only while "AUR support" (General tab) is yes. yes = manual runs update AUR packages with paru (with your review); the service checks the AUR packages, reports "N AUR updates waiting" and, if you enable it below, builds the allowlisted ones itself. no = AUR is skipped in this mode: no paru (manual), no AUR check, no notice and no auto-build (service), and the AUR entries of this mode leave the menu (the values stay in the config). Manual runs and the service have separate values: for example AUR on in manual runs and off in the service. Recommended: yes.
+ab.enable|aur|b|no|opt|aau|aau setting|Auto-build AUR updates (service)|The service builds AUR updates of the packages in the allowlist itself, as the unprivileged user aau-build (no network while compiling), and installs them as root. YOU DO NOT REVIEW THEM. Refused on: new maintainer, new source host, new or changed .install, cooldown, aur-scan finding. Manual runs still use paru. A package whose build needs missing dependencies is skipped unless "Auto-build: install dependencies" = yes.
+ab.allow|aur|b||text|aau|aau setting|Auto-build: allowed packages|Installed AUR packages (names, globs allowed: foo bar-*) the service may build by itself. Only updates of installed packages, never new ones; VCS packages (-git, -svn...) are skipped. A baseline is recorded while a package is up to date, so a package that is outdated now needs one manual aau first.
+ab.cooldown|aur|b|3|text|aau|aau setting|Auto-build: cooldown (days)|Days to wait after the newest commit of an AUR package before the service builds it: time for others to notice a bad update. 0 = no wait. Recommended: 3.
+ab.vcs|aur|b||text|aau|aau setting|Auto-build: allowed VCS packages (-git)|Installed -git AUR packages (names, globs allowed) the service may build by itself when the upstream repository has a newer HEAD. WEAKER than the normal allowlist: the code comes straight from the upstream HEAD and nobody reviews it (the scan and the baseline cover only the PKGBUILD). The cooldown counts from the newest upstream commit. Only git sources over https; the installed version must contain the commit hash. List only projects you trust.
+ab.deps|aur|b|no|opt|aau|aau setting|Auto-build: install dependencies|Before it builds, the service installs the repository packages (depends, makedepends, checkdepends) that an allowlisted AUR package needs and that are missing: pacman -S --asdeps, as root. Without this a package with a missing dependency is NOT built: it is skipped and reported (the build would fail anyway). The names come from the PKGBUILD that the auto-build gates accepted, so this lets that file pull extra repository packages in unreviewed. AUR dependencies are never installed by the service. Make dependencies stay installed and show up as orphans until you remove them. Recommended: no, unless a package you listed needs it.
+au.update|update|b|yes|yn|Arch-Update|Proceed with update?|Start the update|aau lists the available updates and, in a manual run, asks whether to go on: "yes" continues at once, "ask" lets you type the answer. The service never asks: it always goes on (to hold it back, switch the service off). The real safety question comes later from pacman ("Install the packages"), where you see all package names and sizes.
+au.news|update|b|ask|list|Arch-Update|Select the news to read|Read Arch Linux news|Shown only when there is Arch Linux news you have not seen yet. Some news require manual steps before an update, so reading them is wise. "ask": you type numbers (0 = all) or just Enter to go on. "skip": aau presses Enter, so you read nothing (the news count as seen). The service has its own value in the service section: "stop" (default) stops and notifies you, "skip" reads nothing and lets the update go on.
 au.services|update|b|ask|list|Arch-Update|Select the service(s) to restart|Restart services after the update|Shown when updated packages left running services on old code (their process still uses deleted files). "ask": you type numbers (0 = all) or Enter to restart nothing. "skip": nothing is restarted (the service lists them in its notification). "all": restarts every one of them, also the display manager, login and network services, which can log you out or cut the connection: fine when you sit at the computer, dangerous in the background service. "smart": restarts only harmless services and leaves display manager, login, network, dbus, polkit, udev, docker/libvirt, ssh, VPN and similar ones alone (they stay on the "still running old code" list); the protected list can be edited in the menu ("Smart restart: protected services"). In the service "stop" stops the whole run at this question and notifies you (the cleanup steps after it are skipped).
-au.keep|update|b||text|upd|upd setting|Smart restart: protected services|Services that "smart" restart never touches (they stay on the "still running old code" list). It starts as the built-in list: display manager, login, network, dbus, polkit, udev, docker/libvirt, ssh, VPN. Delete a name to let smart restart it, add your own to protect it (names with or without .service, globs allowed: foo-*). One list for Manual and Service; used only while a restart setting is smart.
+au.keep|update|b||text|aau|aau setting|Smart restart: protected services|Services that "smart" restart never touches (they stay on the "still running old code" list). It starts as the built-in list: display manager, login, network, dbus, polkit, udev, docker/libvirt, ssh, VPN. Delete a name to let smart restart it, add your own to protect it (names with or without .service, globs allowed: foo-*). One list for Manual and Service; used only while a restart setting is smart.
 au.orphans|cleanup|b|ask|yn|Arch-Update|Would you like to remove this orphan package (and its potential dependencies) now?;;Would you like to remove these orphan packages (and their potential dependencies) now?|Remove orphan packages|Orphans are packages installed as dependencies that nothing needs any more. "ask": you decide each time (recommended). "no" always keeps them, "yes" always removes them together with their dependencies. pacman then asks its own confirmation (see "Allow removing packages").
 au.cache|cleanup|b|yes|yn|Arch-Update|Would you like to remove it from the cache now?;;Would you like to remove them from the cache now?|Clean old packages from the cache|Deletes old and uninstalled package files from pacman's cache to free disk space (paccache): of every installed package the newest N versions stay (N = "Package cache: versions to keep", 3 by default), packages that are no longer installed are removed completely. Safe in normal use; you only lose the ability to downgrade to the versions that are removed. The leftovers of interrupted downloads are a separate option (Remove stale download directories).
-au.keepn|cleanup|b|3|text|upd|upd setting|Package cache: versions to keep|How many versions of every installed package "Clean old packages from the cache" leaves in pacman's cache (paccache -k). 3 = the installed one and the two before it, so you can downgrade. 1 = only the installed version: no downgrade from the cache, and upd --rollback / the u key in upd-logs need the old files. A number from 1 to 99. One value for both modes (General tab); it counts only while "Clean old packages from the cache" is on.
-au.dl|cleanup|b|yes|yn|upd|Would you like to remove this stale download directory now?;;Would you like to remove these stale download directories now?|Remove stale download directories|Interrupted downloads leave download-XXXXXX directories (with .part files) in pacman's cache, and paccache never touches them. This removes the ones older than 24 h (UPD_DL_STALE_MIN), and only while no package manager is running. Independent of "Clean old packages from the cache". Safe: they only hold unfinished downloads.
-au.reboot|update|b|no|yn|Arch-Update|Would you like to reboot now?|Reboot after a kernel update|Shown when the running kernel was replaced (its /usr/lib/modules directory is gone) and a reboot is needed to use the new one. Manual runs: "no" never reboots by itself (recommended), "yes" reboots right away, "ask" asks you. Service: "warn" only notifies you that a reboot is needed (recommended). "yes" lets the service restart the computer: if someone is logged in it shows a notification with the buttons Restart now / Postpone / Cancel and restarts after 60 s without a reaction (closing the notification = postpone, Cancel = no restart for this kernel); if nobody is logged in it restarts at once; if the notification with buttons cannot be shown it does NOT restart and only notifies you. A scheduled restart can be stopped with: systemctl stop upd-reboot.timer.
-au.pacnew|cleanup|b|yes|yn|Arch-Update|Would you like to process this file now?;;Would you like to process these files now?|Handle .pacnew / .pacsave files|Config files that updates left next to your edited versions. "yes" (recommended) = upd answers yes and gives you the keyboard at once for the interactive pacdiff merge tool (Ctrl-] = back to automatic mode). "ask" = you type the yes yourself, then you keep the keyboard for pacdiff. "no" = skip pacnew files. The service cannot merge files: with yes/ask it stops and waits for you to run upd.
+au.keepn|cleanup|b|3|text|aau|aau setting|Package cache: versions to keep|How many versions of every installed package "Clean old packages from the cache" leaves in pacman's cache (paccache -k). 3 = the installed one and the two before it, so you can downgrade. 1 = only the installed version: no downgrade from the cache, and aau --rollback / the u key in aau-logs need the old files. A number from 1 to 99. One value for both modes (General tab); it counts only while "Clean old packages from the cache" is on.
+au.dl|cleanup|b|yes|yn|aau|Would you like to remove this stale download directory now?;;Would you like to remove these stale download directories now?|Remove stale download directories|Interrupted downloads leave download-XXXXXX directories (with .part files) in pacman's cache, and paccache never touches them. This removes the ones older than 24 h (AAU_DL_STALE_MIN), and only while no package manager is running. Independent of "Clean old packages from the cache". Safe: they only hold unfinished downloads.
+au.reboot|update|b|no|yn|Arch-Update|Would you like to reboot now?|Reboot after a kernel update|Shown when the running kernel was replaced (its /usr/lib/modules directory is gone) and a reboot is needed to use the new one. Manual runs: "no" never reboots by itself (recommended), "yes" reboots right away, "ask" asks you. Service: "warn" only notifies you that a reboot is needed (recommended). "yes" lets the service restart the computer: if someone is logged in it shows a notification with the buttons Restart now / Postpone / Cancel and restarts after 60 s without a reaction (closing the notification = postpone, Cancel = no restart for this kernel); if nobody is logged in it restarts at once; if the notification with buttons cannot be shown it does NOT restart and only notifies you. A scheduled restart can be stopped with: systemctl stop aau-reboot.timer.
+au.pacnew|cleanup|b|yes|yn|Arch-Update|Would you like to process this file now?;;Would you like to process these files now?|Handle .pacnew / .pacsave files|Config files that updates left next to your edited versions. "yes" (recommended) = aau answers yes and gives you the keyboard at once for the interactive pacdiff merge tool (Ctrl-] = back to automatic mode). "ask" = you type the yes yourself, then you keep the keyboard for pacdiff. "no" = skip pacnew files. The service cannot merge files: with yes/ask it stops and waits for you to run aau.
 au.flatpak|cleanup|b|ask|yn|Arch-Update|Would you like to remove this Flatpak unused package now?;;Would you like to remove these Flatpak unused packages now?|Remove unused Flatpak packages|Only shown when Flatpak is installed and has runtimes nothing uses. "ask": you decide each time (recommended). "no" always keeps them, "yes" always removes them and frees the disk space.
-fp.update|update|b|yes|opt|upd|upd setting|Update Flatpak packages|The agent and manual runs run "flatpak update -y" as you when Flatpak updates are available. no = Flatpak updates are neither listed nor installed by upd (unused runtimes are still handled by "Remove unused Flatpak packages").
-pm.install|update|b|yes|yn|pacman|Proceed with installation?|Install the packages|pacman's own confirmation, shown together with the full list of packages, versions and sizes. When you run upd yourself this is the one question worth answering every time: "ask" = you type the answer. "yes" installs without asking. Default "yes": the service installs on its own; with its service value "stop" it stops and notifies you.
+fp.update|update|b|yes|opt|aau|aau setting|Update Flatpak packages|The agent and manual runs run "flatpak update -y" as you when Flatpak updates are available. no = Flatpak updates are neither listed nor installed by aau (unused runtimes are still handled by "Remove unused Flatpak packages").
+pm.install|update|b|yes|yn|pacman|Proceed with installation?|Install the packages|pacman's own confirmation, shown together with the full list of packages, versions and sizes. When you run aau yourself this is the one question worth answering every time: "ask" = you type the answer. "yes" installs without asking. Default "yes": the service installs on its own; with its service value "stop" it stops and notifies you.
 pm.pgp|questions|b|ask|yn|pacman|Import PGP key %s, "%s"?;;Import PGP key %s?|Import a package signing key|A key needed to verify packages is missing. Import it only if you trust the source: a wrong key lets attackers sign malicious packages. Recommended: ask. Set yes/no only if you accept that the service answers it unattended.
 pm.replace|questions|b|ask|yn|pacman|Replace %s with %s/%s?|Replace a package with another|A repository package replaces one you have installed (renamed or merged package). Usually fine, but it changes what is installed, so check the names. Recommended: ask.
-pm.remove|questions|b|ask|yn|pacman|Do you want to remove these packages?|Allow removing packages (pacman -R)|pacman asks "Do you want to remove these packages?" before it uninstalls anything. It comes right after "Remove orphan packages": upd asks first, then pacman asks again. yes = pacman may uninstall without asking (set automatically when orphans = yes). no = removal refused, nothing is uninstalled. ask = you answer. This rule answers every such pacman question, so keep ask unless orphans = yes.
+pm.remove|questions|b|ask|yn|pacman|Do you want to remove these packages?|Allow removing packages (pacman -R)|pacman asks "Do you want to remove these packages?" before it uninstalls anything. It comes right after "Remove orphan packages": aau asks first, then pacman asks again. yes = pacman may uninstall without asking (set automatically when orphans = yes). no = removal refused, nothing is uninstalled. ask = you answer. This rule answers every such pacman question, so keep ask unless orphans = yes.
 pm.delete|questions|b|ask|yn|pacman|Do you want to delete it?|Delete a corrupted file|pacman reports that a file is corrupted (the question shows the file name and the reason in brackets) and asks whether to delete it. It does not appear in a normal update, so it is not related to orphan removal. "ask": you decide each time (recommended). "yes" always deletes the file, "no" keeps it. Set yes/no only if you accept that the service answers it unattended.
-pm.provider|questions|b|ask|list|pacman|Enter a number|Choose between alternatives|Several packages provide the same thing (for example alternative libraries). Type the number of the one you want, or just Enter for the default (usually 1). "skip": upd presses Enter, i.e. takes the default.
+pm.provider|questions|b|ask|list|pacman|Enter a number|Choose between alternatives|Several packages provide the same thing (for example alternative libraries). Type the number of the one you want, or just Enter for the default (usually 1). "skip": aau presses Enter, i.e. takes the default.
 pr.review|aur|b|yes|yn|paru|Proceed to review?|Review AUR build files|paru shows the PKGBUILD and diffs before building: the main AUR security check. Manual runs only: the service builds nothing through paru (what auto-build does not cover is reported as waiting). yes = you answer and read it in the pager (Ctrl-] = back). yy = no pager, accepted automatically. no = aborts the upgrade.
-pr.accept|aur|b|ask|yn|paru|Accept changes?|Accept the reviewed changes|After the review, paru asks whether to accept the PKGBUILD and diffs and go on to build the package. This is the final go/no-go for the AUR package, so "ask" is recommended: you type the answer and upd then returns to automatic mode. "yes" accepts at once, "no" declines. In the menu it follows "Review AUR build files" automatically: yy -> yes, no -> no (the review aborts the upgrade anyway), yes -> ask.
+pr.accept|aur|b|ask|yn|paru|Accept changes?|Accept the reviewed changes|After the review, paru asks whether to accept the PKGBUILD and diffs and go on to build the package. This is the final go/no-go for the AUR package, so "ask" is recommended: you type the answer and aau then returns to automatic mode. "yes" accepts at once, "no" declines. In the menu it follows "Review AUR build files" automatically: yy -> yes, no -> no (the review aborts the upgrade anyway), yes -> ask.
 pm.download|pacman|a|ask|yn|pacman|Proceed with download?|Download the packages|Asked when packages are only downloaded, not installed. Rarely seen. Recommended: ask.
 pm.ignore|pacman|a|ask|yn|pacman|%s is in IgnorePkg/IgnoreGroup. Install anyway?|Install an ignored package|You told pacman to ignore this package in pacman.conf, yet an update wants it. "yes" overrides your own rule. Recommended: ask. Set yes/no only if you accept that the service answers it unattended.
 pm.skip|pacman|a|ask|yn|pacman|Do you want to skip the above package for this upgrade?;;Do you want to skip the above packages for this upgrade?|Skip packages in this upgrade|Shown with a list of packages that cannot be upgraded safely right now (for example missing dependencies). "yes" leaves them out of this upgrade. Recommended: ask.
 pm.hold|pacman|a|ask|yn|pacman|HoldPkg was found in target list. Do you want to continue?|Remove a protected package|A package listed in HoldPkg (system-critical) would be removed. Answering yes can break the system. Recommended: ask. Set yes/no only if you accept that the service answers it unattended.
-pm.cacheall|pacman|a|ask|yn|pacman|Do you want to remove ALL files from cache?|Wipe the entire pacman cache|From "pacman -Sc/-Scc". Deletes every cached package file. upd does not ask this itself. Recommended: ask.
+pm.cacheall|pacman|a|ask|yn|pacman|Do you want to remove ALL files from cache?|Wipe the entire pacman cache|From "pacman -Sc/-Scc". Deletes every cached package file. aau does not ask this itself. Recommended: ask.
 pm.cacheother|pacman|a|ask|yn|pacman|Do you want to remove all other packages from cache?|Clean uninstalled packages from cache|From "pacman -Sc". Removes cached files of packages that are not installed. Recommended: ask.
 pm.unusedrepo|pacman|a|ask|yn|pacman|Do you want to remove unused repositories?|Remove unused repositories|From "pacman -Sc". Removes sync databases of repositories no longer in pacman.conf. Recommended: ask.
 pm.conflict|pacman|a|ask|yn|pacman|%s and %s are in conflict. Remove %s?;;%s and %s are in conflict (%s). Remove %s?|Resolve a package conflict|Two packages cannot be installed together, and pacman asks whether to remove one of them to make room for the other. Answering yes removes an installed package, so check the names. Recommended: ask. Set yes/no only if you accept that the service answers it unattended.
-pr.cacheall|paru (AUR)|a|ask|yn|paru|Do you want to clean ALL AUR packages from cache?|Wipe the entire AUR cache|From "paru -Sc/-Scc". Deletes every built AUR package kept in paru's cache, so you cannot reinstall or downgrade from it without rebuilding. upd does not run paru -Sc itself. Recommended: ask.
-pr.cacheother|paru (AUR)|a|ask|yn|paru|Do you want to clean all other AUR packages from cache?;;Do you want to remove all other AUR packages from cache?|Clean uninstalled AUR packages from cache|From "paru -Sc". Removes cached AUR packages that are no longer installed; installed ones stay. upd does not run it itself. Recommended: ask.
-pr.untracked|paru (AUR)|a|ask|yn|paru|Do you want to remove ALL untracked AUR files?|Remove untracked AUR files|From "paru -Sc/-Scc". Deletes files in paru's clone directory that git does not track (build leftovers, downloaded sources). Harmless, but the next build downloads them again. upd does not run it itself. Recommended: ask.
+pr.cacheall|paru (AUR)|a|ask|yn|paru|Do you want to clean ALL AUR packages from cache?|Wipe the entire AUR cache|From "paru -Sc/-Scc". Deletes every built AUR package kept in paru's cache, so you cannot reinstall or downgrade from it without rebuilding. aau does not run paru -Sc itself. Recommended: ask.
+pr.cacheother|paru (AUR)|a|ask|yn|paru|Do you want to clean all other AUR packages from cache?;;Do you want to remove all other AUR packages from cache?|Clean uninstalled AUR packages from cache|From "paru -Sc". Removes cached AUR packages that are no longer installed; installed ones stay. aau does not run it itself. Recommended: ask.
+pr.untracked|paru (AUR)|a|ask|yn|paru|Do you want to remove ALL untracked AUR files?|Remove untracked AUR files|From "paru -Sc/-Scc". Deletes files in paru's clone directory that git does not track (build leftovers, downloaded sources). Harmless, but the next build downloads them again. aau does not run it itself. Recommended: ask.
 pr.removemake|paru (AUR)|a|ask|yn|paru|Remove make dependencies after install?|Remove make dependencies after a build|After building an AUR package paru asks whether to uninstall packages that were needed only for the build. yes = tidy system, no = faster next build. Manual runs only: the service never builds AUR. Recommended: ask.
-pr.diffs|paru (AUR)|a|ask|yn|paru|Do you want to remove all saved diffs?|Remove saved AUR diffs|From "paru -Sc/-Scc". Deletes the PKGBUILD history paru keeps for reviews; the next review of a package then shows the whole file instead of only what changed. Harmless, but reviewing gets harder. upd does not run it itself. Recommended: ask.
+pr.diffs|paru (AUR)|a|ask|yn|paru|Do you want to remove all saved diffs?|Remove saved AUR diffs|From "paru -Sc/-Scc". Deletes the PKGBUILD history paru keeps for reviews; the next review of a package then shows the whole file instead of only what changed. Harmless, but reviewing gets harder. aau does not run it itself. Recommended: ask.
 pr.removal|paru (AUR)|a|ask|yn|paru|Proceed with removal?|Confirm removal in paru|paru asks before it uninstalls packages (for example make dependencies it installed only for a build, or an explicit paru -R). Check the names it lists above. Manual runs only: the service never builds AUR. Recommended: ask.
 pr.buildanyway|paru (AUR)|a|ask|yn|paru|Would you like to try build them anyway?|Build despite failed packages|paru asks this when some packages could not be prepared or built (missing dependencies, failed download or an earlier build error) and offers to try the build anyway. yes can waste a long build or leave a half-updated AUR set, so read the error above first. Manual runs only. Recommended: ask.
 EOT
@@ -194,7 +194,7 @@ load_catalog() {
 }
 
 # services that "smart" restart never touches: default of the menu item au.keep, also used by the engine (svc_keep)
-SERVICES_KEEP_DEFAULT="display-manager.service gdm.service sddm.service lightdm.service greetd.service ly.service lxdm.service systemd-logind.service user@*.service user-runtime-dir@*.service getty@*.service serial-getty@*.service NetworkManager.service systemd-networkd.service systemd-resolved.service wpa_supplicant*.service iwd.service dbus*.service polkit.service systemd-udevd.service systemd-journald.service docker.service containerd.service libvirtd.service virtqemud.service sshd.service bluetooth.service tailscaled.service openvpn*.service upd-*.service"
+SERVICES_KEEP_DEFAULT="display-manager.service gdm.service sddm.service lightdm.service greetd.service ly.service lxdm.service systemd-logind.service user@*.service user-runtime-dir@*.service getty@*.service serial-getty@*.service NetworkManager.service systemd-networkd.service systemd-resolved.service wpa_supplicant*.service iwd.service dbus*.service polkit.service systemd-udevd.service systemd-journald.service docker.service containerd.service libvirtd.service virtqemud.service sshd.service bluetooth.service tailscaled.service openvpn*.service aau-*.service"
 
 # hold (keyboard stays yours) only makes sense where a pager/diff opens after the answer
 HOLD_KEYS=" pr.review "
@@ -219,7 +219,7 @@ svc_norm() { # key value
   esac
 }
 
-# value of item $1 in the current mode -> MV. AUTO=1 (upd-root, the agent) uses the @service value of a split
+# value of item $1 in the current mode -> MV. AUTO=1 (aau-root, the agent) uses the @service value of a split
 # item; a manual run (AUTO=0) and every item without a separate value use the normal one.
 mode_val() {
   MV=${V[$1]}
@@ -360,8 +360,8 @@ collect_extras() {
 load_config() {
   conf_exists || return 1
   conf_trusted || {
-    echo "upd: refusing $CONF: it and /etc/upd must be regular, owned by root and not writable by others." >&2
-    echo "     fix:  sudo chown root:root /etc/upd /etc/upd/upd.conf && sudo chmod 755 /etc/upd && sudo chmod 644 /etc/upd/upd.conf" >&2
+    echo "aau: refusing $CONF: it and /etc/aau must be regular, owned by root and not writable by others." >&2
+    echo "     fix:  sudo chown root:root /etc/aau /etc/aau/aau.conf && sudo chmod 755 /etc/aau && sudo chmod 644 /etc/aau/aau.conf" >&2
     exit 1
   }
   declare -A cfg=()
@@ -373,7 +373,7 @@ load_config() {
 
   # what the file says about itself: its version, and which catalog keys it does not mention yet
   # (the last tab-separated field of every non-comment line is the key; "key@service" counts as "key")
-  CONF_VERSION=$(sed -n 's/^# upd-config-version: \([0-9][0-9]*\)$/\1/p' "$CONF" 2>/dev/null | head -n 1)
+  CONF_VERSION=$(sed -n 's/^# aau-config-version: \([0-9][0-9]*\)$/\1/p' "$CONF" 2>/dev/null | head -n 1)
   CONF_VERSION=${CONF_VERSION:-0}
   CONF_NEW=()
   declare -A present=()
@@ -468,8 +468,8 @@ trim_trailing() { local s=$1; printf '%s' "${s%"${s##*[![:space:]]}"}"; }
 # every text (English + translation of the active locale) that identifies item $1
 item_texts() {
   local i=$1 id base alt k
-  # opt and text items are settings of upd, not questions: no question texts, no rules
-  # (text items are settings: several share the id "upd setting")
+  # opt and text items are settings of aau, not questions: no question texts, no rules
+  # (text items are settings: several share the id "aau setting")
   case "${T[i]}" in opt|text) return 0 ;; esac
   local -a alts=()
   while IFS= read -r id; do
@@ -520,7 +520,7 @@ clean_list() {
   printf '%s' "$out"
 }
 
-# ---- intervals (used by the config, the agent and upd --install)
+# ---- intervals (used by the config, the agent and aau --install)
 # 30 / 90s / 15m / 2h / 1d -> seconds (status 1 when invalid)
 parse_interval() {
   local v=$1 n u=s

@@ -26,8 +26,8 @@ gone()  { if [ -e "$2" ] || [ -L "$2" ]; then bad "$1" "removed" "still there: $
 mk_dl
 eq "stale_downloads: only old directories of the exact name" "$CD/download-AbC123 $CD/download-xyz789" \
    "$(stale_downloads | LC_ALL=C sort | j)"
-eq "stale_downloads: an invalid UPD_DL_STALE_MIN falls back to 24 h" "$CD/download-AbC123 $CD/download-xyz789" \
-   "$(UPD_DL_STALE_MIN=abc stale_downloads | LC_ALL=C sort | j)"
+eq "stale_downloads: an invalid AAU_DL_STALE_MIN falls back to 24 h" "$CD/download-AbC123 $CD/download-xyz789" \
+   "$(AAU_DL_STALE_MIN=abc stale_downloads | LC_ALL=C sort | j)"
 rc_is "pm_busy: nothing running" 1 pm_busy
 MOCK_PGREP=0 rc_is "pm_busy: a package manager is running" 0 pm_busy
 : > "$DBP/db.lck"; rc_is "pm_busy: the pacman lock exists" 0 pm_busy; rm -f "$DBP/db.lck"
@@ -62,10 +62,10 @@ eq "step_cache: paccache ran twice" 2 "$MOCK_PACCACHE"
 eq "step_cache: keeps 3 versions by default" "-rk3 -ruk0 " "$MOCK_PCARGS"
 gone "step_cache: stale directory removed too" "$CD/download-AbC123"
 mk_dl; MOCK_PCARGS=""
-UPD_CACHE_KEEP=5 step_cache >/dev/null
-eq "step_cache: UPD_CACHE_KEEP=5" "-rk5 -ruk0 " "$MOCK_PCARGS"
+AAU_CACHE_KEEP=5 step_cache >/dev/null
+eq "step_cache: AAU_CACHE_KEEP=5" "-rk5 -ruk0 " "$MOCK_PCARGS"
 mk_dl; MOCK_PCARGS=""
-UPD_CACHE_KEEP=abc step_cache >/dev/null
+AAU_CACHE_KEEP=abc step_cache >/dev/null
 eq "step_cache: an invalid number falls back to 3" "-rk3 -ruk0 " "$MOCK_PCARGS"
 # you say no: nothing changes
 mk_dl; MOCK_ASKED=0; MOCK_PACCACHE=0; MOCK_ASK_RC=1

@@ -32,7 +32,7 @@ EOT
   eq "devel: the package got the new commit" "$H1" "$(getf "$dj" foo-git)"
   eq "devel: another package with the same url is untouched" "$O2" "$(getf "$dj" bar-git)"
   if grep -q '^# keep this comment$' "$dj"; then ok; else bad "devel: comment kept" "present" "lost"; fi
-  if [ -f "$dj.upd-bak" ]; then ok; else bad "devel: backup made" "exists" "missing"; fi
+  if [ -f "$dj.aau-bak" ]; then ok; else bad "devel: backup made" "exists" "missing"; fi
   rc_is "devel: already in sync" 0 paru_devel_sync "$dj" foo-git "$U" "$H1"
   rc_is "devel: unknown package" 10 paru_devel_sync "$dj" nope-git "$U" "$H1"
   rc_is "devel: other url (nothing recognised)" 10 paru_devel_sync "$dj" foo-git https://github.com/a/other "$H1"

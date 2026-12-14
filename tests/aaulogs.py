@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# tests/updlogs.py - tests of the pure parts of src/upd-logs (run by tests/run.sh from the repository root)
+# tests/aaulogs.py - tests of the pure parts of src/aau-logs (run by tests/run.sh from the repository root)
 import datetime as dt
 import importlib.machinery
 import importlib.util
@@ -8,8 +8,8 @@ import sys
 import tempfile
 from types import SimpleNamespace as NS
 
-loader = importlib.machinery.SourceFileLoader("updlogs", "src/upd-logs")
-spec = importlib.util.spec_from_loader("updlogs", loader)
+loader = importlib.machinery.SourceFileLoader("aaulogs", "src/aau-logs")
+spec = importlib.util.spec_from_loader("aaulogs", loader)
 m = importlib.util.module_from_spec(spec)
 loader.exec_module(m)
 
@@ -27,7 +27,7 @@ eq("classify ignored warning", "dim", m.classify("==> WARNING: Possibly missing 
 eq("classify ERROR marker", "err", m.classify("==> ERROR: boom"))
 eq("classify error:", "err", m.classify("error: failed to commit"))
 eq("classify cross", "err", m.classify("foo \u274c bar"))
-eq("classify stop", "stop", m.classify("\u26d4 upd --auto: stopped"))
+eq("classify stop", "stop", m.classify("\u26d4 aau --auto: stopped"))
 eq("classify warning:", "warn", m.classify("warning: something"))
 eq("classify warning sign", "warn", m.classify("\u26a0 x"))
 eq("classify progress", "dim", m.classify("(1/3) upgrading foo"))
@@ -38,9 +38,9 @@ eq("clean_log", ["a", "red", "last"], m.clean_log("a\r\n\x1b[31mred\x1b[0m\n\n  
 eq("clean_log progress", ["100%"], m.clean_log("10%\r50%\r100%"))
 eq("clean_log C1 control", ["ab"], m.clean_log("a\x9bb"))
 eq("parse_ts", dt.datetime(2025, 1, 2, 3, 4, 0), m.parse_ts("2025-01-02", "03:04"))
-eq("LG_RE ok", True, bool(m.LG_RE.match("upd-20250101-120000-123.log")))
-eq("LG_RE rejects ../", False, bool(m.LG_RE.match("../upd-20250101-120000-123.log")))
-eq("LG_RE rejects a path", False, bool(m.LG_RE.match("keep/upd-20250101-120000-123.log")))
+eq("LG_RE ok", True, bool(m.LG_RE.match("aau-20250101-120000-123.log")))
+eq("LG_RE rejects ../", False, bool(m.LG_RE.match("../aau-20250101-120000-123.log")))
+eq("LG_RE rejects a path", False, bool(m.LG_RE.match("keep/aau-20250101-120000-123.log")))
 
 
 def run(rc=0, warn=0, repo=0, aur=0, fp=0, mode="service", start=None, ts=None):
@@ -58,7 +58,7 @@ eq("run_info failed", ("failed", "err"), m.run_info([run(rc=1)]))
 eq("run_info stopped", ("needs you", "stop"), m.run_info([run(rc=3)]))
 eq("run_info nothing", ("no change", "dim"), m.run_info([run()]))
 eq("tag empty", "", m.tag_of(NS(runs=[])))
-eq("tag upd", "upd", m.tag_of(NS(runs=[run(mode="manual")])))
+eq("tag aau", "aau", m.tag_of(NS(runs=[run(mode="manual")])))
 eq("tag service", "service", m.tag_of(NS(runs=[run(mode="service"), run(mode="agent")])))
 eq("tag mixed", "mixed", m.tag_of(NS(runs=[run(mode="manual"), run(mode="service")])))
 
@@ -116,7 +116,7 @@ eq("build_items: a warning in pacman.log makes the entry yellow", 2, m.build_ite
 
 # ---- runs without a history line (still going, or killed)
 with tempfile.TemporaryDirectory() as d:
-    fresh_n, old_n, done_n = "upd-20260101-100000-11.log", "upd-20260101-090000-10.log", "upd-20260101-080000-9.log"
+    fresh_n, old_n, done_n = "aau-20260101-100000-11.log", "aau-20260101-090000-10.log", "aau-20260101-080000-9.log"
     for n_ in (fresh_n, old_n, done_n):
         with open(os.path.join(d, n_), "w") as f:
             f.write("x")
@@ -140,7 +140,7 @@ eq("list_layout: empty list", (3, 30), m.list_layout([], 100))
 eq("list_layout: capped at half of the screen (but not below the minimum)", 30, m.list_layout([it_], 40)[1])
 
 # ---- names, flags, identity
-eq("mode_name", ("upd", "service", "agent"), (m.mode_name("manual"), m.mode_name("service"), m.mode_name("agent")))
+eq("mode_name", ("aau", "service", "agent"), (m.mode_name("manual"), m.mode_name("service"), m.mode_name("agent")))
 txf = m.Tx(t0, "pacman -Syu")
 txf.pk = [("=", "foo", "1 -> 2")]
 txf.done = True
@@ -165,7 +165,7 @@ eq("left_segments: repeat count", (" \u00d73", "dim"), m.left_segments(rcol[1])[
 dv = NS(items=ritems, collapsed=rcol)
 eq("visible: collapsed", 2, len(m.visible(dv, 0, "", 0, True)))
 eq("visible: every entry", 4, len(m.visible(dv, 0, "", 0, False)))
-eq("visible: source filter (service / upd)", (4, 0),
+eq("visible: source filter (service / aau)", (4, 0),
    (len(m.visible(dv, 0, "", 1, False)), len(m.visible(dv, 0, "", 2, False))))
 rq = run(rc=3, start=t0, ts=t0 + 30 * s)
 rq.stop = "waiting for foo"
@@ -177,7 +177,7 @@ eq("search: no match", 0, len(m.visible(dq, 0, "zzz", 0, False)))
 eq("search: a query turns collapsing off", 4, len(m.visible(NS(items=ritems, collapsed=rcol,
    run_log=lambda r: ("ok", ["e"])), 0, "e", 0, True)))
 
-# ---- undo (upd --rollback): numbering, cache and repository checks, the mark in the list
+# ---- undo (aau --rollback): numbering, cache and repository checks, the mark in the list
 eq("parse_pacman: rollback numbers (the newest completed transaction is 1)", [2, 0, 1], [t.rbn for t in txs])
 eq("rollback_check: old version in the cache (the install needs nothing)", (True, []),
    m.rollback_check(txs[0], {("foo", "1.0-1")}, set()))
@@ -199,10 +199,10 @@ with tempfile.TemporaryDirectory() as d:
                "x-1:2-1-x86_64.pkg.tar.zst", "notes.txt"):
         open(os.path.join(d, n_), "w").close()
     os.mkdir(os.path.join(d, "download-AbC123"))
-    os.environ["UPD_LOGS_CACHE"] = d
+    os.environ["AAU_LOGS_CACHE"] = d
     eq("cache_index: name and version of every package file", {("foo", "1.0-1"), ("lib-foo", "2-3"), ("x", "1:2-1")},
        m.cache_index())
-    del os.environ["UPD_LOGS_CACHE"]
+    del os.environ["AAU_LOGS_CACHE"]
 tx_i.rb = (True, [])
 it_u = NS(ts=t0, sev=1, tx=tx_i, runs=[])
 eq("undoable: yes", True, m.undoable(it_u))
@@ -275,7 +275,7 @@ with tempfile.TemporaryDirectory() as d:
     db_add(loc, "libpng", "1.6.2-1", depends=["glibc"], provides=["libpng16.so=16-64"])
     db_add(loc, "imagemagick", "7.1-1", depends=["glibc", "libpng"])
     db_add(loc, "app", "1-1", depends=["libpng16.so=16-64"])
-    os.environ["UPD_LOGS_DBPATH"] = d
+    os.environ["AAU_LOGS_DBPATH"] = d
     g = m.load_graph()
     eq("load_graph: read", True, g is not None)
     eq("load_graph: versions are cut", {"perl"}, g[0]["perl-timedate"])
@@ -312,11 +312,11 @@ with tempfile.TemporaryDirectory() as d:
     m.classify_undo([tp, tb], graph=g)
     eq("classify_undo: an install stays plain", "plain", tp.rbk)
 
-    os.environ["UPD_LOGS_DBPATH"] = os.path.join(d, "nope")
+    os.environ["AAU_LOGS_DBPATH"] = os.path.join(d, "nope")
     eq("load_graph: unreadable database", None, m.load_graph())
     m.classify_undo([ta, tb])
     eq("classify_undo: without a graph the old rule stays", ("partial", "exact"), (ta.rbk, tb.rbk))
-    del os.environ["UPD_LOGS_DBPATH"]
+    del os.environ["AAU_LOGS_DBPATH"]
 
 eq("rollback_kind: drift, nothing later = exact", "exact", m.rollback_kind(tx_k, [], False))
 eq("rollback_kind: drift, empty reasons = clean", "clean", m.rollback_kind(tx_k, [], True))

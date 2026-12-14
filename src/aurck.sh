@@ -1,7 +1,7 @@
 # ============================================================ aurck (built in)
 # AUR sanity check + aur-scan security scan, run before every update (as the normal user).
-# It was the separate "aurck" script; now it lives here: "upd --aurck [-v] [package...]" runs it
-# by hand, UPD_AURCK=0 skips it. Needs curl, jq, git (+ aur-scan for the security scan).
+# It was the separate "aurck" script; now it lives here: "aau --aurck [-v] [package...]" runs it
+# by hand, AAU_AURCK=0 skips it. Needs curl, jq, git (+ aur-scan for the security scan).
 read -r -d '' AURCK_SH <<'AURCKEOF'
 # aurck [-v] [package...]
 #   no arguments: pacman -Qm plus packages installed from chaotic-aur,
@@ -169,7 +169,7 @@ if [ $# -gt 0 ]; then
 else
   pats=("${BUILTIN_IGNORE[@]}")
   [ -f "$IGNORE" ] && mapfile -t -O "${#pats[@]}" pats < <(sed 's/#.*//; s/[[:space:]]//g; /^$/d' "$IGNORE")
-  if [ -n "${UPD_AURCK_IGNORE:-}" ]; then read -ra _extra <<<"$UPD_AURCK_IGNORE"; pats+=("${_extra[@]}"); fi
+  if [ -n "${AAU_AURCK_IGNORE:-}" ]; then read -ra _extra <<<"$AAU_AURCK_IGNORE"; pats+=("${_extra[@]}"); fi
   ignored() {
     local p
     for p in "${pats[@]}"; do [[ $1 == $p ]] && return 0; done   # glob intentionally unquoted
@@ -373,7 +373,7 @@ printf '\n%s\n' "$foot"
 exit 0
 AURCKEOF
 
-# ---- the parts around the check, shared by upd and upd-root (upd-config does not need them)
+# ---- the parts around the check, shared by aau and aau-root (aau-config does not need them)
 
 aurck_ignore_value() { local i; i=$(idx_of ck.ignore); [ "$i" -ge 0 ] && printf '%s' "${V[i]}"; return 0; }
 
@@ -394,7 +394,7 @@ aurck_missing() {
 }
 
 # the check as the normal user; the ignore list and switches come from the root-owned config.
-# As root (service, sudo upd) it runs in a fresh empty HOME with a clean environment: none of your
+# As root (service, sudo aau) it runs in a fresh empty HOME with a clean environment: none of your
 # dotfiles (~/.gitconfig, ~/.curlrc, ...) can bend it, and it works under ProtectHome=yes.
 run_aurck() {
   local ig sc at ch au home rc
@@ -403,13 +403,13 @@ run_aurck() {
     home=$(mktemp -d) || return 2
     chown -- "$RUSER:" "$home" && chmod 700 -- "$home" || { rm -rf -- "$home"; return 2; }
     runuser -u "$RUSER" -- env -i PATH="$PATH" HOME="$home" USER="$RUSER" LOGNAME="$RUSER" \
-      UPD_AURCK_IGNORE="$ig" ATOLL_IGNORE=/dev/null AURCK_SCAN="$sc" AURCK_ATOLL="$at" ATOLL_CHAOTIC="$ch" AURCK_AUR="$au" \
+      AAU_AURCK_IGNORE="$ig" ATOLL_IGNORE=/dev/null AURCK_SCAN="$sc" AURCK_ATOLL="$at" ATOLL_CHAOTIC="$ch" AURCK_AUR="$au" \
       AURCK_COLOR="${AURCK_COLOR:-}" bash -c "$AURCK_SH" aurck "$@"
     rc=$?
     rm -rf -- "$home"
     return $rc
   fi
-  as_user env UPD_AURCK_IGNORE="$ig" ATOLL_IGNORE=/dev/null AURCK_SCAN="$sc" AURCK_ATOLL="$at" ATOLL_CHAOTIC="$ch" AURCK_AUR="$au" \
+  as_user env AAU_AURCK_IGNORE="$ig" ATOLL_IGNORE=/dev/null AURCK_SCAN="$sc" AURCK_ATOLL="$at" ATOLL_CHAOTIC="$ch" AURCK_AUR="$au" \
     AURCK_COLOR="${AURCK_COLOR:-}" bash -c "$AURCK_SH" aurck "$@"
 }
 

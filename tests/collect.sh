@@ -1,5 +1,5 @@
 # tests/collect.sh - sourced by tests/run.sh: ab_collect with stubs (no root, no network, no real packages)
-AB_DIR="$TMPD/abdir"; AB_PKGS="$TMPD/abpkgs"; STATE_DIR="$TMPD/csd"; UPD_STATUS="$TMPD/cst"
+AB_DIR="$TMPD/abdir"; AB_PKGS="$TMPD/abpkgs"; STATE_DIR="$TMPD/csd"; AAU_STATUS="$TMPD/cst"
 mkdir -p "$AB_DIR/out/pkg" "$AB_PKGS" "$STATE_DIR"
 
 save_fn ab_pkg_gate; save_fn ab_run
@@ -20,12 +20,12 @@ ab_pkg_gate() { AB_WHY=$MOCK_GATE_WHY; [ -z "$MOCK_GATE_WHY" ]; }
 
 defaults() {
   MOCK_PKGINFO="foo 1.0-1"; MOCK_INSTALLED=1; MOCK_FOREIGN=$'foo\n'; MOCK_GATE_WHY=""; MOCK_CORRUPT=0
-  UPD_AB_ALLOW=foo; UPD_AB_VCS=""
+  AAU_AB_ALLOW=foo; AAU_AB_VCS=""
 }
 col() { # label want-accepted want-refused
   rm -rf "$AB_DIR/out/pkg" "${AB_PKGS:?}"/*; mkdir -p "$AB_DIR/out/pkg"
   printf 'data' > "$AB_DIR/out/pkg/foo-1.0-1-x86_64.pkg.tar.zst"
-  AB_FILES=(); AB_NAMES=(); AB_NOTE=""; AB_ISVCS=0; : > "$UPD_STATUS"
+  AB_FILES=(); AB_NAMES=(); AB_NOTE=""; AB_ISVCS=0; : > "$AAU_STATUS"
   ab_collect pkg 1.0-1 >/dev/null 2>&1
   eq "ab_collect $1: packages accepted" "$2" "${#AB_FILES[@]}"
   eq "ab_collect $1: refused flag" "$3" "$AB_REFUSED"
@@ -39,7 +39,7 @@ eq "ab_collect: nothing reported as refused" "" "$(st_get ab_refused)"
 defaults; MOCK_FOREIGN=""; col "not a foreign package" 0 1; refused_with "not a foreign package" "not a foreign"
 defaults; MOCK_PKGINFO="foo 2.0-1"; col "unexpected version" 0 0
 eq "ab_collect unexpected version: reason reported (not a security refusal)" 1 "$AB_REPORTED"
-defaults; UPD_AB_ALLOW=other; col "not on the allowlist" 0 0
+defaults; AAU_AB_ALLOW=other; col "not on the allowlist" 0 0
 defaults; MOCK_INSTALLED=""; col "not installed" 0 0
 defaults; MOCK_GATE_WHY="new setuid/setgid file usr/bin/x"; col "package gate refuses" 0 1
 refused_with "package gate refuses" "new setuid/setgid file usr/bin/x"
