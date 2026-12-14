@@ -269,7 +269,7 @@ for p; do rm -f -- "${p#*:}.prev"; done'
     -t /usr/local/share/icons/hicolor/scalable/apps
   echo "version:   $VER"
   local started=0
-  if [ "$UNITS" = 1 ]; then started=1; aau --install; fi   # --install already restarts the agent
+  if [ "$UNITS" = 1 ]; then started=1; /usr/local/bin/aau --install; fi   # --install already restarts the agent
   # the agent is a long-running process: restart it so it runs the new code (not in the middle of a run)
   if [ "$started" = 0 ] && systemctl is-active --quiet aau-agent.service 2>/dev/null; then
     if systemctl is-active --quiet aau-run.service 2>/dev/null; then

@@ -147,10 +147,12 @@ install_service() {
       every=${V[ei]}
     fi
   fi
+  local pv
   pi=$(idx_of pm.install)
-  if [ "${V[pi]}" != yes ]; then
-    echo "aau: note: 'Install the packages' (pm.install) is '${V[pi]}': the service will stop and notify you" >&2
-    echo "     instead of installing. Set it to yes in 'aau --config' if it should install on its own." >&2
+  pv=${VS[pi]:-$(svc_norm pm.install "${V[pi]}")}
+  if [ "$pv" != yes ]; then
+    echo "aau: note: 'Install the packages' (pm.install) is '$pv' for the service: the service will stop and notify you" >&2
+    echo "     instead of installing. Set it to yes in 'aau --config' (Service tab) if it should install on its own." >&2
   fi
 
   # what root runs must belong to root and be unwritable for others

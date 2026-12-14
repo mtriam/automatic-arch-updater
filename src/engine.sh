@@ -8,7 +8,12 @@ WARN_IGNORE=("Possibly missing firmware")   # @WARN_IGNORE@ synced by deploy.sh 
 warn_regex() {
   local alt p ign=""
   for p in "${WARN_IGNORE[@]}"; do ign+="${ign:+|}$(to_re "$p")"; done
-  local -a parts=("==> (?:ERROR|WARNING):(?!\\s*(?:$ign))") alts=()
+  local -a parts=() alts=()
+  if [ -n "$ign" ]; then
+    parts+=("==> (?:ERROR|WARNING):(?!\\s*(?:$ign))")
+  else
+    parts+=("==> (?:ERROR|WARNING):")
+  fi
   parts+=("$(to_re 'error:')")
   IFS=$SEP read -ra alts <<<"${LOC["pacman|error:"]-}"
   for alt in "${alts[@]}"; do [ -n "$alt" ] && parts+=("$(to_re "$alt")"); done
