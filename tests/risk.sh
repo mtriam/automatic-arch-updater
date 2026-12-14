@@ -140,3 +140,12 @@ fresh; HAS_CHAOTIC=1; detect_defaults
 eq "detect_defaults: chaotic-aur switches the check on" "yes|" "$(getv ck.chaotic)"
 HAS_CHAOTIC=0
 reset_catalog; set_flags; TABID=general
+
+# ---- redundant notification settings
+fresh; setv nt.level alert; setv nt.success no; set_flags
+warn_has "success=no at level alert" nt.success "redundant at level alert"
+warn_has "level alert with success=no" nt.level "redundant at level alert"
+fresh; setv nt.level on; setv nt.success no; set_flags
+item_warn "$(idx_of nt.success)"
+eq "item_warn: success=no at level on is not redundant" "" "$IW"
+reset_catalog; set_flags; TABID=general

@@ -1436,6 +1436,12 @@ item_warn() {
           [ "$service_value" != stop ] || { m="needs-you notifications are off, but $t stops the service"; break; }
         done
       fi ;;
+    nt.success)
+      kget nt.level
+      if [ "$value" = no ] && [ "$KG" = alert ]; then m="no is redundant at level alert: alert already hides routine reports"; fi ;;
+    nt.level)
+      kget nt.success
+      if [ "$value" = alert ] && [ "$KG" = no ]; then m="Routine successful updates = no is redundant at level alert (alert already hides routine reports)"; fi ;;
     ab.enable|ab.allow|ab.vcs)
       kget ab.allow; a1=$KG; kget ab.vcs; a2=$KG
       if [ "$ab" = yes ] && [ -z "$a1$a2" ]; then
