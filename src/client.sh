@@ -692,6 +692,13 @@ upd_doctor() {
   done
   v=$(sed -n 's/^__version__ = "\([^"]*\)".*$/\1/p' /usr/local/bin/upd-logs 2>/dev/null | head -n 1)
   [ -z "$v" ] || [ "$v" = "$UPD_VERSION" ] || dr_warn "upd-logs is version $v, upd is $UPD_VERSION: partial install (run ./deploy.sh)"
+  # upd-hm: root-owned copy of hm (src/upd-hm), optional: only the mirror check (opt.hm) uses it
+  if [ -e "$HM_BIN" ] || [ -L "$HM_BIN" ]; then
+    if hm_trusted; then dr_ok "$HM_BIN"
+    else dr_bad "$HM_BIN must be a regular executable file, owned by root and not writable by others (run ./deploy.sh)"; fi
+  else
+    dr_warn "$HM_BIN is missing (optional: only the mirror check needs it; deploy.sh installs it when src/upd-hm exists)"
+  fi
 
   dr_head "config ($CONF)"
   load_catalog
@@ -725,17 +732,15 @@ upd_doctor() {
   dr_tool pacdiff opt ".pacnew handling (pacman-contrib)"
   dr_tool msgunfmt opt "localized questions (gettext)"
   dr_tool notify-send opt "notifications (libnotify)"
-  # upd-hm: the root-owned copy of hm (src/upd-hm, installed by deploy.sh) that runs the mirror check (opt.hm)
+  # the mirror check (opt.hm) runs upd-hm as root: it needs curl and jq, and the file itself (see "installed files")
   i=$(idx_of opt.hm)
-  if [ -e "$HM_BIN" ] || [ -L "$HM_BIN" ]; then
-    if hm_trusted; then dr_ok "$HM_BIN (mirror check)"
-    else dr_bad "$HM_BIN must be a regular executable file, owned by root and not writable by others (run ./deploy.sh)"; fi
-    if [ "$i" -ge 0 ] && [ "${V[i]}" = yes ]; then
+  if [ "$i" -ge 0 ] && [ "${V[i]}" = yes ]; then
+    if [ -e "$HM_BIN" ]; then
       dr_tool curl opt "mirror check (hm)"
       dr_tool jq opt "mirror check (hm)"
+    else
+      dr_bad "the mirror check (opt.hm) is on, but $HM_BIN is missing: every run records a warning (the service stops on it). Add src/upd-hm and run ./deploy.sh, or set opt.hm = no"
     fi
-  elif [ "$i" -ge 0 ] && [ "${V[i]}" = yes ]; then
-    dr_bad "$HM_BIN is missing, but the mirror check (opt.hm) is on: every run records a warning (the service stops on it). Add src/upd-hm and run ./deploy.sh, or set opt.hm = no"
   fi
   if [ "$aur_on" = 1 ]; then dr_tool paru opt "AUR updates"; fi
   if [ "$cok" = 1 ] && [ "${UPD_AURCK:-1}" != 0 ] && aurck_wanted; then
