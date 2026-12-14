@@ -74,7 +74,9 @@ declare -A TCUR=() TTOP=()           # cursor / scroll position remembered per t
 declare -A RWC=() OPTC=() STC=()     # caches: risk warning (by index), option lists, section titles
 declare -a SD=()                     # recommended SERVICE value of split items
 declare -a RBC=() RCC=()             # risk bar / color per level
-RULE=""; RULEW=0; RHDR_OK=0; SKIP=0; ROWS=24; COLS=80; LASTSIZE=""; KL1=""; KL2=""; TB=""
+RULE=""; RULEW=0; RHDR_OK=0; SKIP=0; ROWS=24; COLS=80; LASTSIZE=""; KL1=""; KL2=""; KL3=""; TB=""
+PANEH=13; CPT=0; COMPACT=0; WINCHED=0; NMOD=0; SAVED=0; SEARCH_Q=""; FPOS=0; DETECTED=""; IW=""; MISS=""; KG=""
+declare -a FOUND=()                  # matches of the last search: "<tab> <index>"
 
 # ====================================================================== risk
 # Every option has a risk level that depends on its VALUE: 0 safe, 1 low, 2 medium, 3 high.
@@ -137,6 +139,9 @@ keep_missing() {
   return 1
 }
 
+# do the package-check options matter here? (AUR in some mode, or chaotic-aur packages that are checked)
+ck_relevant() { [ "$F_AURM" = yes ] || [ "$F_AURS" = yes ] || { [ "$F_CHA" = yes ] && has_chaotic; }; }
+
 # risk_of IDX [VALUE] -> RISK (VALUE defaults to the service value of a split item, else the normal one)
 risk_of() {
   local i=$1 v k abi ab=yes svc=0 sci
@@ -154,6 +159,11 @@ risk_of() {
   case "$k:$v" in
     au.services:all) if [ "$svc" = 1 ]; then RISK=3; else RISK=1; fi; return 0 ;;
     au.reboot:yes)   if [ "$svc" = 1 ]; then RISK=3; else RISK=2; fi; return 0 ;;
+  esac
+  # "no" on a check is a risk only where there is something to check
+  case "$k:$v" in
+    ck.scan:no|ck.atoll:no) ck_relevant || return 0 ;;
+    ck.chaotic:no)          has_chaotic || return 0 ;;
   esac
   case "$k:$v" in
     ab.cooldown:*)
@@ -322,7 +332,8 @@ pane_risk() {
       aur.enable) note="Separate values: AUR can be on in manual runs (paru, review) and off in the service; counts only while AUR support (General) is yes" ;;
     esac
   fi
-  PANE+=("$RVL" "$RREASON" "${note:+  ${DIM}${note}${R}}")
+  item_warn "$i"
+  PANE+=("$RVL" "$RREASON" "${note:+  ${DIM}${note}${R}}" "${IW:+  ${YEL}${B}⚠${R} ${YEL}${IW}${R}}")
 }
 
 # ====================================================================== tabs: layout and rows
@@ -379,6 +390,7 @@ set_flags() {
 item_shown() {
   case "${K[$1]}" in
     au.keep)         [ "$F_SM" = yes ] ;;
+    fp.update|au.flatpak) command -v flatpak >/dev/null 2>&1 ;;
     aur.enable)      [ "$F_AM" = yes ] ;;
     hm.*)            [ "$F_HM" = yes ] ;;
     ab.enable)       [ "$F_SVC" = yes ] && [ "$F_AURS" = yes ] ;;
@@ -525,7 +537,7 @@ pane_lines() { # idx cols
   [ -n "$txt" ] || txt="No description yet. This question comes from the ${DOM[i]} translation file and is rarely seen. If you do not know what it does, leave it on \"ask\": then you decide every time it appears."
   wrap_to "$w" "$txt"
   for l in "${WL[@]:0:maxd}"; do PANE+=("  $l"); n=$((n + 1)); done
-  [ "${#WL[@]}" -gt "$maxd" ] && PANE[maxd]="${PANE[maxd]} …"
+  [ "${#WL[@]}" -gt "$maxd" ] && PANE[maxd]="${PANE[maxd]} … (i)"
   while [ "$n" -lt "$maxd" ]; do PANE+=(""); n=$((n + 1)); done
   first=${IDS[i]%%;;*}
   recv "$i"; rd=$RV
@@ -574,7 +586,8 @@ declare -A KLC=()
 # line 1 depends on the row: only the keys that work for it, with full names. Line 2 is fixed.
 build_keylines() { # [idx]
   local i=${1:-} key o k out=""
-  [ -n "$KL2" ] || KL2=" $(ky 'Tab/S-Tab') ${DIM}tab${R}  $(ky Enter) ${DIM}next${R}  $(ky w) ${DIM}save & quit${R}  $(ky q) ${DIM}quit${R}  $(ky R) ${DIM}reset all${R}  $(ky '!') ${DIM}risks only${R}"
+  [ -n "$KL2" ] || KL2=" $(ky Tab) ${DIM}tab${R}  $(ky 1-4) ${DIM}jump${R}  $(ky '[ ]') ${DIM}section${R}  $(ky /) ${DIM}find${R}  $(ky '. ,') ${DIM}match${R}  $(ky i) ${DIM}full text${R}  $(ky '?') ${DIM}panel${R}"
+  [ -n "$KL3" ] || KL3=" $(ky w) ${DIM}save${R}  $(ky x) ${DIM}save & quit${R}  $(ky 'q/Esc') ${DIM}quit${R}  $(ky d) ${DIM}diff${R}  $(ky u) ${DIM}undo${R}  $(ky R) ${DIM}reset all${R}  $(ky '!') ${DIM}risks only${R}"
   key="$i|${COL:-0}"
   if [ -n "${KLC[$key]+x}" ]; then KL1=${KLC[$key]}; return 0; fi
   if [ -z "$i" ]; then
@@ -601,8 +614,9 @@ build_keylines() { # [idx]
 
 # layout: 5 header lines (title+tabs, 2 key lines, risk line, rule) + list + rule + 12 pane lines + status = rows
 render() {
-  local vp nrows crow idx r tw line out maxw plain rest mk pv l
-  vp=$((ROWS - 19)); [ "$vp" -lt 5 ] && vp=5
+  local vp nrows crow idx r tw line out maxw plain rest mk pv l more
+  if [ "$COMPACT" = 1 ] || [ "$ROWS" -lt 28 ]; then CPT=1; PANEH=5; else CPT=0; PANEH=13; fi
+  vp=$((ROWS - 8 - PANEH)); [ "$vp" -lt 5 ] && vp=5
   nrows=${#RTYPE[@]}
   crow=${ITEMROWS[CUR]}
   if [ "$TABID" = service ]; then COL=1; else COL=0; fi
@@ -628,6 +642,7 @@ render() {
   fit "$line" "$maxw"; out=$FIT$'\e[K\n'
   fit "$KL1" "$maxw"; out+=$FIT$'\e[K\n'
   fit "$KL2" "$maxw"; out+=$FIT$'\e[K\n'
+  fit "$KL3" "$maxw"; out+=$FIT$'\e[K\n'
   if [ "$RHDR_OK" != 1 ]; then risk_header; RHDR_OK=1; fi
   fit "$RHDR" "$maxw"; out+=$FIT$'\e[K\n'
   plain="   answer      risk  ${TAB_HINT[$TABID]}"
@@ -660,9 +675,14 @@ render() {
   pane_lines "${RREF[crow]}" "$COLS"
   if [ "${K[${RREF[crow]}]}" = au.pacnew ] && [ "$COL" != 1 ]; then PANE[6]="  ${YEL}${B}ask${R} you type the answer (y + Enter), then you keep the keyboard"; PANE[7]="  ${GRN}${B}yes${R} upd answers yes, then you keep the keyboard   ${RED}${B}no${R} answers no"; PANE[8]="  Ctrl-] = back to automatic mode"; fi
   pane_risk "${RREF[crow]}"
+  if [ "$CPT" = 1 ]; then
+    more=""; [ "${#WL[@]}" -gt 2 ] && more=" … (i = full text)"
+    PANE=("${PANE[0]}" "${PANE[1]}" "${PANE[2]}$more" "$RREASON" "${PANE[-1]}")
+  fi
   for l in "${PANE[@]}"; do fit "$l" "$maxw"; out+=$FIT$'\e[K\n'; done
   line="${DIM} $((CUR + 1))/${#ITEMROWS[@]}${R}"
-  [ "$DIRTY" = 1 ] && line+="  ${YEL}${B}[modified]${R}"
+  [ "$DIRTY" = 1 ] && line+="  ${YEL}${B}[modified: ${NMOD}]${R}"
+  [ -n "$SEARCH_Q" ] && line+="  ${CYN}${B}[find: ${SEARCH_Q}, ${#FOUND[@]}]${R}"
   [ "${RONLY:-0}" = 1 ] && line+="  ${CYN}${B}[risks only]${R}"
   [ -n "$MSG" ] && line+="  ${MSG}"
   fit "$line" "$maxw"; out+=$FIT$'\e[K'
@@ -684,20 +704,32 @@ term_size() {
 key_pending() { read -t 0 2>/dev/null; }
 
 read_key() {
-  local k r r2 rc cur
+  local k r r2 rc cur idle=0 c
   KEY=""
   while :; do
-    IFS= read -rsn1 -t 0.3 k; rc=$?
+    IFS= read -rsn1 -t 1 k; rc=$?
     [ "$rc" -eq 0 ] && break
     [ "$rc" -gt 128 ] || return 1
-    # idle: redraw when the window size changed
-    cur=$(stty size 2>/dev/null)
-    if [ "$cur" != "$LASTSIZE" ]; then term_size; KEY=__resize; return 0; fi
+    # idle or interrupted: the window size is read only after SIGWINCH, and now and then as a fallback
+    idle=$((idle + 1))
+    if [ "$WINCHED" = 1 ] || [ $((idle % 5)) -eq 0 ]; then
+      WINCHED=0
+      cur=$(stty size 2>/dev/null)
+      if [ "$cur" != "$LASTSIZE" ]; then term_size; KEY=__resize; return 0; fi
+    fi
   done
   if [ "$k" = $'\e' ]; then
-    r=""; IFS= read -rsn2 -t 0.05 r || true
+    r=""; IFS= read -rsn1 -t 0.05 r || true
     k+=$r
-    case "$r" in "["[0-9]) IFS= read -rsn1 -t 0.05 r2 || true; k+=$r2 ;; esac
+    if [ "$r" = "[" ] || [ "$r" = O ]; then
+      # the whole sequence up to its final letter (arrows, Shift+arrows, mouse): nothing is left in the buffer
+      c=0
+      while [ "$c" -lt 20 ]; do
+        IFS= read -rsn1 -t 0.05 r2 || break
+        k+=$r2; c=$((c + 1))
+        case "$r2" in [A-Za-z~]) break ;; esac
+      done
+    fi
   fi
   KEY=$k
 }
@@ -738,7 +770,7 @@ set_val() { # idx value
   esac
 }
 
-tui_restore() { tput rmcup 2>/dev/null; tput cnorm 2>/dev/null; }
+tui_restore() { scr_leave; }
 
 # rebuild the rows and stay on item $1 ("i<idx>") when it is still shown (else on the first one).
 # "risks only" with nothing risky left on the tab is switched off again.
@@ -804,18 +836,18 @@ interval_cycle() {
 # save from inside the menu: leave the alternate screen so the sudo prompt is readable
 tui_save() {
   local rc
-  tput rmcup 2>/dev/null; tput cnorm 2>/dev/null
-  echo "Saving $CONF (sudo may ask for your password)..."
+  scr_leave
+  echo "Saving $CONF (sudo may ask for your password; the previous file stays as $CONF.bak)..."
   save_config; rc=$?
-  tput smcup 2>/dev/null; tput civis 2>/dev/null
+  scr_enter
+  SKIP=0
   return $rc
 }
 
 # edit a text item on the normal screen (readline, current value prefilled)
 tui_edit_text() {
-  local i=$1 new
-  tput rmcup 2>/dev/null; tput cnorm 2>/dev/null
-  local hint
+  local i=$1 new hint
+  scr_leave
   case "${K[i]}" in
     svc.every)   hint='Interval: 90s, 30m, 2h, 1d (at least 60s). Enter = accept.' ;;
     ab.cooldown) hint='Days to wait after the newest AUR commit (0-999). Enter = accept.' ;;
@@ -824,7 +856,7 @@ tui_edit_text() {
   esac
   printf '\n%s\n%s\n' "${TI[i]}" "$hint"
   IFS= read -e -r -i "${V[i]}" -p "> " new || new=${V[i]}
-  tput smcup 2>/dev/null; tput civis 2>/dev/null
+  scr_enter
   SKIP=0
   new=$(clean_list "$new")
   if [ "${K[i]}" = svc.every ] && ! valid_interval "$new"; then
@@ -861,10 +893,12 @@ declare -a SNAP_V=() SNAP_VS=()
 snap_take() { SNAP_V=("${V[@]}"); SNAP_VS=("${VS[@]}"); }
 dirty_check() {
   local i
-  DIRTY=0
+  DIRTY=0; NMOD=0
   for ((i = 0; i < ${#K[@]}; i++)); do
-    if [ "${V[i]}" != "${SNAP_V[i]-}" ] || [ "${VS[i]-}" != "${SNAP_VS[i]-}" ]; then DIRTY=1; return 0; fi
+    [ "${V[i]}" = "${SNAP_V[i]-}" ] || NMOD=$((NMOD + 1))
+    [ "${VS[i]-}" = "${SNAP_VS[i]-}" ] || NMOD=$((NMOD + 1))
   done
+  [ "$NMOD" -eq 0 ] || DIRTY=1
   return 0
 }
 
@@ -874,20 +908,29 @@ tui() {
     echo "upd --config needs a terminal" >&2; return 1
   fi
   setup_colors
-  CUR=0; TOP=0; DIRTY=0; CHG=0; MSG=""; RONLY=0; COL=0; RHDR_OK=0; RULEW=0; SKIP=0
+  CUR=0; TOP=0; DIRTY=0; NMOD=0; CHG=0; MSG=""; RONLY=0; COL=0; RHDR_OK=0; RULEW=0; SKIP=0; WINCHED=0
+  SAVED=0; SEARCH_Q=""; FOUND=(); FPOS=0; COMPACT=0; DETECTED=""
   TABID=general; TCUR=(); TTOP=()
   init_svc_item
   snap_take
+  # first config: switch on what this machine uses; it counts as a change until it is saved
+  if ! conf_exists; then detect_defaults; dirty_check; fi
   build_keylines
   term_size
   set_flags; tabs_visible
   build_rows
-  tput smcup 2>/dev/null; tput civis 2>/dev/null
+  scr_enter
   if [ "${#CONF_NEW[@]}" -gt 0 ]; then
     MSG="${YEL}${#CONF_NEW[@]} new option(s) since this file was written (defaults shown, w saves them)${R}"
   fi
+  if [ "${#CONF_UNKNOWN[@]}" -gt 0 ]; then
+    MSG="${YEL}${#CONF_UNKNOWN[@]} key(s) this upd does not know are dropped on save (kept in upd.conf.bak): ${CONF_UNKNOWN[*]}${R}"
+  fi
+  if [ -n "$DETECTED" ]; then
+    MSG="${CYN}detected here and switched on: $DETECTED (w = save)${R}"
+  fi
   trap 'tui_restore; exit 130' INT TERM
-  trap ':' WINCH
+  trap 'WINCHED=1' WINCH
 
   local idx n vp result=1 oldidx rk crow_ rv ri_ oi_ prev_rev prev_orph oflags
   while :; do
@@ -896,7 +939,7 @@ tui() {
     read_key || break
     n=${#ITEMROWS[@]}
     crow_=${ITEMROWS[CUR]}; idx=${RREF[crow_]}; rk=i$idx
-    vp=$((ROWS - 19)); [ "$vp" -lt 5 ] && vp=5
+    vp=$((ROWS - 8 - PANEH)); [ "$vp" -lt 5 ] && vp=5
     MSG=""; CHG=0
     ri_=${KIDX[pr.review]:--1}; prev_rev=; [ "$ri_" -ge 0 ] && prev_rev=${V[ri_]}
     oi_=${KIDX[au.orphans]:--1}; prev_orph=; [ "$oi_" -ge 0 ] && prev_orph="${V[oi_]}|${VS[oi_]}"
@@ -906,6 +949,13 @@ tui() {
       $'\e[B') CUR=$((CUR + 1)) ;;
       $'\e[C') cycle "$idx" 1 ;;
       $'\e[D') cycle "$idx" -1 ;;
+      $'\e[1;2A'|$'\e[a') sec_jump -1 ;;
+      $'\e[1;2B'|$'\e[b') sec_jump 1 ;;
+      '[') sec_jump -1 ;;
+      ']') sec_jump 1 ;;
+      $'\e[<64;'*) CUR=$((CUR - 3)) ;;
+      $'\e[<65;'*) CUR=$((CUR + 3)) ;;
+      $'\e[<'*) ;;
       $'\e[5~') CUR=$((CUR - vp)) ;;
       $'\e[6~') CUR=$((CUR + vp)) ;;
       $'\e[H'|$'\e[1~') CUR=0 ;;
@@ -925,6 +975,21 @@ tui() {
       W) set_val "$idx" warn ;;
       m) set_val "$idx" smart ;;
       S) set_val "$idx" stop ;;
+      i) tui_info "$idx" ;;
+      d) tui_diff ;;
+      '?') COMPACT=$((1 - COMPACT))
+           if [ "$ROWS" -lt 28 ]; then MSG="${DIM}small terminal: the panel stays compact${R}"; fi ;;
+      /) tui_find_ask "$idx" ;;
+      .) find_step 1 ;;
+      ,) find_step -1 ;;
+      u) if on_service "$idx"; then
+           if [ "${VS[idx]-}" != "${SNAP_VS[idx]-}" ]; then VS[idx]=${SNAP_VS[idx]-}; CHG=1; MSG="${GRN}back to the value from the opening of the menu${R}"
+           else MSG="${DIM}unchanged since the menu opened${R}"; fi
+         elif [ "${V[idx]}" != "${SNAP_V[idx]-}" ]; then
+           V[idx]=${SNAP_V[idx]-}; CHG=1; MSG="${GRN}back to the value from the opening of the menu${R}"
+         else
+           MSG="${DIM}unchanged since the menu opened${R}"
+         fi ;;
       r) if on_service "$idx"; then
            rv=${SD[idx]:-${D[idx]}}
            if [ "${VS[idx]}" != "$rv" ]; then VS[idx]=$rv; DIRTY=1; CHG=1; MSG="${GRN}reset to recommended: $rv${R}"; else MSG="${DIM}already the recommended value ($rv)${R}"; fi
@@ -945,13 +1010,19 @@ tui() {
         rebuild_cur "$oldidx"
         [ "$RONLY" = 1 ] && MSG="${DIM}only options that carry risk (! = all options)${R}"
         ;;
-      w) if tui_save; then result=0; break; else MSG="${RED}${B}Could not save $CONF${R}"; fi ;;
-      q)
+      w) if tui_save; then
+           SAVED=1; snap_take; dirty_check; CONF_NEW=(); CONF_UNKNOWN=()
+           MSG="${GRN}${B}saved${R}${DIM} (previous file: $CONF.bak)${R}"
+         else
+           MSG="${RED}${B}Could not save $CONF${R}"
+         fi ;;
+      x) if tui_save; then SAVED=1; break; else MSG="${RED}${B}Could not save $CONF${R}"; fi ;;
+      q|$'\e')
         if [ "$DIRTY" = 1 ]; then
           MSG="${YEL}${B}Unsaved changes - save? [y]es / [n]o / [c]ancel${R}"
           render; read_key
           case "$KEY" in
-            y|Y) if tui_save; then result=0; break; else MSG="${RED}${B}Could not save $CONF${R}"; fi ;;
+            y|Y) if tui_save; then SAVED=1; break; else MSG="${RED}${B}Could not save $CONF${R}"; fi ;;
             n|N) break ;;
             *)   MSG="" ;;
           esac
@@ -975,6 +1046,7 @@ tui() {
 
   trap - INT TERM WINCH
   tui_restore
+  [ "$SAVED" = 1 ] && result=0
   [ "$result" = 0 ] && echo "Saved: $CONF"
   return $result
 }
@@ -988,6 +1060,9 @@ list_items() {
   risk_header; echo "$RHDR"
   if [ "${#CONF_NEW[@]}" -gt 0 ]; then
     echo "${YEL}new since the config was last saved (defaults in use): ${CONF_NEW[*]}${R}"
+  fi
+  if [ "${#CONF_UNKNOWN[@]}" -gt 0 ]; then
+    echo "${YEL}keys in the config that this upd does not know (dropped on save, kept in $CONF.bak): ${CONF_UNKNOWN[*]}${R}"
   fi
   for tab in "${TAB_IDS[@]}"; do
     if [ "$tab" = service ] && [ "$F_SVC" != yes ]; then
@@ -1096,4 +1171,282 @@ restart_after_config() {
   # every run (root part, AUR check, AUR/Flatpak) reads the config again: no restart, and a restart
   # could cut a running update
   echo "Saved. The new settings apply from the next run (every run reads $CONF again)."
+}
+
+# ====================================================================== screen, pager, info, diff
+scr_enter() {
+  tput smcup 2>/dev/null; tput civis 2>/dev/null
+  [ "${UPD_CONFIG_MOUSE:-1}" = 0 ] || printf '\e[?1000h\e[?1006h'   # wheel = move the cursor (UPD_CONFIG_MOUSE=0: leave the mouse to the terminal)
+}
+scr_leave() {
+  printf '\e[?1000l\e[?1006l'
+  tput rmcup 2>/dev/null; tput cnorm 2>/dev/null
+}
+
+# text on the normal screen (pager when long), then back to the menu
+tui_page() {
+  local n
+  scr_leave
+  n=$(printf '%s\n' "$1" | wc -l)
+  if [ "$n" -ge $((ROWS - 2)) ] && command -v less >/dev/null 2>&1; then
+    printf '%s\n' "$1" | less -R
+  else
+    printf '%s\n' "$1"
+    printf '\n%s' "${DIM}any key = back to the menu${R}"
+    IFS= read -rsn1 _ || true
+  fi
+  scr_enter; SKIP=0
+}
+
+# i: the whole description, the question texts and the risk of every value
+tui_info() {
+  local i=$1 txt out
+  txt=${DE[i]}
+  [ -n "$txt" ] || txt="No description yet. This question comes from the ${DOM[i]} translation file and is rarely seen. If you do not know what it does, leave it on \"ask\": then you decide every time it appears."
+  out=$(
+    printf '%s%s%s  (%s)\n\n' "$B" "${TI[i]}" "$R" "${K[i]}"
+    wrap $((COLS - 4)) "$txt" | sed 's/^/  /'
+    printf '\n'
+    if [ "${T[i]}" = text ]; then
+      printf '  Current: %s\n' "${V[i]:-(none)}"
+    else
+      colv "$i"; recv "$i"
+      printf '  Current: %s    Recommended: %s\n' "$CV" "$RV"
+    fi
+    if [ -n "${IDS[i]}" ] && [ "${T[i]}" != opt ] && [ "${T[i]}" != text ]; then
+      printf '\n  Question text(s) this rule answers:\n'
+      printf '%s\n' "${IDS[i]//;;/$'\n'}" | sed 's/^/    "/; s/$/"/'
+    fi
+    printf '\n'
+    PANE=(); pane_risk "$i"
+    printf '%s\n' "${PANE[@]}"
+  )
+  tui_page "$out"
+}
+
+# d: what differs from the moment the menu opened
+tui_diff() {
+  local i out="" n=0
+  for ((i = 0; i < ${#K[@]}; i++)); do
+    if [ "${V[i]}" != "${SNAP_V[i]-}" ]; then
+      out+="  ${K[i]}: ${SNAP_V[i]:-(none)}  →  ${V[i]:-(none)}"$'\n'; n=$((n + 1))
+    fi
+    if [ "${VS[i]-}" != "${SNAP_VS[i]-}" ]; then
+      out+="  ${K[i]}@service: ${SNAP_VS[i]:-(none)}  →  ${VS[i]:-(none)}"$'\n'; n=$((n + 1))
+    fi
+  done
+  if [ "$n" -eq 0 ]; then MSG="${DIM}no changes since the menu opened${R}"; return 0; fi
+  tui_page "${B}Changes since the menu opened ($n), not saved yet:${R}"$'\n\n'"${out%$'\n'}"
+}
+
+# [ ] / Shift+Up / Shift+Down: first item of the next / previous section
+sec_jump() { # +1 / -1
+  local r start=${ITEMROWS[CUR]} target=-1 n cur_h=-1 prev_h=-1
+  if [ "$1" -gt 0 ]; then
+    for ((r = start + 1; r < ${#RTYPE[@]}; r++)); do
+      [ "${RTYPE[r]}" = h ] && { target=$((r + 1)); break; }
+    done
+  else
+    for ((r = 0; r <= start; r++)); do
+      [ "${RTYPE[r]}" = h ] && { prev_h=$cur_h; cur_h=$r; }
+    done
+    if [ "$cur_h" -ge 0 ] && [ $((cur_h + 1)) -lt "$start" ]; then target=$((cur_h + 1))
+    elif [ "$prev_h" -ge 0 ]; then target=$((prev_h + 1)); fi
+  fi
+  [ "$target" -ge 0 ] || return 0
+  for ((n = 0; n < ${#ITEMROWS[@]}; n++)); do
+    [ "${ITEMROWS[n]}" = "$target" ] && { CUR=$n; return 0; }
+  done
+  return 0
+}
+
+# ====================================================================== search (/)
+# every option that matches Q in its key, title or description, over all visible tabs -> FOUND ("<tab> <index>")
+find_collect() { # query
+  local q=${1,,} t r i hay save=$TABID
+  FOUND=()
+  for t in "${TABLIST[@]}"; do
+    TABID=$t; build_rows
+    for r in "${ITEMROWS[@]}"; do
+      i=${RREF[r]}
+      hay="${K[i]} ${TI[i]} ${DE[i]}"; hay=${hay,,}
+      [[ $hay == *"$q"* ]] && FOUND+=("$t $i")
+    done
+  done
+  TABID=$save; build_rows
+  return 0
+}
+
+find_goto() { # position in FOUND
+  local t i n
+  read -r t i <<<"${FOUND[$1]}"
+  tab_set "$t"
+  for ((n = 0; n < ${#ITEMROWS[@]}; n++)); do
+    [ "${RREF[${ITEMROWS[n]}]}" = "$i" ] && { CUR=$n; break; }
+  done
+  TOP=0
+}
+
+find_step() { # +1 / -1
+  local n=${#FOUND[@]}
+  if [ "$n" -eq 0 ]; then MSG="${DIM}no search yet (/ = find)${R}"; return 0; fi
+  FPOS=$(( (FPOS + $1 + n) % n ))
+  find_goto "$FPOS"
+  MSG="${DIM}match $((FPOS + 1))/$n of \"$SEARCH_Q\"${R}"
+}
+
+tui_find_ask() { # current item index
+  local idx=$1 q n p
+  scr_leave
+  printf '\nFind an option (key, title or description; empty = clear). Then . and , jump to the next / previous match.\n'
+  IFS= read -e -r -i "$SEARCH_Q" -p "/ " q || q=$SEARCH_Q
+  scr_enter; SKIP=0
+  q=$(printf '%s' "$q" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
+  if [ -z "$q" ]; then SEARCH_Q=""; FOUND=(); FPOS=0; MSG="${DIM}search cleared${R}"; return 0; fi
+  SEARCH_Q=$q
+  find_collect "$q"
+  n=${#FOUND[@]}
+  if [ "$n" -eq 0 ]; then MSG="${YEL}nothing matches \"$q\"${R}"; return 0; fi
+  FPOS=0
+  for ((p = 0; p < n; p++)); do
+    [ "${FOUND[p]}" = "$TABID $idx" ] && FPOS=$(( (p + 1) % n ))
+  done
+  find_goto "$FPOS"
+  MSG="${DIM}match $((FPOS + 1))/$n${R}"
+}
+
+# ====================================================================== conflicts and missing programs
+kget() { local i=${KIDX[$1]-}; KG=""; [ -z "$i" ] || KG=${V[i]}; return 0; }
+need_cmd() { local c; for c; do command -v "$c" >/dev/null 2>&1 || MISS+="${MISS:+ }$c"; done; return 0; }
+
+# item_warn IDX -> IW: one line about a setting that contradicts another one, or needs a program that is not here
+item_warn() {
+  local i=$1 k=${K[i]} t ab a1 a2 m=""
+  local -a w=()
+  IW=""; MISS=""
+  kget ab.enable; ab=$KG
+  case "$k" in
+    ab.enable|ab.allow|ab.vcs)
+      kget ab.allow; a1=$KG; kget ab.vcs; a2=$KG
+      if [ "$ab" = yes ] && [ -z "$a1$a2" ]; then
+        m="Auto-build is on, but both allowlists are empty: nothing will be built"
+      fi
+      if [ -z "$m" ] && [ "$k" != ab.vcs ]; then
+        read -ra w <<<"$a1"
+        for t in "${w[@]}"; do
+          case "$t" in *[*?\[]*) continue ;; *-git) m="$t is a -git package: move it to the VCS list (ab.vcs)"; break ;; esac
+        done
+      fi
+      if [ -z "$m" ] && [ "$k" != ab.allow ]; then
+        read -ra w <<<"$a2"
+        for t in "${w[@]}"; do
+          case "$t" in *[*?\[]*|*-git) continue ;; *) m="$t is not a -git package: move it to the normal allowlist (ab.allow)"; break ;; esac
+        done
+      fi ;;
+  esac
+  if [ -z "$m" ] && [ "$ab" = yes ]; then
+    case "$k" in
+      ab.enable|aur.enable|aur.master)
+        if [ "$F_AURS" != yes ]; then m="Auto-build is on, but AUR is off in the service: nothing will be built"; fi ;;
+    esac
+  fi
+  if [ -z "$m" ]; then
+    case "$k" in
+      ck.scan|ck.atoll|ck.chaotic|aur.master|aur.enable)
+        kget ck.scan; a1=$KG; kget ck.atoll; a2=$KG
+        if [ "$a1" = no ] && [ "$a2" = no ] && ck_relevant; then
+          m="Both checks (aur-scan and Atoll) are off: the package check does nothing"
+        fi ;;
+    esac
+  fi
+  case "$k" in
+    ck.scan)    kget ck.scan; [ "$KG" != yes ] || need_cmd aur-scan ;;
+    ck.atoll)   kget ck.atoll; [ "$KG" != yes ] || need_cmd curl jq git ;;
+    ab.enable)  if [ "$ab" = yes ]; then
+                  need_cmd git curl jq makepkg fakeroot unshare runuser timeout vercmp pkill pgrep nice ionice chrt
+                  kget ck.scan; [ "$KG" != yes ] || need_cmd aur-scan
+                fi ;;
+    aur.enable) [ "$F_AURM" != yes ] || need_cmd paru ;;
+    au.pacnew)  kget au.pacnew; [ "$KG" = no ] || need_cmd pacdiff ;;
+    au.cache)   kget au.cache; [ "$KG" = no ] || need_cmd paccache ;;
+    au.news)    kget au.news; [ "$KG" = skip ] || need_cmd python3 ;;
+  esac
+  [ -z "$MISS" ] || m+="${m:+  ·  }missing on this machine: $MISS"
+  IW=$m
+  return 0
+}
+
+# ====================================================================== command line: --get / --set / --diff
+# 0 = VALUE is allowed for the item (s = 1: the service column)
+cli_valid() { # idx service(0|1) value
+  local i=$1 s=$2 v=$3 o opts
+  case "${K[i]}" in
+    svc.enable)  return 1 ;;   # the real state lives in systemd, not in the file
+    svc.every)   valid_interval "$v"; return ;;
+    ab.cooldown) [[ $v =~ ^[0-9]{1,3}$ ]]; return ;;
+    au.keep)     [ -n "$v" ] && [ "$(clean_list "$v")" = "$v" ]; return ;;
+  esac
+  if [ "${T[i]}" = text ]; then [ "$(clean_list "$v")" = "$v" ]; return; fi
+  if [ "$s" = 1 ]; then opts=$(sopts_of "$i"); else opts=$(opts_of "$i"); fi
+  for o in $opts; do [ "$o" = "$v" ] && return 0; done
+  return 1
+}
+
+cli_get() { # key[@service]
+  local k=${1:-} s=0 i
+  [ -n "$k" ] || { echo "usage: upd-config --get key[@service]" >&2; return 1; }
+  if [[ $k == *@service ]]; then s=1; k=${k%@service}; fi
+  i=$(idx_of "$k")
+  [ "$i" -ge 0 ] || { echo "upd-config: unknown key: $k" >&2; return 1; }
+  if [ "$s" = 1 ]; then
+    is_split "$i" || { echo "upd-config: $k has no separate service value" >&2; return 1; }
+    printf '%s\n' "${VS[i]}"
+  else
+    printf '%s\n' "${V[i]}"
+  fi
+}
+
+cli_set() { # key=value[@service form: key@service=value] ...
+  local a k v i s oi ri po pr
+  [ $# -gt 0 ] || { echo "usage: upd-config --set key=value [key@service=value ...]" >&2; return 1; }
+  setup_colors; set_flags
+  for a in "$@"; do
+    case "$a" in *=*) ;; *) echo "upd-config: expected key=value, got: $a" >&2; return 1 ;; esac
+    k=${a%%=*}; v=${a#*=}; s=0
+    if [[ $k == *@service ]]; then s=1; k=${k%@service}; fi
+    i=$(idx_of "$k")
+    [ "$i" -ge 0 ] || { echo "upd-config: unknown key: $k" >&2; return 1; }
+    if [ "$s" = 1 ]; then
+      is_split "$i" || { echo "upd-config: $k has no separate service value" >&2; return 1; }
+      v=$(svc_norm "$k" "$v")
+    fi
+    cli_valid "$i" "$s" "$v" || { echo "upd-config: invalid value for $k: $v" >&2; return 1; }
+    oi=${KIDX[au.orphans]:--1}; ri=${KIDX[pr.review]:--1}
+    po=; [ "$oi" -ge 0 ] && po="${V[oi]}|${VS[oi]}"
+    pr=; [ "$ri" -ge 0 ] && pr=${V[ri]}
+    if [ "$s" = 1 ]; then VS[i]=$v; else V[i]=$v; fi
+    MSG=""; sync_accept "$pr"; sync_orphans "$po"
+    echo "set $k${s:+}$([ "$s" = 1 ] && echo @service)=$v"
+    [ -z "$MSG" ] || echo "  $MSG"
+  done
+  save_config || { echo "upd-config: could not save $CONF" >&2; return 1; }
+  echo "Saved: $CONF"
+}
+
+cli_diff() {
+  local i n=0 sd
+  for ((i = 0; i < ${#K[@]}; i++)); do
+    [ "${K[i]}" = svc.enable ] && continue
+    if [ "${V[i]}" != "${D[i]}" ]; then
+      printf '%s=%s   (recommended: %s)\n' "${K[i]}" "${V[i]}" "${D[i]}"; n=$((n + 1))
+    fi
+    if is_split "$i"; then
+      sd=${SD[i]:-${D[i]}}
+      if [ "${VS[i]}" != "$sd" ]; then
+        printf '%s@service=%s   (recommended: %s)\n' "${K[i]}" "${VS[i]}" "$sd"; n=$((n + 1))
+      fi
+    fi
+  done
+  [ "$n" -gt 0 ] || echo "no differences from the recommended values"
+  return 0
 }

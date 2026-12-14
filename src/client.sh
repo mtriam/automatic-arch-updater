@@ -10,6 +10,7 @@ upd --agent          what upd-agent.service runs (user): starts upd-run.service 
 upd --config         menu: choose what upd answers for every question
 upd --defaults       write the recommended defaults, no menu
 upd --list           show every question with its current setting
+upd --get KEY / --set KEY=VALUE / --diff   read, change or compare the config without the menu (see: upd-config --help)
 upd --undescribed    list questions that still have no description (should be none)
 upd --log [-s|-m] [-k] [-f] [N]  open the N-th newest run log (default 1) in a pager;
                      -s service, -m manual runs, -k kept logs (runs with problems), -f follow live
@@ -126,8 +127,10 @@ install_service() {
   # the config lives in /etc/upd (root-owned)
   load_catalog; collect_extras
   if ! conf_exists; then
+    detect_defaults
     save_config || { echo "upd: could not write $CONF" >&2; return 1; }
     echo "Created $CONF with the recommended defaults (change it with: upd --config)"
+    [ -z "$DETECTED" ] || echo "  switched on because they were found here: $DETECTED"
   fi
   load_config
   local ei; ei=$(idx_of svc.every)
@@ -701,6 +704,9 @@ upd_doctor() {
       for k in "${CONF_NEW[@]}"; do i=$(idx_of "$k"); t+="${t:+, }${TI[i]}"; done
       dr_warn "${#CONF_NEW[@]} option(s) not in the file yet (defaults in use): $t"
     fi
+    if [ "${#CONF_UNKNOWN[@]}" -gt 0 ]; then
+      dr_warn "${#CONF_UNKNOWN[@]} key(s) in the file are unknown to this upd (dropped on the next save, kept in $CONF.bak): ${CONF_UNKNOWN[*]}"
+    fi
     aur_on=$(aurck_flag aur.enable)
     i=$(idx_of ab.enable)
     if [ "$i" -ge 0 ] && [ "${V[i]}" = yes ] && [ "$aur_on" = 1 ]; then ab=1; fi
@@ -1140,7 +1146,7 @@ case "${1:-}" in
                  v=$(sed -n 's/^__version__ = "\([^"]*\)".*$/\1/p' /usr/local/bin/upd-logs 2>/dev/null | head -n 1)
                  echo "upd-logs ${v:-?}"
                  exit 0 ;;
-  -c|--config|--defaults|-l|--list|--check|--undescribed)
+  -c|--config|--defaults|-l|--list|--check|--undescribed|--get|--set|--diff)
                  [ -x "$CONFIG_BIN" ] || { echo "upd: $CONFIG_BIN is missing (run ./deploy.sh)" >&2; exit 1; }
                  exec "$CONFIG_BIN" "$@" ;;
   --log)         shift; view_log "$@"; exit $? ;;
