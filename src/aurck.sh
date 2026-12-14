@@ -81,8 +81,9 @@ if [ "${AURCK_AUR:-1}" = 0 ] && [ "${ATOLL_CHAOTIC:-1}" = 0 ] && [ $# -eq 0 ]; t
   exit 0
 fi
 
-# packages never worth checking (not in AUR by design)
-BUILTIN_IGNORE=(chaotic-mirrorlist)
+# packages never worth checking: not in AUR by design (chaotic-mirrorlist), or the updater itself (aau),
+# which comes from its own PKGBUILD and is the code root runs anyway, so the check cannot vouch for it
+BUILTIN_IGNORE=(chaotic-mirrorlist aau)
 
 # colors only on a terminal and when NO_COLOR is unset
 if { [ -t 1 ] || [ "${AURCK_COLOR:-}" = 1 ]; } && [ -z "${NO_COLOR:-}" ]; then
