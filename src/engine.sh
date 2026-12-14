@@ -1403,6 +1403,39 @@ devel_sync_pending() {
   return 0
 }
 
+# Terminal emulator for the notification buttons: UPD_TERMINAL ("foot --app-id upd") or the first one found.
+# Prints the ABSOLUTE path of the program (systemd-run does not search the caller's PATH) plus the given options.
+find_terminal() {
+  local t p
+  local -a parts=()
+  if [ -n "${UPD_TERMINAL:-}" ]; then
+    read -ra parts <<<"$UPD_TERMINAL"
+    p=$(command -v "${parts[0]}" 2>/dev/null) || return 1
+    printf '%s' "$p"
+    [ "${#parts[@]}" -le 1 ] || printf ' %s' "${parts[@]:1}"
+    return 0
+  fi
+  for t in foot kitty alacritty wezterm konsole gnome-terminal xterm; do
+    p=$(command -v "$t" 2>/dev/null) && { printf '%s' "$p"; return 0; }
+  done
+  return 1
+}
+
+# "terminal [options]" command... -> TERM_ARGV (every emulator wants the command in its own way)
+term_argv() {
+  local t=$1 b
+  local -a tparts=()
+  shift
+  read -ra tparts <<<"$t"
+  b=${tparts[0]##*/}
+  case "$b" in
+    kitty)          TERM_ARGV=("${tparts[@]}" "$@") ;;
+    wezterm)        TERM_ARGV=("${tparts[@]}" start -- "$@") ;;
+    gnome-terminal) TERM_ARGV=("${tparts[@]}" -- "$@") ;;
+    *)              TERM_ARGV=("${tparts[@]}" -e "$@") ;;
+  esac
+}
+
 # ---- safety around the pacman transaction
 # commit.flag exists while a pacman transaction runs (written by pm_run): the expect part then does not take an
 # unfinished last line for a question and waits much longer before it calls the run silent (a hook, DKMS or

@@ -16,6 +16,7 @@ upd --log [-s|-m] [-k] [-f] [N]  open the N-th newest run log (default 1) in a p
 upd --history [-q] [N]   one line per run (last 30); -q hides runs where nothing happened
 upd --warnings [-a] [N]  short log: last warnings/errors/stops, repeats merged (-a = every one)
 upd --refused [N]    what the AUR auto-build refused and why (each refusal also sends its own critical notification)
+upd --notify-test    send a test notification with the buttons (show logs, run update)
 upd --doctor         check the installation: files, programs, config, service, last runs (alias: --status)
 upd --plan [--manual]  what a run would do now: updates, AUR check, where it would stop; installs nothing
 upd --rollback [-n] [N]  undo the N-th newest pacman transaction from the package cache (-n = only show the plan)
@@ -53,6 +54,10 @@ AUR off: "AUR support" = no (General tab of upd --config) switches AUR off compl
 Notify:  UPD_NOTIFY=1 (default) tells about updates, notices, stops and errors; =all also "up to
          date"; =0 off. An identical notice is repeated at most every UPD_NOTIFY_REPEAT seconds
          (86400). notify-send goes to the session bus of the user (UPD_AUR_USER / SUDO_USER).
+         Buttons (when the notification daemon supports actions): "Show logs" (upd-logs) on every report,
+         "Run update" (upd in a terminal) only when something waits for you. Terminal: the first of foot, kitty,
+         alacritty, wezterm, konsole, gnome-terminal, xterm, or UPD_TERMINAL="foot --app-id upd".
+         UPD_NOTIFY_ACTIONS=0 = no buttons; upd --notify-test sends a test notification.
 Security: the service runs as root, so: the config lives in /etc/upd, root-owned (the service refuses it
          otherwise; saving it asks for sudo); PGP key import, HoldPkg, IgnorePkg, corrupt-file delete stop it unless YOU set yes/no in the config; unknown
          questions not in the config always stop it; root ignores the caller's PATH;
@@ -310,6 +315,79 @@ upd_line() { # count names what
   fi
 }
 
+# Does the notification daemon on the user's session bus offer buttons (actions)? 0 = yes.
+# Buttons need a normal user (the agent), libnotify with --action and gdbus to ask the daemon.
+notify_has_actions() {
+  local caps
+  [ "$(id -u)" != 0 ] || return 1
+  [ "${UPD_NOTIFY_ACTIONS:-1}" != 0 ] || return 1
+  command -v gdbus >/dev/null 2>&1 && command -v notify-send >/dev/null 2>&1 || return 1
+  caps=$(notify-send --help 2>&1)
+  grep -q -- '--action' <<<"$caps" || return 1
+  [ -S "/run/user/$RUID/bus" ] || return 1
+  caps=$(timeout 5 gdbus call --session --dest org.freedesktop.Notifications \
+    --object-path /org/freedesktop/Notifications --method org.freedesktop.Notifications.GetCapabilities \
+    2>/dev/null </dev/null) || return 1
+  case "$caps" in *"'actions'"*) return 0 ;; esac
+  return 1
+}
+
+# The graphical session of the user (the agent service does not have it) -> GUI_ENV (NAME=value ...)
+gui_env() {
+  local v s
+  GUI_ENV=()
+  while IFS= read -r v; do
+    case "$v" in WAYLAND_DISPLAY=*|DISPLAY=*|XDG_SESSION_TYPE=*|XAUTHORITY=*) GUI_ENV+=("$v") ;; esac
+  done < <(systemctl --user show-environment 2>/dev/null)
+  case " ${GUI_ENV[*]-} " in
+    *" WAYLAND_DISPLAY="*) ;;
+    *) for s in "/run/user/$RUID"/wayland-[0-9]*; do
+         [ -S "$s" ] && { GUI_ENV+=("WAYLAND_DISPLAY=${s##*/}"); break; }
+       done ;;
+  esac
+  return 0
+}
+
+# Run a command in a terminal window. It is started by the USER manager (systemd-run --user), not as a child of
+# the agent: the agent unit has NoNewPrivileges=yes, which would break sudo inside the window.
+launch_gui() { # command...
+  local term e
+  local -a sargs=()
+  term=$(find_terminal) || { printf '%s upd --agent: no terminal emulator found (set UPD_TERMINAL)\n' "$(date '+%F %T')"; return 1; }
+  term_argv "$term" "$@"
+  gui_env
+  for e in "${GUI_ENV[@]}"; do sargs+=(-E "$e"); done
+  systemd-run --user --collect --quiet --description="upd: notification button" "${sargs[@]}" -- "${TERM_ARGV[@]}" \
+    || printf '%s upd --agent: could not start %s\n' "$(date '+%F %T')" "$term"
+  return 0
+}
+
+# Shows a notification with buttons and WAITS for the answer, so it runs in the background (notify-send
+# prints the name of the pressed button; closing the notification prints nothing). The wait is limited (12 h).
+notify_wait_action() { # notify-send options, -A buttons, -- title body
+  local out c w=${UPD_NOTIFY_WAIT:-43200}
+  [[ $w =~ ^[0-9]+$ ]] || w=43200
+  out=$(timeout "$w" notify-send "$@" 2>/dev/null </dev/null)
+  c=$(printf '%s\n' "$out" | head -n 1 | tr -cd 'a-z')
+  case "$c" in
+    logs)   launch_gui /usr/local/bin/upd-logs ;;
+    update) launch_gui bash -c '"$1"; printf "\n"; read -r -p "upd finished: Enter closes this window " _' _ "$INSTALL_BIN" ;;
+  esac
+  return 0
+}
+
+# upd --notify-test: a test notification with the same buttons as a real report
+notify_test() {
+  local -a nargs=(-u normal -a upd -i dialog-information) aa=(-A "logs=Show logs" -A "update=Run update")
+  if ! notify_has_actions; then
+    echo "upd: no buttons here (daemon without actions, no gdbus, old libnotify, or UPD_NOTIFY_ACTIONS=0): notifications stay plain"
+    notify_send "${nargs[@]}" -- "upd: test" "A plain notification: no buttons available."
+    return 0
+  fi
+  echo "upd: test notification sent: press a button (waits up to 5 min)"
+  UPD_NOTIFY_WAIT=300 notify_wait_action "${nargs[@]}" "${aa[@]}" -- "upd: test" "Buttons: Show logs, Run update"
+}
+
 # after a --auto run: build the message from the status file and send it
 auto_notify() {
   local rc=$1 mode=${UPD_NOTIFY:-1} urg=normal title body="" v w stop upd=0 now key lh="" le=0 f
@@ -373,12 +451,21 @@ auto_notify() {
     *) ico=dialog-error ;;
   esac
   [ -n "${UPD_NOTIFY_ICON:-}" ] && ico=$UPD_NOTIFY_ICON
-  local sent=0 etitle ebody
+  local sent=0 etitle ebody k a need=0
+  local -a nargs=(-u "$urg" -a upd) acts=() aa=()
   etitle=$(esc_markup "$title"); ebody=$(esc_markup "$body")
-  if [ "${UPD_NOTIFY_ICONS:-1}" = 0 ]; then
-    notify_send -u "$urg" -a upd -- "$etitle" "$ebody" && sent=1
+  [ "${UPD_NOTIFY_ICONS:-1}" = 0 ] || nargs+=(-i "$ico")
+  # buttons: the logs on every report; a manual run only when something waits for you
+  [ "$rc" = 3 ] && need=1
+  for k in aur_pending orphans pacnew; do [ -n "$(st_get "$k")" ] && need=1; done
+  [ "$title" = "upd: up to date" ] || acts+=("logs=Show logs")
+  [ "$need" = 0 ] || acts+=("update=Run update")
+  if [ "${#acts[@]}" -gt 0 ] && notify_has_actions; then
+    for a in "${acts[@]}"; do aa+=(-A "$a"); done
+    notify_wait_action "${nargs[@]}" "${aa[@]}" -- "$etitle" "$ebody" &
+    sent=1
   else
-    notify_send -u "$urg" -a upd -i "$ico" -- "$etitle" "$ebody" && sent=1
+    notify_send "${nargs[@]}" -- "$etitle" "$ebody" && sent=1
   fi
   # remember the notice only once it was really delivered (else it is retried next round)
   if [ "$sent" = 1 ] && [ "$upd" = 0 ]; then printf '%s %s\n' "$key" "$now" > "$f"; fi
@@ -1060,6 +1147,7 @@ case "${1:-}" in
   --history)     shift; show_history "$@"; exit $? ;;
   --warnings)    shift; show_warnings "$@"; exit $? ;;
   --refused)     shift; show_refused "$@"; exit $? ;;
+  --notify-test) notify_test; exit $? ;;
   --doctor|--status) upd_doctor; exit $? ;;
   --plan)        shift; upd_plan "$@"; exit $? ;;
   --rollback)    shift; upd_rollback "$@"; exit $? ;;

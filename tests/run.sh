@@ -265,6 +265,7 @@ source tests/collect.sh
 source tests/hm.sh
 source tests/vcs.sh
 source tests/devel.sh
+source tests/terminal.sh
 
 # ---------------------------------------------------------------- ab_seen (the cooldown counts from the first sighting)
 AB_STATE="$TMPD/state"
