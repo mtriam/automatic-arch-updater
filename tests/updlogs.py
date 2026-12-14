@@ -209,4 +209,20 @@ eq("undoable: yes", True, m.undoable(it_u))
 eq("left_segments: the undo mark", (m.UNDO, "ok"), m.left_segments(it_u)[4])
 eq("left_segments: no mark without a transaction", (" ", "ok"), m.left_segments(it_)[4])
 
+# ---- rollback_kind: installs / removals, exact restore, partial-upgrade risk
+tx_k = m.Tx(t0, "pacman -Syu")
+tx_k.pk, tx_k.done, tx_k.rbn, tx_k.rb = [("=", "foo", "1 -> 2")], True, 1, (True, [])
+eq("rollback_kind: upgrade of the newest transaction = exact", "exact", m.rollback_kind(tx_k))
+tx_k.rbn = 3
+eq("rollback_kind: upgrade with later transactions = partial", "partial", m.rollback_kind(tx_k))
+tx_k.rb = (False, ["foo 1"])
+eq("rollback_kind: not possible = no kind", "", m.rollback_kind(tx_k))
+tx_k.rb = None
+eq("rollback_kind: nothing to undo = no kind", "", m.rollback_kind(tx_k))
+eq("rollback_kind: an install is plain", "plain", m.rollback_kind(tx_i))
+tx_n.rb = (True, [])
+eq("rollback_kind: a plain reinstall is plain", "plain", m.rollback_kind(tx_n))
+tx_r.rb, tx_r.rbn = (True, []), 5
+eq("rollback_kind: a removal is plain even when it is old", "plain", m.rollback_kind(tx_r))
+
 sys.exit(1 if fails else 0)

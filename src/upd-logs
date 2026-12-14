@@ -129,6 +129,7 @@ class Tx:
         self.failed = False
         self.rbn = 0        # number for upd --rollback N (1 = newest completed transaction), 0 = none
         self.rb = None      # rollback_check(): None = nothing to undo, else (possible, missing)
+        self.rbk = ""       # rollback_kind(): "" / plain / exact / partial
 
     def counts(self):
         return (sum(1 for p in self.pk if p[0] == "+"),
@@ -267,6 +268,21 @@ def rollback_check(tx, cache, repo):
         else:
             acts += 1
     return (not miss, miss) if acts else None
+
+
+def rollback_kind(tx):
+    """How an undo relates to a partial upgrade (call after tx.rb is set):
+    ""      nothing to undo, or not possible: no kind
+    plain   only installs / removals: no version goes back
+    exact   versions go back, but nothing changed packages after this transaction:
+            the system returns to a state it really had
+    partial versions go back while later transactions changed packages:
+            the result can be a mix of versions that never ran together"""
+    if tx.rb is None or not tx.rb[0]:
+        return ""
+    if not any(op == "=" and " -> " in v for op, _, v in tx.pk):
+        return "plain"
+    return "exact" if tx.rbn == 1 else "partial"
 
 
 # ------------------------------------------------------------------ upd runs
@@ -467,6 +483,7 @@ class Data:
             repo = repo_names() if any(p[0] == "-" for t in txs for p in t.pk) else set()
             for t in txs:
                 t.rb = rollback_check(t, cache, repo)
+                t.rbk = rollback_kind(t)
         self.items = build_items(txs, runs)
         self.collapsed = collapse(self.items)
         # a year in the date only when the list reaches into another year (one format for the whole
