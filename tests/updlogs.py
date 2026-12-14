@@ -139,4 +139,47 @@ eq("list_layout: one short entry", (3, 33), m.list_layout([it_], 200))
 eq("list_layout: empty list", (3, 30), m.list_layout([], 100))
 eq("list_layout: capped at half of the screen (but not below the minimum)", 30, m.list_layout([it_], 40)[1])
 
+# ---- names, flags, identity
+eq("mode_name", ("upd", "service", "agent"), (m.mode_name("manual"), m.mode_name("service"), m.mode_name("agent")))
+eq("run_flag failed", ("failed", "err"), m.run_flag([run(rc=1)]))
+eq("run_flag needs you", ("needs you", "stop"), m.run_flag([run(rc=3)]))
+eq("run_flag warnings", ("warnings", "warn"), m.run_flag([run(warn=2)]))
+eq("run_flag fine", None, m.run_flag([run(repo=1)]))
+txf = m.Tx(t0, "pacman -Syu")
+txf.pk = [("=", "foo", "1 -> 2")]
+txf.done = True
+ti = m.build_items([txf], [run(rc=1, start=t0 - 5 * s, ts=t0 + 20 * s)])[0]
+eq("left_segments: a failed upd run is shown next to its transaction",
+   [(" · ", "dim"), ("failed", "err")], m.left_segments(ti)[-2:])
+eq("ident of a transaction", ("tx", t0), m.ident(ti))
+
+# ---- repeats collapse into one entry (the newest); different results stay apart
+reps = [run(rc=1, start=t0 + 3600 * n * s, ts=t0 + 3600 * n * s + 30 * s) for n in (0, 1, 2)]
+reps.append(run(rc=3, start=t0 + 3 * 3600 * s, ts=t0 + 3 * 3600 * s + 30 * s))
+ritems = m.build_items([], reps)
+eq("build_items: four entries before collapsing", 4, len(ritems))
+rcol = m.collapse(ritems)
+eq("collapse: needs-you stays, the three failed ones merge", [(3, 1), (4, 3)], [(i.sev, i.count) for i in rcol])
+eq("collapse: the originals are untouched", [1, 1, 1, 1], [i.count for i in ritems])
+eq("collapse: the representative is the newest", ritems[1].ts, rcol[1].ts)
+eq("collapse: the merged ones are kept", 2, len(rcol[1].older))
+eq("ident of a run entry", ("run", "x"), m.ident(ritems[0]))
+eq("left_segments: repeat count", (" \u00d73", "dim"), m.left_segments(rcol[1])[-1])
+
+# ---- visible: collapsing, source filter, search
+dv = NS(items=ritems, collapsed=rcol)
+eq("visible: collapsed", 2, len(m.visible(dv, 0, "", 0, True)))
+eq("visible: every entry", 4, len(m.visible(dv, 0, "", 0, False)))
+eq("visible: source filter (service / upd)", (4, 0),
+   (len(m.visible(dv, 0, "", 1, False)), len(m.visible(dv, 0, "", 2, False))))
+rq = run(rc=3, start=t0, ts=t0 + 30 * s)
+rq.stop = "waiting for foo"
+qi = m.build_items([], [rq])
+dq = NS(items=qi, collapsed=qi, run_log=lambda r: ("ok", ["Error: Boom here"]))
+eq("search: the stop reason", 1, len(m.visible(dq, 0, "FOO", 0, False)))
+eq("search: the log text", 1, len(m.visible(dq, 0, "boom", 0, False)))
+eq("search: no match", 0, len(m.visible(dq, 0, "zzz", 0, False)))
+eq("search: a query turns collapsing off", 4, len(m.visible(NS(items=ritems, collapsed=rcol,
+   run_log=lambda r: ("ok", ["e"])), 0, "e", 0, True)))
+
 sys.exit(1 if fails else 0)

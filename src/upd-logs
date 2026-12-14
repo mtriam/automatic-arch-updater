@@ -12,14 +12,24 @@ Left  : one entry per pacman transaction (or per upd run that changed nothing in
 Right : packages of the transaction, pacman warnings, then the log of the upd run(s) that did it
 
 Keys  : Up/Down change the entry, Shift+Up/Down (or K/J) jump 10 entries,
-        Left/Right scroll the right pane,
-        PgUp/PgDn/Home/End scroll the right pane faster,
-        [ ] previous/next warning, f filter, v versions, s scriptlets, / search package,
-        r reload, q quit
+        Left/Right scroll the right pane, Shift+Left/Right (or H/L) scroll it 10 lines,
+        PgUp/PgDn/Home/End scroll the right pane faster, the mouse wheel scrolls
+        (over the list it moves the entry),
+        [ ] previous/next warning, f filter (all / changes / problems),
+        m source (all / service / upd), c collapse repeated entries (xN),
+        v versions, s scriptlets, / search (package, pacman notes, log text),
+        r reload (keeps the selected entry), ? show / hide the legend
+        (shown at start on terminals of 30+ rows and 80+ columns), q quit
+        While an upd run is still going the data is reloaded every 5 seconds.
 Other : upd-logs --dump [N]  print the N newest entries as plain text (no TUI)
+        upd-logs --days N    only the last N days (default 90)
+        upd-logs --all       start with every entry (default filter: changes)
+        upd-logs --no-color  --dump without colors
+        upd-logs --no-mouse  do not grab the mouse (the terminal keeps its text selection)
         upd-logs --version
         upd-logs --help
 """
+import copy
 import curses
 import datetime as dt
 import locale
@@ -309,7 +319,8 @@ def run_sev(r):
 
 
 class Item:
-    pass
+    count = 1     # how many identical entries collapse() merged into this one
+    older = ()    # the merged older entries
 
 
 RUN_GAP = dt.timedelta(seconds=20)
@@ -362,6 +373,7 @@ def build_items(txs, runs):
 
 class Data:
     def __init__(self, days):
+        global DATE_FMT
         self.errs = []
         self.logs = {}
         cutoff = dt.datetime.now() - dt.timedelta(days=days)
@@ -373,6 +385,11 @@ class Data:
         txs = [t for t in txs if t.ts >= cutoff]
         runs = [r for r in runs if r.ts >= cutoff]
         self.items = build_items(txs, runs)
+        self.collapsed = collapse(self.items)
+        # a year in the date only when the list reaches into another year (one format for the whole
+        # list, so the columns stay aligned)
+        years = {i.ts.year for i in self.items} | {dt.datetime.now().year}
+        DATE_FMT = "%y-%m-%d %H:%M" if len(years) > 1 else "%m-%d %H:%M"
 
     def run_log(self, r):
         key = (r.dir, r.lg)
@@ -389,7 +406,72 @@ class Data:
         return self.logs[key]
 
 
+def ident(it):
+    """stable identity of an entry across reloads (a running run changes its timestamp every time)"""
+    if it.tx:
+        return ("tx", it.tx.ts)
+    return ("run", it.runs[0].lg if it.runs else None)
+
+
+def mode_name(mode):
+    return "upd" if mode == "manual" else mode
+
+
+def sig_of(it):
+    """what makes two entries 'the same result' (None = never merged)"""
+    if it.tx or not it.runs:
+        return None
+    if any(getattr(r, "running", False) or getattr(r, "unfinished", False) for r in it.runs):
+        return None
+    return (tag_of(it), run_info(it.runs), it.sev, tuple(sorted(r.stop for r in it.runs)),
+            tuple(r.rc for r in it.runs), sum(r.warn for r in it.runs))
+
+
+def collapse(items):
+    """consecutive entries without a transaction and with the same result -> one entry (the newest) with .count / .older"""
+    out, last = [], None
+    for it in items:
+        sig = sig_of(it)
+        if sig is not None and last is not None and sig == last[0]:
+            last[1].count += 1
+            last[1].older.append(it)
+            continue
+        rep = copy.copy(it)
+        rep.count, rep.older = 1, []
+        out.append(rep)
+        last = (sig, rep) if sig is not None else None
+    return out
+
+
+def _match(it, q, data):
+    if any(q in n for n in it.names):
+        return True
+    if it.tx:
+        if q in it.tx.cmd.lower():
+            return True
+        if any(q in t.lower() for _, t in it.tx.notes) or any(q in ln.lower() for ln in it.tx.script):
+            return True
+    for r in it.runs:
+        if q in r.stop.lower():
+            return True
+        kind, lines = data.run_log(r)
+        if kind == "ok" and any(q in ln.lower() for ln in lines):
+            return True
+    return False
+
+
+def item_matches(it, q, data):
+    """q (lower case) in a package name, pacman note, scriptlet line, stop reason or run log; the answer is cached"""
+    mc = it.__dict__.setdefault("mc", {})
+    if q not in mc:
+        mc[q] = _match(it, q, data)
+    return mc[q]
+
+
 # ------------------------------------------------------------------ rendering (shared by TUI and --dump)
+SYMS = {4: "✘", 3: "■", 2: "!", 1: "●", 0: "·"}
+
+
 def run_info(runs):
     if any(getattr(r, "running", False) for r in runs):
         return "running...", "warn"
@@ -405,7 +487,23 @@ def run_info(runs):
     return "no change", "dim"
 
 
+def run_flag(runs):
+    """short note about the upd run(s) next to a pacman transaction; None = they went fine"""
+    if any(getattr(r, "running", False) for r in runs):
+        return "running...", "warn"
+    if any(getattr(r, "unfinished", False) for r in runs):
+        return "unfinished", "warn"
+    if any(r.rc not in (0, 2, 3) for r in runs):
+        return "failed", "err"
+    if any(r.rc == 3 for r in runs):
+        return "needs you", "stop"
+    if any(r.rc == 2 or r.warn > 0 for r in runs):
+        return "warnings", "warn"
+    return None
+
+
 MODE_W = 7
+DATE_FMT = "%m-%d %H:%M"   # Data() switches it to a format with the year when the list reaches into another year
 
 
 def tag_of(it):
@@ -417,22 +515,13 @@ def tag_of(it):
 
 
 def left_text(it, mw=MODE_W):
-    sym = {4: "✘", 3: "■", 2: "!", 1: "●", 0: "·"}[it.sev]
-    when = it.ts.strftime("%m-%d %H:%M")
-    if it.tx:
-        a, u, d = it.tx.counts()
-        info = "=%d +%d -%d" % (u, a, d)
-        if it.tx.failed:
-            info += " FAILED"
-    else:
-        info = run_info(it.runs)[0]
-    return sym, "%s  %-*s  %s" % (when, mw, tag_of(it), info)
+    return SYMS[it.sev], "".join(t for t, _ in left_segments(it, mw))
 
 
 def left_segments(it, mw=MODE_W):
-    """list entry as (text, style) pieces: date, mode column, then =N yellow, +N green, -N red"""
+    """list entry as (text, style) pieces: date, mode column, then =N yellow, +N green, -N red, a note, xN"""
     tag = tag_of(it)
-    segs = [(it.ts.strftime("%m-%d %H:%M"), "norm" if it.sev else "dim"), ("  ", "norm"),
+    segs = [(it.ts.strftime(DATE_FMT), "norm" if it.sev else "dim"), ("  ", "norm"),
             ("%-*s" % (mw, tag), "sep" if tag else "norm"), ("  ", "norm")]
     if it.tx:
         a, u, d = it.tx.counts()
@@ -441,8 +530,14 @@ def left_segments(it, mw=MODE_W):
                  ("-%d" % d, "p-" if d else "dim")]
         if it.tx.failed:
             segs.append((" FAILED", "err"))
+        else:
+            fl = run_flag(it.runs)
+            if fl:
+                segs += [(" · ", "dim"), fl]
     else:
         segs.append(run_info(it.runs))
+    if getattr(it, "count", 1) > 1:
+        segs.append((" ×%d" % it.count, "dim"))
     return segs
 
 
@@ -499,25 +594,32 @@ def build_doc(it, width, data, ver=True, script=False):
                 out.append(("", "norm"))
                 add("(%d warning/error line(s) in scriptlets: press s)" % n, "warn")
     else:
-        modes = "+".join(dict.fromkeys(x.mode for x in it.runs))
-        add("%s   upd run (%s)" % (it.ts.strftime("%Y-%m-%d %H:%M:%S"), modes), "head")
+        names = "+".join(dict.fromkeys(mode_name(x.mode) for x in it.runs))
+        add("%s   run: %s" % (it.ts.strftime("%Y-%m-%d %H:%M:%S"), names), "head")
         if any(x.repo for x in it.runs):
             add("no matching transaction in pacman.log (older than the log, or rotated?)", "dim")
+        if getattr(it, "count", 1) > 1:
+            times = [x.ts.strftime(DATE_FMT) for x in [it] + list(it.older)]
+            add("repeated ×%d with the same result (c = show every entry):" % it.count, "warn")
+            more = " … (+%d more)" % (len(times) - 12) if len(times) > 12 else ""
+            add(", ".join(times[:12]) + more, "dim")
 
     for r in it.runs:
         out.append(("", "norm"))
         sev = run_sev(r)
+        name = mode_name(r.mode)
         if getattr(r, "running", False):
-            add("── upd %s · RUNNING since %s (the history line is written at the end of the run) ──"
-                % (r.mode, r.start.strftime("%H:%M:%S")), "warn")
+            add("── %s · RUNNING since %s (the history line is written at the end of the run) ──"
+                % (name, r.start.strftime("%H:%M:%S")), "warn")
         elif getattr(r, "unfinished", False):
-            add("── upd %s · NOT FINISHED (killed?) · %s → last output %s ──"
-                % (r.mode, r.start.strftime("%H:%M:%S"), r.ts.strftime("%H:%M:%S")), "warn")
+            add("── %s · NOT FINISHED (killed?) · %s → last output %s ──"
+                % (name, r.start.strftime("%H:%M:%S"), r.ts.strftime("%H:%M:%S")), "warn")
         else:
-            add("── upd %s · exit %d · %s → %s ──" % (r.mode, r.rc, r.start.strftime("%H:%M:%S"),
-                                                      r.ts.strftime("%H:%M:%S")),
+            add("── %s · exit %d · %s → %s ──" % (name, r.rc, r.start.strftime("%H:%M:%S"),
+                                                  r.ts.strftime("%H:%M:%S")),
                 {4: "err", 3: "stop", 2: "warn"}.get(sev, "sep"))
             add("repo %d · aur %d · flatpak %d · warnings %d" % (r.repo, r.aur, r.fp, r.warn), "dim")
+        add("log: " + os.path.join(r.dir, r.lg), "dim")
         if r.stop:
             add("stopped: " + r.stop, "stop")
         kind, lines = data.run_log(r)
@@ -537,7 +639,7 @@ ANSI_STYLE = {"err": "1;31", "warn": "33", "stop": "1;35", "add": "32", "sep": "
 
 
 def do_dump(data, n, filt, color):
-    items = [i for i in visible(data.items, filt, "")][:n]
+    items = visible(data, filt, "")[:n]
     for e in data.errs:
         print("! " + e, file=sys.stderr)
     for it in items:
@@ -584,14 +686,22 @@ def init_styles():
 SEV_STYLE = {4: "err", 3: "stop", 2: "warn", 1: "gray", 0: "dim"}
 
 
-def visible(items, filt, query):
+SRC = ["all", "service", "upd"]
+SRC_TAGS = [None, ("service", "mixed"), ("upd", "mixed")]
+
+
+def visible(data, filt, query, src=0, coll=False):
+    q = query.strip().lower()
+    base = data.collapsed if coll and not q else data.items
     out = []
-    for it in items:
+    for it in base:
         if filt == 1 and it.sev == 0:
             continue
         if filt == 2 and it.sev < 2:
             continue
-        if query and not any(query in n for n in it.names):
+        if src and tag_of(it) not in SRC_TAGS[src]:
+            continue
+        if q and not item_matches(it, q, data):
             continue
         out.append(it)
     return out
@@ -606,15 +716,25 @@ def put(win, y, x, text, attr, maxlen):
         pass
 
 
-HEAD = 5   # title, two lines of keys, legend, rule
-JUMP = 10
-# Shift+Up / Shift+Down (terminfo kri / kind); K / J as a fallback for terminals that send something else
+JUMP = 10          # entries per Shift+Up / Shift+Down
+SCROLL = 10        # lines per Shift+Left / Shift+Right
+WHEEL = 3          # lines (or entries) per notch of the mouse wheel
+REFRESH_MS = 5000  # reload interval while an upd run is still going
+LEGEND_ROWS, LEGEND_COLS = 30, 80   # the legend starts shown on a terminal at least this big
+# Shift+arrows (terminfo kri / kind / kLFT / kRIT); the letters are a fallback for terminals that send something else
 KEYS_JUMP_UP = {curses.KEY_SR, ord("K")}
 KEYS_JUMP_DOWN = {curses.KEY_SF, ord("J")}
 KEYS_JUMP = KEYS_JUMP_UP | KEYS_JUMP_DOWN
-HINTS1 = [("↑ ↓", "entry"), ("S-↑ S-↓", "jump 10"), ("← →", "scroll"), ("PgUp PgDn", "page"), ("Home End", "top / bottom")]
-HINTS2 = [("[ ]", "warnings"), ("f", "filter"), ("v", "versions"), ("s", "scriptlets"),
-          ("/", "search"), ("r", "reload"), ("q", "quit")]
+KEYS_SCROLL_UP = {curses.KEY_SLEFT, ord("H")}
+KEYS_SCROLL_DOWN = {curses.KEY_SRIGHT, ord("L")}
+KEYS_SCROLL = KEYS_SCROLL_UP | KEYS_SCROLL_DOWN
+BTN_UP = curses.BUTTON4_PRESSED
+BTN_DOWN = getattr(curses, "BUTTON5_PRESSED", 0)
+HINTS = [
+    [("↑ ↓", "entry"), ("S-↑ S-↓", "jump 10"), ("f", "filter"), ("m", "source"), ("c", "collapse"), ("/", "search")],
+    [("← →", "scroll"), ("S-← S-→", "scroll 10"), ("PgUp PgDn", "page"), ("Home End", "top / bottom")],
+    [("[ ]", "warnings"), ("v", "versions"), ("s", "scriptlets"), ("r", "reload"), ("?", "legend"), ("q", "quit")],
+]
 
 
 def put_segs(win, y, x, segs, limit):
@@ -642,25 +762,53 @@ def legend_line(win, y, w):
     put_segs(win, y, 0, segs, w - 1)
 
 
-def ui(stdscr, data, filt):
+def ui(stdscr, data, filt, mouse=True):
     curses.curs_set(0)
     stdscr.keypad(True)
     init_styles()
-    st = {"sel": 0, "ltop": 0, "top": 0, "anchor": 0, "filt": filt, "query": "", "ver": True, "script": False}
+    if mouse:
+        try:
+            curses.mousemask(curses.ALL_MOUSE_EVENTS)
+        except curses.error:
+            pass
+    st = {"sel": 0, "ltop": 0, "top": 0, "anchor": 0, "filt": filt, "query": "", "ver": True,
+          "script": False, "src": 0, "coll": True, "legend": None, "gen": 0}
     doc, dkey = [], None
     msg = data.errs[0] if data.errs else ""
+
+    def view():
+        return visible(data, st["filt"], st["query"], st["src"], st["coll"])
+
+    def reselect(keep):
+        if keep is None:
+            return
+        for n, it_ in enumerate(view()):
+            if ident(it_) == keep:
+                st["sel"] = n
+                return
+
+    def reload():
+        nonlocal data
+        v_ = view()
+        keep = ident(v_[st["sel"]]) if 0 <= st["sel"] < len(v_) else None
+        data = Data(DAYS)
+        st["gen"] += 1
+        reselect(keep)
 
     while True:
         h, w = stdscr.getmaxyx()
         stdscr.erase()
-        if h < 10 or w < 60:
-            put(stdscr, 0, 0, "terminal too small (need 60x10), q = quit", 0, w - 1)
+        if h < 12 or w < 60:
+            put(stdscr, 0, 0, "terminal too small (need 60x12), q = quit", 0, w - 1)
+            stdscr.timeout(-1)
             k = stdscr.getch()
             if k in (ord("q"), 27):
                 return
             continue
-        rows = h - HEAD - 2
-        vis = visible(data.items, st["filt"], st["query"])
+        legend = st["legend"] if st["legend"] is not None else (h >= LEGEND_ROWS and w >= LEGEND_COLS)
+        head = 6 if legend else 5
+        rows = h - head - 2
+        vis = view()
         mw, lw = list_layout(vis, w)
         rw = w - lw - 2
         st["sel"] = max(0, min(st["sel"], len(vis) - 1))
@@ -670,12 +818,12 @@ def ui(stdscr, data, filt):
             st["ltop"] = st["sel"] - rows + 1
 
         cur = vis[st["sel"]] if vis else None
-        key = (id(cur), rw, st["ver"], st["script"], len(data.items))
+        key = (ident(cur) if cur else None, rw, st["ver"], st["script"], st["gen"], getattr(cur, "count", 1))
         if key != dkey:
             if cur:
                 doc = build_doc(cur, rw - 1, data, st["ver"], st["script"])
             else:
-                doc = [("No entries for this filter (f = change filter, / = clear search)."
+                doc = [("No entries for this filter (f = filter, m = source, / = clear the search)."
                         + ("  " + "; ".join(data.errs) if data.errs else ""), "dim")]
             if dkey is None or dkey[0] != key[0]:
                 st["top"] = 0
@@ -687,27 +835,28 @@ def ui(stdscr, data, filt):
         pct = 100 if maxtop == 0 else int(100 * st["top"] / maxtop)
         put(stdscr, 0, 0, " upd · logs", S["title"], w - 1)
         put(stdscr, 0, 13, "pacman transactions + upd runs", S["dim"], w - 14)
-        hint_line(stdscr, 1, w, HINTS1)
-        hint_line(stdscr, 2, w, HINTS2)
-        legend_line(stdscr, 3, w)
-        put(stdscr, 4, 0, "─" * lw + "┬" + "─" * max(0, w - lw - 2), S["dim"], w - 1)
+        for n, hints in enumerate(HINTS, 1):
+            hint_line(stdscr, n, w, hints)
+        if legend:
+            legend_line(stdscr, len(HINTS) + 1, w)
+        put(stdscr, head - 1, 0, "─" * lw + "┬" + "─" * max(0, w - lw - 2), S["dim"], w - 1)
 
         # left list
         for r in range(rows):
             i = st["ltop"] + r
             if i >= len(vis):
                 break
-            y = HEAD + r
+            y = head + r
             sel = i == st["sel"]
             extra = curses.A_REVERSE if sel else 0
             it = vis[i]
             put(stdscr, y, 1, "▸" if sel else " ", S["ok"], 1)
-            put(stdscr, y, 3, left_text(it)[0], S[SEV_STYLE[it.sev]], 1)
-            x = put_segs(stdscr, y, 5, [(t, S[sy] | extra) for t, sy in left_segments(it, mw)], lw - 1)
+            put(stdscr, y, 3, SYMS[it.sev], S[SEV_STYLE[it.sev]], 1)
+            x = put_segs(stdscr, y, LIST_X, [(t, S[sy] | extra) for t, sy in left_segments(it, mw)], lw - 1)
             if sel and x < lw - 1:
                 put(stdscr, y, x, " " * (lw - 1 - x), extra, lw - 1 - x)
         for r in range(rows):
-            put(stdscr, HEAD + r, lw, "│", S["dim"], 1)
+            put(stdscr, head + r, lw, "│", S["dim"], 1)
 
         # right pane
         for r in range(rows):
@@ -715,25 +864,34 @@ def ui(stdscr, data, filt):
             if i >= len(doc):
                 break
             t, sty = doc[i]
-            put(stdscr, HEAD + r, lw + 2, t, S.get(sty, 0), rw - 1)
+            put(stdscr, head + r, lw + 2, t, S.get(sty, 0), rw - 1)
 
         # footer: rule + status (counter dim, active filter/search like [modified] in upd-config)
-        put(stdscr, HEAD + rows, 0, "─" * lw + "┴" + "─" * max(0, w - lw - 2), S["dim"], w - 1)
+        put(stdscr, head + rows, 0, "─" * lw + "┴" + "─" * max(0, w - lw - 2), S["dim"], w - 1)
         segs = [(" %d/%d" % (st["sel"] + 1 if vis else 0, len(vis)), S["dim"])]
         if st["filt"] != 0:
             segs.append(("  [filter: %s]" % FILTERS[st["filt"]], S["key"]))
+        if st["src"]:
+            segs.append(("  [source: %s]" % SRC[st["src"]], S["key"]))
         if st["query"]:
             segs.append(("  [search: %s]" % st["query"], S["key"]))
+        if not st["coll"]:
+            segs.append(("  [repeats shown]", S["key"]))
         segs.append(("  %d%%" % pct, S["dim"]))
         if msg:
             segs.append(("  " + msg, S["warn"]))
         put_segs(stdscr, h - 1, 0, segs, w - 1)
         stdscr.refresh()
 
+        running = any(getattr(r, "running", False) for it_ in data.items for r in it_.runs)
+        stdscr.timeout(REFRESH_MS if running else -1)
         k = stdscr.getch()
+        if k == -1:                      # timeout: an upd run is going, look again
+            if running:
+                reload()
+            continue
         msg = ""
         if k == curses.KEY_RESIZE:
-            dkey = None
             continue
         if k in (ord("q"), 27):
             return
@@ -757,6 +915,20 @@ def ui(stdscr, data, filt):
             st["top"] -= 1
         elif k == curses.KEY_RIGHT:
             st["top"] += 1
+        elif k in KEYS_SCROLL_UP:
+            st["top"] -= SCROLL
+        elif k in KEYS_SCROLL_DOWN:
+            st["top"] += SCROLL
+        elif k == curses.KEY_MOUSE:
+            try:
+                _, mx, _, _, bs = curses.getmouse()
+            except curses.error:
+                continue
+            d = -WHEEL if bs & BTN_UP else WHEEL if bs & BTN_DOWN else 0
+            if d and mx < lw:
+                st["sel"] += d
+            elif d:
+                st["top"] += d
         elif k in (ord("["), ord("]")):
             marks = [i for i, (_, s) in enumerate(doc) if s in ("warn", "err", "stop")]
             if k == ord("]"):
@@ -773,31 +945,48 @@ def ui(stdscr, data, filt):
         elif k == ord("f"):
             st["filt"] = (st["filt"] + 1) % len(FILTERS)
             st["sel"] = st["ltop"] = 0
+        elif k == ord("m"):
+            st["src"] = (st["src"] + 1) % len(SRC)
+            st["sel"] = st["ltop"] = 0
+        elif k == ord("c"):
+            keep = ident(cur) if cur else None
+            st["coll"] = not st["coll"]
+            st["sel"] = st["ltop"] = 0
+            reselect(keep)
+            msg = "repeated entries collapsed" if st["coll"] else "every entry shown"
         elif k == ord("v"):
             st["ver"] = not st["ver"]
         elif k == ord("s"):
             st["script"] = not st["script"]
+        elif k == ord("?"):
+            st["legend"] = not legend
         elif k == ord("r"):
-            data = Data(DAYS)
-            dkey = None
+            reload()
             msg = data.errs[0] if data.errs else "reloaded"
         elif k == ord("/"):
+            prompt = " search (package / log text, empty = clear): "
+            stdscr.timeout(-1)
             put(stdscr, h - 1, 0, " " * (w - 1), 0, w - 1)
-            put(stdscr, h - 1, 0, " package (Enter, empty = clear): ", S["warn"], w - 1)
+            put(stdscr, h - 1, 0, prompt, S["warn"], w - 1)
             curses.echo()
             curses.curs_set(1)
             try:
-                q = stdscr.getstr(h - 1, 34, 40).decode("utf-8", "replace").strip().lower()
+                q = stdscr.getstr(h - 1, len(prompt), min(40, max(1, w - len(prompt) - 1))
+                                  ).decode("utf-8", "replace").strip().lower()
             except curses.error:
                 q = ""
             curses.noecho()
             curses.curs_set(0)
             st["query"] = q
             st["sel"] = st["ltop"] = 0
-        st["anchor"] = max(0, min(st["top"], maxtop)) if k in (
-            curses.KEY_LEFT, curses.KEY_RIGHT, curses.KEY_PPAGE, curses.KEY_NPAGE,
-            curses.KEY_HOME, curses.KEY_END) else st["anchor"]
-        if k in (curses.KEY_UP, curses.KEY_DOWN) or k in KEYS_JUMP:
+            if q:
+                put(stdscr, h - 1, 0, " " * (w - 1), 0, w - 1)
+                put(stdscr, h - 1, 0, " searching...", S["warn"], w - 1)
+                stdscr.refresh()
+        if k in (curses.KEY_LEFT, curses.KEY_RIGHT, curses.KEY_PPAGE, curses.KEY_NPAGE,
+                 curses.KEY_HOME, curses.KEY_END) or k in KEYS_SCROLL:
+            st["anchor"] = max(0, min(st["top"], maxtop))
+        elif k in (curses.KEY_UP, curses.KEY_DOWN) or k in KEYS_JUMP:
             st["anchor"] = 0
 
 
@@ -808,7 +997,7 @@ DAYS = 90
 def main():
     global DAYS
     args = sys.argv[1:]
-    dump, filt, color = None, 1, sys.stdout.isatty()
+    dump, filt, color, mouse = None, 1, sys.stdout.isatty(), True
     i = 0
     while i < len(args):
         a = args[i]
@@ -830,6 +1019,8 @@ def main():
             filt = 0
         elif a == "--no-color":
             color = False
+        elif a == "--no-mouse":
+            mouse = False
         else:
             print("upd-logs: unknown argument: " + a, file=sys.stderr)
             return 2
@@ -842,7 +1033,8 @@ def main():
         print("upd-logs: needs a terminal (use --dump for plain text)", file=sys.stderr)
         return 1
     locale.setlocale(locale.LC_ALL, "")
-    curses.wrapper(ui, data, filt)
+    os.environ.setdefault("ESCDELAY", "25")   # Esc / q without the 1 s wait of curses
+    curses.wrapper(ui, data, filt, mouse)
     return 0
 
 
