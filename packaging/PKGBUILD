@@ -1,0 +1,43 @@
+# Maintainer: TWOJE IMIĘ <twoj@email>
+pkgname=aau
+pkgver=1.1
+pkgrel=1
+pkgdesc='Automatic Arch Updater: unattended pacman/AUR/Flatpak updates driven by one config'
+arch=(any)
+url='https://github.com/USER/aau'   # ZMIEŃ
+license=('MIT')                     # ZMIEŃ na właściwą (sprawdź też licencję wendorowanego hm)
+depends=(bash expect pacman-contrib python systemd polkit sudo util-linux procps-ng curl jq)
+optdepends=('paru: AUR updates'
+            'flatpak: Flatpak updates'
+            'libnotify: desktop notifications'
+            'gettext: localized pacman/paru questions'
+            'git: AUR check and AUR auto-build'
+            'base-devel: AUR auto-build (makepkg, fakeroot)'
+            'aur-scan: security scan of AUR packages'
+            'rebuild-detector: list AUR packages to rebuild')
+install=aau.install
+source=("$pkgname-$pkgver.tar.gz::$url/archive/v$pkgver.tar.gz")
+sha256sums=('SKIP')                 # po wydaniu: updpkgsums
+
+build() {
+  cd "$pkgname-$pkgver"
+  bash ./deploy.sh build            # składa, sprawdza i testuje; nic nie instaluje
+  # deploy.sh celuje w /usr/local, pakiet instaluje do /usr; wersja = wersja pakietu
+  sed -i -e 's|/usr/local|/usr|g' \
+         -e "s|^AAU_VERSION=\"[^\"]*\"|AAU_VERSION=\"$pkgver-$pkgrel\"|" \
+         -e "s|^__version__ = \"[^\"]*\"|__version__ = \"$pkgver-$pkgrel\"|" \
+         build/aau build/aau-root build/aau-config build/aau-logs build/aau-hm
+}
+
+package() {
+  cd "$pkgname-$pkgver"
+  install -Dm755 build/aau        "$pkgdir/usr/bin/aau"
+  install -Dm755 build/aau-config "$pkgdir/usr/bin/aau-config"
+  install -Dm755 build/aau-logs   "$pkgdir/usr/bin/aau-logs"
+  install -Dm755 build/aau-root   "$pkgdir/usr/lib/aau/aau-root"
+  install -Dm755 build/aau-hm     "$pkgdir/usr/lib/aau/aau-hm"
+  install -Dm644 data/aau-config.desktop data/aau-logs.desktop -t "$pkgdir/usr/share/applications"
+  install -Dm644 data/icons/aau-config.svg data/icons/aau-logs.svg \
+    -t "$pkgdir/usr/share/icons/hicolor/scalable/apps"
+  if [ -f LICENSE ]; then install -Dm644 LICENSE -t "$pkgdir/usr/share/licenses/$pkgname"; fi
+}

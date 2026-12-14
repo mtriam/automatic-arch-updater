@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=AAU Logs
+GenericName=Update history
+Comment=Browse pacman transactions and Automatic Arch Updater runs, undo an update
+Exec=aau-logs
+TryExec=aau-logs
+Icon=aau-logs
+Terminal=true
+Categories=System;Monitor;
+Keywords=aau;update;updater;pacman;log;history;rollback;

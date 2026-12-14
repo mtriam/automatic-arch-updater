@@ -9,3 +9,9 @@ build/
 # python
 __pycache__/
 *.pyc
+
+# packaging
+packaging/src/
+packaging/pkg/
+packaging/*.pkg.tar.*
+packaging/*.tar.gz

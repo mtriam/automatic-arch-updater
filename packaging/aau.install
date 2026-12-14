@@ -1,0 +1,25 @@
+post_install() {
+  echo "aau: pierwsze uruchomienie:  aau --config"
+  echo "     (zakładka General: 'Service enabled' = yes, potem w = zapis; to instaluje usługę w tle)"
+  echo "     bez menu: aau --install"
+}
+
+post_upgrade() {
+  if systemctl is-active --quiet aau-agent.service 2>/dev/null; then
+    if systemctl is-active --quiet aau-run.service 2>/dev/null; then
+      echo "aau: trwa przebieg aktualizacji; zrestartuj agenta później: systemctl restart aau-agent.service"
+    else
+      systemctl restart aau-agent.service
+    fi
+  fi
+}
+
+pre_remove() {
+  /usr/bin/aau --remove >/dev/null 2>&1 || true
+}
+
+post_remove() {
+  echo "aau: zostały config i stan. Usuń ręcznie, jeśli niepotrzebne:"
+  echo "  sudo rm -r /etc/aau /var/lib/aau /var/lib/aau-news-last /var/cache/aau-build /etc/sysusers.d/aau-build.conf"
+  echo "  sudo userdel aau-build"
+}
