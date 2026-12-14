@@ -726,6 +726,20 @@ ab_allowed() {
   return 1
 }
 
+# The built packages also go into pacman's cache: pacman -U of a local file does not put them there and ab_cleanup
+# deletes them, so an auto-built update could never be undone (upd --rollback, upd-logs) and paccache never saw it.
+ab_cache_keep() { # package files...
+  local cd f
+  cd=$(pacman-conf CacheDir 2>/dev/null | head -n 1); cd=${cd:-/var/cache/pacman/pkg/}
+  [ -d "$cd" ] || return 0
+  for f in "$@"; do
+    [ -f "$f" ] && [ ! -L "$f" ] || continue
+    [ -e "${cd%/}/${f##*/}" ] && continue
+    install -m 644 -o root -g root -- "$f" "${cd%/}/${f##*/}" || cinfo "-> could not keep ${f##*/} in the package cache"
+  done
+  return 0
+}
+
 ab_cleanup() {
   rm -f -- "${AB_PKGS:?}"/* 2>/dev/null
   ab_run bash -c 'rm -rf -- "$1"/out/* "$1"/src/* "$1"/src/.[!.]*; find "$1" -mindepth 1 -maxdepth 1 ! -name src ! -name out -exec rm -rf -- {} +' _ "$AB_DIR" </dev/null >/dev/null 2>&1
@@ -1335,6 +1349,7 @@ step_autobuild() {
     cinfo "AUR auto-build: installing ${#AB_FILES[@]} package file(s)"
     pm_run pacman -U -- "${AB_FILES[@]}"; rc=$?
     if [ "$rc" -eq 0 ]; then
+      ab_cache_keep "${AB_FILES[@]}"
       for b in "${okb[@]}"; do
         ab_rec_put "$b" "${NB_COMMIT[$b]}" "${NB_MAINT[$b]}" <<<"${NB_FACTS[$b]}"; rm -f -- "$AB_STATE/.fail-$b"
         if [ -n "${NB_UP[$b]-}" ]; then st vcs_done "$b ${NB_UP[$b]}"; vcs_log_add "$b ${NB_UP[$b]}"; fi
