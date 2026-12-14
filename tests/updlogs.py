@@ -245,4 +245,87 @@ eq("build_doc: partial names the risk", True, "partial upgrade" in undo_line("pa
 eq("build_doc: exact = green", "add", undo_line("exact")[0][1])
 eq("build_doc: plain = green", "add", undo_line("plain")[0][1])
 
+# ---- dependency graph and drift: a later change matters only when it is linked by dependencies
+def db_add(loc, name, ver, depends=(), provides=()):
+    p = os.path.join(loc, name + "-" + ver)
+    os.makedirs(p)
+    body = "%NAME%\n" + name + "\n\n%VERSION%\n" + ver + "\n\n"
+    if depends:
+        body += "%DEPENDS%\n" + "\n".join(depends) + "\n\n"
+    if provides:
+        body += "%PROVIDES%\n" + "\n".join(provides) + "\n\n"
+    with open(os.path.join(p, "desc"), "w") as f:
+        f.write(body)
+
+
+def mktx(ts, *pk):
+    t = m.Tx(ts, "pacman -Syu")
+    t.pk, t.done, t.rb = list(pk), True, (True, [])
+    return t
+
+
+with tempfile.TemporaryDirectory() as d:
+    loc = os.path.join(d, "local")
+    os.makedirs(loc)
+    with open(os.path.join(loc, "ALPM_DB_VERSION"), "w") as f:
+        f.write("9\n")
+    db_add(loc, "perl", "5.40-1")
+    db_add(loc, "perl-timedate", "2.38-1", depends=["perl>=5.8"])
+    db_add(loc, "glibc", "2.40-1", provides=["libc.so=6-64"])
+    db_add(loc, "libpng", "1.6.2-1", depends=["glibc"], provides=["libpng16.so=16-64"])
+    db_add(loc, "imagemagick", "7.1-1", depends=["glibc", "libpng"])
+    db_add(loc, "app", "1-1", depends=["libpng16.so=16-64"])
+    os.environ["UPD_LOGS_DBPATH"] = d
+    g = m.load_graph()
+    eq("load_graph: read", True, g is not None)
+    eq("load_graph: versions are cut", {"perl"}, g[0]["perl-timedate"])
+    eq("load_graph: provides are resolved", {"libpng"}, g[0]["app"])
+    eq("load_graph: reverse edges", {"app", "imagemagick"}, g[1]["libpng"])
+    eq("load_graph: cached", True, m.load_graph() is g)
+
+    tx_pt = mktx(t0, ("=", "perl-timedate", "2.37-1 -> 2.38-1"))
+    tx_pt.rbn = 2
+    eq("drift: an unrelated later change is no risk", [], m.drift_check(tx_pt, {"imagemagick"}, g))
+    eq("drift: a dependency changed later", ["perl-timedate depends on perl (changed later)"],
+       m.drift_check(tx_pt, {"perl"}, g))
+    tx_lp = mktx(t0, ("=", "libpng", "1.6.1-1 -> 1.6.2-1"))
+    eq("drift: a dependent changed later", ["app (changed later) depends on libpng"], m.drift_check(tx_lp, {"app"}, g))
+    eq("drift: the package itself changed again", ["libpng: changed again after this transaction"],
+       m.drift_check(tx_lp, {"libpng"}, g))
+    tx_both = mktx(t0, ("=", "perl-timedate", "2.37-1 -> 2.38-1"), ("=", "perl", "5.39-1 -> 5.40-1"))
+    eq("drift: packages of the same transaction go back together", ["perl: changed again after this transaction"],
+       m.drift_check(tx_both, {"perl"}, g))
+
+    ta = mktx(t0, ("=", "perl-timedate", "2.37-1 -> 2.38-1"))
+    tb = mktx(t0 + 3600 * s, ("=", "imagemagick", "1-1 -> 2-1"))
+    ta.rbn, tb.rbn = 2, 1
+    m.classify_undo([ta, tb], graph=g)
+    eq("classify_undo: unrelated later change = clean, newest = exact", ("clean", "exact"), (ta.rbk, tb.rbk))
+    eq("classify_undo: no reasons for a clean one", [], ta.rbwhy)
+    tb2 = mktx(t0 + 3600 * s, ("=", "perl", "1-1 -> 2-1"))
+    tb2.rbn = 1
+    m.classify_undo([ta, tb2], graph=g)
+    eq("classify_undo: a linked later change = partial", "partial", ta.rbk)
+    eq("classify_undo: ... with the reason", ["perl-timedate depends on perl (changed later)"], ta.rbwhy)
+    tp = mktx(t0, ("+", "x", "1"))
+    tp.rbn = 3
+    m.classify_undo([tp, tb], graph=g)
+    eq("classify_undo: an install stays plain", "plain", tp.rbk)
+
+    os.environ["UPD_LOGS_DBPATH"] = os.path.join(d, "nope")
+    eq("load_graph: unreadable database", None, m.load_graph())
+    m.classify_undo([ta, tb])
+    eq("classify_undo: without a graph the old rule stays", ("partial", "exact"), (ta.rbk, tb.rbk))
+    del os.environ["UPD_LOGS_DBPATH"]
+
+eq("rollback_kind: drift, nothing later = exact", "exact", m.rollback_kind(tx_k, [], False))
+eq("rollback_kind: drift, empty reasons = clean", "clean", m.rollback_kind(tx_k, [], True))
+eq("rollback_kind: drift with reasons = partial", "partial", m.rollback_kind(tx_k, ["x"], True))
+
+eq("build_doc: clean = green", "add", undo_line("clean")[0][1])
+tx_k.rbk, tx_k.rbwhy = "partial", ["a depends on b (changed later)"]
+eq("build_doc: the reasons are listed", True,
+   any("a depends on b (changed later)" in t for t, _ in m.build_doc(it_p, 400, None)))
+tx_k.rbwhy = []
+
 sys.exit(1 if fails else 0)

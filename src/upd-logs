@@ -20,8 +20,8 @@ Keys  : Up/Down change the entry, Shift+Up/Down (or K/J) jump 10 entries,
         v versions, s scriptlets, / search (package, pacman notes, log text),
         u undo the selected transaction (runs "upd --rollback N"); a ↺ in the list marks the transactions
         that can be undone: the old versions are in the package cache (installs and removals always can);
-        green = installs / removals or an exact restore, yellow = downgrade while later transactions
-        changed packages (partial upgrade risk),
+        green = installs / removals, an exact restore, or a downgrade where nothing linked by
+        dependencies changed later; yellow = a linked package changed later (partial upgrade risk),
         r reload (keeps the selected entry), ? show / hide the legend
         (shown at start on terminals of 30+ rows and 80+ columns), q quit
         While an upd run is still going the data is reloaded every 5 seconds.
@@ -131,7 +131,8 @@ class Tx:
         self.failed = False
         self.rbn = 0        # number for upd --rollback N (1 = newest completed transaction), 0 = none
         self.rb = None      # rollback_check(): None = nothing to undo, else (possible, missing)
-        self.rbk = ""       # rollback_kind(): "" / plain / exact / partial
+        self.rbk = ""       # rollback_kind(): "" / plain / exact / clean / partial
+        self.rbwhy = []     # classify_undo(): why an undo is "partial" (what is linked and changed later)
 
     def counts(self):
         return (sum(1 for p in self.pk if p[0] == "+"),
@@ -272,19 +273,143 @@ def rollback_check(tx, cache, repo):
     return (not miss, miss) if acts else None
 
 
-def rollback_kind(tx):
+def rollback_kind(tx, drift=None, later=True):
     """How an undo relates to a partial upgrade (call after tx.rb is set):
     ""      nothing to undo, or not possible: no kind
     plain   only installs / removals: no version goes back
     exact   versions go back, but nothing changed packages after this transaction:
             the system returns to a state it really had
     partial versions go back while later transactions changed packages:
-            the result can be a mix of versions that never ran together"""
+            the result can be a mix of versions that never ran together
+    clean   versions go back, later transactions changed packages, but none of them is linked by
+            dependencies to the packages that go back: no partial-upgrade risk found
+    drift is None = not analysed (old rule: only the newest transaction is exact);
+    drift = list of reasons (from drift_check); later = did any transaction change packages after this one"""
     if tx.rb is None or not tx.rb[0]:
         return ""
     if not any(op == "=" and " -> " in v for op, _, v in tx.pk):
         return "plain"
-    return "exact" if tx.rbn == 1 else "partial"
+    if drift is None:
+        return "exact" if tx.rbn == 1 else "partial"
+    if drift:
+        return "partial"
+    return "clean" if later else "exact"
+
+
+# ------------------------------------------------------------------ dependency graph (partial-upgrade check)
+GRAPH_CACHE = {}
+
+
+def db_local_dir():
+    env = os.environ.get("UPD_LOGS_DBPATH")
+    if env is not None:
+        base = env
+    else:
+        base = ""
+        try:
+            r = subprocess.run(["pacman-conf", "DBPath"], capture_output=True,
+                               stdin=subprocess.DEVNULL, timeout=10)
+            base = r.stdout.decode("utf-8", "replace").strip()
+        except (OSError, subprocess.SubprocessError):
+            pass
+        base = base or "/var/lib/pacman/"
+    return os.path.join(base, "local")
+
+
+def parse_desc(text):
+    """a pacman local-db 'desc' file: {SECTION: [lines]}"""
+    d, cur = {}, None
+    for ln in text.split("\n"):
+        ln = ln.strip()
+        if len(ln) > 2 and ln[0] == "%" and ln[-1] == "%":
+            cur = ln[1:-1]
+            d[cur] = []
+        elif ln and cur:
+            d[cur].append(ln)
+    return d
+
+
+def dep_token(s):
+    """'bash>=5' -> 'bash', 'libfoo.so=1-64' -> 'libfoo.so'"""
+    return re.split(r"[<>=]", s, 1)[0].strip()
+
+
+def load_graph():
+    """(needs, needed_by) of the installed packages: needs[x] = packages that x depends on (provides resolved),
+    needed_by[p] = packages that depend on p. Read from the local pacman database, cached by its mtime.
+    None = the database could not be read (no verdict possible)."""
+    loc = db_local_dir()
+    try:
+        key = (loc, os.stat(loc).st_mtime_ns)
+        names = os.listdir(loc)
+    except OSError:
+        return None
+    if key in GRAPH_CACHE:
+        return GRAPH_CACHE[key]
+    deps, prov = {}, {}
+    for dn in names:
+        try:
+            with open(os.path.join(loc, dn, "desc"), encoding="utf-8", errors="replace") as f:
+                d = parse_desc(f.read())
+        except OSError:
+            continue
+        nm = (d.get("NAME") or [""])[0]
+        if not nm:
+            continue
+        deps[nm] = [dep_token(x) for x in d.get("DEPENDS", [])]
+        prov.setdefault(nm, set()).add(nm)
+        for pr in d.get("PROVIDES", []):
+            prov.setdefault(dep_token(pr), set()).add(nm)
+    needs, needed_by = {}, {}
+    for x, tokens in deps.items():
+        for tok in tokens:
+            for p in prov.get(tok, ()):
+                if p != x:
+                    needs.setdefault(x, set()).add(p)
+                    needed_by.setdefault(p, set()).add(x)
+    GRAPH_CACHE.clear()
+    GRAPH_CACHE[key] = (needs, needed_by)
+    return GRAPH_CACHE[key]
+
+
+def drift_check(tx, later, graph):
+    """Why undoing tx could leave a mix of versions that never ran together: packages that go back and
+    (a) changed again later, or (b) are linked by dependencies (either direction) to a package that changed later.
+    Packages of the same transaction go back together and do not count. [] = nothing found."""
+    needs, needed_by = graph
+    mem = [name for op, name, v in tx.pk if op == "=" and " -> " in v]
+    own = {p[1] for p in tx.pk}
+    out = []
+    for p in mem:
+        if p in later:
+            out.append("%s: changed again after this transaction" % p)
+    for p in mem:
+        for x in sorted(needs.get(p, ())):
+            if x in later and x not in own:
+                out.append("%s depends on %s (changed later)" % (p, x))
+        for x in sorted(needed_by.get(p, ())):
+            if x in later and x not in own:
+                out.append("%s (changed later) depends on %s" % (x, p))
+    return list(dict.fromkeys(out))
+
+
+def classify_undo(txs, graph=None):
+    """Sets tx.rbk and tx.rbwhy of every transaction (call after tx.rb is set). graph=None loads it when needed;
+    without a readable database the old rule stays (only the newest transaction is exact)."""
+    for t in txs:
+        t.rbk, t.rbwhy = rollback_kind(t), []
+    gr, tried, later = graph, graph is not None, set()
+    for t in sorted(txs, key=lambda x: x.ts, reverse=True):
+        if t.rbk in ("exact", "partial"):
+            if not later:
+                t.rbk = rollback_kind(t, [], False)
+            else:
+                if not tried:
+                    gr, tried = load_graph(), True
+                if gr:
+                    t.rbwhy = drift_check(t, later, gr)
+                    t.rbk = rollback_kind(t, t.rbwhy, True)
+        later.update(p[1] for p in t.pk)
 
 
 # ------------------------------------------------------------------ upd runs
@@ -485,7 +610,7 @@ class Data:
             repo = repo_names() if any(p[0] == "-" for t in txs for p in t.pk) else set()
             for t in txs:
                 t.rb = rollback_check(t, cache, repo)
-                t.rbk = rollback_kind(t)
+            classify_undo(txs)
         self.items = build_items(txs, runs)
         self.collapsed = collapse(self.items)
         # a year in the date only when the list reaches into another year (one format for the whole
@@ -673,6 +798,14 @@ def build_doc(it, width, data, ver=True, script=False):
                 add("undo: possible, but check first (u = upd --rollback %d): it puts older versions back while %d later "
                     "transaction(s) changed packages after it, so the result can be a partial upgrade: versions that "
                     "never ran together" % (tx.rbn, tx.rbn - 1), "warn")
+                for why in tx.rbwhy[:8]:
+                    add("  \u00b7 " + why, "warn")
+                if len(tx.rbwhy) > 8:
+                    add("  \u00b7 \u2026 +%d more" % (len(tx.rbwhy) - 8), "warn")
+            elif tx.rb[0] and tx.rbk == "clean":
+                add("undo: possible, press u (upd --rollback %d): later transactions changed other packages, but none "
+                    "of them is linked by dependencies to the packages this undo puts back (hidden couplings are "
+                    "not visible)" % tx.rbn, "add")
             elif tx.rb[0] and tx.rbk == "exact":
                 add("undo: possible, press u (upd --rollback %d): nothing changed packages after this transaction, "
                     "so the system returns to the state it had before" % tx.rbn, "add")
@@ -874,7 +1007,7 @@ def legend_line(win, y, w):
 
 def legend_line2(win, y, w):
     put_segs(win, y, 0, [(" ", 0), (UNDO, S["ok"]), (" undo possible (u)  ", S["dim"]),
-                         (UNDO, S["warn"]), (" downgrade, later changes exist: partial-upgrade risk", S["dim"])], w - 1)
+                         (UNDO, S["warn"]), (" downgrade, a linked package changed later: partial-upgrade risk", S["dim"])], w - 1)
 
 
 def run_rollback(stdscr, n):
