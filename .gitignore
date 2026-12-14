@@ -15,3 +15,6 @@ packaging/src/
 packaging/pkg/
 packaging/*.pkg.tar.*
 packaging/*.tar.gz
+
+# local build + upgrade helper (makepkg from the working tree)
+/install-local.sh
