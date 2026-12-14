@@ -520,7 +520,8 @@ tabbar() {
   TB=""
   for ((i = 0; i < ${#TABLIST[@]}; i++)); do
     t=${TABLIST[i]}
-    if [ "$t" = "$TABID" ]; then TB+="${REV}${B} $((i + 1)) ${TAB_TITLE[$t]} ${R} "; else TB+="${DIM} $((i + 1)) ${TAB_TITLE[$t]} ${R} "; fi
+    # the number has the same look as the keys in the help lines (yellow, bold)
+    if [ "$t" = "$TABID" ]; then TB+="${REV}${B} ${YEL}$((i + 1))${R}${REV}${B} ${TAB_TITLE[$t]} ${R} "; else TB+="${DIM} ${R}${YEL}${B}$((i + 1))${R}${DIM} ${TAB_TITLE[$t]} ${R} "; fi
   done
 }
 
