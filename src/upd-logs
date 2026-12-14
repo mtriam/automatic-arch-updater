@@ -5,13 +5,14 @@ Main source : /var/log/pacman.log   (every transaction, with versions)
 Addition    : history.log + run logs of upd (~/.local/state/upd and /var/lib/upd)
 
 Left  : one entry per pacman transaction (or per upd run that changed nothing in pacman.log);
-        mode column: service (background run, service+agent in one entry), manual (you ran upd),
+        mode column: service (background run, service+agent in one entry), upd (you ran upd),
         empty = pacman run directly, without upd
         red = error, magenta = stopped (needs you), yellow = warnings,
         gray = normal update, dark = no change
 Right : packages of the transaction, pacman warnings, then the log of the upd run(s) that did it
 
-Keys  : Up/Down change the entry, Left/Right scroll the right pane,
+Keys  : Up/Down change the entry, Shift+Up/Down (or K/J) jump 10 entries,
+        Left/Right scroll the right pane,
         PgUp/PgDn/Home/End scroll the right pane faster,
         [ ] previous/next warning, f filter, v versions, s scriptlets, / search package,
         r reload, q quit
@@ -408,14 +409,14 @@ MODE_W = 7
 
 
 def tag_of(it):
-    # service (the service + the agent of one round) / manual (you ran upd) / "" = pacman run directly, without upd
-    modes = {"manual" if r.mode == "manual" else "service" for r in it.runs}
+    # service (the service + the agent of one round) / upd (you ran upd) / "" = pacman run directly, without upd
+    modes = {"upd" if r.mode == "manual" else "service" for r in it.runs}
     if not modes:
         return ""
     return modes.pop() if len(modes) == 1 else "mixed"
 
 
-def left_text(it):
+def left_text(it, mw=MODE_W):
     sym = {4: "✘", 3: "■", 2: "!", 1: "●", 0: "·"}[it.sev]
     when = it.ts.strftime("%m-%d %H:%M")
     if it.tx:
@@ -425,14 +426,14 @@ def left_text(it):
             info += " FAILED"
     else:
         info = run_info(it.runs)[0]
-    return sym, "%s  %-*s  %s" % (when, MODE_W, tag_of(it), info)
+    return sym, "%s  %-*s  %s" % (when, mw, tag_of(it), info)
 
 
-def left_segments(it):
+def left_segments(it, mw=MODE_W):
     """list entry as (text, style) pieces: date, mode column, then =N yellow, +N green, -N red"""
     tag = tag_of(it)
     segs = [(it.ts.strftime("%m-%d %H:%M"), "norm" if it.sev else "dim"), ("  ", "norm"),
-            ("%-*s" % (MODE_W, tag), "sep" if tag else "norm"), ("  ", "norm")]
+            ("%-*s" % (mw, tag), "sep" if tag else "norm"), ("  ", "norm")]
     if it.tx:
         a, u, d = it.tx.counts()
         segs += [("=%d" % u, "p=" if u else "dim"), (" ", "norm"),
@@ -443,6 +444,18 @@ def left_segments(it):
     else:
         segs.append(run_info(it.runs))
     return segs
+
+
+LIST_X = 5      # column where the text of a list entry starts (marker, symbol)
+LIST_MIN = 30
+
+
+def list_layout(vis, w):
+    """(mode column width, width of the left pane), fitted to the longest entry of the whole list
+    (so it does not jump while scrolling); one blank column on the right mirrors the one on the left"""
+    mw = max([len(tag_of(i)) for i in vis] + [3])
+    tw = max([sum(len(t) for t, _ in left_segments(i, mw)) for i in vis] + [0])
+    return mw, max(LIST_MIN, min(LIST_X + tw + 1, w // 2))
 
 
 def wrapl(t, w):
@@ -594,7 +607,12 @@ def put(win, y, x, text, attr, maxlen):
 
 
 HEAD = 5   # title, two lines of keys, legend, rule
-HINTS1 = [("↑ ↓", "entry"), ("← →", "scroll"), ("PgUp PgDn", "page"), ("Home End", "top / bottom")]
+JUMP = 10
+# Shift+Up / Shift+Down (terminfo kri / kind); K / J as a fallback for terminals that send something else
+KEYS_JUMP_UP = {curses.KEY_SR, ord("K")}
+KEYS_JUMP_DOWN = {curses.KEY_SF, ord("J")}
+KEYS_JUMP = KEYS_JUMP_UP | KEYS_JUMP_DOWN
+HINTS1 = [("↑ ↓", "entry"), ("S-↑ S-↓", "jump 10"), ("← →", "scroll"), ("PgUp PgDn", "page"), ("Home End", "top / bottom")]
 HINTS2 = [("[ ]", "warnings"), ("f", "filter"), ("v", "versions"), ("s", "scriptlets"),
           ("/", "search"), ("r", "reload"), ("q", "quit")]
 
@@ -642,9 +660,9 @@ def ui(stdscr, data, filt):
                 return
             continue
         rows = h - HEAD - 2
-        lw = min(max(42, w // 3), 48)
-        rw = w - lw - 2
         vis = visible(data.items, st["filt"], st["query"])
+        mw, lw = list_layout(vis, w)
+        rw = w - lw - 2
         st["sel"] = max(0, min(st["sel"], len(vis) - 1))
         if st["sel"] < st["ltop"]:
             st["ltop"] = st["sel"]
@@ -685,7 +703,7 @@ def ui(stdscr, data, filt):
             it = vis[i]
             put(stdscr, y, 1, "▸" if sel else " ", S["ok"], 1)
             put(stdscr, y, 3, left_text(it)[0], S[SEV_STYLE[it.sev]], 1)
-            x = put_segs(stdscr, y, 5, [(t, S[sy] | extra) for t, sy in left_segments(it)], lw - 1)
+            x = put_segs(stdscr, y, 5, [(t, S[sy] | extra) for t, sy in left_segments(it, mw)], lw - 1)
             if sel and x < lw - 1:
                 put(stdscr, y, x, " " * (lw - 1 - x), extra, lw - 1 - x)
         for r in range(rows):
@@ -723,6 +741,10 @@ def ui(stdscr, data, filt):
             st["sel"] -= 1
         elif k == curses.KEY_DOWN:
             st["sel"] += 1
+        elif k in KEYS_JUMP_UP:
+            st["sel"] -= JUMP
+        elif k in KEYS_JUMP_DOWN:
+            st["sel"] += JUMP
         elif k == curses.KEY_PPAGE:
             st["top"] -= rows - 1
         elif k == curses.KEY_NPAGE:
@@ -775,7 +797,7 @@ def ui(stdscr, data, filt):
         st["anchor"] = max(0, min(st["top"], maxtop)) if k in (
             curses.KEY_LEFT, curses.KEY_RIGHT, curses.KEY_PPAGE, curses.KEY_NPAGE,
             curses.KEY_HOME, curses.KEY_END) else st["anchor"]
-        if k in (curses.KEY_UP, curses.KEY_DOWN):
+        if k in (curses.KEY_UP, curses.KEY_DOWN) or k in KEYS_JUMP:
             st["anchor"] = 0
 
 

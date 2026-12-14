@@ -58,7 +58,7 @@ eq("run_info failed", ("failed", "err"), m.run_info([run(rc=1)]))
 eq("run_info stopped", ("needs you", "stop"), m.run_info([run(rc=3)]))
 eq("run_info nothing", ("no change", "dim"), m.run_info([run()]))
 eq("tag empty", "", m.tag_of(NS(runs=[])))
-eq("tag manual", "manual", m.tag_of(NS(runs=[run(mode="manual")])))
+eq("tag upd", "upd", m.tag_of(NS(runs=[run(mode="manual")])))
 eq("tag service", "service", m.tag_of(NS(runs=[run(mode="service"), run(mode="agent")])))
 eq("tag mixed", "mixed", m.tag_of(NS(runs=[run(mode="manual"), run(mode="service")])))
 
@@ -132,5 +132,11 @@ with tempfile.TemporaryDirectory() as d:
     eq("run_sev unfinished", 2, m.run_sev(got[old_n]))
     eq("run_info running", ("running...", "warn"), m.run_info([got[fresh_n]]))
     eq("run_info unfinished", ("unfinished", "warn"), m.run_info([got[old_n]]))
+
+# ---- left pane layout: fitted to the longest entry, with a minimum and a cap
+it_ = NS(ts=t0, sev=1, tx=None, runs=[run(mode="manual")])
+eq("list_layout: one short entry", (3, 33), m.list_layout([it_], 200))
+eq("list_layout: empty list", (3, 30), m.list_layout([], 100))
+eq("list_layout: capped at half of the screen (but not below the minimum)", 30, m.list_layout([it_], 40)[1])
 
 sys.exit(1 if fails else 0)
