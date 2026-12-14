@@ -520,7 +520,7 @@ tabbar() {
   TB=""
   for ((i = 0; i < ${#TABLIST[@]}; i++)); do
     t=${TABLIST[i]}
-    if [ "$t" = "$TABID" ]; then TB+="${REV}${B} ${TAB_TITLE[$t]} ${R} "; else TB+="${DIM} ${TAB_TITLE[$t]} ${R} "; fi
+    if [ "$t" = "$TABID" ]; then TB+="${REV}${B} $((i + 1)) ${TAB_TITLE[$t]} ${R} "; else TB+="${DIM} $((i + 1)) ${TAB_TITLE[$t]} ${R} "; fi
   done
 }
 
@@ -652,7 +652,11 @@ declare -A KLC=()
 # line 1 depends on the row: only the keys that work for it, with full names. Line 2 is fixed.
 build_keylines() { # [idx]
   local i=${1:-} key o k out=""
-  [ -n "$KL2" ] || KL2=" $(ky Tab) ${DIM}tab${R}  $(ky 1-4) ${DIM}jump${R}  $(ky '[ ]') ${DIM}section${R}  $(ky /) ${DIM}find${R}  $(ky '. ,') ${DIM}match${R}  $(ky i) ${DIM}full text${R}  $(ky '?') ${DIM}panel${R}"
+  # the number of visible tabs changes (Service and Notifications hide with the service off): rebuilt when it does
+  if [ "${KL2N:-}" != "${#TABLIST[@]}" ]; then
+    KL2N=${#TABLIST[@]}
+    KL2=" $(ky Tab) ${DIM}tab${R}  $(ky "1-$KL2N") ${DIM}jump${R}  $(ky '[ ]') ${DIM}section${R}  $(ky /) ${DIM}find${R}  $(ky '. ,') ${DIM}match${R}  $(ky i) ${DIM}full text${R}  $(ky '?') ${DIM}panel${R}"
+  fi
   [ -n "$KL3" ] || KL3=" $(ky w) ${DIM}save${R}  $(ky x) ${DIM}save & quit${R}  $(ky 'q/Esc') ${DIM}quit${R}  $(ky d) ${DIM}diff${R}  $(ky u) ${DIM}undo${R}  $(ky R) ${DIM}reset all${R}  $(ky '!') ${DIM}risks only${R}"
   key="$i|${COL:-0}"
   if [ -n "${KLC[$key]+x}" ]; then KL1=${KLC[$key]}; return 0; fi
