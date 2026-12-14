@@ -1,0 +1,73 @@
+#!/usr/bin/env python3
+"""Launch an AAU interactive command in an available terminal emulator."""
+
+import os
+import shlex
+import shutil
+import subprocess
+import sys
+from typing import Callable, List, Optional
+
+
+COMMANDS = {
+    "config": ["aau-config"],
+    "logs": ["aau-logs"],
+    "update": ["aau"],
+}
+TERMINALS = (
+    ("foot", ["-e"]),
+    ("alacritty", ["-e"]),
+    ("kitty", ["--"]),
+    ("wezterm", ["start", "--"]),
+    ("konsole", ["-e"]),
+    ("xfce4-terminal", ["--disable-server", "--execute"]),
+    ("gnome-terminal", ["--"]),
+    ("xterm", ["-e"]),
+    ("urxvt", ["-e"]),
+    ("x-terminal-emulator", ["-e"]),
+)
+
+
+def build_command(
+    action: str,
+    configured_terminal: Optional[str] = None,
+    which: Callable[[str], Optional[str]] = shutil.which,
+) -> List[str]:
+    if action not in COMMANDS:
+        raise ValueError("choose one of: config, logs, update")
+
+    if configured_terminal is not None:
+        parts = shlex.split(configured_terminal)
+        if not parts:
+            raise RuntimeError("TERMINAL is empty")
+        executable = which(parts[0])
+        if executable is None:
+            raise RuntimeError("TERMINAL executable not found: {}".format(parts[0]))
+        parts[0] = executable
+        name = os.path.basename(executable)
+        separator = next((args for terminal, args in TERMINALS if terminal == name), ["-e"])
+        return parts + separator + COMMANDS[action]
+
+    for terminal, separator in TERMINALS:
+        executable = which(terminal)
+        if executable:
+            return [executable] + separator + COMMANDS[action]
+    raise RuntimeError("no supported terminal found; install one or set TERMINAL")
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    args = sys.argv[1:] if argv is None else argv
+    if len(args) != 1 or args[0] not in COMMANDS:
+        print("usage: aau-terminal {config|logs|update}", file=sys.stderr)
+        return 2
+    try:
+        command = build_command(args[0], os.environ.get("TERMINAL") or None)
+        subprocess.Popen(command)
+    except (OSError, RuntimeError, ValueError) as exc:
+        print("aau-terminal: {}".format(exc), file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

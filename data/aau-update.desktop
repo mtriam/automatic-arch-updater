@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Run AAU Update
+GenericName=Manual system update
+Comment=Run an update and answer questions interactively
+Exec=aau-terminal update
+TryExec=aau-terminal
+Icon=aau-tray-enabled
+Terminal=false
+Categories=System;PackageManager;

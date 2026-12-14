@@ -17,6 +17,7 @@
 #   aau --install [30m] install and start the service; an interval is saved to the config
 #   aau --remove       stop and remove the service
 #   aau --config       menu: choose what aau answers for every question
+#   aau-tray           desktop tray applet: service state, logs, config, manual update
 #   aau --defaults     write the recommended defaults, no menu
 #   aau --list         show every question with its current setting
 #   aau --check        self-test of the rule order only (not of the expect run)
@@ -30,6 +31,7 @@
 #           then: aau --install
 # Needs:    expect, pacman-contrib (checkupdates, paccache, pacdiff), python3 (Arch news),
 #           gettext (msgunfmt) for the localized pacman/paru questions, polkit, systemd,
+#           tray applet: python-gobject, libayatana-appindicator (GNOME Shell also needs AppIndicator support),
 #           optional: paru (AUR), flatpak, libnotify (notify-send)
 # Run as:   your user (steps needing root use sudo)
 # Logs:     ~/.local/state/aau/ (service: /var/lib/aau/, readable for your group), last 10 runs, last.log = newest

@@ -286,6 +286,10 @@ source tests/risk.sh
 # ---------------------------------------------------------------- aau-logs (python)
 python3 tests/aaulogs.py
 eq "aau-logs (python)" 0 "$?"
+python3 tests/aautray.py
+eq "aau-tray (python)" 0 "$?"
+python3 tests/aaterminal.py
+eq "aau-terminal (python)" 0 "$?"
 
 # ---------------------------------------------------------------- version stamps in the assembled files
 if [ -f build/aau-logs ]; then

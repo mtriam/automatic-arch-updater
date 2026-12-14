@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=AAU Tray
+Comment=Show Automatic Arch Updater service status
+Exec=aau-tray
+TryExec=aau-tray
+Icon=aau-tray-disabled
+Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true

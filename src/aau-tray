@@ -1,0 +1,304 @@
+#!/usr/bin/env python3
+"""AAU status tray applet."""
+
+import logging
+import subprocess
+import sys
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+from typing import Callable, Dict, Optional, Tuple
+
+
+__version__ = "@VERSION@"   # stamped by deploy.sh
+
+AGENT_UNIT = "aau-agent.service"
+RUN_UNIT = "aau-run.service"
+LAST_RUN = Path("/var/lib/aau/last-run")
+POLL_SECONDS = 10
+ACTIVE_STATES = {"active", "activating", "reloading"}
+ENABLED_STATES = {"enabled", "enabled-runtime", "linked", "linked-runtime", "alias"}
+ICON_FOR_STATE = {
+    "attention": "aau-tray-attention",
+    "running": "aau-tray-running",
+    "failed": "aau-tray-failed",
+    "enabled": "aau-tray-enabled",
+    "disabled": "aau-tray-disabled",
+    "unknown": "aau-tray-unknown",
+}
+
+
+@dataclass(frozen=True)
+class Snapshot:
+    enabled: Optional[bool]
+    agent_active: Optional[bool]
+    update_active: Optional[bool]
+    last_run: Optional[Tuple[Optional[int], Optional[int]]]
+
+
+def parse_properties(output: str) -> Dict[str, str]:
+    properties = {}
+    for line in output.splitlines():
+        if "=" in line:
+            key, value = line.split("=", 1)
+            properties[key] = value
+    return properties
+
+
+def show_unit(unit: str) -> Tuple[Optional[Dict[str, str]], Optional[str]]:
+    try:
+        result = subprocess.run(
+            [
+                "systemctl",
+                "show",
+                unit,
+                "--property=LoadState",
+                "--property=UnitFileState",
+                "--property=ActiveState",
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=4,
+        )
+    except FileNotFoundError:
+        return None, "systemctl is not installed"
+    except subprocess.TimeoutExpired:
+        return None, "systemctl did not respond"
+    except OSError as exc:
+        return None, str(exc)
+    if result.returncode:
+        detail = result.stderr.strip() or "systemctl could not read unit state"
+        return None, detail
+    return parse_properties(result.stdout), None
+
+
+def unit_enabled(properties: Optional[Dict[str, str]]) -> Optional[bool]:
+    if properties is None:
+        return None
+    if properties.get("LoadState") == "not-found":
+        return False
+    state = properties.get("UnitFileState")
+    if not state:
+        return None
+    return state in ENABLED_STATES
+
+
+def unit_active(properties: Optional[Dict[str, str]]) -> Optional[bool]:
+    if properties is None:
+        return None
+    if properties.get("LoadState") == "not-found":
+        return False
+    state = properties.get("ActiveState")
+    if state in ACTIVE_STATES:
+        return True
+    if state in {"inactive", "failed", "deactivating"}:
+        return False
+    return None
+
+
+def read_last_run(path: Path = LAST_RUN) -> Optional[Tuple[Optional[int], Optional[int]]]:
+    try:
+        fields = path.read_text(encoding="ascii").split()
+    except FileNotFoundError:
+        return None
+    except (OSError, UnicodeError):
+        return (None, None)
+    if (
+        len(fields) != 3
+        or not fields[0].isdigit()
+        or not 10 <= len(fields[0]) <= 25
+        or not fields[1].isdigit()
+        or len(fields[1]) > 3
+        or not fields[2].isdigit()
+        or len(fields[2]) > 12
+        or int(fields[2]) > 253402300799
+    ):
+        return (None, None)
+    return int(fields[1]), int(fields[2])
+
+
+def read_snapshot(
+    unit_reader: Callable[[str], Tuple[Optional[Dict[str, str]], Optional[str]]] = show_unit,
+    last_run_path: Path = LAST_RUN,
+) -> Tuple[Snapshot, Optional[str]]:
+    agent, agent_error = unit_reader(AGENT_UNIT)
+    run, run_error = unit_reader(RUN_UNIT)
+    errors = [error for error in (agent_error, run_error) if error]
+    return (
+        Snapshot(
+            enabled=unit_enabled(agent),
+            agent_active=unit_active(agent),
+            update_active=unit_active(run),
+            last_run=read_last_run(last_run_path),
+        ),
+        "; ".join(errors) if errors else None,
+    )
+
+
+def icon_for(snapshot: Snapshot) -> str:
+    result = snapshot.last_run[0] if snapshot.last_run else None
+    if result == 3:
+        return ICON_FOR_STATE["attention"]
+    if snapshot.update_active:
+        return ICON_FOR_STATE["running"]
+    if result == 1 or (snapshot.enabled and snapshot.agent_active is False):
+        return ICON_FOR_STATE["failed"]
+    if (
+        snapshot.enabled is None
+        or snapshot.agent_active is None
+        or snapshot.update_active is None
+    ):
+        return ICON_FOR_STATE["unknown"]
+    return ICON_FOR_STATE["enabled"] if snapshot.enabled else ICON_FOR_STATE["disabled"]
+
+
+def format_last_run(last_run: Optional[Tuple[Optional[int], Optional[int]]]) -> str:
+    if last_run is None:
+        return "No service run recorded"
+    result, epoch = last_run
+    if result is None or epoch is None:
+        return "Last service result is unavailable"
+    descriptions = {
+        0: "completed successfully",
+        1: "failed",
+        2: "completed with warnings",
+        3: "manual intervention required",
+    }
+    description = descriptions.get(result, "finished with exit code {}".format(result))
+    when = datetime.fromtimestamp(epoch).astimezone().strftime("%Y-%m-%d %H:%M")
+    return "{} ({})".format(description, when)
+
+
+def service_text(snapshot: Snapshot) -> str:
+    if snapshot.enabled is None:
+        enabled = "status unavailable"
+    else:
+        enabled = "enabled" if snapshot.enabled else "disabled"
+    if snapshot.agent_active is None:
+        active = "agent status unavailable"
+    else:
+        active = "agent active" if snapshot.agent_active else "agent inactive"
+    return "Automatic service: {}, {}".format(enabled, active)
+
+
+def update_text(snapshot: Snapshot) -> str:
+    if snapshot.update_active is None:
+        return "Update in progress: status unavailable"
+    return "Update in progress: {}".format("yes" if snapshot.update_active else "no")
+
+
+class TrayApp:
+    def __init__(self, gtk, gio, glib, indicator_module):
+        self.Gtk = gtk
+        self.Gio = gio
+        self.GLib = glib
+        self.indicator = indicator_module.Indicator.new(
+            "aau-tray",
+            ICON_FOR_STATE["unknown"],
+            indicator_module.IndicatorCategory.APPLICATION_STATUS,
+        )
+        self.indicator.set_status(indicator_module.IndicatorStatus.ACTIVE)
+        icon_dir = next(
+            (
+                path
+                for path in (
+                    Path("/usr/share/icons/hicolor/scalable/apps"),
+                    Path("/usr/local/share/icons/hicolor/scalable/apps"),
+                )
+                if path.is_dir()
+            ),
+            None,
+        )
+        if icon_dir:
+            self.indicator.set_icon_theme_path(str(icon_dir))
+        self.indicator.set_title("AAU")
+
+        self.menu = gtk.Menu()
+        self.service_item = self._status_item()
+        self.update_item = self._status_item()
+        self.last_run_item = self._status_item()
+        self.menu.append(self.service_item)
+        self.menu.append(self.update_item)
+        self.menu.append(self.last_run_item)
+        self.menu.append(gtk.SeparatorMenuItem())
+        self._action_item("Open logs", "aau-logs.desktop")
+        self._action_item("Open configuration", "aau-config.desktop")
+        self._action_item("Run update manually", "aau-update.desktop")
+        self.menu.show_all()
+        self.indicator.set_menu(self.menu)
+        self.refresh()
+        glib.timeout_add_seconds(POLL_SECONDS, self.refresh)
+
+    def _status_item(self):
+        item = self.Gtk.MenuItem.new_with_label("")
+        item.set_sensitive(False)
+        return item
+
+    def _action_item(self, label, desktop_file):
+        item = self.Gtk.MenuItem.new_with_label(label)
+        item.connect("activate", self._launch, desktop_file)
+        self.menu.append(item)
+
+    def _launch(self, _item, desktop_file):
+        app = self.Gio.DesktopAppInfo.new(desktop_file)
+        if app is None:
+            self._show_error("Could not find {}".format(desktop_file))
+            return
+        try:
+            if not app.launch([], None):
+                self._show_error("Could not launch {}".format(desktop_file))
+        except (self.GLib.Error, OSError) as exc:
+            logging.error("Could not launch %s: %s", desktop_file, exc)
+            self._show_error(str(exc))
+
+    def _show_error(self, message):
+        dialog = self.Gtk.MessageDialog(
+            transient_for=None,
+            modal=False,
+            message_type=self.Gtk.MessageType.ERROR,
+            buttons=self.Gtk.ButtonsType.CLOSE,
+            text="AAU Tray",
+        )
+        dialog.format_secondary_text(message)
+        dialog.connect("response", lambda window, _response: window.destroy())
+        dialog.show()
+
+    def refresh(self):
+        snapshot, error = read_snapshot()
+        icon = icon_for(snapshot)
+        self.indicator.set_icon_full(icon, service_text(snapshot))
+        self.service_item.set_label(service_text(snapshot))
+        self.update_item.set_label(update_text(snapshot))
+        last_text = "Last run: " + format_last_run(snapshot.last_run)
+        if error:
+            last_text += "; " + error
+        self.last_run_item.set_label(last_text)
+        return True
+
+
+def main() -> int:
+    try:
+        import gi
+
+        gi.require_version("Gtk", "3.0")
+        gi.require_version("AyatanaAppIndicator3", "0.1")
+        from gi.repository import AyatanaAppIndicator3, Gio, GLib, Gtk
+    except (ImportError, ValueError) as exc:
+        print(
+            "aau-tray: GTK 3, PyGObject, and Ayatana AppIndicator are required: {}".format(exc),
+            file=sys.stderr,
+        )
+        return 1
+
+    logging.basicConfig(
+        level=logging.WARNING,
+        format="aau-tray: %(levelname)s: %(message)s",
+    )
+    TrayApp(Gtk, Gio, GLib, AyatanaAppIndicator3)
+    Gtk.main()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

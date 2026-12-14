@@ -22,8 +22,19 @@ if [ "${1:-}" = "--uninstall" ]; then
       /etc/polkit-1/rules.d/50-aau.rules /etc/tmpfiles.d/aau.conf
     sudo systemctl daemon-reload
   fi
-  sudo rm -f -- /usr/local/bin/aau /usr/local/bin/aau-config /usr/local/bin/aau-logs \
-    /usr/local/bin/aau.prev /usr/local/bin/aau-config.prev /usr/local/bin/aau-logs.prev /run/aau.lock
+  sudo rm -f -- /usr/local/bin/aau /usr/local/bin/aau-config /usr/local/bin/aau-logs /usr/local/bin/aau-tray /usr/local/bin/aau-terminal \
+    /usr/local/bin/aau.prev /usr/local/bin/aau-config.prev /usr/local/bin/aau-logs.prev /usr/local/bin/aau-tray.prev /usr/local/bin/aau-terminal.prev \
+    /etc/xdg/autostart/aau-tray.desktop /usr/local/share/applications/aau-config.desktop \
+    /usr/local/share/applications/aau-logs.desktop /usr/local/share/applications/aau-update.desktop \
+    /usr/local/share/icons/hicolor/scalable/apps/aau-config.svg \
+    /usr/local/share/icons/hicolor/scalable/apps/aau-logs.svg \
+    /usr/local/share/icons/hicolor/scalable/apps/aau-tray-enabled.svg \
+    /usr/local/share/icons/hicolor/scalable/apps/aau-tray-disabled.svg \
+    /usr/local/share/icons/hicolor/scalable/apps/aau-tray-running.svg \
+    /usr/local/share/icons/hicolor/scalable/apps/aau-tray-attention.svg \
+    /usr/local/share/icons/hicolor/scalable/apps/aau-tray-failed.svg \
+    /usr/local/share/icons/hicolor/scalable/apps/aau-tray-unknown.svg \
+    /run/aau.lock
   sudo rm -rf -- /usr/local/lib/aau
   echo "removed: the programs and the service"
   if confirm "Also remove the config (/etc/aau)?"; then sudo rm -rf -- /etc/aau; echo "removed: /etc/aau"; fi
@@ -138,6 +149,22 @@ do_build() {
   grep -qx "__version__ = \"$VER\"   # stamped by deploy.sh" build/aau-logs || { echo "deploy: version stamp missing in build/aau-logs" >&2; exit 1; }
   python3 -c 'import ast, sys; ast.parse(open(sys.argv[1], encoding="utf-8").read(), sys.argv[1])' build/aau-logs
 
+  # aau-tray (Python/GTK): keep state parsing testable without importing GUI bindings
+  [ -f src/aau-tray ] || { echo "deploy: src/aau-tray is missing" >&2; exit 1; }
+  python3 -c 'import ast, sys; ast.parse(open(sys.argv[1], encoding="utf-8").read(), sys.argv[1])' src/aau-tray
+  cp -f src/aau-tray build/aau-tray
+  chmod 755 build/aau-tray
+  sed -i "s|@VERSION@|$VER|" build/aau-tray
+  grep -qx "__version__ = \"$VER\"   # stamped by deploy.sh" build/aau-tray || { echo "deploy: version stamp missing in build/aau-tray" >&2; exit 1; }
+  python3 -c 'import ast, sys; ast.parse(open(sys.argv[1], encoding="utf-8").read(), sys.argv[1])' build/aau-tray
+
+  # aau-terminal (Python): select a terminal without relying on desktop-environment defaults
+  [ -f src/aau-terminal ] || { echo "deploy: src/aau-terminal is missing" >&2; exit 1; }
+  python3 -c 'import ast, sys; ast.parse(open(sys.argv[1], encoding="utf-8").read(), sys.argv[1])' src/aau-terminal
+  cp -f src/aau-terminal build/aau-terminal
+  chmod 755 build/aau-terminal
+  python3 -c 'import ast, sys; ast.parse(open(sys.argv[1], encoding="utf-8").read(), sys.argv[1])' build/aau-terminal
+
   # aau-hm (optional): a vendored copy of the hm script; root runs THIS copy, never your ~/bin/hm
   if [ -f src/aau-hm ]; then
     bash -n src/aau-hm
@@ -164,7 +191,7 @@ do_build() {
 ensure_built() {
   local key f ok=1
   key=$(source_key)
-  for f in aau aau-root aau-config aau-logs; do [ -f "build/$f" ] || ok=0; done
+  for f in aau aau-root aau-config aau-logs aau-tray aau-terminal; do [ -f "build/$f" ] || ok=0; done
   if [ "$ok" = 1 ] && [ -f build/.ok ] && [ "$(sed -n 1p build/.ok)" = "$key" ]; then
     echo "build/ is current ($(sed -n 2p build/.ok)): checks and tests skipped"
   else
@@ -205,6 +232,8 @@ do_install() {
   stage_file build/aau-config /usr/local/bin/aau-config
   stage_file build/aau        /usr/local/bin/aau
   stage_file build/aau-logs   /usr/local/bin/aau-logs
+  stage_file build/aau-tray   /usr/local/bin/aau-tray
+  stage_file build/aau-terminal /usr/local/bin/aau-terminal
   # The previous versions are kept as *.prev only while the install runs: if a rename fails half-way, the files
   # that were already replaced are put back from them, so a failed deploy never leaves a mix of old and new files.
   # When every file is in place the *.prev files are deleted.
@@ -227,8 +256,13 @@ done
 for p; do rm -f -- "${p#*:}.prev"; done'
   sudo bash -c "$INSTALL_SH" _ "${STAGED[@]}"
   STAGED=()
-  echo "installed: /usr/local/bin/aau  /usr/local/bin/aau-config  /usr/local/bin/aau-logs  /usr/local/lib/aau/aau-root"
+  echo "installed: aau, aau-config, aau-logs, aau-tray, aau-terminal  /usr/local/lib/aau/aau-root"
   [ -f build/aau-hm ] || sudo rm -f -- /usr/local/lib/aau/aau-hm   # no src/aau-hm any more: no stale root-run copy
+  sudo install -Dm644 data/aau-config.desktop data/aau-logs.desktop data/aau-update.desktop \
+    -t /usr/local/share/applications
+  sudo install -Dm644 data/aau-tray.desktop /etc/xdg/autostart/aau-tray.desktop
+  sudo install -Dm644 data/icons/aau-config.svg data/icons/aau-logs.svg data/icons/aau-tray-*.svg \
+    -t /usr/local/share/icons/hicolor/scalable/apps
   echo "version:   $VER"
   local started=0
   if [ "$UNITS" = 1 ]; then started=1; aau --install; fi   # --install already restarts the agent

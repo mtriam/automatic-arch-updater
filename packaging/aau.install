@@ -1,6 +1,7 @@
 post_install() {
   echo "aau: first run:  aau --config"
   echo "     (General tab: set 'Service enabled' = yes, then w = save; this installs the background service)"
+  echo "     the AAU tray applet starts with your desktop session"
   echo "     without the menu: aau --install"
 }
 
