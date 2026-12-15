@@ -492,6 +492,15 @@ item_shown() {
   esac
 }
 
+# Options whose controlling switch is shown in the same section are indented beneath it.
+item_nested() {
+  case "${K[$1]}" in
+    nt.enable|ab.enable|aur.enable) return 1 ;;
+    nt.*|ab.*|pr.*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 # shown in the menu: item_shown, and with "risks only" (!) also a risk above safe (in the current column)
 item_visible() {
   item_shown "$1" || return 1
@@ -711,7 +720,7 @@ build_keylines() { # [idx]
 
 # layout: 5 header lines (title+tabs, 2 key lines, risk line, rule) + list + rule + 12 pane lines + status = rows
 render() {
-  local vp nrows crow idx r tw line out maxw plain rest mk pv l more dm
+  local vp nrows crow idx r tw line out maxw plain rest mk pv l more dm pad
   if [ "$COMPACT" = 1 ] || [ "$ROWS" -lt 28 ]; then CPT=1; PANEH=5; else CPT=0; PANEH=13; fi
   vp=$((ROWS - 8 - PANEH)); [ "$vp" -lt 5 ] && vp=5
   nrows=${#RTYPE[@]}
@@ -754,16 +763,17 @@ render() {
       i)
         idx=${RREF[r]}
         line=${TI[idx]:0:tw}
+        pad=""; item_nested "$idx" && pad="   "
         item_idle "$idx"; dm=0; [ -z "$IDLE" ] || dm=1
         rowpill "$idx" "$dm"; pv=$PV
         colv "$idx"; recv "$idx"
         mk=" "; [ "$CV" != "$RV" ] && mk="${YEL}*${R}"
         risk_of "$idx" "$CV"; risk_set "$RISK"
         if [ "$r" = "$crow" ]; then
-          line=" ${GRN}${B}▸${R} ${pv} ${mk} ${RBAR} ${REV} ${line} ${R}"
+          line=" ${GRN}${B}▸${R} ${pad}${pv} ${mk} ${RBAR} ${REV} ${line} ${R}"
         else
           [ "$dm" = 0 ] || line="${DIM}${line}${R}"
-          line="   ${pv} ${mk} ${RBAR}  ${line}"
+          line="   ${pad}${pv} ${mk} ${RBAR}  ${line}"
         fi
         fit "$line" "$maxw"; out+=$FIT$'\e[K\n'
         ;;
@@ -1282,7 +1292,7 @@ tui() {
 # ====================================================================== listing / checks
 list_items() {
   setup_colors
-  local tab r idx first variants=0 basic=0 adv=0 x i
+  local tab r idx first variants=0 basic=0 adv=0 x i pad
   RONLY=0
   set_flags
   risk_header; echo "$RHDR"
@@ -1307,13 +1317,14 @@ list_items() {
         h) sec_title "${RREF[r]}"; echo; echo "${B}${CYN}── ${ST} ──${R}" ;;
         i)
           idx=${RREF[r]}
+          pad=""; item_nested "$idx" && pad="   "
           rowpill "$idx" 0
           colv "$idx"; risk_of "$idx" "$CV"; risk_set "$RISK"
           recv "$idx"
           first=${IDS[idx]%%;;*}
-          printf '  %s %s  %s%s%s\n' "$PV" "$RBAR" "$B" "${TI[idx]}" "$R"
-          [ -n "${DE[idx]}" ] && wrap 88 "${DE[idx]}" | sed "s/^/      ${DIM}/; s/\$/${R}/"
-          printf '      %sQuestion: "%s"   Recommended: %s%s\n' "$DIM" "$first" "$RV" "$R"
+          printf '  %s%s %s  %s%s%s\n' "$pad" "$PV" "$RBAR" "$B" "${TI[idx]}" "$R"
+          [ -n "${DE[idx]}" ] && wrap 88 "${DE[idx]}" | sed "s/^/${pad}      ${DIM}/; s/\$/${R}/"
+          printf '%s      %sQuestion: "%s"   Recommended: %s%s\n' "$pad" "$DIM" "$first" "$RV" "$R"
           ;;
       esac
     done

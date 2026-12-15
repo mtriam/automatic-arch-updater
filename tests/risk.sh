@@ -29,9 +29,13 @@ setv ab.enable yes; set_flags
 rc_is "menu: auto-build lists are shown with auto-build on" 0 item_shown "$(idx_of ab.allow)"
 rc_is "menu: notification master switch is shown for service" 0 item_shown "$(idx_of nt.enable)"
 rc_is "menu: notification settings are shown by default" 0 item_shown "$(idx_of nt.level)"
+rc_is "menu: notification settings are nested under their master switch" 0 item_nested "$(idx_of nt.level)"
+rc_is "menu: notification master switch is not nested" 1 item_nested "$(idx_of nt.enable)"
 setv nt.enable no; set_flags
 rc_is "menu: notification details hide while notifications are off" 1 item_shown "$(idx_of nt.level)"
 setv nt.enable yes; set_flags
+rc_is "menu: auto-build options are nested under auto-build" 0 item_nested "$(idx_of ab.allow)"
+rc_is "menu: manual AUR options are nested under AUR updates" 0 item_nested "$(idx_of pr.review)"
 i=$(idx_of nt.enable); risk_of "$i" no; eq "risk: silencing all service notifications is medium" 2 "$RISK"
 setv au.reboot no warn; setv nt.reboot no; set_flags
 item_warn "$(idx_of nt.reboot)"
