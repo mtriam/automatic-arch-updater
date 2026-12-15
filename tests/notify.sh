@@ -88,7 +88,7 @@ NT_STALE_HOURS=1
 printf '%s\n' "$(( $(date +%s) - 7200 ))" > "$STATE_DIR/last-ok"
 stale_watch 3
 eq "malformed stale alert timestamp is safely replaced" 2 "$(wc -l < "$TMPD/notify-sent")"
-\n
+
 # AUR updates waiting: names are shown while the list is short
 NT_LEVEL=on; NT_WAITING=yes; NT_SUCCESS=yes; NT_REPEAT_SECONDS=86400
 : > "$TMPD/notify-sent"

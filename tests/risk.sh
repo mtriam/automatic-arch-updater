@@ -178,7 +178,7 @@ reset_catalog; init_svc_item
 eq "recommended (service): pacnew is notify" notify "${SD[$(idx_of au.pacnew)]}"
 eq "recommended (service): orphans is notify" notify "${SD[$(idx_of au.orphans)]}"
 reset_catalog; set_flags; TABID=general
-\n
+
 # ---- idle: missing scanner, AUR updates without AUR packages
 fresh; setv aur.master yes; set_flags
 HAS_AUR_PKGS=1; HAS_CHAOTIC_PKGS=0
