@@ -169,3 +169,21 @@ NT_ENABLED=no; NT_LEVEL=all
 auto_notify 0 >/dev/null
 eq "auto_notify: disabled notifications are logged as filtered" filtered "$(cut -f3 "$STATE_DIR/notifications.log" | j)"
 eq "auto_notify: disabled notifications are not sent" "" "$(cat "$TMPD/notify-sent")"
+
+# An AUR package built successfully by the service must not also be reported as waiting for manual review.
+NT_ENABLED=yes; NT_LEVEL=on; NT_UPDATED=yes; NT_WAITING=yes; NT_SUCCESS=yes
+rm -f "$STATE_DIR/notify.last"
+: > "$TMPD/notify-sent"
+printf 'aur_pending=1\naur_pending_names=noctalia-git\naur_updated=1\naur_names=noctalia-git\n' > "$AAU_STATUS"
+auto_notify 0 >/dev/null
+grep -qF 'Updated 1 AUR package(s): noctalia-git' "$TMPD/notify-sent" &&
+  ok || bad "auto_notify: built AUR package is reported updated" "update line" "$(tr '\n' ' ' < "$TMPD/notify-sent")"
+grep -qF 'AUR update(s) waiting' "$TMPD/notify-sent" &&
+  bad "auto_notify: built AUR package is not reported waiting" "no waiting line" "$(tr '\n' ' ' < "$TMPD/notify-sent")" || ok
+
+rm -f "$STATE_DIR/notify.last"
+: > "$TMPD/notify-sent"
+printf 'aur_pending=2\naur_pending_names=noctalia-git another-git\naur_updated=1\naur_names=noctalia-git\n' > "$AAU_STATUS"
+auto_notify 0 >/dev/null
+grep -qF '1 AUR update(s) waiting (another-git)' "$TMPD/notify-sent" &&
+  ok || bad "auto_notify: only the unbuilt AUR package stays waiting" "another-git" "$(tr '\n' ' ' < "$TMPD/notify-sent")"
