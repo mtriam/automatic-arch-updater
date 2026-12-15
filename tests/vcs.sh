@@ -34,14 +34,16 @@ rc_is "ab_handles: auto-build off" 1 ab_handles foo
 unset AAU_AB AAU_AB_ALLOW AAU_AB_VCS
 
 # ---- ab_prepare: a timeout or network error of aur-scan is "not now"; only a real finding is a security refusal
-save_fn ab_sync; save_fn ab_run; save_fn ab_facts; save_fn ab_gate
+save_fn ab_sync; save_fn ab_run; save_fn ab_facts; save_fn ab_gate; save_fn ab_missing_deps
+MOCK_MISS=""; MOCK_SCAN_CALLS=0
+ab_missing_deps() { printf '%s' "$MOCK_MISS"; return 0; }
 H0=0123456789abcdef0123456789abcdef01234567
 ab_sync() { printf '%s\n' "$H0"; }
 ab_facts() { return 0; }
 ab_gate() { return 0; }
 ab_run() {
   case "$*" in
-    *aur-scan*)  printf '%s\n' "$MOCK_SCAN_OUT"; return "$MOCK_SCAN_RC" ;;
+    *aur-scan*)  MOCK_SCAN_CALLS=$((MOCK_SCAN_CALLS + 1)); printf '%s\n' "$MOCK_SCAN_OUT"; return "$MOCK_SCAN_RC" ;;
     *ls-remote*) printf '%s\tHEAD\n' "$H0" ;;
     *"log -1"*)  echo 1000 ;;
   esac
@@ -58,5 +60,22 @@ sc_case "scan passes" 0 "" 0 0
 sc_case "scan finds something" 1 "HIGH finding" 1 1
 sc_case "scan timeout" 124 "" 1 0
 sc_case "scan network error" 1 "Error: network error: error sending request for url" 1 0
+# missing dependencies: without permission to install them aur-scan is not even started (and it is no security refusal)
+MOCK_SCAN_RC=0; MOCK_SCAN_OUT=""; MOCK_MISS=$'libfoo>=2\nlibbar'; AAU_AB_DEPS=0; MOCK_SCAN_CALLS=0
+ab_prepare pkg maint pkg >/dev/null 2>&1; rc=$?
+eq "ab_prepare missing deps (no permission): not now" 1 "$rc"
+eq "ab_prepare missing deps (no permission): no security refusal" 0 "$AB_REFUSE"
+eq "ab_prepare missing deps (no permission): aur-scan not run" 0 "$MOCK_SCAN_CALLS"
+case "$AB_WHY" in *"missing dependencies: libbar libfoo"*) ok ;; *) bad "ab_prepare missing deps: reason lists the names" "libbar libfoo" "$AB_WHY" ;; esac
+AAU_AB_DEPS=1; MOCK_SCAN_CALLS=0
+ab_prepare pkg maint pkg >/dev/null 2>&1; rc=$?
+eq "ab_prepare missing deps (install allowed): goes on" 0 "$rc"
+eq "ab_prepare missing deps (install allowed): aur-scan runs first" 1 "$MOCK_SCAN_CALLS"
+AAU_AB_DEPS=0; MOCK_MISS=""; MOCK_SCAN_CALLS=0
+ab_prepare pkg maint pkg >/dev/null 2>&1; rc=$?
+eq "ab_prepare no missing deps: goes on" 0 "$rc"
+eq "ab_prepare no missing deps: aur-scan runs" 1 "$MOCK_SCAN_CALLS"
+restore_fn ab_missing_deps
+unset MOCK_MISS MOCK_SCAN_CALLS AAU_AB_DEPS
 restore_fn ab_sync; restore_fn ab_run; restore_fn ab_facts; restore_fn ab_gate
 unset AAU_AB_DAYS AAU_AB_SCAN AB_ISVCS MOCK_SCAN_RC MOCK_SCAN_OUT

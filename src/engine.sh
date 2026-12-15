@@ -984,7 +984,7 @@ ab_seen() { # key commit ctime
 
 # 0 = may be built now (sets AB_COMMIT, AB_FACTS); 1 = not now (sets AB_WHY)
 ab_prepare() { # base maintainer pkgname
-  local c c2 ct f why ff sc
+  local c c2 ct f why ff sc miss
   AB_WHY=""; AB_REFUSE=0
   [ -f "$AB_STATE/$1" ] || { AB_WHY="no baseline: update $3 once by hand (aau, or: paru -S $3 if aau does not list it)"; return 1; }
   ff=$(cat -- "$AB_STATE/.fail-$1" 2>/dev/null); [[ $ff =~ ^[0-9]{1,12}$ ]] || ff=0
@@ -997,6 +997,16 @@ ab_prepare() { # base maintainer pkgname
   if [ "$AB_ISVCS" = 1 ] && [ -n "$AB_UPHEAD" ]; then ab_vcs_age "$1" || return 1; fi
   f=$(ab_facts "$1") || { AB_WHY="could not read the PKGBUILD"; return 1; }
   why=$(ab_gate "$1" "$2" "$f") || { AB_WHY=$why; AB_REFUSE=1; return 1; }
+  # Missing repository dependencies and no permission to install them: not now, and no point in running the
+  # (slow) aur-scan every round for a package that cannot be built anyway. This only LOOKS; with
+  # "Auto-build: install dependencies" = yes the install happens later (ab_deps), after the scan has passed.
+  if [ "${AAU_AB_DEPS:-0}" != 1 ]; then
+    miss=$(ab_missing_deps "$1") || { AB_WHY="could not read the dependencies of the PKGBUILD"; return 1; }
+    if [ -n "$miss" ]; then
+      AB_WHY="missing dependencies: $(printf '%s\n' "$miss" | sed -E 's/[<>=].*//' | sort -u | paste -sd' ' -) (set \"Auto-build: install dependencies\" = yes, or install them yourself)"
+      return 1
+    fi
+  fi
   if [ "${AAU_AB_SCAN:-1}" = 1 ] && ab_scan_ignored "$3"; then
     cinfo "-> AUR auto-build: $3 is on the ignore list, aur-scan skipped"
   elif [ "${AAU_AB_SCAN:-1}" = 1 ]; then
