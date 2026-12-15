@@ -2,7 +2,7 @@
 Type=Application
 Version=1.0
 NoDisplay=true
-Name=AAU Settings (tray)
+Name=AAU Config (tray)
 Comment=Open Automatic Arch Updater settings
 Exec=aau-terminal config
 TryExec=aau-terminal

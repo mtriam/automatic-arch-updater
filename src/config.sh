@@ -148,6 +148,23 @@ keep_missing() {
 # do the package-check options matter here? (AUR in some mode, or chaotic-aur packages that are checked)
 ck_relevant() { [ "$F_AURM" = yes ] || [ "$F_AURS" = yes ] || { [ "$F_CHA" = yes ] && has_chaotic; }; }
 
+# item_idle IDX -> IDLE: why the option has nothing to act on on this machine (empty = it has). Only a hint:
+# the row is greyed out, the option still works and applies as soon as such packages are installed.
+IDLE=""
+item_idle() {
+  local aur=0 cha=0
+  IDLE=""
+  case "${K[$1]}" in
+    ck.chaotic)
+      has_chaotic_pkgs || IDLE="no package from chaotic-aur is installed here" ;;
+    ck.scan|ck.atoll)
+      { [ "$F_AURM" = yes ] || [ "$F_AURS" = yes ]; } && has_aur_pkgs && aur=1
+      [ "$F_CHA" = yes ] && has_chaotic_pkgs && cha=1
+      if [ "$aur" = 0 ] && [ "$cha" = 0 ]; then IDLE="no checked AUR / chaotic-aur package is installed here"; fi ;;
+  esac
+  return 0
+}
+
 # risk_of IDX [VALUE] -> RISK (VALUE defaults to the service value of a split item, else the normal one)
 risk_of() {
   local i=$1 v k abi ab=yes svc=0 sci
@@ -338,7 +355,7 @@ pane_risk() {
       ab.allow)  note="Mitigation: only updates of installed packages, never new ones; same gates as auto-build" ;;
       ab.vcs)    note="Mitigation: https git sources only, cooldown from the newest upstream commit; scan and baseline cover only the PKGBUILD" ;;
       ck.ignore) note="Mitigation: the baseline, maintainer, source-host, .install and cooldown gates of auto-build still apply" ;;
-      au.pacnew)  note="Service: stop (the pacdiff merge needs you); only no lets the run go on" ;;
+      au.pacnew)  note="Service: no (recommended) skips the files and the run goes on, you are still notified; stop ends the run (exit 3) every round until you merge them with aau" ;;
       pm.install) note="Service: stop ends the run before the install and notifies you; yes installs unattended" ;;
       au.orphans) note="yes (manual or service) also sets Allow removing packages = yes in the same column" ;;
       au.keepn)   note="One value for both modes. It counts only while \"Clean old packages from the cache\" is on in a mode; 1 = no downgrade from the cache (aau --rollback needs the old files)" ;;
@@ -346,6 +363,8 @@ pane_risk() {
       aur.enable) note="Separate values: AUR can be on in manual runs (paru, review) and off in the service; counts only while AUR support (General) is yes" ;;
     esac
   fi
+  item_idle "$i"
+  [ -z "$IDLE" ] || note="Idle: $IDLE. It still works: it applies once you install such packages${note:+  ·  $note}"
   item_warn "$i"
   PANE+=("$RVL" "$RREASON" "${note:+  ${DIM}${note}${R}}" "${IW:+  ${YEL}${B}⚠${R} ${YEL}${IW}${R}}")
 }
@@ -685,7 +704,7 @@ build_keylines() { # [idx]
 
 # layout: 5 header lines (title+tabs, 2 key lines, risk line, rule) + list + rule + 12 pane lines + status = rows
 render() {
-  local vp nrows crow idx r tw line out maxw plain rest mk pv l more
+  local vp nrows crow idx r tw line out maxw plain rest mk pv l more dm
   if [ "$COMPACT" = 1 ] || [ "$ROWS" -lt 28 ]; then CPT=1; PANEH=5; else CPT=0; PANEH=13; fi
   vp=$((ROWS - 8 - PANEH)); [ "$vp" -lt 5 ] && vp=5
   nrows=${#RTYPE[@]}
@@ -728,13 +747,15 @@ render() {
       i)
         idx=${RREF[r]}
         line=${TI[idx]:0:tw}
-        rowpill "$idx" 0; pv=$PV
+        item_idle "$idx"; dm=0; [ -z "$IDLE" ] || dm=1
+        rowpill "$idx" "$dm"; pv=$PV
         colv "$idx"; recv "$idx"
         mk=" "; [ "$CV" != "$RV" ] && mk="${YEL}*${R}"
         risk_of "$idx" "$CV"; risk_set "$RISK"
         if [ "$r" = "$crow" ]; then
           line=" ${GRN}${B}▸${R} ${pv} ${mk} ${RBAR} ${REV} ${line} ${R}"
         else
+          [ "$dm" = 0 ] || line="${DIM}${line}${R}"
           line="   ${pv} ${mk} ${RBAR}  ${line}"
         fi
         fit "$line" "$maxw"; out+=$FIT$'\e[K\n'
@@ -973,6 +994,7 @@ init_svc_item() {
   for ((j = 0; j < ${#K[@]}; j++)); do
     if is_split "$j"; then
       SD[j]=$(svc_norm "${K[j]}" "${D[j]}")
+      [ "${K[j]}" != au.pacnew ] || SD[j]=no   # the service cannot merge: no = skip (you are still notified), stop = every round stops
       [ -z "${VS[j]}" ] && VS[j]=$(svc_norm "${K[j]}" "${V[j]}")
     fi
   done

@@ -75,6 +75,26 @@ has_chaotic() {
   [ "$HAS_CHAOTIC" = 1 ]
 }
 
+# Are there packages from chaotic-aur / the AUR installed here (what the package check would look at)?
+# Cached; tests set HAS_CHAOTIC_PKGS / HAS_AUR_PKGS (1 or 0). Called directly (not in $(...)), so the cache survives.
+has_chaotic_pkgs() {
+  if [ -z "${HAS_CHAOTIC_PKGS:-}" ]; then
+    if has_chaotic && [ -n "$(comm -12 <(pacman -Qq 2>/dev/null | sort) <(pacman -Slq "${ATOLL_CHAOTIC_REPO:-chaotic-aur}" 2>/dev/null | sort) | head -n 1)" ]; then
+      HAS_CHAOTIC_PKGS=1
+    else
+      HAS_CHAOTIC_PKGS=0
+    fi
+  fi
+  [ "$HAS_CHAOTIC_PKGS" = 1 ]
+}
+
+has_aur_pkgs() {
+  if [ -z "${HAS_AUR_PKGS:-}" ]; then
+    if [ -n "$(pacman -Qmq 2>/dev/null | head -n 1)" ]; then HAS_AUR_PKGS=1; else HAS_AUR_PKGS=0; fi
+  fi
+  [ "$HAS_AUR_PKGS" = 1 ]
+}
+
 # set the value of a catalog key and remember it in DETECTED
 setk() { # key value
   local i

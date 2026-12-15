@@ -149,3 +149,25 @@ fresh; setv nt.level on; setv nt.success no; set_flags
 item_warn "$(idx_of nt.success)"
 eq "item_warn: success=no at level on is not redundant" "" "$IW"
 reset_catalog; set_flags; TABID=general
+
+# ---- idle options (greyed out, still working)
+fresh; setv aur.master yes; setv ck.chaotic yes; set_flags
+HAS_CHAOTIC_PKGS=0; HAS_AUR_PKGS=0
+item_idle "$(idx_of ck.chaotic)"; eq "idle: ck.chaotic without chaotic-aur packages" 1 "${IDLE:+1}"
+item_idle "$(idx_of ck.scan)";    eq "idle: ck.scan with nothing to check" 1 "${IDLE:+1}"
+item_idle "$(idx_of ck.atoll)";   eq "idle: ck.atoll with nothing to check" 1 "${IDLE:+1}"
+HAS_AUR_PKGS=1
+item_idle "$(idx_of ck.scan)";    eq "idle: ck.scan with AUR packages is active" "" "${IDLE:+1}"
+item_idle "$(idx_of ck.chaotic)"; eq "idle: ck.chaotic stays idle without chaotic-aur packages" 1 "${IDLE:+1}"
+HAS_AUR_PKGS=0; HAS_CHAOTIC_PKGS=1
+item_idle "$(idx_of ck.chaotic)"; eq "idle: ck.chaotic with chaotic-aur packages is active" "" "${IDLE:+1}"
+item_idle "$(idx_of ck.atoll)";   eq "idle: ck.atoll with checked chaotic-aur packages is active" "" "${IDLE:+1}"
+setv ck.chaotic no; set_flags
+item_idle "$(idx_of ck.atoll)";   eq "idle: chaotic-aur packages that are not checked do not count" 1 "${IDLE:+1}"
+unset HAS_CHAOTIC_PKGS HAS_AUR_PKGS
+
+# ---- recommended service value of pacnew
+reset_catalog; init_svc_item
+eq "recommended (service): pacnew is no" no "${SD[$(idx_of au.pacnew)]}"
+eq "recommended (service): the others are unchanged (orphans = stop)" stop "${SD[$(idx_of au.orphans)]}"
+reset_catalog; set_flags; TABID=general
