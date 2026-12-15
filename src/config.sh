@@ -155,6 +155,8 @@ item_idle() {
   local aur=0 cha=0
   IDLE=""
   case "${K[$1]}" in
+    aur.enable)
+      has_aur_pkgs || IDLE="no AUR package is installed here" ;;
     ck.chaotic)
       has_chaotic_pkgs || IDLE="no package from chaotic-aur is installed here" ;;
     ck.scan|ck.atoll)
@@ -162,6 +164,9 @@ item_idle() {
       [ "$F_CHA" = yes ] && has_chaotic_pkgs && cha=1
       if [ "$aur" = 0 ] && [ "$cha" = 0 ]; then IDLE="no checked AUR / chaotic-aur package is installed here"; fi ;;
   esac
+  if [ -z "$IDLE" ] && [ "${K[$1]}" = ck.scan ] && ! command -v "${AURCK_SCAN_BIN:-aur-scan}" >/dev/null 2>&1; then
+    IDLE="the AUR scanner (aur-scan) is not installed"
+  fi
   return 0
 }
 
@@ -364,7 +369,7 @@ pane_risk() {
     esac
   fi
   item_idle "$i"
-  [ -z "$IDLE" ] || note="Idle: $IDLE. It still works: it applies once you install such packages${note:+  ·  $note}"
+  [ -z "$IDLE" ] || note="Idle: $IDLE. It still works: it applies once that changes${note:+  ·  $note}"
   item_warn "$i"
   PANE+=("$RVL" "$RREASON" "${note:+  ${DIM}${note}${R}}" "${IW:+  ${YEL}${B}⚠${R} ${YEL}${IW}${R}}")
 }

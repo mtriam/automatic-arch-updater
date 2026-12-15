@@ -88,3 +88,17 @@ NT_STALE_HOURS=1
 printf '%s\n' "$(( $(date +%s) - 7200 ))" > "$STATE_DIR/last-ok"
 stale_watch 3
 eq "malformed stale alert timestamp is safely replaced" 2 "$(wc -l < "$TMPD/notify-sent")"
+\n
+# AUR updates waiting: names are shown while the list is short
+NT_LEVEL=on; NT_WAITING=yes; NT_SUCCESS=yes; NT_REPEAT_SECONDS=86400
+: > "$TMPD/notify-sent"
+printf 'aur_pending=2\naur_pending_names=foo-bin bar\n' > "$AAU_STATUS"
+auto_notify 0
+grep -qF "2 AUR update(s) waiting (foo-bin bar): run 'aau'" "$TMPD/notify-sent" &&
+  ok || bad "AUR waiting notice lists the names" "names in brackets" "$(tr '\n' ' ' < "$TMPD/notify-sent")"
+: > "$TMPD/notify-sent"
+longname=$(printf 'x%.0s' $(seq 1 200))
+printf 'aur_pending=2\naur_pending_names=%s\n' "$longname" > "$AAU_STATUS"
+auto_notify 0
+grep -qF "2 AUR update(s) waiting: run 'aau'" "$TMPD/notify-sent" &&
+  ok || bad "AUR waiting notice drops a very long list" "count only" "$(tr '\n' ' ' < "$TMPD/notify-sent")"

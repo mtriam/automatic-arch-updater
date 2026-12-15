@@ -1751,6 +1751,7 @@ core_main() {
         # the service never builds AUR through paru (needs your sudo and your review)
         cinfo "AUR: $naur update(s) left for a manual run (the service never builds AUR: run aau)"
         st aur_pending "$naur"
+        st aur_pending_names "$(names_of "$aur")"
       else
         keep_user_ticket
         as_user_tty paru -Sua "${devel[@]}"; rc=$?

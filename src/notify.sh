@@ -228,7 +228,15 @@ auto_notify() {
   v=$(st_get repo_updated);    [ -n "$v" ] && { notify_add updated "$(aau_line "$v" "$(st_get repo_names)" repo)"; notify_class_visible updated && updated=1; }
   v=$(st_get aur_updated);     [ -n "$v" ] && { notify_add updated "$(aau_line "$v" "$(st_get aur_names)" AUR)"; notify_class_visible updated && updated=1; }
   v=$(st_get flatpak_updated); [ -n "$v" ] && { notify_add updated "$(aau_line "$v" "$(st_get flatpak_names)" Flatpak)"; notify_class_visible updated && updated=1; }
-  v=$(st_get aur_pending);     [ -n "$v" ] && notify_add waiting "$v AUR update(s) waiting: run 'aau' to review and build them"
+  v=$(st_get aur_pending)
+  if [ -n "$v" ]; then
+    w=$(st_get aur_pending_names)
+    if [ -n "$w" ] && [ "${#w}" -le "${AAU_NOTIFY_LIST_MAX:-160}" ]; then
+      notify_add waiting "$v AUR update(s) waiting ($w): run 'aau' to review and build them"
+    else
+      notify_add waiting "$v AUR update(s) waiting: run 'aau' to review and build them"
+    fi
+  fi
   v=$(st_get aur_note);        [ -n "$v" ] && notify_add aur "$v"
   v=$(st_get held);            [ -n "$v" ] && { notify_add warn "Held back, not verified by the AUR check: $v"; notify_class_visible warn && has_warn=1; }
   [ "$(st_get reboot)" = 1 ] && notify_add reboot "Reboot needed: a newer kernel is installed"

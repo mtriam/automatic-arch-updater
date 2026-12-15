@@ -152,7 +152,7 @@ reset_catalog; set_flags; TABID=general
 
 # ---- idle options (greyed out, still working)
 fresh; setv aur.master yes; setv ck.chaotic yes; set_flags
-HAS_CHAOTIC_PKGS=0; HAS_AUR_PKGS=0
+AURCK_SCAN_BIN=sh; HAS_CHAOTIC_PKGS=0; HAS_AUR_PKGS=0
 item_idle "$(idx_of ck.chaotic)"; eq "idle: ck.chaotic without chaotic-aur packages" 1 "${IDLE:+1}"
 item_idle "$(idx_of ck.scan)";    eq "idle: ck.scan with nothing to check" 1 "${IDLE:+1}"
 item_idle "$(idx_of ck.atoll)";   eq "idle: ck.atoll with nothing to check" 1 "${IDLE:+1}"
@@ -170,4 +170,18 @@ unset HAS_CHAOTIC_PKGS HAS_AUR_PKGS
 reset_catalog; init_svc_item
 eq "recommended (service): pacnew is no" no "${SD[$(idx_of au.pacnew)]}"
 eq "recommended (service): the others are unchanged (orphans = stop)" stop "${SD[$(idx_of au.orphans)]}"
+reset_catalog; set_flags; TABID=general
+\n
+# ---- idle: missing scanner, AUR updates without AUR packages
+fresh; setv aur.master yes; set_flags
+HAS_AUR_PKGS=1; HAS_CHAOTIC_PKGS=0
+AURCK_SCAN_BIN=no-such-scanner-xyz
+item_idle "$(idx_of ck.scan)";  eq "idle: ck.scan without the scanner installed" 1 "${IDLE:+1}"
+item_idle "$(idx_of ck.atoll)"; eq "idle: ck.atoll does not depend on the scanner" "" "${IDLE:+1}"
+AURCK_SCAN_BIN=sh
+item_idle "$(idx_of ck.scan)";  eq "idle: ck.scan with the scanner installed" "" "${IDLE:+1}"
+item_idle "$(idx_of aur.enable)"; eq "idle: aur.enable with AUR packages" "" "${IDLE:+1}"
+HAS_AUR_PKGS=0
+item_idle "$(idx_of aur.enable)"; eq "idle: aur.enable without AUR packages" 1 "${IDLE:+1}"
+unset HAS_CHAOTIC_PKGS HAS_AUR_PKGS AURCK_SCAN_BIN
 reset_catalog; set_flags; TABID=general
