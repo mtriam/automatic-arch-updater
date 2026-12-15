@@ -187,3 +187,12 @@ printf 'aur_updated=1\naur_names=noctalia-git\naur_pending=1\naur_pending_names=
 auto_notify 0 >/dev/null
 grep -qF '1 AUR update(s) waiting (another-git)' "$TMPD/notify-sent" &&
   ok || bad "auto_notify: a package for a manual run stays waiting" "another-git" "$(tr '\n' ' ' < "$TMPD/notify-sent")"
+
+# warnings only (exit 2) are not a failure: switching failure alerts off must not hide the warnings report
+NT_ENABLED=yes; NT_LEVEL=on; NT_WARN=yes; NT_FAILED=no; NT_REPEAT_SECONDS=86400
+rm -f "$STATE_DIR/notify.last"; : > "$TMPD/notify-sent"
+printf 'warn=something odd\n' > "$AAU_STATUS"
+auto_notify 2 >/dev/null
+grep -qF 'aau: updated, with warnings' "$TMPD/notify-sent" &&
+  ok || bad "auto_notify: exit 2 is reported although failure alerts are off" "warnings report" "$(tr '\n' ' ' < "$TMPD/notify-sent")"
+NT_FAILED=yes

@@ -984,7 +984,7 @@ ab_seen() { # key commit ctime
 
 # 0 = may be built now (sets AB_COMMIT, AB_FACTS); 1 = not now (sets AB_WHY)
 ab_prepare() { # base maintainer pkgname
-  local c c2 ct f why ff
+  local c c2 ct f why ff sc
   AB_WHY=""; AB_REFUSE=0
   [ -f "$AB_STATE/$1" ] || { AB_WHY="no baseline: update $3 once by hand (aau, or: paru -S $3 if aau does not list it)"; return 1; }
   ff=$(cat -- "$AB_STATE/.fail-$1" 2>/dev/null); [[ $ff =~ ^[0-9]{1,12}$ ]] || ff=0
@@ -1001,7 +1001,15 @@ ab_prepare() { # base maintainer pkgname
     cinfo "-> AUR auto-build: $3 is on the ignore list, aur-scan skipped"
   elif [ "${AAU_AB_SCAN:-1}" = 1 ]; then
     ab_run timeout 180 aur-scan check --no-deps --no-confirm --fail-on high "$3" \
-      </dev/null >"$STATE_DIR/ab-scan-$1.log" 2>&1 || { AB_WHY="aur-scan did not pass (log: $STATE_DIR/ab-scan-$1.log)"; AB_REFUSE=1; return 1; }
+      </dev/null >"$STATE_DIR/ab-scan-$1.log" 2>&1; sc=$?
+    if [ "$sc" != 0 ]; then
+      # a timeout or a network error is no finding about the package: not now, no security alarm (same rule as aurck)
+      if [ "$sc" = 124 ]; then AB_WHY="aur-scan timed out (checked again next round)"; return 1; fi
+      if grep -qiE 'network error|error sending request' "$STATE_DIR/ab-scan-$1.log" 2>/dev/null; then
+        AB_WHY="aur-scan could not reach AUR (checked again next round)"; return 1
+      fi
+      AB_WHY="aur-scan did not pass (log: $STATE_DIR/ab-scan-$1.log)"; AB_REFUSE=1; return 1
+    fi
     c2=$(ab_run timeout 60 git ls-remote "$AUR_URL/$1.git" HEAD </dev/null 2>/dev/null | awk '$2 == "HEAD" { print $1; exit }')
     [ -n "$c2" ] || { AB_WHY="could not re-check the repository after the scan"; return 1; }
     [ "$c2" = "$c" ] || { AB_WHY="the repository changed during the scan (checked again next round)"; return 1; }

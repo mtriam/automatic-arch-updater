@@ -32,3 +32,31 @@ rc_is "ab_handles: -svn is never handled" 1 ab_handles foo-svn
 AAU_AB=0
 rc_is "ab_handles: auto-build off" 1 ab_handles foo
 unset AAU_AB AAU_AB_ALLOW AAU_AB_VCS
+
+# ---- ab_prepare: a timeout or network error of aur-scan is "not now"; only a real finding is a security refusal
+save_fn ab_sync; save_fn ab_run; save_fn ab_facts; save_fn ab_gate
+H0=0123456789abcdef0123456789abcdef01234567
+ab_sync() { printf '%s\n' "$H0"; }
+ab_facts() { return 0; }
+ab_gate() { return 0; }
+ab_run() {
+  case "$*" in
+    *aur-scan*)  printf '%s\n' "$MOCK_SCAN_OUT"; return "$MOCK_SCAN_RC" ;;
+    *ls-remote*) printf '%s\tHEAD\n' "$H0" ;;
+    *"log -1"*)  echo 1000 ;;
+  esac
+  return 0
+}
+AAU_AB_DAYS=0; AAU_AB_SCAN=1; AB_ISVCS=0
+sc_case() { # label scan-rc scan-output want-rc want-refuse
+  MOCK_SCAN_RC=$2; MOCK_SCAN_OUT=$3
+  ab_prepare pkg maint pkg >/dev/null 2>&1; local rc=$?
+  eq "ab_prepare $1: rc" "$4" "$rc"
+  eq "ab_prepare $1: security refusal flag" "$5" "$AB_REFUSE"
+}
+sc_case "scan passes" 0 "" 0 0
+sc_case "scan finds something" 1 "HIGH finding" 1 1
+sc_case "scan timeout" 124 "" 1 0
+sc_case "scan network error" 1 "Error: network error: error sending request for url" 1 0
+restore_fn ab_sync; restore_fn ab_run; restore_fn ab_facts; restore_fn ab_gate
+unset AAU_AB_DAYS AAU_AB_SCAN AB_ISVCS MOCK_SCAN_RC MOCK_SCAN_OUT

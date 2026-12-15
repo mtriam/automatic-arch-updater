@@ -242,6 +242,16 @@ svc_norm() { # key value
   esac
 }
 
+# the service value of a split question that has no line of its own: what a fresh config should get
+# (au.pacnew: the service cannot merge files, so the recommended value is notify, not stop)
+svc_default() { # key manual-value
+  case "$1:$2" in
+    au.pacnew:no) echo no ;;
+    au.pacnew:*)  echo notify ;;
+    *)            svc_norm "$1" "$2" ;;
+  esac
+}
+
 # value of item $1 in the current mode -> MV. AUTO=1 (aau-root, the agent) uses the @service value of a split
 # item; a manual run (AUTO=0) and every item without a separate value use the normal one.
 mode_val() {

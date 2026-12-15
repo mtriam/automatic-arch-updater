@@ -103,6 +103,17 @@ setk() { # key value
   return 0
 }
 
+# a config that is created without the menu (aau --install, aau-config --defaults) gets the recommended service
+# values too: without a line "<key>@service" the service answers like a manual run, i.e. it would stop on orphans
+fill_service_defaults() {
+  local j
+  for ((j = 0; j < ${#K[@]}; j++)); do
+    is_split "$j" || continue
+    [ -n "${VS[j]}" ] || VS[j]=$(svc_default "${K[j]}" "${V[j]}")
+  done
+  return 0
+}
+
 # first config only: switch on what this machine uses (paru, chaotic-aur, aur-scan, the tools of the Atoll check).
 # Sets DETECTED (the keys that were switched on).
 detect_defaults() {

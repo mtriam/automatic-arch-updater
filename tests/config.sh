@@ -70,3 +70,15 @@ eq "config v3: orphans no stays no (silent)" "ask|no" "$(getv au.orphans)"
 printf '# aau-config-version: 4\nno\tau.pacnew@service\n' > "$CONF"
 reset_catalog; load_config
 eq "config v4: pacnew no stays no (silent)" "yes|no" "$(getv au.pacnew)"
+
+# ---- a config made without the menu (aau --install, aau-config --defaults) gets the recommended service values
+reset_catalog; fill_service_defaults
+eq "fill_service_defaults: orphans -> notify (the service never stops on them)" "ask|notify" "$(getv au.orphans)"
+eq "fill_service_defaults: pacnew -> notify (the service cannot merge files)" "yes|notify" "$(getv au.pacnew)"
+eq "fill_service_defaults: pm.install -> yes" "yes|yes" "$(getv pm.install)"
+eq "fill_service_defaults: reboot -> warn" "no|warn" "$(getv au.reboot)"
+eq "fill_service_defaults: a key without a service value is untouched" "yes|" "$(getv au.update)"
+reset_catalog; setv pm.install ask stop; setv au.pacnew yes no; fill_service_defaults
+eq "fill_service_defaults: an explicit service value stays" "ask|stop" "$(getv pm.install)"
+eq "fill_service_defaults: an explicit service value stays (no)" "yes|no" "$(getv au.pacnew)"
+reset_catalog

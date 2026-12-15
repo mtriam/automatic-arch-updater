@@ -130,6 +130,7 @@ install_service() {
   load_catalog; collect_extras
   if ! conf_exists; then
     detect_defaults
+    fill_service_defaults
     save_config || { echo "aau: could not write $CONF" >&2; return 1; }
     echo "Created $CONF with the recommended defaults (change it with: aau --config)"
     [ -z "$DETECTED" ] || echo "  switched on because they were found here: $DETECTED"

@@ -1115,9 +1115,9 @@ init_svc_item() {
   local si j
   for ((j = 0; j < ${#K[@]}; j++)); do
     if is_split "$j"; then
-      SD[j]=$(svc_norm "${K[j]}" "${D[j]}")
+      SD[j]=$(svc_default "${K[j]}" "${D[j]}")
       [ "${K[j]}" != au.pacnew ] || SD[j]=notify   # the service cannot merge: notify = skip and remind you, no = skip silently, stop = every round stops
-      [ -z "${VS[j]}" ] && VS[j]=$(svc_norm "${K[j]}" "${V[j]}")
+      [ -z "${VS[j]}" ] && VS[j]=$(svc_default "${K[j]}" "${V[j]}")
     fi
   done
   si=$(idx_of svc.enable); [ "$si" -ge 0 ] || return 0

@@ -31,6 +31,7 @@ case "${1:-}" in
   --defaults)
     load_catalog; collect_extras
     detect_defaults
+    fill_service_defaults
     [ -z "$DETECTED" ] || echo "Detected here and switched on: $DETECTED"
     save_config || { echo "Could not save $CONF" >&2; exit 1; }
     sync_desktop_entries || { echo "Settings saved, but desktop entries could not be updated" >&2; exit 1; }

@@ -298,7 +298,7 @@ auto_notify() {
         *) NL=("Stopped: ${stop:0:200} - run 'aau'" "${NL[@]}") ;;
       esac ;;
     1|*)
-      if [ "$rc" != 0 ]; then
+      if [ "$rc" != 0 ] && [ "$rc" != 2 ]; then
         if ! notify_class_visible failed; then
           body="Details: aau --log"
           [ -z "$stop" ] || body="Stopped: ${stop:0:200}"$'\n'"$body"
