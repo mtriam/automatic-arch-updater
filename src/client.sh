@@ -1066,7 +1066,10 @@ if [ "${AAU_AURCK:-1}" != 0 ] && [ "${AAU_PART:-all}" = all ] && aurck_wanted; t
   else
     # the output is captured here, so aurck cannot see the terminal: ask it for colors when ours is one
     if [ -t 2 ] && [ "${TERM:-}" != dumb ]; then export AURCK_COLOR=1; fi
+    echo "aau: AUR check (Atoll mirror, aur-scan) - this can take a minute..." >&2
+    ck_t0=$SECONDS
     aurck_verdict; vrc=$?
+    [ "$vrc" != 0 ] || echo "aau: AUR check passed ($((SECONDS - ck_t0)) s)" >&2
     [ "$vrc" != 0 ] || [ -z "${AURCK_WARN:-}" ] || echo "aau: AUR check: $AURCK_WARN" >&2
     if [ "$vrc" != 0 ]; then
       { echo "== AUR check failed (exit $AURCK_RC) =="; printf '%s\n' "$AURCK_OUT" | sed 's/\x1b\[[0-9;]*m//g'; } >> "$LOG"
