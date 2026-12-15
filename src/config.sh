@@ -496,7 +496,7 @@ item_shown() {
 item_nested() {
   case "${K[$1]}" in
     nt.enable|ab.enable|aur.enable) return 1 ;;
-    nt.*|ab.*|pr.*) return 0 ;;
+    nt.*|ab.*|pr.review|pr.accept) return 0 ;;
     *) return 1 ;;
   esac
 }

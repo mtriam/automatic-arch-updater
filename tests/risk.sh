@@ -36,6 +36,7 @@ rc_is "menu: notification details hide while notifications are off" 1 item_shown
 setv nt.enable yes; set_flags
 rc_is "menu: auto-build options are nested under auto-build" 0 item_nested "$(idx_of ab.allow)"
 rc_is "menu: manual AUR options are nested under AUR updates" 0 item_nested "$(idx_of pr.review)"
+rc_is "menu: advanced AUR questions are not nested without their switch" 1 item_nested "$(idx_of pr.cacheall)"
 i=$(idx_of nt.enable); risk_of "$i" no; eq "risk: silencing all service notifications is medium" 2 "$RISK"
 setv au.reboot no warn; setv nt.reboot no; set_flags
 item_warn "$(idx_of nt.reboot)"
