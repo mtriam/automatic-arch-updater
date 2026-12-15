@@ -185,3 +185,35 @@ HAS_AUR_PKGS=0
 item_idle "$(idx_of aur.enable)"; eq "idle: aur.enable without AUR packages" 1 "${IDLE:+1}"
 unset HAS_CHAOTIC_PKGS HAS_AUR_PKGS AURCK_SCAN_BIN
 reset_catalog; set_flags; TABID=general
+
+# ---- text editor: helpers and validation
+EB="foo bar baz"; EP=11; edit_delword
+eq "edit_delword: the last word goes" "foo bar |8" "$EB|$EP"
+edit_delword
+eq "edit_delword: trailing space and the word before" "foo |4" "$EB|$EP"
+EB="abc def"; EP=2; edit_delword
+eq "edit_delword: cursor inside the first word" "c def|0" "$EB|$EP"
+EB="abc"; EP=1; edit_insert X
+eq "edit_insert: in the middle" "aXbc|2" "$EB|$EP"
+edit_backspace
+eq "edit_backspace" "abc|1" "$EB|$EP"
+EB="abc"; EP=0; edit_backspace
+eq "edit_backspace at the start does nothing" "abc|0" "$EB|$EP"
+EB="abc"; EP=1; edit_delete
+eq "edit_delete" "ac|1" "$EB|$EP"
+EB="ab"; EP=2; edit_delete
+eq "edit_delete at the end does nothing" "ab|2" "$EB|$EP"
+reset_catalog
+tc() { text_check "$(idx_of "$1")" "$2"; printf '%s' "${TERR:+bad}"; }
+eq "text_check: interval ok" "" "$(tc svc.every 30m)"
+eq "text_check: interval too short" "bad" "$(tc svc.every 10s)"
+eq "text_check: cooldown ok" "" "$(tc ab.cooldown 7)"
+eq "text_check: cooldown junk" "bad" "$(tc ab.cooldown x)"
+eq "text_check: versions 0" "bad" "$(tc au.keepn 0)"
+eq "text_check: versions 99" "" "$(tc au.keepn 99)"
+eq "text_check: warning lines 21" "bad" "$(tc nt.warnmax 21)"
+eq "text_check: stale 0 (off)" "" "$(tc nt.stale 0)"
+eq "text_check: repeat 5s" "bad" "$(tc nt.repeat 5s)"
+eq "text_check: protected services cannot be empty" "bad" "$(tc au.keep "")"
+eq "text_check: an ignore list can be empty" "" "$(tc ck.ignore "")"
+reset_catalog; set_flags; TABID=general

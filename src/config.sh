@@ -947,49 +947,154 @@ tui_save() {
   return $rc
 }
 
-# edit a text item on the normal screen (readline, current value prefilled)
-tui_edit_text() {
-  local i=$1 new hint
-  scr_leave
-  case "${K[i]}" in
-    svc.every)   hint='Interval: 90s, 30m, 2h, 1d (at least 60s). Enter = accept.' ;;
-    ab.cooldown) hint='Days to wait after the newest AUR commit (0-999). Enter = accept.' ;;
-    au.keepn)    hint='How many versions of every installed package stay in the cache (1-99). Enter = accept.' ;;
-    nt.warnmax)  hint='Maximum warning lines in a notification (1-20). Enter = accept.' ;;
-    nt.stale)    hint='Hours without a successful service run before warning (0 disables it). Enter = accept.' ;;
-    nt.repeat)   hint='Repeat interval: e.g. 1h, 6h, 1d (at least 60s). Enter = accept.' ;;
-    au.keep)     hint='Services smart restart never touches: delete names to allow restarting them, add your own (foo-* or bar.service). Enter = accept.' ;;
-    *)           hint='Names separated by spaces, globs allowed (foo-git lib32-*). Empty = none. Enter = accept.' ;;
+# ====================================================================== text editor (framed box inside the menu)
+# The edit buffer and the cursor (in characters) are globals, so the helpers can be tested.
+EB=""; EP=0
+edit_insert()    { EB=${EB:0:EP}$1${EB:EP}; EP=$((EP + ${#1})); }
+edit_backspace() { [ "$EP" -gt 0 ] || return 0; EB=${EB:0:EP-1}${EB:EP}; EP=$((EP - 1)); }
+edit_delete()    { [ "$EP" -lt "${#EB}" ] || return 0; EB=${EB:0:EP}${EB:EP+1}; }
+edit_delword() {   # Ctrl-W: the word before the cursor
+  local left=${EB:0:EP} t
+  t=${left%"${left##*[![:space:]]}"}
+  t=${t%"${t##*[[:space:]]}"}
+  EB=$t${EB:EP}; EP=${#t}
+}
+
+# text_check IDX VALUE -> TERR: why VALUE (already cleaned) is not acceptable for the text option; empty = fine
+TERR=""
+text_check() {
+  local v=$2
+  TERR=""
+  case "${K[$1]}" in
+    svc.every)   valid_interval "$v" || TERR="invalid interval: e.g. 90s, 30m, 2h, 1d" ;;
+    ab.cooldown) [[ $v =~ ^[0-9]{1,3}$ ]] || TERR="invalid: number of days (0-999)" ;;
+    au.keepn)    [[ $v =~ ^[1-9][0-9]?$ ]] || TERR="invalid: number of versions (1-99)" ;;
+    nt.warnmax)  [[ $v =~ ^([1-9]|1[0-9]|20)$ ]] || TERR="invalid: warning lines (1-20)" ;;
+    nt.stale)    [[ $v =~ ^(0|[1-9][0-9]{0,4})$ ]] || TERR="invalid: hours (0-99999, 0 = off)" ;;
+    nt.repeat)   valid_interval "$v" || TERR="invalid: e.g. 1h, 6h, 1d (min 60s)" ;;
+    au.keep)     [ -n "$v" ] || TERR="the list cannot be empty (r = built-in)" ;;
   esac
-  printf '\n%s\n%s\n' "${TI[i]}" "$hint"
-  IFS= read -e -r -i "${V[i]}" -p "> " new || new=${V[i]}
-  scr_enter
+  return 0
+}
+
+# edit_pad TEXT WIDTH -> EPD: TEXT cut or padded to exactly WIDTH characters
+edit_pad() {
+  local s=${1:0:$2}
+  printf -v EPD '%s%*s' "$s" $(($2 - ${#s})) ""
+}
+
+# draws the box over the lower part of the menu (the description panel). Uses the variables of
+# tui_edit_text (dynamic scope): i, single, hint, err, voff (scrolling, updated here).
+edit_draw() {
+  local bw=$((COLS - 4)) iw nh fh nl h top row r ln seg t fill d out="" cl cc kc="" kl=0 pair k dsc pad msg
+  local -a hl=() ea=()
+  [ "$COLS" -ge 50 ] && [ "$ROWS" -ge 24 ] || return 0
+  iw=$((bw - 4))
+  wrap_to "$iw" "$hint"; hl=("${WL[@]:0:4}"); nh=${#hl[@]}
+  nl=$((${#EB} / iw + 1))
+  if [ "$single" = 1 ]; then fh=1
+  else fh=$nl; [ "$fh" -ge 3 ] || fh=3; [ "$fh" -le 6 ] || fh=6; fi
+  h=$((nh + fh + 4)); top=$((ROWS - h))
+  cl=$((EP / iw)); cc=$((EP % iw))
+  [ "$cl" -ge "$voff" ] || voff=$cl
+  [ "$cl" -lt $((voff + fh)) ] || voff=$((cl - fh + 1))
+  [ "$voff" -le $((nl - fh)) ] || voff=$((nl - fh))
+  [ "$voff" -ge 0 ] || voff=0
+
+  t=${TI[i]:0:$((bw - 6))}; fill=$((bw - 5 - ${#t}))
+  d=$(printf '%*s' "$fill" ""); d=${d// /─}
+  row=$top
+  out+=$'\e['"$row"$';1H\e[2K  '"${CYN}┌─ ${B}${t}${R}${CYN} ${d}┐${R}"
+  for ((r = 0; r < nh; r++)); do
+    row=$((row + 1)); edit_pad "${hl[r]}" "$iw"
+    out+=$'\e['"$row"$';1H\e[2K  '"${CYN}│${R} ${DIM}${EPD}${R} ${CYN}│${R}"
+  done
+  for ((r = 0; r < fh; r++)); do
+    row=$((row + 1)); ln=$((voff + r))
+    seg=${EB:$((ln * iw)):iw}
+    edit_pad "$seg" "$iw"
+    out+=$'\e['"$row"$';1H\e[2K  '"${CYN}│${R} ${REV}${EPD}${R} ${CYN}│${R}"
+  done
+  row=$((row + 1))
+  if [ -n "$err" ]; then
+    edit_pad "$err" "$iw"; msg="${RED}${B}${EPD}${R}"
+  elif [ "$single" = 1 ]; then
+    edit_pad "" "$iw"; msg=$EPD
+  else
+    read -ra ea <<<"$EB"
+    edit_pad "${#ea[@]} entries · line $((cl + 1))/$nl" "$iw"; msg="${DIM}${EPD}${R}"
+  fi
+  out+=$'\e['"$row"$';1H\e[2K  '"${CYN}│${R} ${msg} ${CYN}│${R}"
+  for pair in "Enter|save" "Esc|cancel" "Ctrl-U|clear" "Ctrl-W|del word" "←→ Home End|move"; do
+    k=${pair%%|*}; dsc=${pair#*|}
+    [ $((kl + ${#k} + 1 + ${#dsc} + 2)) -le "$iw" ] || break
+    kc+="${YEL}${B}${k}${R} ${DIM}${dsc}${R}  "; kl=$((kl + ${#k} + 1 + ${#dsc} + 2))
+  done
+  printf -v pad '%*s' $((iw - kl)) ""
+  row=$((row + 1))
+  out+=$'\e['"$row"$';1H\e[2K  '"${CYN}│${R} ${kc}${pad} ${CYN}│${R}"
+  d=$(printf '%*s' $((bw - 2)) ""); d=${d// /─}
+  row=$((row + 1))
+  out+=$'\e['"$row"$';1H\e[2K  '"${CYN}└${d}┘${R}"
+  out+=$'\e['"$((top + 1 + nh + cl - voff))"';'"$((cc + 5))"'H'
+  printf '%s' "$out"
+}
+
+# edit a text item in a framed box (own mini editor; no readline, no history, no scrollback of the terminal)
+tui_edit_text() {
+  local i=$1 EB EP err="" hint new norm single=0 voff=0
+  local -a a=()
+  case "${K[i]}" in svc.every|ab.cooldown|au.keepn|nt.warnmax|nt.stale|nt.repeat) single=1 ;; esac
+  case "${K[i]}" in
+    svc.every)   hint='Interval: 90s, 30m, 2h, 1d (at least 60s).' ;;
+    ab.cooldown) hint='Days to wait after the newest AUR commit (0-999).' ;;
+    au.keepn)    hint='Versions of every installed package kept in the cache (1-99).' ;;
+    nt.warnmax)  hint='Maximum warning lines in a notification (1-20).' ;;
+    nt.stale)    hint='Hours without a successful service run before warning (0 = never).' ;;
+    nt.repeat)   hint='Repeat interval: e.g. 1h, 6h, 1d (at least 60s).' ;;
+    au.keep)     hint='Services that smart restart never touches: delete names to allow restarting them, add your own (foo-* or bar.service).' ;;
+    *)           hint='Names separated by spaces, globs allowed (foo-git lib32-*). Empty = none.' ;;
+  esac
+  EB=${V[i]}; EP=${#EB}
+  printf '\e[?25h'
   SKIP=0
-  new=$(clean_list "$new")
-  if [ "${K[i]}" = svc.every ] && ! valid_interval "$new"; then
-    MSG="${RED}${B}invalid interval: use e.g. 90s, 30m, 2h, 1d (at least 60s)${R}"; return 0
-  fi
-  if [ "${K[i]}" = ab.cooldown ] && ! [[ $new =~ ^[0-9]{1,3}$ ]]; then
-    MSG="${RED}${B}invalid: use a number of days (0-999)${R}"; return 0
-  fi
-  if [ "${K[i]}" = au.keepn ] && ! [[ $new =~ ^[1-9][0-9]?$ ]]; then
-    MSG="${RED}${B}invalid: use a number of versions (1-99)${R}"; return 0
-  fi
-  if [ "${K[i]}" = nt.warnmax ] && ! [[ $new =~ ^([1-9]|1[0-9]|20)$ ]]; then
-    MSG="${RED}${B}invalid: use a number of warning lines (1-20)${R}"; return 0
-  fi
-  if [ "${K[i]}" = nt.stale ] && ! [[ $new =~ ^(0|[1-9][0-9]{0,4})$ ]]; then
-    MSG="${RED}${B}invalid: use hours (0-99999; 0 disables the alert)${R}"; return 0
-  fi
-  if [ "${K[i]}" = nt.repeat ] && ! valid_interval "$new"; then
-    MSG="${RED}${B}invalid interval: use e.g. 1h, 6h or 1d (at least 60s)${R}"; return 0
-  fi
-  if [ "${K[i]}" = au.keep ] && [ -z "$new" ]; then
-    MSG="${RED}${B}the list cannot be empty (use restart = all to restart everything; r = built-in list)${R}"; return 0
-  fi
-  if [ "$new" != "${V[i]}" ]; then
-    V[i]=$new; DIRTY=1; CHG=1; MSG="${GRN}changed (w = write to $CONF)${R}"
-  fi
+  while :; do
+    # more keys waiting (a paste): do not draw this frame (at most 50 in a row)
+    if [ "$SKIP" -lt 50 ] && key_pending; then SKIP=$((SKIP + 1)); else SKIP=0; edit_draw; fi
+    read_key || { MSG="${DIM}cancelled${R}"; break; }
+    err=""
+    case "$KEY" in
+      "")
+        new=$(clean_list "$EB")
+        read -ra a <<<"$EB"; norm="${a[*]}"
+        if [ "$new" != "$norm" ]; then
+          EB=$new; EP=${#EB}; err="removed unsupported entries: Enter = ok"; continue
+        fi
+        text_check "$i" "$new"
+        if [ -n "$TERR" ]; then err=$TERR; continue; fi
+        if [ "$new" != "${V[i]}" ]; then
+          V[i]=$new; DIRTY=1; CHG=1; MSG="${GRN}changed (w = write to $CONF)${R}"
+        fi
+        break ;;
+      $'\e') MSG="${DIM}cancelled${R}"; break ;;
+      __resize) render ;;
+      $'\e[D') [ "$EP" -le 0 ] || EP=$((EP - 1)) ;;
+      $'\e[C') [ "$EP" -ge "${#EB}" ] || EP=$((EP + 1)) ;;
+      $'\e[H'|$'\e[1~'|$'\x01') EP=0 ;;
+      $'\e[F'|$'\e[4~'|$'\x05') EP=${#EB} ;;
+      $'\e[A') EP=$((EP > 40 ? EP - 40 : 0)) ;;
+      $'\e[B') EP=$((EP + 40 < ${#EB} ? EP + 40 : ${#EB})) ;;
+      $'\e[3~') edit_delete ;;
+      $'\x7f'|$'\b') edit_backspace ;;
+      $'\x15') EB=""; EP=0 ;;
+      $'\x17') edit_delword ;;
+      $'\e['*|$'\eO'*) ;;   # other escape sequences, also the mouse (the menu has it on)
+      *) if [ "${#KEY}" -eq 1 ] && [[ $KEY != [[:cntrl:]] ]] && [ "${#EB}" -lt 500 ]; then edit_insert "$KEY"; fi ;;
+    esac
+  done
+  printf '\e[?25l'
+  SKIP=0
+  return 0
 }
 
 # every split question gets its own explicit service value (= the manual one until you change it);
