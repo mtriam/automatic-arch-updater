@@ -939,7 +939,7 @@ ab_seen() { # key commit ctime
 ab_prepare() { # base maintainer pkgname
   local c c2 ct f why ff
   AB_WHY=""; AB_REFUSE=0
-  [ -f "$AB_STATE/$1" ] || { AB_WHY="no baseline, update it once with aau"; return 1; }
+  [ -f "$AB_STATE/$1" ] || { AB_WHY="no baseline: update $3 once by hand (aau, or: paru -S $3 if aau does not list it)"; return 1; }
   ff=$(cat -- "$AB_STATE/.fail-$1" 2>/dev/null); [[ $ff =~ ^[0-9]{1,12}$ ]] || ff=0
   [ $(( $(date +%s) - ff )) -ge 21600 ] || { AB_WHY="the last build failed less than 6 h ago"; return 1; }
   c=$(ab_sync "$1") && [[ $c =~ ^[0-9a-f]{40,64}$ ]] || { AB_WHY="could not fetch the repository"; return 1; }

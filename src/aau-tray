@@ -2,6 +2,7 @@
 """AAU status tray applet."""
 
 import logging
+import os
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -15,6 +16,8 @@ __version__ = "@VERSION@"   # stamped by deploy.sh
 AGENT_UNIT = "aau-agent.service"
 RUN_UNIT = "aau-run.service"
 LAST_RUN = Path("/var/lib/aau/last-run")
+LOCK_FILE = Path("/run/aau.lock")   # held (flock) by every run: the service and a manual "aau"
+PROC_LOCKS = Path("/proc/locks")
 POLL_SECONDS = 10
 ACTIVE_STATES = {"active", "activating", "reloading"}
 ENABLED_STATES = {"enabled", "enabled-runtime", "linked", "linked-runtime", "alias"}
@@ -123,18 +126,48 @@ def read_last_run(path: Path = LAST_RUN) -> Optional[Tuple[Optional[int], Option
     return int(fields[1]), int(fields[2])
 
 
+def lock_held(lock_path: Path = LOCK_FILE, locks_path: Path = PROC_LOCKS) -> bool:
+    """True while some process holds a flock on the aau lock file (a manual run or the service).
+    Reads /proc/locks: no lock is taken here, so a running update is never disturbed."""
+    try:
+        st = os.stat(lock_path)
+        text = locks_path.read_text(encoding="ascii", errors="replace")
+    except OSError:
+        return False
+    want = (os.major(st.st_dev), os.minor(st.st_dev), st.st_ino)
+    for line in text.splitlines():
+        fields = line.split()
+        if "FLOCK" not in fields or "->" in fields:   # "->" marks a process that only waits for the lock
+            continue
+        for field in fields:
+            parts = field.split(":")
+            if len(parts) != 3:
+                continue
+            try:
+                got = (int(parts[0], 16), int(parts[1], 16), int(parts[2]))
+            except ValueError:
+                continue
+            if got == want:
+                return True
+    return False
+
+
 def read_snapshot(
     unit_reader: Callable[[str], Tuple[Optional[Dict[str, str]], Optional[str]]] = show_unit,
     last_run_path: Path = LAST_RUN,
+    lock_checker: Callable[[], bool] = lock_held,
 ) -> Tuple[Snapshot, Optional[str]]:
     agent, agent_error = unit_reader(AGENT_UNIT)
     run, run_error = unit_reader(RUN_UNIT)
     errors = [error for error in (agent_error, run_error) if error]
+    update_active = unit_active(run)
+    if not update_active and lock_checker():
+        update_active = True   # a manual "aau" is running (it is not aau-run.service)
     return (
         Snapshot(
             enabled=unit_enabled(agent),
             agent_active=unit_active(agent),
-            update_active=unit_active(run),
+            update_active=update_active,
             last_run=read_last_run(last_run_path),
         ),
         "; ".join(errors) if errors else None,

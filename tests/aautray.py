@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import fcntl
 import runpy
 import tempfile
 import unittest
@@ -66,6 +67,31 @@ class TrayStateTests(unittest.TestCase):
         self.assertTrue(TRAY["unit_active"](enabled))
         self.assertFalse(TRAY["unit_enabled"](missing))
         self.assertFalse(TRAY["unit_active"](missing))
+
+    def test_lock_held_sees_a_flock_of_another_open_file(self):
+        if not Path("/proc/locks").exists():
+            self.skipTest("no /proc/locks")
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "aau.lock"
+            path.write_text("")
+            self.assertFalse(TRAY["lock_held"](path))
+            with open(path) as handle:
+                fcntl.flock(handle, fcntl.LOCK_EX)
+                self.assertTrue(TRAY["lock_held"](path))
+            self.assertFalse(TRAY["lock_held"](path))
+            self.assertFalse(TRAY["lock_held"](Path(directory) / "missing"))
+
+    def test_manual_run_lock_counts_as_running_update(self):
+        def reader(_unit):
+            return {"LoadState": "loaded", "UnitFileState": "enabled", "ActiveState": "inactive"}, None
+
+        with tempfile.TemporaryDirectory() as directory:
+            last_run = Path(directory) / "last-run"
+            snapshot, _ = TRAY["read_snapshot"](reader, last_run, lambda: True)
+            self.assertTrue(snapshot.update_active)
+            self.assertEqual(TRAY["icon_for"](snapshot), "aau-tray-running")
+            snapshot, _ = TRAY["read_snapshot"](reader, last_run, lambda: False)
+            self.assertFalse(snapshot.update_active)
 
     def test_service_and_update_labels_are_compact(self):
         snapshot = TRAY["Snapshot"]

@@ -14,3 +14,9 @@ if command -v vercmp >/dev/null 2>&1; then
   rc_is "verok: pinned source (no HEAD)" 0 ab_vcs_verok foo-git r101.1234567-1
   unset -f pacman
 fi
+
+# no baseline: the hint names the package and the command that works for a package paru does not track
+AB_STATE="$TMPD/state-empty"; mkdir -p "$AB_STATE"
+ab_prepare nobase-pkg maint nobase-pkg-git >/dev/null 2>&1 || true
+case "$AB_WHY" in *"paru -S nobase-pkg-git"*) ok ;; *) bad "ab_prepare: no-baseline hint names paru -S" "contains 'paru -S nobase-pkg-git'" "$AB_WHY" ;; esac
+AB_STATE="$TMPD/state"
