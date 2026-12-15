@@ -22,6 +22,7 @@ Keys  : Up/Down change the entry, Shift+Up/Down (or K/J) jump 10 entries,
         that can be undone: the old versions are in the package cache (installs and removals always can);
         green = installs / removals, an exact restore, or a downgrade where nothing linked by
         dependencies changed later; yellow = a linked package changed later (partial upgrade risk),
+        Tab notifications (what the service sent, from ~/.local/state/aau/notifications.log; Tab or Esc = back),
         r reload (keeps the selected entry), ? show / hide the legend
         (shown at start on terminals of 30+ rows and 80+ columns), q quit
         While an aau run is still going the data is reloaded every 5 seconds.
@@ -976,7 +977,7 @@ BTN_DOWN = getattr(curses, "BUTTON5_PRESSED", 0)
 HINTS = [
     [("↑ ↓", "entry"), ("S-↑ S-↓", "jump 10"), ("f", "filter"), ("m", "source"), ("c", "collapse"), ("/", "search")],
     [("← →", "scroll"), ("S-← S-→", "scroll 10"), ("PgUp PgDn", "page"), ("Home End", "top / bottom")],
-    [("[ ]", "warnings"), ("v", "versions"), ("s", "scriptlets"), ("u", "undo"), ("r", "reload"), ("?", "legend"), ("q", "quit")],
+    [("[ ]", "warnings"), ("v", "versions"), ("s", "scriptlets"), ("u", "undo"), ("r", "reload"), ("Tab", "notices"), ("?", "legend"), ("q", "quit")],
 ]
 
 
@@ -1024,6 +1025,125 @@ def run_rollback(stdscr, n):
     curses.reset_prog_mode()
     stdscr.clear()
     stdscr.refresh()
+
+
+# ------------------------------------------------------------------ notifications (Tab)
+class Notif:
+    pass
+
+
+def parse_notifications(text):
+    """notifications.log: date TAB urgency TAB state TAB title TAB body (body lines separated by \x1e)"""
+    out = []
+    for line in text.split("\n"):
+        p = line.split("\t")
+        if len(p) < 5:
+            continue
+        try:
+            ts = dt.datetime.strptime(p[0], "%Y-%m-%d %H:%M:%S")
+        except ValueError:
+            continue
+        n = Notif()
+        n.ts, n.urg, n.state = ts, CTRL_RE.sub("", p[1]), CTRL_RE.sub("", p[2])
+        n.title = CTRL_RE.sub("", p[3])
+        n.body = [b for b in (CTRL_RE.sub("", x).strip() for x in p[4].split("\x1e")) if b]
+        out.append(n)
+    return out
+
+
+def load_notifications(days):
+    """(entries newest first, error text or None)"""
+    text, err = read_text(os.path.join(USER_STATE, "notifications.log"))
+    if text is None:
+        return [], (None if err == "missing" else "notifications: " + err)
+    cutoff = dt.datetime.now() - dt.timedelta(days=days)
+    items = [n for n in parse_notifications(text) if n.ts >= cutoff]
+    items.reverse()
+    return items, None
+
+
+def notif_doc(items, width):
+    """compact lines of the notifications view: one header line per notification, then its text"""
+    out = []
+    width = max(width, 20)
+    if not items:
+        for ln in wrapl("No notifications recorded in this period. The agent (aau-agent.service) writes "
+                        "notifications.log after it runs this version.", width):
+            out.append((ln, "dim"))
+        return out
+    for n in items:
+        if out:
+            out.append(("", "norm"))
+        sty = "err" if n.urg == "critical" else ("warn" if n.state != "sent" else "sep")
+        for ln in wrapl("%s  %-11s %s" % (n.ts.strftime(DATE_FMT), n.state, n.title), width):
+            out.append((ln, sty))
+        for b in n.body:
+            for ln in wrapl("    " + b, width):
+                out.append((ln, "norm"))
+    return out
+
+
+def notifications_view(stdscr, days):
+    """the Tab view: what the service sent. Returns True when the user asked to quit the whole program."""
+    items, err = load_notifications(days)
+    top, msg = 0, err or ""
+    while True:
+        h, w = stdscr.getmaxyx()
+        stdscr.erase()
+        doc = notif_doc(items, w - 3)
+        rows = max(1, h - 4)
+        maxtop = max(0, len(doc) - rows)
+        top = max(0, min(top, maxtop))
+        if h >= 8 and w >= 40:
+            put(stdscr, 0, 0, " aau · notifications", S["title"], w - 1)
+            put(stdscr, 0, 22, "what the service sent, newest first", S["dim"], w - 23)
+            hint_line(stdscr, 1, w, [("Tab", "back to logs"), ("↑ ↓", "scroll"), ("PgUp PgDn", "page"),
+                                     ("Home End", "top / bottom"), ("r", "reload"), ("q", "quit")])
+            put(stdscr, 2, 0, "─" * (w - 1), S["dim"], w - 1)
+            for r in range(rows):
+                i = top + r
+                if i >= len(doc):
+                    break
+                t, sty = doc[i]
+                put(stdscr, 3 + r, 1, t, S.get(sty, 0), w - 2)
+            pct = 100 if maxtop == 0 else int(100 * top / maxtop)
+            segs = [(" %d notification(s)" % len(items), S["dim"]), ("  %d%%" % pct, S["dim"])]
+            if msg:
+                segs.append(("  " + msg, S["warn"]))
+            put_segs(stdscr, h - 1, 0, segs, w - 1)
+        else:
+            put(stdscr, 0, 0, "terminal too small, Tab = back, q = quit", 0, w - 1)
+        stdscr.refresh()
+        stdscr.timeout(-1)
+        k = stdscr.getch()
+        msg = ""
+        if k in (9, 27):
+            return False
+        if k == ord("q"):
+            return True
+        if k == curses.KEY_RESIZE:
+            continue
+        elif k == curses.KEY_UP:
+            top -= 1
+        elif k == curses.KEY_DOWN:
+            top += 1
+        elif k == curses.KEY_PPAGE:
+            top -= rows - 1
+        elif k == curses.KEY_NPAGE:
+            top += rows - 1
+        elif k == curses.KEY_HOME:
+            top = 0
+        elif k == curses.KEY_END:
+            top = maxtop
+        elif k == ord("r"):
+            items, err = load_notifications(days)
+            top, msg = 0, err or "reloaded"
+        elif k == curses.KEY_MOUSE:
+            try:
+                _, _mx, _, _, bs = curses.getmouse()
+            except curses.error:
+                continue
+            top += -WHEEL if bs & BTN_UP else WHEEL if bs & BTN_DOWN else 0
 
 
 def ui(stdscr, data, filt, mouse=True):
@@ -1166,6 +1286,9 @@ def ui(stdscr, data, filt, mouse=True):
             continue
         if k in (ord("q"), 27):
             return
+        elif k == 9:
+            if notifications_view(stdscr, DAYS):
+                return
         elif k == curses.KEY_UP:
             st["sel"] -= 1
         elif k == curses.KEY_DOWN:

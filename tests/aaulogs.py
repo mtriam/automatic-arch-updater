@@ -328,4 +328,33 @@ eq("build_doc: the reasons are listed", True,
    any("a depends on b (changed later)" in t for t, _ in m.build_doc(it_p, 400, None)))
 tx_k.rbwhy = []
 
+# ---- notifications view (Tab): parsing, loading, compact layout
+NOTIF = ("2026-01-01 10:00:00\tnormal\tsent\taau: notice\tline one\x1eline two\n"
+         "2026-01-02 10:00:00\tcritical\tthrottled\taau: failed\tboom\n"
+         "garbage\n"
+         "bad-date\tnormal\tsent\tx\ty\n")
+ns = m.parse_notifications(NOTIF)
+eq("parse_notifications: two valid entries", 2, len(ns))
+eq("parse_notifications: body lines", ["line one", "line two"], ns[0].body)
+eq("parse_notifications: state and urgency", ("throttled", "critical"), (ns[1].state, ns[1].urg))
+ndoc = m.notif_doc(list(reversed(ns)), 80)
+eq("notif_doc: critical header is red", "err", ndoc[0][1])
+eq("notif_doc: the text follows its header", "    boom", ndoc[1][0])
+eq("notif_doc: a blank line between entries", ("", "norm"), ndoc[2])
+eq("notif_doc: a sent normal header is cyan", "sep", ndoc[3][1])
+eq("notif_doc: body lines are indented", "    line one", ndoc[4][0])
+eq("notif_doc: empty list explains itself", "dim", m.notif_doc([], 80)[0][1])
+with tempfile.TemporaryDirectory() as d:
+    old_state = m.USER_STATE
+    m.USER_STATE = d
+    now_s = dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    with open(os.path.join(d, "notifications.log"), "w") as f:
+        f.write("2020-01-01 00:00:00\tnormal\tsent\told\tx\n")
+        f.write("%s\tnormal\tsent\tnew\tbody\n" % now_s)
+    got, lerr = m.load_notifications(90)
+    eq("load_notifications: only the period, no error", (["new"], None), ([n.title for n in got], lerr))
+    m.USER_STATE = os.path.join(d, "nope")
+    eq("load_notifications: a missing file is not an error", ([], None), m.load_notifications(90))
+    m.USER_STATE = old_state
+
 sys.exit(1 if fails else 0)

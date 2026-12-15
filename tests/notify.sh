@@ -137,3 +137,17 @@ grep -qF 'Reboot recommended: updated systemd' "$TMPD/notify-sent" &&
 grep -qF 'Updated 2 repo package(s)' "$TMPD/notify-sent" &&
   bad "nt.updated=no hides the package list" "absent" "present" || ok
 NT_UPDATED=yes; NT_SUCCESS=yes
+
+# notifications.log: one line per notification; newlines of the body encoded, control characters removed
+rm -f "$STATE_DIR/notifications.log"
+notify_log critical $'aau: x\ty' $'line1\nline2\x01\t[Y/n]' sent
+eq "notify_log: one line" 1 "$(wc -l < "$STATE_DIR/notifications.log")"
+eq "notify_log: urgency, state, title" "critical|sent|aau: x y" "$(awk -F'\t' '{print $2 "|" $3 "|" $4}' "$STATE_DIR/notifications.log")"
+eq "notify_log: body newline encoded, control chars gone" "line1|line2 [Y/n]" "$(awk -F'\t' '{print $5}' "$STATE_DIR/notifications.log" | tr '\036' '|')"
+# the same report twice: logged as sent, then as throttled
+NT_LEVEL=on; NT_SUCCESS=yes; NT_WAITING=yes; NT_REPEAT_SECONDS=86400
+rm -f "$STATE_DIR/notifications.log" "$STATE_DIR/notify.last"
+printf 'orphans=3\n' > "$AAU_STATUS"
+auto_notify 0 >/dev/null
+auto_notify 0 >/dev/null
+eq "auto_notify: logged as sent, then throttled" "sent throttled" "$(cut -f3 "$STATE_DIR/notifications.log" | j)"

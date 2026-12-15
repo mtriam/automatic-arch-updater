@@ -103,6 +103,22 @@ notify_update_ran() { # true when this round installed something (repo, AUR or F
   [ -n "$(st_get repo_updated)$(st_get aur_updated)$(st_get flatpak_updated)" ]
 }
 
+# One line per notification in $STATE_DIR/notifications.log (the agent runs as you, so this is your state dir):
+# date TAB urgency TAB state TAB title TAB body (newlines of the body = \036). state: sent / throttled / undelivered.
+# The text comes partly from pacman and the network: control characters are removed, tabs become spaces.
+# Notifications that were never composed (level, switches, a clean update with nt.success = no) are not logged.
+notify_log() { # urgency title body state
+  local f=${STATE_DIR:-}/notifications.log t b
+  [ -n "${STATE_DIR:-}" ] && [ -d "$STATE_DIR" ] || return 0
+  t=$(printf '%s' "$2" | LC_ALL=C tr -d '\000-\010\013-\037\177' | LC_ALL=C tr '\t\n' '  ')
+  b=$(printf '%s' "$3" | LC_ALL=C tr -d '\000-\010\013-\037\177' | LC_ALL=C tr '\t\n' ' \036')
+  ( umask 077; printf '%s\t%s\t%s\t%s\t%s\n' "$(date '+%F %T')" "$1" "$4" "$t" "$b" >> "$f" ) 2>/dev/null || return 0
+  if [ "$(wc -l < "$f" 2>/dev/null || echo 0)" -gt 1200 ]; then
+    ( umask 077; tail -n 1000 -- "$f" > "$f.tmp" && mv -f -- "$f.tmp" "$f" ) 2>/dev/null
+  fi
+  return 0
+}
+
 notify_icon_args() { # icon; sets NOTIFY_ICON_ARGS
   local icon=${AAU_NOTIFY_ICON:-$1}
   NOTIFY_ICON_ARGS=()
@@ -297,7 +313,7 @@ auto_notify() {
   if [ "$updated" = 0 ]; then
     f="$STATE_DIR/notify.last"; now=$(date +%s)
     key=$(printf '%s\n%s' "$title" "$body" | sha1sum | cut -d' ' -f1)
-    notify_repeat_due "$f" "$key" "$now" || return 0
+    notify_repeat_due "$f" "$key" "$now" || { notify_log "$urgency" "$title" "$body" throttled; return 0; }
   fi
   case "$rc" in
     0) ico=software-update-available; [ "$updated" = 1 ] || ico=dialog-information
@@ -325,6 +341,7 @@ auto_notify() {
   else
     notify_send "${nargs[@]}" -- "$etitle" "$ebody" && sent=1
   fi
+  if [ "$sent" = 1 ]; then notify_log "$urgency" "$title" "$body" sent; else notify_log "$urgency" "$title" "$body" undelivered; fi
   if [ "$sent" = 1 ] && [ "$updated" = 0 ]; then notify_record_repeat "$f" "$key" "$now"; fi
   [ "$sent" = 1 ] || printf '%s aau: notification not delivered (no session bus yet?)\n' "$(date '+%F %T')"
   return 0
@@ -345,12 +362,14 @@ refusal_notify() {
   printf '%s [critical] aau: AUR auto-build REFUSED (%s)\n%s\n' "$(date '+%F %T')" "$n" "$body"
   now=$(date +%s)
   key=$(printf '%s' "${RL[*]}" | sha1sum | cut -d' ' -f1)
-  notify_repeat_due "$f" "$key" "$now" || return 0
+  notify_repeat_due "$f" "$key" "$now" || { notify_log critical "aau: ⛔ AUR auto-build REFUSED ($n)" "$body" throttled; return 0; }
   notify_icon_args dialog-warning
   if notify_send -u critical -t 0 -a aau "${NOTIFY_ICON_ARGS[@]}" -- \
     "$(esc_markup "aau: ⛔ AUR auto-build REFUSED ($n)")" "$(esc_markup "$body")"; then
+    notify_log critical "aau: ⛔ AUR auto-build REFUSED ($n)" "$body" sent
     notify_record_repeat "$f" "$key" "$now"
   else
+    notify_log critical "aau: ⛔ AUR auto-build REFUSED ($n)" "$body" undelivered
     printf '%s aau: refusal notification not delivered (no session bus yet?)\n' "$(date '+%F %T')"
   fi
   return 0
@@ -364,6 +383,7 @@ service_failure_notify() {
   notify_icon_args dialog-error
   if notify_send -u critical -a aau "${NOTIFY_ICON_ARGS[@]}" -- "aau: failed" \
     "aau-run.service left no result (polkit rule, or another aau run held the lock). Check: journalctl -u aau-run.service"; then
+    notify_log critical "aau: failed" "aau-run.service left no result (polkit rule, or another aau run held the lock). Check: journalctl -u aau-run.service" sent
     notify_record_repeat "$f" aau-run-no-result "$now"
   fi
   return 0
@@ -388,6 +408,7 @@ stale_watch() {
   notify_icon_args dialog-warning
   if notify_send -u critical -a aau "${NOTIFY_ICON_ARGS[@]}" -- "aau: no successful update for ${hours} h" \
     "Last successful round: $(date -d "@$last" '+%F %T'). See: aau --history, aau --warnings"; then
+    notify_log critical "aau: no successful update for ${hours} h" "Last successful round: $(date -d "@$last" '+%F %T'). See: aau --history, aau --warnings" sent
     printf '%s\n' "$now" > "$nf"
   fi
   return 0
