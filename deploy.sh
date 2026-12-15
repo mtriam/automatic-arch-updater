@@ -79,11 +79,11 @@ open(path, "w", encoding="utf-8").write(t)
 PY
 }
 
-# what build/ was made from: git state + hash of every source, test and this script
+# what build/ was made from: git state + hash of every source, test, data file (tests read data/) and this script
 source_key() {
   local g h
   g=$(git describe --tags --always --dirty 2>/dev/null || echo nogit)
-  h=$(find src tests deploy.sh -type f -not -path '*/__pycache__/*' -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -c1-16)
+  h=$(find src tests data deploy.sh -type f -not -path '*/__pycache__/*' -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -c1-16)
   printf '%s %s' "$g" "$h"
 }
 

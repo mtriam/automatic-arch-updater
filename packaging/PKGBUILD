@@ -23,10 +23,13 @@ build() {
   cd "$pkgname-$pkgver"
   bash ./deploy.sh build            # składa, sprawdza i testuje; nic nie instaluje
   # deploy.sh celuje w /usr/local, pakiet instaluje do /usr; wersja = wersja pakietu
+  local -a files=(build/aau build/aau-root build/aau-config build/aau-logs build/aau-tray build/aau-terminal)
+  # aau-hm jest opcjonalny (jak w deploy.sh): bez src/aau-hm nie ma build/aau-hm
+  if [ -f build/aau-hm ]; then files+=(build/aau-hm); fi
   sed -i -e 's|/usr/local|/usr|g' \
          -e "s|^AAU_VERSION=\"[^\"]*\"|AAU_VERSION=\"$pkgver-$pkgrel\"|" \
          -e "s|^__version__ = \"[^\"]*\"|__version__ = \"$pkgver-$pkgrel\"|" \
-         build/aau build/aau-root build/aau-config build/aau-logs build/aau-tray build/aau-terminal build/aau-hm
+         "${files[@]}"
 }
 
 package() {
@@ -37,7 +40,7 @@ package() {
   install -Dm755 build/aau-tray   "$pkgdir/usr/bin/aau-tray"
   install -Dm755 build/aau-terminal "$pkgdir/usr/bin/aau-terminal"
   install -Dm755 build/aau-root   "$pkgdir/usr/lib/aau/aau-root"
-  install -Dm755 build/aau-hm     "$pkgdir/usr/lib/aau/aau-hm"
+  if [ -f build/aau-hm ]; then install -Dm755 build/aau-hm "$pkgdir/usr/lib/aau/aau-hm"; fi
   install -Dm644 data/aau.desktop data/aau-config.desktop data/aau-logs.desktop \
     data/aau-update.desktop data/aau-tray-config.desktop data/aau-tray-logs.desktop \
     data/aau-tray-notifications.desktop \

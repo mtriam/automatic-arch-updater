@@ -493,7 +493,7 @@ aau_doctor() {
   printf '%saau doctor%s   aau %s\n' "$B" "$R" "$AAU_VERSION"
 
   dr_head "installed files"
-  for f in "$INSTALL_BIN" "$ROOT_BIN" "$CONFIG_BIN" /usr/local/bin/aau-logs; do
+  for f in "$INSTALL_BIN" "$ROOT_BIN" "$CONFIG_BIN" /usr/local/bin/aau-logs /usr/local/bin/aau-tray /usr/local/bin/aau-terminal; do
     if [ ! -x "$f" ]; then dr_bad "$f is missing (run ./deploy.sh)"
     elif ! root_trusted_file "$f"; then dr_bad "$f is not root-owned, or is writable by others"
     else dr_ok "$f"; fi
@@ -504,6 +504,8 @@ aau_doctor() {
   done
   v=$(sed -n 's/^__version__ = "\([^"]*\)".*$/\1/p' /usr/local/bin/aau-logs 2>/dev/null | head -n 1)
   [ -z "$v" ] || [ "$v" = "$AAU_VERSION" ] || dr_warn "aau-logs is version $v, aau is $AAU_VERSION: partial install (run ./deploy.sh)"
+  v=$(sed -n 's/^__version__ = "\([^"]*\)".*$/\1/p' /usr/local/bin/aau-tray 2>/dev/null | head -n 1)
+  [ -z "$v" ] || [ "$v" = "$AAU_VERSION" ] || dr_warn "aau-tray is version $v, aau is $AAU_VERSION: partial install (run ./deploy.sh)"
   # aau-hm: root-owned copy of hm (src/aau-hm), optional: only the mirror check (opt.hm) uses it
   if [ -e "$HM_BIN" ] || [ -L "$HM_BIN" ]; then
     if hm_trusted; then dr_ok "$HM_BIN"

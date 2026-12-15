@@ -1160,13 +1160,13 @@ def ui(stdscr, data, filt, mouse=True, start_notifications=False):
     curses.curs_set(0)
     stdscr.keypad(True)
     init_styles()
-    if start_notifications and notifications_view(stdscr, DAYS, show_all=True):
-        return
     if mouse:
         try:
             curses.mousemask(curses.ALL_MOUSE_EVENTS)
         except curses.error:
             pass
+    if start_notifications and notifications_view(stdscr, DAYS, show_all=True):
+        return
     st = {"sel": 0, "ltop": 0, "top": 0, "anchor": -1, "filt": filt, "query": "", "ver": True,
           "script": False, "src": 0, "coll": True, "legend": None, "gen": 0, "hl": -1}
     doc, dkey = [], None

@@ -145,7 +145,8 @@ esc_markup() { printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>
 
 # notify-send on the session bus of the normal user (the service runs as root).
 notify_send() {
-  command -v notify-send >/dev/null 2>&1 || return 0
+  # no notify-send = nothing was delivered: say so, so that notifications.log shows "undelivered", not "sent"
+  command -v notify-send >/dev/null 2>&1 || return 1
   local rc
   [ -S "/run/user/$RUID/bus" ] || return 1
   if [ "$(id -u)" = 0 ] && [ -n "$RUSER" ]; then
@@ -371,7 +372,7 @@ auto_notify() {
   fi
   if [ "$sent" = 1 ]; then notify_log "$urgency" "$title" "$body" sent; else notify_log "$urgency" "$title" "$body" undelivered; fi
   if [ "$sent" = 1 ] && [ "$updated" = 0 ]; then notify_record_repeat "$f" "$key" "$now"; fi
-  [ "$sent" = 1 ] || printf '%s aau: notification not delivered (no session bus yet?)\n' "$(date '+%F %T')"
+  [ "$sent" = 1 ] || printf '%s aau: notification not delivered (no notify-send, or no session bus yet?)\n' "$(date '+%F %T')"
   return 0
 }
 
@@ -401,7 +402,7 @@ refusal_notify() {
     notify_record_repeat "$f" "$key" "$now"
   else
     notify_log critical "aau: ⛔ AUR auto-build REFUSED ($n)" "$body" undelivered
-    printf '%s aau: refusal notification not delivered (no session bus yet?)\n' "$(date '+%F %T')"
+    printf '%s aau: refusal notification not delivered (no notify-send, or no session bus yet?)\n' "$(date '+%F %T')"
   fi
   return 0
 }
@@ -419,6 +420,8 @@ service_failure_notify() {
     "aau-run.service left no result (polkit rule, or another aau run held the lock). Check: journalctl -u aau-run.service"; then
     notify_log critical "aau: failed" "aau-run.service left no result (polkit rule, or another aau run held the lock). Check: journalctl -u aau-run.service" sent
     notify_record_repeat "$f" aau-run-no-result "$now"
+  else
+    notify_log critical "aau: failed" "aau-run.service left no result (polkit rule, or another aau run held the lock). Check: journalctl -u aau-run.service" undelivered
   fi
   return 0
 }
@@ -449,6 +452,8 @@ stale_watch() {
     "Last successful round: $(date -d "@$last" '+%F %T'). See: aau --history, aau --warnings"; then
     notify_log critical "aau: no successful update for ${hours} h" "Last successful round: $(date -d "@$last" '+%F %T'). See: aau --history, aau --warnings" sent
     printf '%s\n' "$now" > "$nf"
+  else
+    notify_log critical "aau: no successful update for ${hours} h" "Last successful round: $(date -d "@$last" '+%F %T'). See: aau --history, aau --warnings" undelivered
   fi
   return 0
 }

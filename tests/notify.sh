@@ -31,6 +31,9 @@ notify_apply_config
 eq "numeric legacy repeat override is parsed as decimal" 60 "$NT_REPEAT_SECONDS"
 unset AAU_NOTIFY_REPEAT
 
+# without notify-send nothing is delivered: notify_send must say so (the log then shows "undelivered", not "sent")
+( PATH=/nonexistent; notify_send -- x y >/dev/null 2>&1 ); eq "notify_send: no notify-send = not delivered" 1 "$?"
+
 NT_ENABLED=yes; NT_LEVEL=alert; NT_UPDATED=yes; NT_WAITING=no; NT_REBOOT=no
 NT_RESTART=no; NT_AUR=no; NT_WARN=no; NT_NEEDS=yes; NT_FAILED=yes; NT_REFUSED=no
 NT_SUCCESS=no; NT_WARNMAX=4; NT_REPEAT_SECONDS=86400; NT_ICONS=no; NT_BUTTONS=no
