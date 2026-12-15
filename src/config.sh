@@ -67,7 +67,7 @@ declare -A SECKEYS=(
   [service.questions]="pm.pgp pm.replace pm.remove pm.delete pm.provider"
   [service.cleanup]="au.orphans au.cache au.dl au.pacnew au.flatpak"
   [service.autobuild]="ab.enable ab.allow ab.vcs ab.cooldown ab.deps"
-  [notifications.notify]="nt.enable nt.level nt.success nt.updated nt.waiting nt.reboot nt.restart nt.aur nt.warn nt.warnmax nt.needs nt.failed nt.refused nt.stale nt.buttons nt.icons nt.repeat"
+  [notifications.notify]="nt.enable nt.level nt.success nt.updated nt.waiting nt.reboot nt.restart nt.aur nt.warn nt.pacwarn nt.warnmax nt.needs nt.failed nt.refused nt.stale nt.buttons nt.icons nt.repeat"
   [manual.update]="au.update au.news pm.install au.services au.reboot fp.update"
   [manual.questions]="pm.pgp pm.replace pm.remove pm.delete pm.provider"
   [manual.cleanup]="au.orphans au.cache au.dl au.pacnew au.flatpak"
@@ -188,6 +188,7 @@ risk_of() {
     au.services:all) if [ "$svc" = 1 ]; then RISK=3; else RISK=1; fi; return 0 ;;
     au.reboot:yes)   if [ "$svc" = 1 ]; then RISK=3; else RISK=2; fi; return 0 ;;
     nt.level:alert) RISK=1; return 0 ;;
+    nt.pacwarn:no)  RISK=1; return 0 ;;
     nt.enable:no|nt.needs:no|nt.failed:no|nt.refused:no) RISK=2; return 0 ;;
     nt.stale:0) RISK=1; return 0 ;;
   esac
@@ -320,6 +321,7 @@ risk_warning() {
     ab.vcs)      echo "-git packages are built from the upstream HEAD with no review at all: list only projects you trust" ;;
     ab.deps)     echo "yes = the service installs repo packages a build file asks for, as root, unreviewed" ;;
     ab.cooldown) echo "a short cooldown leaves little time for others to notice a bad AUR update" ;;
+    nt.pacwarn)  echo "no = pacman's plain warning: lines are not reported (only ==> WARNING/ERROR and error: count)" ;;
     nt.level)    echo "alert hides routine update results and reminders; needs-you and failure alerts stay visible" ;;
     nt.enable|nt.needs|nt.failed|nt.refused) echo "no can hide an update that stopped, failed or was refused by the AUR safety checks" ;;
     nt.stale)    echo "0 disables the warning when no service run has succeeded for a long time" ;;

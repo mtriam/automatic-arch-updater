@@ -194,6 +194,7 @@ nt.refused|notify|b|yes|opt|aau|aau setting|AUR build refusal alerts|Send the se
 nt.stale|notify|b|72|text|aau|aau setting|Stale service alert (hours)|Alert after this many hours without a successful service run. 0 disables the alert; the last-success time is still recorded.
 nt.buttons|notify|b|yes|opt|aau|aau setting|Notification buttons|Show action buttons on service reports when the desktop supports them. Does not remove the buttons from the safety-critical automatic-reboot prompt.
 nt.icons|notify|b|yes|opt|aau|aau setting|Notification icons|Show icons in service reports and alerts.
+nt.pacwarn|notify|b|yes|opt|aau|aau setting|Other pacman warnings|Pacman's own plain "warning:" lines (not the ==> WARNING: lines of hooks) are reported like other warnings: summary, history, warnings.log, notification and exit code 2. They never stop the service. Lines about .pacnew / .pacsave files are left out: those are reported as waiting items. no = only ==> WARNING:, ==> ERROR: and error: lines count, as before. Applies to manual runs and the service.
 nt.repeat|notify|b|1d|text|aau|aau setting|Repeat identical notices|Minimum time before an identical reminder, refusal or service error is repeated: 1h, 6h, 1d (at least 60s).
 EOT
 

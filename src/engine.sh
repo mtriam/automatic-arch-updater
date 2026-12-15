@@ -20,6 +20,25 @@ warn_regex() {
   printf '(?:^|[\\r\\n])(?:\\x1b\\[[0-9;]*m)*(?:%s)[^\\r\\n]*' "$(IFS='|'; echo "${parts[*]}")"
 }
 
+# Soft level: pacman's plain "warning:" lines (and their translation). They are recorded like any warning
+# (warnings.log, history, notification, exit 2) but never stop the service (no auto_warned): many are harmless.
+# Not matched: lines about .pacnew / .pacsave (step_pacnew reports those itself; the suffix is
+# language-independent) and WARN_IGNORE texts. Switched off by nt.pacwarn = no (AAU_SOFTWARN=0).
+soft_warn_regex() {
+  local p t ign="" part
+  local -a parts=() alts=()
+  for p in "${WARN_IGNORE[@]}"; do ign+="${ign:+|}$(to_re "$p")"; done
+  IFS=$SEP read -ra alts <<<"${LOC["pacman|warning:"]-}"
+  for t in 'warning:' "${alts[@]}"; do
+    [ -n "$t" ] || continue
+    part=$(to_re "$t")
+    part+='(?![^\r\n]*\.pac(?:new|save))'
+    [ -z "$ign" ] || part+="(?!\\s*(?:$ign))"
+    parts+=("$part")
+  done
+  printf '(?:^|[\\r\\n])(?:\\x1b\\[[0-9;]*m)*(?:%s)[^\\r\\n]*' "$(IFS='|'; echo "${parts[*]}")"
+}
+
 # action<TAB>kind<TAB>regex, one rule per line
 build_rules() {
   local i dom
@@ -33,6 +52,7 @@ build_rules() {
     printf '%s\t%s\t%s\n' "$act_" "${T[i]}" "$(item_regex "$i")"
   done
   printf 'error\twarn\t%s\n' "$(warn_regex)"
+  if [ "${AAU_SOFTWARN:-1}" = 1 ]; then printf 'soft\tsoftwarn\t%s\n' "$(soft_warn_regex)"; fi
 }
 
 # options from the config; an exported AAU_SQUEEZE / AAU_SUMMARY wins
@@ -60,6 +80,7 @@ apply_opts() {
       ck.scan)     if [ "${V[i]}" = yes ]; then AAU_AB_SCAN=1; else AAU_AB_SCAN=0; fi; export AAU_AB_SCAN ;;
       ck.ignore)   AAU_CK_IGNORE=${V[i]}; export AAU_CK_IGNORE ;;
       opt.summary) [ -z "${AAU_SUMMARY+x}" ] && { [ "${V[i]}" = yes ] && SUMMARY=1 || SUMMARY=0; } ;;
+      nt.pacwarn)  if [ "${V[i]}" = yes ]; then AAU_SOFTWARN=1; else AAU_SOFTWARN=0; fi; export AAU_SOFTWARN ;;
     esac
   done
 }
@@ -1790,6 +1811,10 @@ match_max 100000
 set hold_line ""
 set next_kind yn
 set warn_re {(?:^|[\r\n])(?:\x1b\[[0-9;]*m)*==> (?:ERROR|WARNING):[^\r\n]*}
+# soft warnings (pacman's "warning:"): reported, but they never set auto_warned (see scan_warn)
+set soft_re "\u0001never\u0001"
+# the first HARD warning of the run (named in abort_auto)
+set auto_why ""
 set squeeze $env(AAU_SQUEEZE)
 set at_start 1
 set pending_enter 0
@@ -1812,6 +1837,7 @@ foreach row [split [read $fh] "\n"] {
     if {$row eq ""} continue
     lassign [split $row "\t"] action kind re
     if {$kind eq "warn"} { set warn_re $re; continue }
+    if {$kind eq "softwarn"} { set soft_re $re; continue }
     if {$kind eq "list"} {
         lappend list_rules [list $action $re]
         lappend list_pats $re
@@ -1932,7 +1958,7 @@ proc abort_auto {why} {
 # --auto: called before every automatic answer; refuses once a warning/error was seen
 proc auto_gate {line} {
     if {!$::auto || !$::auto_warned} return
-    abort_auto "earlier warning/error ([lindex $::warn_lines 0]) - not answering: $line"
+    abort_auto "earlier warning/error ($::auto_why) - not answering: $line"
 }
 
 # you answer, then act on the question the keyboard session ended on
@@ -2125,13 +2151,24 @@ proc hold {} { return [proxy hold] }
 # ---- summary of warnings/errors ----
 set warn_lines {}
 proc scan_warn {s} {
-    global warn_re warn_lines
-    if {[catch {regexp -all -inline -- $warn_re $s} found]} return
-    foreach m $found {
-        set t [clean $m]
-        if {$t ne ""} {
-            if {$::auto} { set ::auto_warned 1 }
-            if {[lsearch -exact $warn_lines $t] < 0} { lappend warn_lines $t }
+    global warn_re soft_re warn_lines
+    if {![catch {regexp -all -inline -- $warn_re $s} found]} {
+        foreach m $found {
+            set t [clean $m]
+            if {$t ne ""} {
+                if {$::auto} {
+                    set ::auto_warned 1
+                    if {$::auto_why eq ""} { set ::auto_why $t }
+                }
+                if {[lsearch -exact $warn_lines $t] < 0} { lappend warn_lines $t }
+            }
+        }
+    }
+    # soft level: recorded, but the service keeps answering
+    if {![catch {regexp -all -inline -- $soft_re $s} found]} {
+        foreach m $found {
+            set t [clean $m]
+            if {$t ne "" && [lsearch -exact $warn_lines $t] < 0} { lappend warn_lines $t }
         }
     }
 }

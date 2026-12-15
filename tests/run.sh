@@ -204,6 +204,21 @@ if grep -qP x <<<x 2>/dev/null; then
   wm "ignored firmware warning"     '==> WARNING: Possibly missing firmware for module x' 1
   wm "mid-line text is no marker"   'see error: in the middle'                   1
   wm "plain output"                 'upgrading foo...'                           1
+  wm "pacman warning is not a hard warning" 'warning: foo is up to date -- reinstalling' 1
+  swre=$(soft_warn_regex)
+  sm() { printf '%b\n' "$2" | grep -qP -- "$swre"; local r=$?; eq "soft_warn_regex: $1" "$3" "$r"; }
+  sm "pacman warning"               'warning: foo is up to date -- reinstalling' 0
+  sm "colored pacman warning"       '\e[1;33mwarning: foo is up to date'         0
+  sm "after other lines"            'upgrading foo...\nwarning: bar'             0
+  sm "pacnew is handled elsewhere"  'warning: /etc/x installed as /etc/x.pacnew' 1
+  sm "pacsave is handled elsewhere" 'warning: /etc/x saved as /etc/x.pacsave'    1
+  sm "pacnew in another language"   'ostrzeżenie: /etc/x zainstalowano jako /etc/x.pacnew' 1
+  sm "hook marker is the hard level" '==> WARNING: x'                            1
+  sm "mid-line text is no marker"   'see warning: in the middle'                 1
+  sm "ignored firmware warning"     'warning: Possibly missing firmware for x'   1
+  sm "plain output"                 'upgrading foo...'                           1
+  eq "build_rules: has the soft warning rule" 1 "$(build_rules | grep -c $'^soft\tsoftwarn\t')"
+  eq "build_rules: nt.pacwarn=no (AAU_SOFTWARN=0) removes it" 0 "$(AAU_SOFTWARN=0 build_rules | grep -c $'^soft\tsoftwarn\t')"
 else
   echo "skipping the warn_regex tests (no grep -P)"
 fi
