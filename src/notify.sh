@@ -235,7 +235,7 @@ auto_notify() {
   v=$(st_get aur_note);        [ -n "$v" ] && notify_add aur "$v"
   v=$(st_get held);            [ -n "$v" ] && { notify_add warn "Held back, not verified by the AUR check: $v"; notify_class_visible warn && has_warn=1; }
   [ "$(st_get reboot)" = 1 ] && notify_add reboot "Reboot needed: a newer kernel is installed"
-  v=$(st_get reboot_hint); [ -n "$v" ] && [ "$(st_get reboot)" != 1 ] && { notify_add updated "Reboot recommended: updated $v"; notify_class_visible updated && NL_OTHER=1; }
+  v=$(st_get reboot_hint); [ -n "$v" ] && [ "$(st_get reboot)" != 1 ] && notify_add reboot "Reboot recommended: updated $v"
   v=$(st_get restarted);       [ -n "$v" ] && notify_add restart "Restarted service(s): $v"
   v=$(st_get stale);           [ -n "$v" ] && notify_add restart "Service(s) still running old code: $v"
   v=$(st_get orphans);         [ -n "$v" ] && notify_add waiting "$v orphan package(s) left: run 'aau' to remove them"

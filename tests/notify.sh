@@ -120,8 +120,20 @@ auto_notify 0 >/dev/null
 grep -qF "1 orphan package(s) left" "$TMPD/notify-sent" &&
   ok || bad "visible waiting items still send the report" "orphan line" "$(tr '\n' ' ' < "$TMPD/notify-sent")"
 : > "$TMPD/notify-sent"
+NT_REBOOT=yes
 printf 'repo_updated=2\nrepo_names=a b\nreboot_hint=systemd\n' > "$AAU_STATUS"
 auto_notify 0 >/dev/null
 grep -qF "Reboot recommended" "$TMPD/notify-sent" &&
   ok || bad "a reboot recommendation is not routine" "reboot line" "$(tr '\n' ' ' < "$TMPD/notify-sent")"
 NT_SUCCESS=yes
+
+# the reboot recommendation does not depend on the package list
+NT_LEVEL=on; NT_SUCCESS=no; NT_UPDATED=no; NT_REBOOT=yes; NT_REPEAT_SECONDS=86400
+: > "$TMPD/notify-sent"
+printf 'repo_updated=2\nrepo_names=systemd foo\nreboot_hint=systemd\n' > "$AAU_STATUS"
+auto_notify 0 >/dev/null
+grep -qF 'Reboot recommended: updated systemd' "$TMPD/notify-sent" &&
+  ok || bad "reboot recommendation survives nt.updated=no" "reboot line" "$(tr '\n' ' ' < "$TMPD/notify-sent")"
+grep -qF 'Updated 2 repo package(s)' "$TMPD/notify-sent" &&
+  bad "nt.updated=no hides the package list" "absent" "present" || ok
+NT_UPDATED=yes; NT_SUCCESS=yes
