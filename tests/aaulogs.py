@@ -344,15 +344,21 @@ eq("notif_doc: a blank line between entries", ("", "norm"), ndoc[2])
 eq("notif_doc: a sent normal header is cyan", "sep", ndoc[3][1])
 eq("notif_doc: body lines are indented", "    line one", ndoc[4][0])
 eq("notif_doc: empty list explains itself", "dim", m.notif_doc([], 80)[0][1])
+filtered = NS(ts=dt.datetime(2026, 1, 3), urg="normal", state="filtered", title="hidden", body=[])
+eq("notif_doc: filtered entries are dim", "dim", m.notif_doc([filtered], 80)[0][1])
 with tempfile.TemporaryDirectory() as d:
     old_state = m.USER_STATE
     m.USER_STATE = d
     now_s = dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     with open(os.path.join(d, "notifications.log"), "w") as f:
         f.write("2020-01-01 00:00:00\tnormal\tsent\told\tx\n")
+        f.write("%s\tnormal\tfiltered\thidden\tbody\n" % now_s)
         f.write("%s\tnormal\tsent\tnew\tbody\n" % now_s)
     got, lerr = m.load_notifications(90)
     eq("load_notifications: only the period, no error", (["new"], None), ([n.title for n in got], lerr))
+    got, lerr = m.load_notifications(90, True)
+    eq("load_notifications: all includes filtered entries", (["new", "hidden"], None),
+       ([n.title for n in got], lerr))
     m.USER_STATE = os.path.join(d, "nope")
     eq("load_notifications: a missing file is not an error", ([], None), m.load_notifications(90))
     m.USER_STATE = old_state

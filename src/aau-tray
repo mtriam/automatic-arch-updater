@@ -31,6 +31,7 @@ ICON_FOR_STATE = {
 }
 TRAY_ACTIONS = (
     ("Logs", "aau-tray-logs.desktop"),
+    ("Notifications", "aau-tray-notifications.desktop"),
     ("Config", "aau-tray-config.desktop"),
     ("Update now", "aau-update.desktop"),
 )

@@ -17,7 +17,7 @@ aau --log [-s|-m] [-k] [-f] [N]  open the N-th newest run log (default 1) in a p
 aau --history [-q] [N]   one line per run (last 30); -q hides runs where nothing happened
 aau --warnings [-a] [N]  short log: last warnings/errors/stops, repeats merged (-a = every one)
 aau --refused [N]    what the AUR auto-build refused and why (each refusal also sends its own critical notification)
-aau --notifications [N]  the last N notifications the service composed (default 10) and what became of them
+aau --notifications [N]  the last N notification events (including ones hidden by settings; default 10)
 aau --notify-test    send a test notification with the buttons (show logs, run update)
 aau --doctor         check the installation: files, programs, config, service, last runs (alias: --status)
 aau --plan [--manual]  what a run would do now: updates, AUR check, where it would stop; installs nothing
@@ -435,7 +435,7 @@ show_warnings() {
 
 
 
-# aau --notifications [N]: what the agent sent (or throttled / could not deliver), from notifications.log
+# aau --notifications [N]: notification activity (including items hidden by settings), from notifications.log
 show_notifications() {
   local n=10 a f="$USER_STATE/notifications.log" d u s t b c
   for a in "$@"; do
@@ -449,7 +449,7 @@ show_notifications() {
     printf '%s%s  %-11s%s  %s%s%s\n' "$DIM" "$d" "$s" "$R" "$c" "$t" "$R"
     printf '%s\n' "${b//$'\036'/$'\n'}" | sed 's/^/    /'
   done < <(tail -n "$n" -- "$f")
-  echo "${DIM}states: sent · throttled (identical report within the repeat interval) · undelivered (no session bus). Same list: Tab in aau-logs${R}"
+  echo "${DIM}states: sent · throttled · undelivered · filtered (hidden by settings; shown with a in aau-logs).${R}"
 }
 
 # aau --refused [N]

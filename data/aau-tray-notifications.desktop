@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+NoDisplay=true
+Name=AAU Notifications (tray)
+Comment=Browse all Automatic Arch Updater notification activity
+Exec=aau-terminal notifications
+TryExec=aau-terminal
+Icon=aau-logs
+Terminal=false

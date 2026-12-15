@@ -38,10 +38,15 @@ class TerminalCommandTests(unittest.TestCase):
         self.assertIn("aau;", command[2])
         self.assertIn("read -r", command[2])
         self.assertEqual(TERMINAL["COMMANDS"]["logs"], ["aau-logs"])
+        self.assertEqual(TERMINAL["COMMANDS"]["notifications"], ["aau-logs", "--notifications"])
+        self.assertEqual(
+            TERMINAL["build_command"]("notifications", "foot", lambda name: "/usr/bin/" + name),
+            ["/usr/bin/foot", "-e", "aau-logs", "--notifications"],
+        )
         self.assertEqual(TERMINAL["COMMANDS"]["config"], ["aau-config"])
 
     def test_only_known_actions_are_allowed(self):
-        with self.assertRaisesRegex(ValueError, "config, logs, update"):
+        with self.assertRaisesRegex(ValueError, "config, logs, notifications, update"):
             TERMINAL["build_command"]("shell", which=lambda name: "/usr/bin/" + name)
 
     def test_xfce4_terminal_separator(self):

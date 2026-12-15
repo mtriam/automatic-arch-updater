@@ -58,7 +58,8 @@ case " ${TABLIST[*]} " in *" notifications "*) bad "menu: Notifications tab hidd
 fresh
 DESK_TEST="$TMPD/desktop"; mkdir -p "$DESK_TEST/templates"
 cp data/aau.desktop data/aau-config.desktop data/aau-logs.desktop data/aau-tray.desktop \
-  data/aau-update.desktop data/aau-tray-config.desktop data/aau-tray-logs.desktop "$DESK_TEST/templates/"
+  data/aau-update.desktop data/aau-tray-config.desktop data/aau-tray-logs.desktop \
+  data/aau-tray-notifications.desktop "$DESK_TEST/templates/"
 save_fn as_root
 as_root() { "$@"; }
 setv desk.aau yes; setv desk.config no; setv desk.logs yes; setv desk.tray yes
@@ -71,6 +72,7 @@ sync_desktop_entries_at "$DESK_TEST/templates" "$DESK_TEST/apps" "$DESK_TEST/aut
 [ -f "$DESK_TEST/apps/aau-update.desktop" ] && ok || bad "desktop sync: keeps hidden tray action launcher" present missing
 [ -f "$DESK_TEST/apps/aau-tray-config.desktop" ] && ok || bad "desktop sync: keeps tray settings action" present missing
 [ -f "$DESK_TEST/apps/aau-tray-logs.desktop" ] && ok || bad "desktop sync: keeps tray logs action" present missing
+[ -f "$DESK_TEST/apps/aau-tray-notifications.desktop" ] && ok || bad "desktop sync: keeps tray notifications action" present missing
 setv desk.aau no; setv desk.logs no; setv desk.tray no
 sync_desktop_entries_at "$DESK_TEST/templates" "$DESK_TEST/apps" "$DESK_TEST/autostart"
 [ ! -e "$DESK_TEST/apps/aau.desktop" ] && [ ! -e "$DESK_TEST/apps/aau-logs.desktop" ] \

@@ -28,6 +28,7 @@ if [ "${1:-}" = "--uninstall" ]; then
     /usr/local/share/applications/aau-config.desktop \
     /usr/local/share/applications/aau-logs.desktop /usr/local/share/applications/aau-update.desktop \
     /usr/local/share/applications/aau-tray-config.desktop /usr/local/share/applications/aau-tray-logs.desktop \
+    /usr/local/share/applications/aau-tray-notifications.desktop \
     /usr/local/share/icons/hicolor/scalable/apps/aau-config.svg \
     /usr/local/share/icons/hicolor/scalable/apps/aau-logs.svg \
     /usr/local/share/icons/hicolor/scalable/apps/aau-tray-enabled.svg \
@@ -259,11 +260,12 @@ for p; do rm -f -- "${p#*:}.prev"; done'
   sudo bash -c "$INSTALL_SH" _ "${STAGED[@]}"
   STAGED=()
   echo "installed: aau, aau-config, aau-logs, aau-tray, aau-terminal  /usr/local/lib/aau/aau-root"
+  echo "restart aau-tray (or sign out and back in) to load tray menu changes"
   [ -f build/aau-hm ] || sudo rm -f -- /usr/local/lib/aau/aau-hm   # no src/aau-hm any more: no stale root-run copy
   sudo install -d -m755 /usr/local/share/aau/desktop
   sudo install -m644 data/aau.desktop data/aau-config.desktop data/aau-logs.desktop \
     data/aau-update.desktop data/aau-tray.desktop data/aau-tray-config.desktop \
-    data/aau-tray-logs.desktop -t /usr/local/share/aau/desktop
+    data/aau-tray-logs.desktop data/aau-tray-notifications.desktop -t /usr/local/share/aau/desktop
   /usr/local/bin/aau-config --apply-desktop
   sudo install -Dm644 data/icons/aau-config.svg data/icons/aau-logs.svg data/icons/aau-tray-*.svg \
     -t /usr/local/share/icons/hicolor/scalable/apps

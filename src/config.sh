@@ -436,7 +436,7 @@ sync_desktop_entries_at() {
     esac
   done
   # Tray actions use dedicated hidden entries that are independent of the public launchers above.
-  for file in aau-tray-config.desktop aau-tray-logs.desktop aau-update.desktop; do
+  for file in aau-tray-config.desktop aau-tray-logs.desktop aau-tray-notifications.desktop aau-update.desktop; do
     as_root install -Dm644 -- "$templates/$file" "$apps/$file" || {
       echo "aau-config: could not install internal desktop entry $apps/$file" >&2
       return 1

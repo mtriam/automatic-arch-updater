@@ -151,3 +151,18 @@ printf 'orphans=3\n' > "$AAU_STATUS"
 auto_notify 0 >/dev/null
 auto_notify 0 >/dev/null
 eq "auto_notify: logged as sent, then throttled" "sent throttled" "$(cut -f3 "$STATE_DIR/notifications.log" | j)"
+
+# Filtered notification content is retained for the logs view without being sent.
+rm -f "$STATE_DIR/notifications.log"
+NT_ENABLED=yes; NT_LEVEL=alert; NT_UPDATED=yes; NT_SUCCESS=yes
+: > "$TMPD/notify-sent"
+printf 'repo_updated=2\nrepo_names=foo bar\n' > "$AAU_STATUS"
+auto_notify 0 >/dev/null
+eq "auto_notify: alert-hidden update is logged as filtered" filtered "$(cut -f3 "$STATE_DIR/notifications.log" | j)"
+eq "auto_notify: alert-hidden update is not sent" "" "$(cat "$TMPD/notify-sent")"
+
+rm -f "$STATE_DIR/notifications.log"
+NT_ENABLED=no; NT_LEVEL=all
+auto_notify 0 >/dev/null
+eq "auto_notify: disabled notifications are logged as filtered" filtered "$(cut -f3 "$STATE_DIR/notifications.log" | j)"
+eq "auto_notify: disabled notifications are not sent" "" "$(cat "$TMPD/notify-sent")"
