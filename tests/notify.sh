@@ -102,3 +102,26 @@ printf 'aur_pending=2\naur_pending_names=%s\n' "$longname" > "$AAU_STATUS"
 auto_notify 0
 grep -qF "2 AUR update(s) waiting: run 'aau'" "$TMPD/notify-sent" &&
   ok || bad "AUR waiting notice drops a very long list" "count only" "$(tr '\n' ' ' < "$TMPD/notify-sent")"
+
+# ---- a routine report is decided on what is shown, not on raw status keys
+NT_LEVEL=on; NT_SUCCESS=no; NT_WAITING=no; NT_RESTART=no; NT_UPDATED=yes; NT_REPEAT_SECONDS=86400
+: > "$TMPD/notify-sent"
+printf 'repo_updated=11\nrepo_names=a b\norphans=1\n' > "$AAU_STATUS"
+auto_notify 0 >/dev/null
+eq "hidden waiting items do not make a clean update special" "" "$(cat "$TMPD/notify-sent")"
+: > "$TMPD/notify-sent"
+printf 'repo_updated=2\nrepo_names=a b\nrestarted=x.service\n' > "$AAU_STATUS"
+auto_notify 0 >/dev/null
+eq "hidden restart notice does not make a clean update special" "" "$(cat "$TMPD/notify-sent")"
+NT_WAITING=yes
+: > "$TMPD/notify-sent"
+printf 'repo_updated=11\nrepo_names=a b\norphans=1\n' > "$AAU_STATUS"
+auto_notify 0 >/dev/null
+grep -qF "1 orphan package(s) left" "$TMPD/notify-sent" &&
+  ok || bad "visible waiting items still send the report" "orphan line" "$(tr '\n' ' ' < "$TMPD/notify-sent")"
+: > "$TMPD/notify-sent"
+printf 'repo_updated=2\nrepo_names=a b\nreboot_hint=systemd\n' > "$AAU_STATUS"
+auto_notify 0 >/dev/null
+grep -qF "Reboot recommended" "$TMPD/notify-sent" &&
+  ok || bad "a reboot recommendation is not routine" "reboot line" "$(tr '\n' ' ' < "$TMPD/notify-sent")"
+NT_SUCCESS=yes

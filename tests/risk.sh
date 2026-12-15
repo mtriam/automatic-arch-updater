@@ -168,8 +168,8 @@ unset HAS_CHAOTIC_PKGS HAS_AUR_PKGS
 
 # ---- recommended service value of pacnew
 reset_catalog; init_svc_item
-eq "recommended (service): pacnew is no" no "${SD[$(idx_of au.pacnew)]}"
-eq "recommended (service): the others are unchanged (orphans = stop)" stop "${SD[$(idx_of au.orphans)]}"
+eq "recommended (service): pacnew is notify" notify "${SD[$(idx_of au.pacnew)]}"
+eq "recommended (service): orphans is notify" notify "${SD[$(idx_of au.orphans)]}"
 reset_catalog; set_flags; TABID=general
 \n
 # ---- idle: missing scanner, AUR updates without AUR packages
@@ -216,4 +216,15 @@ eq "text_check: stale 0 (off)" "" "$(tc nt.stale 0)"
 eq "text_check: repeat 5s" "bad" "$(tc nt.repeat 5s)"
 eq "text_check: protected services cannot be empty" "bad" "$(tc au.keep "")"
 eq "text_check: an ignore list can be empty" "" "$(tc ck.ignore "")"
+reset_catalog; set_flags; TABID=general
+
+# ---- service values of orphans / pacnew: notify, no silent, orphans never stop
+fresh
+eq "sopts_of: orphans = yes no notify (no stop)" "yes no notify" "$(sopts_of "$(idx_of au.orphans)")"
+eq "sopts_of: pacnew = notify stop no" "notify stop no" "$(sopts_of "$(idx_of au.pacnew)")"
+fresh; setv au.orphans ask notify; setv nt.waiting no; set_flags
+warn_has "notify while waiting items are off" au.orphans "never shown"
+fresh; setv au.orphans ask no; setv nt.waiting no; set_flags
+item_warn "$(idx_of au.orphans)"
+eq "item_warn: no (silent) with waiting items off is consistent" "" "$IW"
 reset_catalog; set_flags; TABID=general

@@ -9,7 +9,7 @@ setv() { local i; i=$(idx_of "$1"); V[i]=$2; [ $# -lt 3 ] || VS[i]=$3; }
 getv() { local i; i=$(idx_of "$1"); printf '%s|%s' "${V[i]}" "${VS[i]}"; }
 
 reset_catalog
-setv au.news ask skip; setv pm.install ask yes; setv au.reboot ask yes; setv au.pacnew ask stop
+setv au.news ask skip; setv pm.install ask yes; setv au.reboot ask yes; setv au.pacnew ask notify; setv au.orphans ask notify
 setv au.services smart stop; setv hm.none ask stop; setv pr.review yy; setv opt.hm yes; setv aur.master yes
 setv ck.ignore "foo-git lib32-*"; setv ab.allow "bar-* baz"; setv ab.cooldown 7; setv svc.every 30m
 setv au.keep "foo.service bar-*"; setv au.keepn 7; setv au.dl no stop
@@ -58,3 +58,15 @@ eq "config: an empty value clears a text list" "|" "$(getv ck.ignore)"
 printf '\t%s\n' au.keep >> "$CONF"
 reset_catalog; load_config
 eq "config: an empty protected-services list is ignored (it cannot be empty)" "$SERVICES_KEEP_DEFAULT|" "$(getv au.keep)"
+
+# ---- config version 4: pacnew "no" used to remind, so it becomes notify; orphans "stop" becomes notify, "no" stays
+printf '# aau-config-version: 3\nno\tau.pacnew@service\nstop\tau.orphans@service\n' > "$CONF"
+reset_catalog; load_config
+eq "config v3: pacnew no (it reminded) -> notify" "yes|notify" "$(getv au.pacnew)"
+eq "config v3: orphans stop -> notify" "ask|notify" "$(getv au.orphans)"
+printf '# aau-config-version: 3\nno\tau.orphans@service\n' > "$CONF"
+reset_catalog; load_config
+eq "config v3: orphans no stays no (silent)" "ask|no" "$(getv au.orphans)"
+printf '# aau-config-version: 4\nno\tau.pacnew@service\n' > "$CONF"
+reset_catalog; load_config
+eq "config v4: pacnew no stays no (silent)" "yes|no" "$(getv au.pacnew)"

@@ -89,22 +89,18 @@ notify_class_visible() { # class
   return 1
 }
 
-notify_add() { # class line; NL is dynamically scoped by auto_notify
-  notify_class_visible "$1" && NL+=("$2")
+# NL and NL_OTHER are dynamically scoped by auto_notify. NL_OTHER = 1 once a visible line of any class but "updated"
+# was added: what makes a report more than a routine one is decided on what is shown, never on the raw status keys.
+notify_add() { # class line
+  if notify_class_visible "$1"; then
+    NL+=("$2")
+    [ "$1" = updated ] || NL_OTHER=1
+  fi
   return 0
 }
 
-notify_clean_success() { # rc; true only for an ordinary update with no other status
-  local rc=$1 k
-  [ "$rc" = 0 ] || return 1
-  [ -n "$(st_get repo_updated)$(st_get aur_updated)$(st_get flatpak_updated)" ] || return 1
-  for k in aur_pending aur_note held reboot_hint restarted stale orphans pacnew rebuild failed_units stop; do
-    [ -z "$(st_get "$k")" ] || return 1
-  done
-  [ "$(st_get reboot)" != 1 ] || return 1
-  [ -z "$(st_all warn)" ] || return 1
-  [ -z "$(st_all ab_refused)" ] || return 1
-  return 0
+notify_update_ran() { # true when this round installed something (repo, AUR or Flatpak)
+  [ -n "$(st_get repo_updated)$(st_get aur_updated)$(st_get flatpak_updated)" ]
 }
 
 notify_icon_args() { # icon; sets NOTIFY_ICON_ARGS
@@ -220,10 +216,9 @@ notify_test() {
 }
 
 auto_notify() {
-  local rc=$1 urgency=normal title body="" v w stop updated=0 now key f ico sent=0 has_warn=0
+  local rc=$1 urgency=normal title body="" v w stop updated=0 now key f ico sent=0 has_warn=0 NL_OTHER=0
   local -a NL=()
   notify_enabled || return 0
-  if [ "${NT_SUCCESS:-yes}" = no ] && notify_clean_success "$rc"; then return 0; fi
   refusal_notify
   v=$(st_get repo_updated);    [ -n "$v" ] && { notify_add updated "$(aau_line "$v" "$(st_get repo_names)" repo)"; notify_class_visible updated && updated=1; }
   v=$(st_get aur_updated);     [ -n "$v" ] && { notify_add updated "$(aau_line "$v" "$(st_get aur_names)" AUR)"; notify_class_visible updated && updated=1; }
@@ -240,7 +235,7 @@ auto_notify() {
   v=$(st_get aur_note);        [ -n "$v" ] && notify_add aur "$v"
   v=$(st_get held);            [ -n "$v" ] && { notify_add warn "Held back, not verified by the AUR check: $v"; notify_class_visible warn && has_warn=1; }
   [ "$(st_get reboot)" = 1 ] && notify_add reboot "Reboot needed: a newer kernel is installed"
-  v=$(st_get reboot_hint); [ -n "$v" ] && [ "$(st_get reboot)" != 1 ] && notify_add updated "Reboot recommended: updated $v"
+  v=$(st_get reboot_hint); [ -n "$v" ] && [ "$(st_get reboot)" != 1 ] && { notify_add updated "Reboot recommended: updated $v"; notify_class_visible updated && NL_OTHER=1; }
   v=$(st_get restarted);       [ -n "$v" ] && notify_add restart "Restarted service(s): $v"
   v=$(st_get stale);           [ -n "$v" ] && notify_add restart "Service(s) still running old code: $v"
   v=$(st_get orphans);         [ -n "$v" ] && notify_add waiting "$v orphan package(s) left: run 'aau' to remove them"
@@ -257,6 +252,10 @@ auto_notify() {
     [ "$nw" -le "$maxw" ] && notify_add warn "⚠ ${w:0:200}"
   done < <(st_all warn | awk '!seen[$0]++')
   [ "$nw" -gt "$maxw" ] && notify_add warn "… and $((nw - maxw)) more warning(s): aau --warnings"
+
+  # "Routine successful updates" = no: drop the report of an update that ran and has nothing else to say. Decided on
+  # what is actually shown (NL_OTHER), so a message class you switched off cannot make a clean update look special.
+  if [ "$rc" = 0 ] && [ "${NT_SUCCESS:-yes}" = no ] && [ "$NL_OTHER" = 0 ] && notify_update_ran; then return 0; fi
 
   stop=$(st_get stop)
   case "$rc" in

@@ -48,7 +48,7 @@ build_rules() {
     act_=${V[i]}
     if [ "${AUTO:-0}" = 1 ] && [ -n "${VS[i]-}" ]; then act_=${VS[i]}; fi   # the service profile (aau-root, agent)
     [ "$act_" = stop ] && act_=ask   # "stop" (service value) = the question stops the run = ask
-    case "${K[i]}:$act_" in au.pacnew:ask) act_=ah ;; au.pacnew:yes) act_=yh ;; pr.review:yes) act_=hold ;; au.reboot:warn) act_=no ;; au.services:smart) act_=skip ;; esac
+    case "${K[i]}:$act_" in au.pacnew:ask) act_=ah ;; au.pacnew:yes) act_=yh ;; pr.review:yes) act_=hold ;; au.reboot:warn|au.pacnew:notify|au.orphans:notify) act_=no ;; au.services:smart) act_=skip ;; esac
     printf '%s\t%s\t%s\n' "$act_" "${T[i]}" "$(item_regex "$i")"
   done
   printf 'error\twarn\t%s\n' "$(warn_regex)"
@@ -69,6 +69,7 @@ apply_opts() {
       au.keep)     AAU_SERVICES_PROT=${V[i]}; export AAU_SERVICES_PROT ;;
       au.keepn)    AAU_CACHE_KEEP=${V[i]}; export AAU_CACHE_KEEP ;;
       au.orphans)  mode_val "$i"; AAU_ORPHANS=$MV; export AAU_ORPHANS ;;
+      au.pacnew)   mode_val "$i"; AAU_PACNEW=$MV; export AAU_PACNEW ;;
       au.reboot)   mode_val "$i"; AAU_REBOOT=$MV; export AAU_REBOOT ;;
       fp.update)   mode_val "$i"; if [ "$MV" = yes ]; then AAU_FLATPAK=1; else AAU_FLATPAK=0; fi; export AAU_FLATPAK ;;
       aur.enable)  mode_val "$i"; if [ "$MV" = yes ] && [ "$(aur_master)" = yes ]; then AAU_AUR_ON=1; else AAU_AUR_ON=0; fi; export AAU_AUR_ON ;;
@@ -381,6 +382,13 @@ step_orphans() {
   local -a arr=()
   o=$(pacman -Qdtq 2>/dev/null) || true
   n=$(count "$o"); [ "$n" -gt 0 ] || return 0
+  # service: no = leave them, silently (your decision: no status, no reminder); notify = leave them and remind you
+  if [ "${AAU_AUTO:-0}" = 1 ]; then
+    case "${AAU_ORPHANS:-}" in
+      no)     return 0 ;;
+      notify) st orphans "$n"; cinfo "Orphan package(s) left alone: $n (the service only reminds you)"; return 0 ;;
+    esac
+  fi
   st orphans "$n"
   cinfo "Orphan package(s):"; sed 's/^/  /' <<<"$o"
   if [ "$n" -eq 1 ]; then q="Would you like to remove this orphan package (and its potential dependencies) now?"
@@ -478,6 +486,13 @@ step_pacnew() {
   local f n q
   f=$(probe_root pacdiff -o 2>/dev/null) || true
   n=$(count "$f"); [ "$n" -gt 0 ] || return 0
+  # service: no = skip, silently; notify = skip and remind you (the merge itself needs you: run aau)
+  if [ "${AAU_AUTO:-0}" = 1 ]; then
+    case "${AAU_PACNEW:-}" in
+      no)     return 0 ;;
+      notify) st pacnew "$n"; cinfo "Pacnew / pacsave file(s) waiting: $n (the service only reminds you: run aau to merge them)"; return 0 ;;
+    esac
+  fi
   st pacnew "$n"
   cinfo "Pacnew / pacsave file(s):"; sed 's/^/  /' <<<"$f"
   if [ "$n" -eq 1 ]; then q="Would you like to process this file now?"
@@ -1638,12 +1653,14 @@ step_rebuild() {
 # a run with nothing to update still reminds about decisions that are waiting (read-only, never asks)
 step_remind() {
   local f o n
-  if command -v pacdiff >/dev/null 2>&1; then
+  if [ "${AAU_PACNEW:-}" != no ] && command -v pacdiff >/dev/null 2>&1; then
     f=$(probe_root pacdiff -o 2>/dev/null) || true
     n=$(count "$f"); [ "$n" -gt 0 ] && { st pacnew "$n"; cinfo "Pacnew / pacsave file(s) waiting: $n"; }
   fi
-  o=$(pacman -Qdtq 2>/dev/null) || true
-  n=$(count "$o"); [ "$n" -gt 0 ] && { st orphans "$n"; cinfo "Orphan package(s) waiting: $n"; }
+  if [ "${AAU_ORPHANS:-}" != no ]; then
+    o=$(pacman -Qdtq 2>/dev/null) || true
+    n=$(count "$o"); [ "$n" -gt 0 ] && { st orphans "$n"; cinfo "Orphan package(s) waiting: $n"; }
+  fi
   step_rebuild
   return 0
 }

@@ -723,7 +723,7 @@ aau_plan() {
     o=$(pacman -Qdtq 2>/dev/null) || true; n=$(count "$o")
     if [ "$n" -gt 0 ]; then
       v=$(pl_val au.orphans)
-      case "$v" in yes) notes+=("$n orphan package(s) would be removed") ;; no) notes+=("$n orphan package(s) left alone") ;;
+      case "$v" in yes) notes+=("$n orphan package(s) would be removed") ;; no) notes+=("$n orphan package(s) left alone$([ "$prof" = service ] && echo ', silently')") ;; notify) notes+=("$n orphan package(s) left alone, the report reminds you") ;;
         *) stops+=("$n orphan package(s): remove them? (au.orphans = $v)") ;; esac
     fi
     n=0
@@ -750,6 +750,7 @@ aau_plan() {
       if [ "$n" -gt 0 ]; then
         v=$(pl_val au.pacnew)
         if [ "$v" = no ]; then notes+=("$n .pacnew/.pacsave file(s) skipped")
+        elif [ "$v" = notify ]; then notes+=("$n .pacnew/.pacsave file(s): the service only reminds you, merge them with aau")
         elif [ "$prof" = service ]; then stops+=("$n .pacnew/.pacsave file(s): the pacdiff merge needs you")
         else notes+=("$n .pacnew/.pacsave file(s): you merge them with pacdiff"); fi
       fi

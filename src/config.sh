@@ -30,10 +30,10 @@ fit() {
 pill_v() {
   local c=''
   case "$1" in
-    yes|go|on) c=$GRN ;; no) c=$RED ;; ask|stop|warn|alert) c=$YEL ;; hold|yy|yh|smart) c=$CYN ;; skip|all) c=$BLU ;;
+    yes|go|on) c=$GRN ;; no) c=$RED ;; ask|stop|warn|alert) c=$YEL ;; hold|yy|yh|smart|notify) c=$CYN ;; skip|all) c=$BLU ;;
   esac
-  if [ "${2:-0}" = 1 ]; then printf -v PV '%s‹ %-5s ›%s' "$DIM" "$1" "$R"; return 0; fi
-  printf -v PV '%s‹ %-5s ›%s' "$c$B" "$1" "$R"
+  if [ "${2:-0}" = 1 ]; then printf -v PV '%s‹ %-6s ›%s' "$DIM" "$1" "$R"; return 0; fi
+  printf -v PV '%s‹ %-6s ›%s' "$c$B" "$1" "$R"
 }
 
 # ====================================================================== tabs
@@ -95,7 +95,7 @@ RHDR=""; RVL=""; RREASON=""
 # ============================================================ manual / service columns
 COL=0   # 1 while the Service tab is shown, else 0
 # what is suggested for the service (only a hint in the menu; the default is "same as manual")
-declare -A SSUG=([au.news]=stop [pm.install]=yes [au.pacnew]=no [au.orphans]=no [au.services]=skip [au.flatpak]=no [au.reboot]=warn
+declare -A SSUG=([au.news]=stop [pm.install]=yes [au.pacnew]=notify [au.orphans]=notify [au.services]=skip [au.flatpak]=no [au.reboot]=warn
                  [pm.pgp]=stop [pm.replace]=stop [pm.remove]=stop [pm.delete]=stop [pm.provider]=stop [au.cache]=yes
                  [fp.update]=yes [aur.enable]=yes [au.dl]=yes
                  [hm.partial]=warn [hm.none]=stop [hm.api]=warn)
@@ -120,7 +120,7 @@ rowpill() {
     read -ra a <<<"${V[i]}"
     if [ "${#a[@]}" -eq 0 ]; then l=none; else l=${#a[@]}; fi
     case "${K[i]}" in svc.every|ab.cooldown|au.keepn|nt.warnmax|nt.stale|nt.repeat) l=${V[i]} ;; esac
-    printf -v PV '%s‹ %-5s ›%s' "$CYN$B" "$l" "$R"
+    printf -v PV '%s‹ %-6s ›%s' "$CYN$B" "$l" "$R"
   else
     colv "$i"; pill_v "$CV" "${2:-0}"
   fi
@@ -362,7 +362,7 @@ pane_risk() {
       ab.allow)  note="Mitigation: only updates of installed packages, never new ones; same gates as auto-build" ;;
       ab.vcs)    note="Mitigation: https git sources only, cooldown from the newest upstream commit; scan and baseline cover only the PKGBUILD" ;;
       ck.ignore) note="Mitigation: the baseline, maintainer, source-host, .install and cooldown gates of auto-build still apply" ;;
-      au.pacnew)  note="Service: no (recommended) skips the files and the run goes on, you are still notified; stop ends the run (exit 3) every round until you merge them with aau" ;;
+      au.pacnew)  note="Service: notify (recommended) skips the files and the run goes on, you are reminded; no skips them silently; stop ends the run (exit 3) every round until you merge them with aau" ;;
       pm.install) note="Service: stop ends the run before the install and notifies you; yes installs unattended" ;;
       au.orphans) note="yes (manual or service) also sets Allow removing packages = yes in the same column" ;;
       au.keepn)   note="One value for both modes. It counts only while \"Clean old packages from the cache\" is on in a mode; 1 = no downgrade from the cache (aau --rollback needs the old files)" ;;
@@ -665,7 +665,7 @@ pane_lines() { # idx cols
     if on_service "$i"; then PANE+=("  ${YEL}${B}stop${R} the service stops and notifies you   ${BLU}${B}skip${R} the service presses Enter (nothing chosen)"); else PANE+=("  ${YEL}${B}ask${R} you choose   ${BLU}${B}skip${R} aau presses Enter (you choose nothing)"); fi
     if [ "${K[i]}" = au.services ]; then PANE+=("  ${RED}${B}all${R} restart every service (also display manager, network)   ${CYN}${B}smart${R} (m) only harmless ones"); else PANE+=(""); fi
   else
-    if [ "${K[i]}" = au.update ]; then PANE+=("  ${GRN}${B}yes${R} goes on at once   ${YEL}${B}ask${R} you confirm (manual runs only; the service always goes on)"); elif [ "${K[i]}" = pr.review ]; then PANE+=("  ${RED}${B}no${R} aborts the whole upgrade (paru stops)"); elif [ "${K[i]}" = au.reboot ] && on_service "$i"; then PANE+=("  ${YEL}${B}warn${R} (W) the service only notifies you   ${RED}${B}yes${R} restarts by itself: buttons Restart now / Postpone / Cancel, then 60 s"); elif [ "${K[i]}" = pm.install ] && on_service "$i"; then PANE+=("  ${GRN}${B}yes${R} installs without asking   ${YEL}${B}stop${R} the service stops before the install and notifies you (you answer in aau)"); elif [ "${K[i]}" = au.pacnew ] && on_service "$i"; then PANE+=("  ${YEL}${B}stop${R} the service stops and notifies you (pacdiff needs you)   ${RED}${B}no${R} skips the pacnew files"); elif on_service "$i"; then PANE+=("  ${GRN}${B}yes${R} answers yes   ${RED}${B}no${R} answers no   ${YEL}${B}stop${R} the service stops and notifies you (you answer in aau)"); else PANE+=("  ${GRN}${B}yes${R} answers yes   ${RED}${B}no${R} answers no   ${YEL}${B}ask${R} you type the answer"); fi
+    if [ "${K[i]}" = au.update ]; then PANE+=("  ${GRN}${B}yes${R} goes on at once   ${YEL}${B}ask${R} you confirm (manual runs only; the service always goes on)"); elif [ "${K[i]}" = pr.review ]; then PANE+=("  ${RED}${B}no${R} aborts the whole upgrade (paru stops)"); elif [ "${K[i]}" = au.reboot ] && on_service "$i"; then PANE+=("  ${YEL}${B}warn${R} (W) the service only notifies you   ${RED}${B}yes${R} restarts by itself: buttons Restart now / Postpone / Cancel, then 60 s"); elif [ "${K[i]}" = pm.install ] && on_service "$i"; then PANE+=("  ${GRN}${B}yes${R} installs without asking   ${YEL}${B}stop${R} the service stops before the install and notifies you (you answer in aau)"); elif [ "${K[i]}" = au.pacnew ] && on_service "$i"; then PANE+=("  ${YEL}${B}stop${R} the service stops and notifies you (pacdiff needs you)   ${CYN}${B}notify${R} (N) skips them, you are only reminded   ${RED}${B}no${R} skips them silently"); elif [ "${K[i]}" = au.orphans ] && on_service "$i"; then PANE+=("  ${GRN}${B}yes${R} removes them   ${CYN}${B}notify${R} (N) leaves them, you are reminded   ${RED}${B}no${R} leaves them silently"); elif on_service "$i"; then PANE+=("  ${GRN}${B}yes${R} answers yes   ${RED}${B}no${R} answers no   ${YEL}${B}stop${R} the service stops and notifies you (you answer in aau)"); else PANE+=("  ${GRN}${B}yes${R} answers yes   ${RED}${B}no${R} answers no   ${YEL}${B}ask${R} you type the answer"); fi
     if [[ $HOLD_KEYS == *" ${K[i]} "* ]]; then
       PANE+=("  ${GRN}${B}yes${R} you answer the review question and read it in the pager (manual runs only; Ctrl-] = back)")
       if [ "${K[i]}" = pr.review ]; then PANE+=("  ${CYN}${B}yy${R}   yes + accept: review is printed (pager off), aau accepts the changes"); fi
@@ -700,7 +700,7 @@ build_keylines() { # [idx]
     for o in "${OPT[@]}"; do
       case "$o" in
         yes) k=y ;; no) k=n ;; ask) k=a ;; yy) k=Y ;; skip) k=e ;; all) k=A ;;
-        go) k=g ;; warn) k=W ;; smart) k=m ;; stop) k=S ;; *) continue ;;
+        go) k=g ;; warn) k=W ;; smart) k=m ;; stop) k=S ;; notify) k=N ;; *) continue ;;
       esac
       out+="${out:+  }$(ky "$k") ${DIM}$o${R}"
     done
@@ -1106,7 +1106,7 @@ init_svc_item() {
   for ((j = 0; j < ${#K[@]}; j++)); do
     if is_split "$j"; then
       SD[j]=$(svc_norm "${K[j]}" "${D[j]}")
-      [ "${K[j]}" != au.pacnew ] || SD[j]=no   # the service cannot merge: no = skip (you are still notified), stop = every round stops
+      [ "${K[j]}" != au.pacnew ] || SD[j]=notify   # the service cannot merge: notify = skip and remind you, no = skip silently, stop = every round stops
       [ -z "${VS[j]}" ] && VS[j]=$(svc_norm "${K[j]}" "${V[j]}")
     fi
   done
@@ -1202,6 +1202,7 @@ tui() {
       W) set_val "$idx" warn ;;
       m) set_val "$idx" smart ;;
       S) set_val "$idx" stop ;;
+      N) set_val "$idx" notify ;;
       i) tui_info "$idx" ;;
       d) tui_diff ;;
       '?') COMPACT=$((1 - COMPACT))
@@ -1568,6 +1569,16 @@ item_warn() {
           service_value=${VS[i]:-${V[i]}}
           if [ -z "${VS[i]-}" ]; then service_value=$(svc_norm "$t" "${V[i]}"); fi
           [ "$service_value" != stop ] || { m="needs-you notifications are off, but $t stops the service"; break; }
+        done
+      fi ;;
+    au.orphans|au.pacnew|nt.waiting)
+      kget nt.waiting
+      if [ "$KG" = no ]; then
+        for t in au.orphans au.pacnew; do
+          i=${KIDX[$t]:--1}
+          [ "$i" -ge 0 ] || continue
+          service_value=${VS[i]:-$(svc_norm "$t" "${V[i]}")}
+          if [ "$service_value" = notify ]; then m="$t is notify for the service, but Waiting items (nt.waiting) = no: the reminder is never shown"; break; fi
         done
       fi ;;
     nt.success)

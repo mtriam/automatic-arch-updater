@@ -103,7 +103,7 @@ SUMMARY="${AAU_SUMMARY:-0}"
 
 CONF=/etc/aau/aau.conf   # root-owned: the service refuses it otherwise (see conf_trusted)
 # written into the config header; bump it when an option is renamed or its meaning changes
-CONFIG_VERSION=3
+CONFIG_VERSION=4
 # set by load_config: the version of the file, and the catalog keys the file does not mention yet
 CONF_VERSION=0
 declare -a CONF_NEW=()
@@ -143,12 +143,12 @@ au.update|update|b|yes|yn|Arch-Update|Proceed with update?|Start the update|aau 
 au.news|update|b|ask|list|Arch-Update|Select the news to read|Read Arch Linux news|Shown only when there is Arch Linux news you have not seen yet. Some news require manual steps before an update, so reading them is wise. "ask": you type numbers (0 = all) or just Enter to go on. "skip": aau presses Enter, so you read nothing (the news count as seen). The service has its own value in the service section: "stop" (default) stops and notifies you, "skip" reads nothing and lets the update go on.
 au.services|update|b|ask|list|Arch-Update|Select the service(s) to restart|Restart services after the update|Shown when updated packages left running services on old code (their process still uses deleted files). "ask": you type numbers (0 = all) or Enter to restart nothing. "skip": nothing is restarted (the service lists them in its notification). "all": restarts every one of them, also the display manager, login and network services, which can log you out or cut the connection: fine when you sit at the computer, dangerous in the background service. "smart": restarts only harmless services and leaves display manager, login, network, dbus, polkit, udev, docker/libvirt, ssh, VPN and similar ones alone (they stay on the "still running old code" list); the protected list can be edited in the menu ("Smart restart: protected services"). In the service "stop" stops the whole run at this question and notifies you (the cleanup steps after it are skipped).
 au.keep|update|b||text|aau|aau setting|Smart restart: protected services|Services that "smart" restart never touches (they stay on the "still running old code" list). It starts as the built-in list: display manager, login, network, dbus, polkit, udev, docker/libvirt, ssh, VPN. Delete a name to let smart restart it, add your own to protect it (names with or without .service, globs allowed: foo-*). One list for Manual and Service; used only while a restart setting is smart.
-au.orphans|cleanup|b|ask|yn|Arch-Update|Would you like to remove this orphan package (and its potential dependencies) now?;;Would you like to remove these orphan packages (and their potential dependencies) now?|Remove orphan packages|Orphans are packages installed as dependencies that nothing needs any more. "ask": you decide each time (recommended). "no" always keeps them, "yes" always removes them together with their dependencies. pacman then asks its own confirmation (see "Allow removing packages").
+au.orphans|cleanup|b|ask|yn|Arch-Update|Would you like to remove this orphan package (and its potential dependencies) now?;;Would you like to remove these orphan packages (and their potential dependencies) now?|Remove orphan packages|Orphans are packages installed as dependencies that nothing needs any more. "ask": you decide each time (recommended). "no" always keeps them, "yes" always removes them together with their dependencies. pacman then asks its own confirmation (see "Allow removing packages"). Service: notify (recommended) leaves them and only reminds you in the report, no leaves them silently (no status, no reminder), yes removes them. The service never stops on orphans.
 au.cache|cleanup|b|yes|yn|Arch-Update|Would you like to remove it from the cache now?;;Would you like to remove them from the cache now?|Clean old packages from the cache|Deletes old and uninstalled package files from pacman's cache to free disk space (paccache): of every installed package the newest N versions stay (N = "Package cache: versions to keep", 3 by default), packages that are no longer installed are removed completely. Safe in normal use; you only lose the ability to downgrade to the versions that are removed. The leftovers of interrupted downloads are a separate option (Remove stale download directories).
 au.keepn|cleanup|b|3|text|aau|aau setting|Package cache: versions to keep|How many versions of every installed package "Clean old packages from the cache" leaves in pacman's cache (paccache -k). 3 = the installed one and the two before it, so you can downgrade. 1 = only the installed version: no downgrade from the cache, and aau --rollback / the u key in aau-logs need the old files. A number from 1 to 99. One value for both modes (General tab); it counts only while "Clean old packages from the cache" is on.
 au.dl|cleanup|b|yes|yn|aau|Would you like to remove this stale download directory now?;;Would you like to remove these stale download directories now?|Remove stale download directories|Interrupted downloads leave download-XXXXXX directories (with .part files) in pacman's cache, and paccache never touches them. This removes the ones older than 24 h (AAU_DL_STALE_MIN), and only while no package manager is running. Independent of "Clean old packages from the cache". Safe: they only hold unfinished downloads.
 au.reboot|update|b|no|yn|Arch-Update|Would you like to reboot now?|Reboot after a kernel update|Shown when the running kernel was replaced (its /usr/lib/modules directory is gone) and a reboot is needed to use the new one. Manual runs: "no" never reboots by itself (recommended), "yes" reboots right away, "ask" asks you. Service: "warn" only notifies you that a reboot is needed (recommended). "yes" lets the service restart the computer: if someone is logged in it shows a notification with the buttons Restart now / Postpone / Cancel and restarts after 60 s without a reaction (closing the notification = postpone, Cancel = no restart for this kernel); if nobody is logged in it restarts at once; if the notification with buttons cannot be shown it does NOT restart and only notifies you. A scheduled restart can be stopped with: systemctl stop aau-reboot.timer.
-au.pacnew|cleanup|b|yes|yn|Arch-Update|Would you like to process this file now?;;Would you like to process these files now?|Handle .pacnew / .pacsave files|Config files that updates left next to your edited versions. Manual runs: "yes" (recommended) = aau answers yes and gives you the keyboard at once for the interactive pacdiff merge tool (Ctrl-] = back to automatic mode). "ask" = you type the yes yourself, then you keep the keyboard for pacdiff. "no" = skip pacnew files. Service tab: the service cannot merge files, so "no" (recommended) skips them and the run goes on (the notification still says that .pacnew files are waiting: run aau to merge them), while "stop" ends the run with a needs-you alert until you do.
+au.pacnew|cleanup|b|yes|yn|Arch-Update|Would you like to process this file now?;;Would you like to process these files now?|Handle .pacnew / .pacsave files|Config files that updates left next to your edited versions. Manual runs: "yes" (recommended) = aau answers yes and gives you the keyboard at once for the interactive pacdiff merge tool (Ctrl-] = back to automatic mode). "ask" = you type the yes yourself, then you keep the keyboard for pacdiff. "no" = skip pacnew files. Service tab: the service cannot merge files. "notify" (recommended) skips them and the run goes on, and the notification says that .pacnew files are waiting (run aau to merge them). "no" skips them silently: no status, no reminder. "stop" ends the run with a needs-you alert until you do.
 au.flatpak|cleanup|b|ask|yn|Arch-Update|Would you like to remove this Flatpak unused package now?;;Would you like to remove these Flatpak unused packages now?|Remove unused Flatpak packages|Only shown when Flatpak is installed and has runtimes nothing uses. "ask": you decide each time (recommended). "no" always keeps them, "yes" always removes them and frees the disk space.
 fp.update|update|b|yes|opt|aau|aau setting|Update Flatpak packages|The agent and manual runs run "flatpak update -y" as you when Flatpak updates are available. no = Flatpak updates are neither listed nor installed by aau (unused runtimes are still handled by "Remove unused Flatpak packages").
 pm.install|update|b|yes|yn|pacman|Proceed with installation?|Install the packages|pacman's own confirmation, shown together with the full list of packages, versions and sizes. When you run aau yourself this is the one question worth answering every time: "ask" = you type the answer. "yes" installs without asking. Default "yes": the service installs on its own; with its service value "stop" it stops and notifies you.
@@ -233,6 +233,7 @@ svc_norm() { # key value
     au.reboot:yes) echo yes; return ;;
     au.reboot:*)   echo warn; return ;;
     pm.install:no) echo stop; return ;;
+    au.orphans:ask|au.orphans:stop) echo notify; return ;;
   esac
   case "$2" in
     ask) echo stop ;;
@@ -252,7 +253,8 @@ mode_val() {
 # allowed values of the SERVICE row of split item $1
 sopts_of() {
   local o out=""
-  if [ "${K[$1]}" = au.pacnew ]; then echo "stop no"; return; fi
+  if [ "${K[$1]}" = au.pacnew ]; then echo "notify stop no"; return; fi
+  if [ "${K[$1]}" = au.orphans ]; then echo "yes no notify"; return; fi
   case "${K[$1]}" in hm.partial|hm.none|hm.api) echo "go warn stop"; return ;; esac
   case "${K[$1]}" in
     pm.install)  echo "yes stop"; return ;;
@@ -419,6 +421,12 @@ load_config() {
     mapfile -t CONF_UNKNOWN < <(printf '%s\n' "${CONF_UNKNOWN[@]}" | LC_ALL=C sort)
   fi
 
+  # version 4: au.pacnew / au.orphans got the service value "notify" (leave it and remind you) and "no" became
+  # silent (no status, no reminder). A pacnew "no" written earlier did remind you, so it becomes notify and keeps
+  # doing what it did. (au.orphans: stop -> notify is done by svc_norm; an orphans "no" stays no = silent.)
+  if [ "$CONF_VERSION" -lt 4 ] && [ "${cfg["au.pacnew@service"]-}" = no ]; then
+    cfg["au.pacnew@service"]=notify
+  fi
   # "AUR support" is newer than the first configs: an existing config without it keeps AUR (yes);
   # only a new config gets the default (no)
   if [ -z "${cfg[aur.master]-}" ]; then i=$(idx_of aur.master); [ "$i" -ge 0 ] && V[i]=yes; fi

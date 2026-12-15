@@ -69,7 +69,7 @@ eq "clean_list empty"       ""                  "$(clean_list '')"
 for c in "au.reboot yes yes" "au.reboot no warn" "au.reboot ask warn" \
          "pm.install yes yes" "pm.install no stop" "pm.install ask stop" \
          "au.pacnew yes stop" "au.pacnew ask stop" "au.pacnew no no" \
-         "au.orphans ask stop" "au.orphans yes yes" "au.news skip skip" "au.services smart smart"; do
+         "au.orphans ask notify" "au.orphans stop notify" "au.orphans yes yes" "au.news skip skip" "au.services smart smart"; do
   read -r k v want <<<"$c"
   eq "svc_norm $k $v" "$want" "$(svc_norm "$k" "$v")"
 done
@@ -282,6 +282,7 @@ source tests/vcs.sh
 source tests/devel.sh
 source tests/terminal.sh
 source tests/downloads.sh
+source tests/pending.sh
 
 # ---------------------------------------------------------------- ab_seen (the cooldown counts from the first sighting)
 AB_STATE="$TMPD/state"
