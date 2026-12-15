@@ -20,3 +20,15 @@ AB_STATE="$TMPD/state-empty"; mkdir -p "$AB_STATE"
 ab_prepare nobase-pkg maint nobase-pkg-git >/dev/null 2>&1 || true
 case "$AB_WHY" in *"paru -S nobase-pkg-git"*) ok ;; *) bad "ab_prepare: no-baseline hint names paru -S" "contains 'paru -S nobase-pkg-git'" "$AB_WHY" ;; esac
 AB_STATE="$TMPD/state"
+
+# ---- ab_handles: what the service's auto-build takes care of (so it is not "waiting for a manual run")
+AAU_AB=1; AAU_AB_ALLOW="foo bar-*"; AAU_AB_VCS="baz-git"
+rc_is "ab_handles: allowlisted package" 0 ab_handles foo
+rc_is "ab_handles: allowlisted by glob" 0 ab_handles bar-x
+rc_is "ab_handles: not on a list" 1 ab_handles other
+rc_is "ab_handles: -git on the VCS list" 0 ab_handles baz-git
+rc_is "ab_handles: -git only on the normal list is not handled" 1 ab_handles bar-git
+rc_is "ab_handles: -svn is never handled" 1 ab_handles foo-svn
+AAU_AB=0
+rc_is "ab_handles: auto-build off" 1 ab_handles foo
+unset AAU_AB AAU_AB_ALLOW AAU_AB_VCS

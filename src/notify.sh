@@ -239,8 +239,7 @@ notify_test() {
 
 auto_notify() {
   local rc=$1 urgency=normal title body="" v w stop updated=0 now key f ico sent=0 has_warn=0 NL_OTHER=0 NL_CANDIDATE=0
-  local built_names pending_count=0 name
-  local -a NL=() pending=() remaining=()
+  local -a NL=()
   refusal_notify
   v=$(st_get repo_updated);    [ -n "$v" ] && { notify_add updated "$(aau_line "$v" "$(st_get repo_names)" repo)"; notify_class_visible updated && updated=1; }
   v=$(st_get aur_updated);     [ -n "$v" ] && { notify_add updated "$(aau_line "$v" "$(st_get aur_names)" AUR)"; notify_class_visible updated && updated=1; }
@@ -248,28 +247,10 @@ auto_notify() {
   v=$(st_get aur_pending)
   if [ -n "$v" ]; then
     w=$(st_get aur_pending_names)
-    built_names=$(st_get aur_names)
-    if [[ $v =~ ^[0-9]+$ ]] && [ -n "$w" ] && [ -n "$built_names" ]; then
-      read -r -a pending <<< "$w"
-      for name in "${pending[@]}"; do
-        case " $built_names " in
-          *" $name "*) pending_count=$((pending_count + 1)) ;;
-          *) remaining+=("$name") ;;
-        esac
-      done
-      if [ "$pending_count" -gt 0 ]; then
-        v=$((v - pending_count))
-        [ "$v" -gt 0 ] || v=0
-        w=${remaining[*]}
-        [ -n "$w" ] || v=0
-      fi
-    fi
-    if [ -n "$v" ] && { [[ ! $v =~ ^[0-9]+$ ]] || [ "$v" -gt 0 ]; }; then
-      if [ -n "$w" ] && [ "${#w}" -le "${AAU_NOTIFY_LIST_MAX:-160}" ]; then
-        notify_add waiting "$v AUR update(s) waiting ($w): run 'aau' to review and build them"
-      else
-        notify_add waiting "$v AUR update(s) waiting: run 'aau' to review and build them"
-      fi
+    if [ -n "$w" ] && [ "${#w}" -le "${AAU_NOTIFY_LIST_MAX:-160}" ]; then
+      notify_add waiting "$v AUR update(s) waiting ($w): run 'aau' to review and build them"
+    else
+      notify_add waiting "$v AUR update(s) waiting: run 'aau' to review and build them"
     fi
   fi
   v=$(st_get aur_note);        [ -n "$v" ] && notify_add aur "$v"

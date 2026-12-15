@@ -8,6 +8,7 @@ pacman() {
   case "$1" in
     -Qp)  printf '%s\n' "$MOCK_PKGINFO" ;;
     -Qq)  [ -n "$MOCK_INSTALLED" ] ;;
+    -Q)   echo "foo ${MOCK_INSTVER:-0.9-1}" ;;
     -Qmq) printf '%s' "$MOCK_FOREIGN" ;;
   esac
 }
@@ -19,7 +20,7 @@ install() { # install -m 644 -o root -g root -- SRC DST: as a normal user it is 
 ab_pkg_gate() { AB_WHY=$MOCK_GATE_WHY; [ -z "$MOCK_GATE_WHY" ]; }
 
 defaults() {
-  MOCK_PKGINFO="foo 1.0-1"; MOCK_INSTALLED=1; MOCK_FOREIGN=$'foo\n'; MOCK_GATE_WHY=""; MOCK_CORRUPT=0
+  MOCK_PKGINFO="foo 1.0-1"; MOCK_INSTALLED=1; MOCK_FOREIGN=$'foo\n'; MOCK_GATE_WHY=""; MOCK_CORRUPT=0; MOCK_INSTVER=0.9-1
   AAU_AB_ALLOW=foo; AAU_AB_VCS=""
 }
 col() { # label want-accepted want-refused
@@ -37,8 +38,11 @@ refused_with() { # label text
 defaults; col "clean package" 1 0
 eq "ab_collect: nothing reported as refused" "" "$(st_get ab_refused)"
 defaults; MOCK_FOREIGN=""; col "not a foreign package" 0 1; refused_with "not a foreign package" "not a foreign"
-defaults; MOCK_PKGINFO="foo 2.0-1"; col "unexpected version" 0 0
-eq "ab_collect unexpected version: reason reported (not a security refusal)" 1 "$AB_REPORTED"
+defaults; MOCK_PKGINFO="foo 2.0-1"; col "newer than expected (clone newer than the RPC)" 1 0
+defaults; MOCK_PKGINFO="foo 0.8-1"; col "older than expected" 0 0
+eq "ab_collect older than expected: reason reported (not a security refusal)" 1 "$AB_REPORTED"
+defaults; MOCK_INSTVER=1.0-1; col "not newer than installed" 0 0
+eq "ab_collect not newer than installed: reason reported" 1 "$AB_REPORTED"
 defaults; AAU_AB_ALLOW=other; col "not on the allowlist" 0 0
 defaults; MOCK_INSTALLED=""; col "not installed" 0 0
 defaults; MOCK_GATE_WHY="new setuid/setgid file usr/bin/x"; col "package gate refuses" 0 1

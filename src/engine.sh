@@ -868,6 +868,17 @@ ab_allowed_vcs() {
   return 1
 }
 
+# does the service's auto-build take care of package $1 (allowlisted)? Then it is not "waiting for a manual run":
+# the root part builds it itself, after the cooldown. Same classification as in step_autobuild.
+ab_handles() {
+  [ "${AAU_AB:-0}" = 1 ] || return 1
+  case "$1" in
+    *-git) ab_allowed_vcs "$1" ;;
+    *-svn|*-hg|*-bzr|*-darcs|*-nightly) return 1 ;;
+    *) ab_allowed "$1" ;;
+  esac
+}
+
 # is the package on the "Ignored packages" list (ck.ignore)? Then the auto-build does not run aur-scan for it either
 ab_scan_ignored() {
   local p; local -a pats=()
@@ -993,7 +1004,7 @@ ab_prepare() { # base maintainer pkgname
       </dev/null >"$STATE_DIR/ab-scan-$1.log" 2>&1 || { AB_WHY="aur-scan did not pass (log: $STATE_DIR/ab-scan-$1.log)"; AB_REFUSE=1; return 1; }
     c2=$(ab_run timeout 60 git ls-remote "$AUR_URL/$1.git" HEAD </dev/null 2>/dev/null | awk '$2 == "HEAD" { print $1; exit }')
     [ -n "$c2" ] || { AB_WHY="could not re-check the repository after the scan"; return 1; }
-    [ "$c2" = "$c" ] || { AB_WHY="the repository changed during the scan"; AB_REFUSE=1; return 1; }
+    [ "$c2" = "$c" ] || { AB_WHY="the repository changed during the scan (checked again next round)"; return 1; }
   fi
   AB_COMMIT=$c; AB_FACTS=$f
   return 0
@@ -1151,7 +1162,7 @@ ab_pkg_gate() { # package-file name
 
 # verified packages of the build -> $AB_PKGS (only names that are installed, only the expected version)
 ab_collect() { # base version
-  local o=$AB_DIR/out/$1 f bn info nm ver h1 h2 h3
+  local o=$AB_DIR/out/$1 f bn info nm ver h1 h2 h3 inst
   AB_REFUSED=0; AB_REPORTED=0
   [ -d "$o" ] && [ ! -L "$o" ] || return 0
   for f in "$o"/*.pkg.tar.*; do
@@ -1172,8 +1183,13 @@ ab_collect() { # base version
     fi
     if [ "$AB_ISVCS" = 1 ]; then
       ab_vcs_verok "$nm" "$ver" || { ab_skip "$nm" "$AB_WHY"; continue; }
-    elif [ "$ver" != "$2" ]; then
-      ab_skip "$nm" "the build produced version $ver, expected $2"; continue
+    else
+      # the clone is fetched after the RPC answer, so it may be newer than $2: that commit went through every gate
+      # (cooldown, facts, aur-scan), so a version >= $2 that is newer than the installed one is fine
+      inst=$(pacman -Q -- "$nm" 2>/dev/null | awk '{print $2}')
+      if [ "$(vercmp "$ver" "$2")" -lt 0 ] || [ -z "$inst" ] || [ "$(vercmp "$ver" "$inst")" -le 0 ]; then
+        ab_skip "$nm" "the build produced version $ver (expected at least $2, installed ${inst:-none})"; continue
+      fi
     fi
     ab_pkg_gate "$f" "$nm" || {
       # AB_WHY holds file names and fields of the untrusted package: cleaned, and shown in a raw block (\002..\003)
@@ -1375,7 +1391,11 @@ step_autobuild() {
         if [ "$AB_ISVCS" = 1 ] && [ -n "$AB_UPHEAD" ] && [ -n "$AB_UPURL" ]; then NB_UP[$base]="$AB_UPURL $AB_UPHEAD"; fi
       else
         [ "${AB_REFUSED:-0}" = 1 ] || [ "${AB_REPORTED:-0}" = 1 ] || ab_note "$n: the build produced no matching package (VCS: upstream may have moved)"
-        date +%s > "$AB_STATE/.fail-$base"
+        case "$AB_WHY" in
+          *"upstream moved"*) [ "${AB_REFUSED:-0}" = 1 ] && date +%s > "$AB_STATE/.fail-$base" \
+                                || echo $(( $(date +%s) - 18000 )) > "$AB_STATE/.fail-$base" ;;   # not a failure: retry in ~1 h, not 6 h
+          *) date +%s > "$AB_STATE/.fail-$base" ;;
+        esac
       fi
     elif [ "${AB_REFUSED:-0}" = 1 ]; then
       date +%s > "$AB_STATE/.fail-$base"   # refused inside the build (already reported by ab_refuse)
@@ -1786,10 +1806,20 @@ core_main() {
     fi
     if [ "$naur" -gt 0 ] && [ "$aur_ok" = 1 ]; then
       if [ "${AAU_AUTO:-0}" = 1 ]; then
-        # the service never builds AUR through paru (needs your sudo and your review)
-        cinfo "AUR: $naur update(s) left for a manual run (the service never builds AUR: run aau)"
-        st aur_pending "$naur"
-        st aur_pending_names "$(names_of "$aur")"
+        # the service never builds AUR through paru (needs your sudo and your review). What the auto-build handles
+        # is NOT "waiting for you": the root part builds it itself, after the cooldown; what it cannot build or
+        # refuses is reported separately (ab_refuse / aur_note), so nothing gets lost.
+        local an="" am="" nm_ nman=0
+        while read -r nm_ _; do
+          [[ $nm_ =~ $AB_NAME_RE ]] || continue
+          if ab_handles "$nm_"; then an+="${an:+ }$nm_"; else am+="${am:+ }$nm_"; nman=$((nman + 1)); fi
+        done <<<"$aur"
+        if [ "$nman" -gt 0 ]; then
+          cinfo "AUR: $nman update(s) left for a manual run (the service never builds AUR through paru: run aau)"
+          st aur_pending "$nman"
+          st aur_pending_names "$am"
+        fi
+        [ -z "$an" ] || cinfo "AUR: left to the auto-build of the service (cooldown / next round): $an"
       else
         keep_user_ticket
         as_user_tty paru -Sua "${devel[@]}"; rc=$?
