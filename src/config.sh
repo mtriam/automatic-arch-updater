@@ -662,8 +662,8 @@ pane_lines() { # idx cols
     if [ "${K[i]}" = svc.every ]; then
       PANE+=("  ${YEL}${B}← →${R} common values   ${YEL}${B}Enter${R} type any (90s, 30m, 2h, 1d)   ${YEL}${B}r${R} back to 1h")
     else
-      if [ "${K[i]}" = au.keepn ]; then
-        PANE+=("  ${YEL}${B}Enter${R} type a number (1-99)   ${YEL}${B}r${R} back to 3")
+      if stepped_key "${K[i]}"; then
+        PANE+=("  ${YEL}${B}← →${R} change   ${YEL}${B}Enter${R} type a value   ${YEL}${B}r${R} back to ${D[i]}")
       elif [ "${K[i]}" = au.keep ]; then
         PANE+=("  ${YEL}${B}Enter${R} edit the list (delete names, add your own)   ${YEL}${B}r${R} back to the built-in list")
       else
@@ -691,7 +691,7 @@ build_keylines() { # [idx]
   # the number of visible tabs changes (Service and Notifications hide with the service off): rebuilt when it does
   if [ "${KL2N:-}" != "${#TABLIST[@]}" ]; then
     KL2N=${#TABLIST[@]}
-    KL2=" $(ky Tab) ${DIM}tab${R}  $(ky "1-$KL2N") ${DIM}jump${R}  $(ky '[ ]') ${DIM}section${R}  $(ky /) ${DIM}find${R}  $(ky '. ,') ${DIM}match${R}  $(ky i) ${DIM}full text${R}  $(ky '?') ${DIM}panel${R}"
+    KL2=" $(ky Tab) ${DIM}tab${R}  $(ky "1-$KL2N") ${DIM}jump${R}  $(ky '[ ]') ${DIM}section${R}  $(ky 'f /') ${DIM}find${R}  $(ky '. ,') ${DIM}match${R}  $(ky i) ${DIM}full text${R}  $(ky '?') ${DIM}panel${R}"
   fi
   [ -n "$KL3" ] || KL3=" $(ky w) ${DIM}save${R}  $(ky x) ${DIM}save & quit${R}  $(ky 'q/Esc') ${DIM}quit${R}  $(ky d) ${DIM}diff${R}  $(ky u) ${DIM}undo${R}  $(ky R) ${DIM}reset all${R}  $(ky '!') ${DIM}risks only${R}"
   key="$i|${COL:-0}"
@@ -701,6 +701,8 @@ build_keylines() { # [idx]
   elif [ "${T[i]}" = text ]; then
     if [ "${K[i]}" = svc.every ]; then
       KL1=" $(ky '↑ ↓') ${DIM}move${R}  $(ky '← →') ${DIM}common values${R}  $(ky Enter) ${DIM}type any${R}  $(ky r) ${DIM}recommended${R}"
+    elif stepped_key "${K[i]}"; then
+      KL1=" $(ky '↑ ↓') ${DIM}move${R}  $(ky '← →') ${DIM}change${R}  $(ky Enter) ${DIM}type${R}  $(ky r) ${DIM}recommended${R}"
     else
       KL1=" $(ky '↑ ↓') ${DIM}move${R}  $(ky Enter) ${DIM}edit${R}  $(ky r) ${DIM}reset${R}"
     fi
@@ -843,8 +845,57 @@ read_key() {
   KEY=$k
 }
 
+# text options with a number (or interval) that left / right can change
+stepped_key() {
+  case "$1" in au.keepn|ab.cooldown|nt.warnmax|nt.stale|nt.repeat) return 0 ;; esac
+  return 1
+}
+
+REPEAT_STEPS=(1m 5m 10m 15m 30m 1h 2h 3h 4h 6h 8h 12h 1d 2d 3d 4d 5d 6d 7d 14d 30d)
+
+# step_value KEY VALUE +1|-1 -> SV (no wrap-around)
+step_value() {
+  local k=$1 v=$2 d=$3 min=0 max=0 s=1 ref cur x sec
+  SV=$v
+  if [ "$k" = nt.repeat ]; then
+    cur=$(parse_interval "$v") || return 0
+    for x in "${REPEAT_STEPS[@]}"; do
+      sec=$(parse_interval "$x")
+      if [ "$d" -gt 0 ]; then
+        if [ "$sec" -gt "$cur" ]; then SV=$x; break; fi
+      elif [ "$sec" -lt "$cur" ]; then SV=$x; fi
+    done
+    return 0
+  fi
+  case "$k" in
+    au.keepn)    min=1; max=99 ;;
+    nt.warnmax)  min=1; max=20 ;;
+    ab.cooldown) max=999 ;;
+    nt.stale)    max=99999 ;;
+    *) return 0 ;;
+  esac
+  v=$((10#$v))
+  if [ "$k" = nt.stale ]; then
+    # the step grows with the value: 1 up to 12 h, 2 up to 48 h, 12 up to 168 h, then 24
+    ref=$v; [ "$d" -gt 0 ] || ref=$((v - 1))
+    if   [ "$ref" -lt 12 ];  then s=1
+    elif [ "$ref" -lt 48 ];  then s=2
+    elif [ "$ref" -lt 168 ]; then s=12
+    else s=24; fi
+  fi
+  if [ "$d" -gt 0 ]; then v=$(((v / s + 1) * s)); else v=$((((v - 1) / s) * s)); fi
+  [ "$v" -ge "$min" ] || v=$min
+  [ "$v" -le "$max" ] || v=$max
+  SV=$v
+}
+
 cycle() { # idx direction
   if [ "${K[$1]}" = svc.every ]; then interval_cycle "$1" "$2"; return 0; fi
+  if stepped_key "${K[$1]}"; then
+    step_value "${K[$1]}" "${V[$1]}" "$2"
+    if [ "$SV" != "${V[$1]}" ]; then V[$1]=$SV; DIRTY=1; CHG=1; fi
+    return 0
+  fi
   [ "${T[$1]}" = text ] && return 0
   local i=$1 d=$2 o=() n cur=0 j cv new
   if on_service "$i"; then read -ra o <<<"$(sopts_of "$i")"; else read -ra o <<<"$(opts_of "$i")"; fi
@@ -1217,7 +1268,7 @@ tui() {
       d) tui_diff ;;
       '?') COMPACT=$((1 - COMPACT))
            if [ "$ROWS" -lt 28 ]; then MSG="${DIM}small terminal: the panel stays compact${R}"; fi ;;
-      /) tui_find_ask "$idx" ;;
+      f|/) tui_find_ask "$idx" ;;
       .) find_step 1 ;;
       ,) find_step -1 ;;
       u) if on_service "$idx"; then
@@ -1422,45 +1473,135 @@ scr_leave() {
   tput rmcup 2>/dev/null; tput cnorm 2>/dev/null
 }
 
-# text on the normal screen (pager when long), then back to the menu
-tui_page() {
-  local n
-  scr_leave
-  n=$(printf '%s\n' "$1" | wc -l)
-  if [ "$n" -ge $((ROWS - 2)) ] && command -v less >/dev/null 2>&1; then
-    printf '%s\n' "$1" | less -R
-  else
-    printf '%s\n' "$1"
-    printf '\n%s' "${DIM}any key = back to the menu${R}"
-    IFS= read -rsn1 _ || true
-  fi
-  scr_enter; SKIP=0
+# ====================================================================== popup (framed box inside the menu)
+# vis_len TEXT -> VL: visible length (color codes are free)
+vis_len() {
+  local p=$1 pre rest
+  while [[ $p == *$'\e['* ]]; do
+    pre=${p%%$'\e['*}; rest=${p#*$'\e['}; p=$pre${rest#*m}
+  done
+  VL=${#p}
+}
+
+# popup_wrap WIDTH LINE: appends to PL; keeps the spacing, the indent and the colors
+popup_wrap() {
+  local w=$1 rest=$2 ind gap word line="" state="" before t seq has=0
+  vis_len "$rest"
+  if [ "$VL" -le "$w" ]; then PL+=("$rest"); return 0; fi
+  ind=${rest%%[! ]*}; rest=${rest#"$ind"}
+  [ "${#ind}" -lt $((w / 2)) ] || ind=""
+  while [ -n "$rest" ]; do
+    gap=${rest%%[! ]*}; rest=${rest#"$gap"}
+    word=${rest%% *}; rest=${rest#"$word"}
+    [ -n "$word" ] || break
+    before=$state; t=$word
+    while [[ $t == *$'\e['*m* ]]; do
+      t=${t#*$'\e['}; seq=${t%%m*}; t=${t#*m}
+      if [ -z "$seq" ] || [ "$seq" = 0 ]; then state=""; else state+=$'\e['${seq}m; fi
+    done
+    vis_len "$line$gap$word"
+    if [ "$has" = 1 ] && [ "$VL" -le "$w" ]; then line+=$gap$word; continue; fi
+    [ "$has" = 0 ] || PL+=("$line$R")
+    line=$ind$before$word; has=1
+    # one plain word longer than the box: cut it into pieces
+    while [[ $word != *$'\e'* ]] && [ $((${#ind} + ${#word})) -gt "$w" ]; do
+      PL+=("$ind$before${word:0:w-${#ind}}$R"); word=${word:w-${#ind}}
+      line=$ind$before$word
+    done
+  done
+  [ "$has" = 0 ] || PL+=("$line$R")
+  return 0
+}
+
+# box_draw TITLE FOOTER WIDTH LINE...: framed box in the middle of the screen, one blank column on each side.
+# Sets BOXY / BOXX (top left corner).
+box_draw() {
+  local title=$1 foot=$2 iw=$3 l d pad out row
+  shift 3
+  BOXY=$(((ROWS - $# - 2) / 2 + 1)); [ "$BOXY" -ge 1 ] || BOXY=1
+  BOXX=$(((COLS - iw - 6) / 2 + 1)); [ "$BOXX" -ge 1 ] || BOXX=1
+  title=${title:0:iw-2}; foot=${foot:0:iw-2}; row=$BOXY
+  printf -v d '%*s' $((iw - 1 - ${#title})) ''; d=${d// /─}
+  out=$'\e['"$row;$BOXX"'H'" ${CYN}┌─ ${B}${title}${R}${CYN} ${d}┐${R} "
+  for l in "$@"; do
+    row=$((row + 1))
+    fit "$l" "$iw"; vis_len "$FIT"
+    printf -v pad '%*s' $((iw - VL)) ''
+    out+=$'\e['"$row;$BOXX"'H'" ${CYN}│${R} ${FIT}${R}${pad} ${CYN}│${R} "
+  done
+  row=$((row + 1))
+  printf -v d '%*s' $((iw - 1 - ${#foot})) ''; d=${d// /─}
+  out+=$'\e['"$row;$BOXX"'H'" ${CYN}└─ ${R}${DIM}${foot}${R}${CYN} ${d}┘${R} "
+  printf '%s' "$out"
+}
+
+# tui_popup TITLE TEXT: box sized to the text, scrolls when it does not fit; Esc / q / Enter closes
+tui_popup() {
+  local title=$1 text=$2 l size="" top=0 n=0 vh=1 iw=20 maxw foot
+  local -a src=() PL=()
+  mapfile -t src <<<"$text"
+  SKIP=0
+  render
+  while :; do
+    if [ "$size" != "$ROWS/$COLS" ]; then
+      size=$ROWS/$COLS
+      maxw=$((COLS - 6)); [ "$maxw" -le 96 ] || maxw=96; [ "$maxw" -ge 20 ] || maxw=20
+      PL=(); for l in "${src[@]}"; do popup_wrap "$maxw" "$l"; done
+      n=${#PL[@]}
+      vh=$((ROWS - 4)); [ "$n" -ge "$vh" ] || vh=$n; [ "$vh" -ge 1 ] || vh=1
+      iw=$((${#title} + 2))
+      for l in "${PL[@]}"; do vis_len "$l"; [ "$VL" -le "$iw" ] || iw=$VL; done
+      [ "$iw" -ge 40 ] || iw=40
+      [ "$iw" -le "$maxw" ] || iw=$maxw
+    fi
+    [ "$top" -le $((n - vh)) ] || top=$((n - vh))
+    [ "$top" -ge 0 ] || top=0
+    foot="Esc / q / Enter: close"
+    [ "$n" -le "$vh" ] || foot="↑↓ PgUp PgDn $((top + 1))-$((top + vh))/$n · Esc: close"
+    box_draw "$title" "$foot" "$iw" "${PL[@]:top:vh}"
+    read_key || break
+    case "$KEY" in
+      ""|$'\e'|q|i|d) break ;;
+      $'\e[A') top=$((top - 1)) ;;
+      $'\e[B') top=$((top + 1)) ;;
+      $'\e[<64;'*) top=$((top - 3)) ;;
+      $'\e[<65;'*) top=$((top + 3)) ;;
+      $'\e[5~') top=$((top - vh)) ;;
+      $'\e[6~') top=$((top + vh)) ;;
+      $'\e[H'|$'\e[1~') top=0 ;;
+      $'\e[F'|$'\e[4~') top=$n ;;
+      __resize) render ;;
+    esac
+  done
+  SKIP=0
+  return 0
 }
 
 # i: the whole description, the question texts and the risk of every value
 tui_info() {
-  local i=$1 txt out
+  local i=$1 txt out w
+  w=$((COLS - 8)); [ "$w" -le 90 ] || w=90
   txt=${DE[i]}
   [ -n "$txt" ] || txt="No description yet. This question comes from the ${DOM[i]} translation file and is rarely seen. If you do not know what it does, leave it on \"ask\": then you decide every time it appears."
   out=$(
-    printf '%s%s%s  (%s)\n\n' "$B" "${TI[i]}" "$R" "${K[i]}"
-    wrap $((COLS - 4)) "$txt" | sed 's/^/  /'
+    printf '%s(%s)%s\n\n' "$DIM" "${K[i]}" "$R"
+    wrap "$w" "$txt" | sed 's/ *$//'
     printf '\n'
     if [ "${T[i]}" = text ]; then
-      printf '  Current: %s\n' "${V[i]:-(none)}"
+      printf 'Current: %s\n' "${V[i]:-(none)}"
     else
       colv "$i"; recv "$i"
-      printf '  Current: %s    Recommended: %s\n' "$CV" "$RV"
+      printf 'Current: %s    Recommended: %s\n' "$CV" "$RV"
     fi
     if [ -n "${IDS[i]}" ] && [ "${T[i]}" != opt ] && [ "${T[i]}" != text ]; then
-      printf '\n  Question text(s) this rule answers:\n'
-      printf '%s\n' "${IDS[i]//;;/$'\n'}" | sed 's/^/    "/; s/$/"/'
+      printf '\nQuestion text(s) this rule answers:\n'
+      printf '%s\n' "${IDS[i]//;;/$'\n'}" | sed 's/^/  "/; s/$/"/'
     fi
     printf '\n'
     PANE=(); pane_risk "$i"
     printf '%s\n' "${PANE[@]}"
   )
-  tui_page "$out"
+  tui_popup "${TI[i]}" "$out"
 }
 
 # d: what differs from the moment the menu opened
@@ -1468,14 +1609,14 @@ tui_diff() {
   local i out="" n=0
   for ((i = 0; i < ${#K[@]}; i++)); do
     if [ "${V[i]}" != "${SNAP_V[i]-}" ]; then
-      out+="  ${K[i]}: ${SNAP_V[i]:-(none)}  →  ${V[i]:-(none)}"$'\n'; n=$((n + 1))
+      out+="${K[i]}: ${SNAP_V[i]:-(none)}  →  ${V[i]:-(none)}"$'\n'; n=$((n + 1))
     fi
     if [ "${VS[i]-}" != "${SNAP_VS[i]-}" ]; then
-      out+="  ${K[i]}@service: ${SNAP_VS[i]:-(none)}  →  ${VS[i]:-(none)}"$'\n'; n=$((n + 1))
+      out+="${K[i]}@service: ${SNAP_VS[i]:-(none)}  →  ${VS[i]:-(none)}"$'\n'; n=$((n + 1))
     fi
   done
   if [ "$n" -eq 0 ]; then MSG="${DIM}no changes since the menu opened${R}"; return 0; fi
-  tui_page "${B}Changes since the menu opened ($n), not saved yet:${R}"$'\n\n'"${out%$'\n'}"
+  tui_popup "Changes since the menu opened ($n), not saved yet" "${out%$'\n'}"
 }
 
 # [ ] / Shift+Up / Shift+Down: first item of the next / previous section
@@ -1535,12 +1676,40 @@ find_step() { # +1 / -1
 }
 
 tui_find_ask() { # current item index
-  local idx=$1 q n p
-  scr_leave
-  printf '\nFind an option (key, title or description; empty = clear). Then . and , jump to the next / previous match.\n'
-  IFS= read -e -r -i "$SEARCH_Q" -p "/ " q || q=$SEARCH_Q
-  scr_enter; SKIP=0
-  q=$(printf '%s' "$q" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
+  local idx=$1 q n p iw off field pad EB EP
+  EB=$SEARCH_Q; EP=${#EB}
+  SKIP=0
+  render
+  printf '\e[?25h'
+  while :; do
+    iw=$((COLS - 6)); [ "$iw" -le 50 ] || iw=50; [ "$iw" -ge 20 ] || iw=20
+    off=$((EP - iw + 1)); [ "$off" -ge 0 ] || off=0
+    field=${EB:off:iw}
+    printf -v pad '%*s' $((iw - ${#field})) ''
+    box_draw "Find an option" "Enter: find · Esc: cancel · Ctrl-U: clear" "$iw" \
+      "${DIM}key, title or description; empty = clear${R}" \
+      "${DIM}then . and , = next / previous match${R}" \
+      "$REV$field$pad$R"
+    printf '\e[%d;%dH' $((BOXY + 3)) $((BOXX + 3 + EP - off))
+    read_key || { printf '\e[?25l'; return 0; }
+    case "$KEY" in
+      "") break ;;
+      $'\e') printf '\e[?25l'; MSG="${DIM}cancelled${R}"; return 0 ;;
+      __resize) render ;;
+      $'\e[D') [ "$EP" -le 0 ] || EP=$((EP - 1)) ;;
+      $'\e[C') [ "$EP" -ge "${#EB}" ] || EP=$((EP + 1)) ;;
+      $'\e[H'|$'\e[1~'|$'\x01') EP=0 ;;
+      $'\e[F'|$'\e[4~'|$'\x05') EP=${#EB} ;;
+      $'\e[3~') edit_delete ;;
+      $'\x7f'|$'\b') edit_backspace ;;
+      $'\x15') EB=""; EP=0 ;;
+      $'\x17') edit_delword ;;
+      $'\e['*|$'\eO'*) ;;
+      *) if [ "${#KEY}" -eq 1 ] && [[ $KEY != [[:cntrl:]] ]] && [ "${#EB}" -lt 100 ]; then edit_insert "$KEY"; fi ;;
+    esac
+  done
+  printf '\e[?25l'
+  q=$(printf '%s' "$EB" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
   if [ -z "$q" ]; then SEARCH_Q=""; FOUND=(); FPOS=0; MSG="${DIM}search cleared${R}"; return 0; fi
   SEARCH_Q=$q
   find_collect "$q"

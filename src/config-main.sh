@@ -13,7 +13,7 @@ aau-config --check     self-test of the rule order only (not of the expect run)
 aau-config --help      this text
 
 The config is /etc/aau/aau.conf (root-owned; saving it asks for sudo, the previous file stays as aau.conf.bak).
-Menu: w saves and stays, x saves and quits, q / Esc quits. / finds an option, i shows the full text, ? folds the panel.
+Menu: w saves and stays, x saves and quits, q / Esc quits. f or / finds an option, i shows the full text, d the changes, ? folds the panel.
 Desktop launchers in General are applied when saved; the tray is the only item configured to autostart.
 AAU_CONFIG_MOUSE=0 leaves the mouse to the terminal (no wheel in the menu).
 EOT

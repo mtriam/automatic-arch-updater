@@ -235,3 +235,18 @@ fresh; setv au.orphans ask no; setv nt.waiting no; set_flags
 item_warn "$(idx_of au.orphans)"
 eq "item_warn: no (silent) with waiting items off is consistent" "" "$IW"
 reset_catalog; set_flags; TABID=general
+
+# ---- left / right on numbers and the repeat interval
+sv() { step_value "$1" "$2" "$3"; printf '%s' "$SV"; }
+eq "step: warnings +1 / max" "5 20" "$(sv nt.warnmax 4 1) $(sv nt.warnmax 20 1)"
+eq "step: versions min" "1" "$(sv au.keepn 1 -1)"
+eq "step: stale up" "1 14 14 60 60 84 192" "$(for v in 0 12 13 48 50 72 168; do sv nt.stale "$v" 1; echo; done | j)"
+eq "step: stale down" "0 11 12 46 60 168" "$(for v in 0 12 14 48 72 192; do sv nt.stale "$v" -1; echo; done | j)"
+eq "step: repeat" "2d 12h 30d 1m" "$(sv nt.repeat 1d 1) $(sv nt.repeat 1d -1) $(sv nt.repeat 30d 1) $(sv nt.repeat 1m -1)"
+eq "step: repeat from a custom value" "2h 1h" "$(sv nt.repeat 90m 1) $(sv nt.repeat 90m -1)"
+
+# ---- popup wrapping
+PL=(); popup_wrap 10 "  aaa bbb ccc ddd"
+eq "popup_wrap: keeps the indent" "  aaa bbb|  ccc ddd" "$(printf '%s|' "${PL[@]}" | sed 's/|$//')"
+PL=(); popup_wrap 4 "abcdefghij"
+eq "popup_wrap: cuts a long word" "abcd|efgh|ij" "$(printf '%s|' "${PL[@]}" | sed 's/|$//')"
