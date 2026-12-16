@@ -34,7 +34,7 @@ How the two fit together: there is ONE config (/etc/aau/aau.conf, root-owned; sa
          The service installs what the config allows (yes/no/skip/all). The moment it meets
          "ask", a warning/error, or new Arch news it STOPS (exit 3) and notifies you. Then you
          run "aau": the same steps, the same config, and now you answer the "ask" questions.
-         The service installs on its own because "Install the packages" (pm.install) defaults to yes.
+         The service installs on its own because "Install updates" (pm.install) defaults to yes.
 Actions: yes  answer yes automatically
          no   answer no automatically
          ask  you answer (service: stops and waits for you)
@@ -50,13 +50,13 @@ AUR:     the service never builds AUR packages (paru needs your sudo and your re
          "N AUR updates waiting": run "aau" to review and build them. pr.review=yy works in manual runs only.
          With nothing to update a run ends at once (AAU_AUTO_HOUSEKEEPING=1 = still check
          orphans / cache / pacnew); silence longer than AAU_AUTO_IDLE seconds (1200) stops it.
-         Exception: with "Auto-build AUR updates" = yes the service builds the AUR updates of the allowlisted
+         Exception: with "Build AUR updates automatically" = yes the service builds the AUR updates of the allowlisted
          packages itself (user aau-build, no network while compiling, no review by you): see aau --config.
-AUR off: "AUR support" = no (General tab of aau --config) switches AUR off completely, in the service and in manual runs: no paru, no auto-build, no AUR check, no "AUR updates waiting" notice, and every AUR entry leaves the menu.
-         "AUR updates" (Manual / Service tab) switches AUR off for one mode only. chaotic-aur packages are a
-         separate source: they are still checked, see "Check chaotic-aur packages").
-Notify:  Service tab > notifications sets the notification level, routine-success reports, message groups,
-         repeat interval and stale-run alert. "Routine successful updates" = no hides only clean update reports.
+AUR off: "Use AUR at all" = no (General tab of aau --config) switches AUR off completely, in the service and in manual runs: no paru, no auto-build, no AUR check, no "AUR updates waiting" notice, and every AUR entry leaves the menu.
+         "Include AUR packages" (Manual / Automatic tab) switches AUR off for one mode only. chaotic-aur packages are a
+         separate source: they are still checked, see "Also check chaotic-aur packages").
+Notify:  The Alerts tab sets the notification level, routine-success reports, message groups,
+         repeat interval and stale-run alert. "After a trouble-free update" = no hides only clean update reports.
          AAU_NOTIFY=all forces "all"; =0 silences notifications (the config remains unchanged). Legacy overrides
          AAU_NOTIFY_REPEAT, AAU_NOTIFY_ACTIONS and AAU_STALE_HOURS still work. notify-send goes to the user's
          session bus (AAU_AUR_USER / SUDO_USER). Buttons (when supported): "Show logs" and, when action is needed,
@@ -154,8 +154,8 @@ install_service() {
   pi=$(idx_of pm.install)
   pv=${VS[pi]:-$(svc_norm pm.install "${V[pi]}")}
   if [ "$pv" != yes ]; then
-    echo "aau: note: 'Install the packages' (pm.install) is '$pv' for the service: the service will stop and notify you" >&2
-    echo "     instead of installing. Set it to yes in 'aau --config' (Service tab) if it should install on its own." >&2
+    echo "aau: note: 'Install updates' (pm.install) is '$pv' for the service: the service will stop and notify you" >&2
+    echo "     instead of installing. Set it to yes in 'aau --config' (Automatic tab) if it should install on its own." >&2
   fi
 
   # what root runs must belong to root and be unwritable for others
@@ -184,7 +184,7 @@ install_service() {
   as_root chmod -R g+rX /var/lib/aau 2>/dev/null
   as_root chmod 2750 /var/lib/aau
 
-  # AUR auto-build (only used when "Auto-build AUR updates" = yes): unprivileged build user, root-owned state
+  # AUR auto-build (only used when "Build AUR updates automatically" = yes): unprivileged build user, root-owned state
   as_root install -d -m 755 /etc/sysusers.d || return 1
   printf 'u aau-build - "aau AUR builder" /var/cache/aau-build /usr/bin/nologin\n' \
     | as_root tee /etc/sysusers.d/aau-build.conf >/dev/null || return 1
@@ -666,7 +666,7 @@ aau_doctor() {
   dr_head "cache"
   n=$(count "$(stale_downloads)")
   if [ "$n" -gt 0 ]; then
-    dr_warn "$n stale download-XXXXXX dir(s) in pacman's cache (interrupted downloads, older than ${AAU_DL_STALE_MIN:-1440} min): 'Remove stale download directories' (au.dl) removes them; if new ones keep appearing, something interrupts the downloads"
+    dr_warn "$n stale download-XXXXXX dir(s) in pacman's cache (interrupted downloads, older than ${AAU_DL_STALE_MIN:-1440} min): 'Delete unfinished downloads' (au.dl) removes them; if new ones keep appearing, something interrupts the downloads"
   else
     dr_ok "no stale download dirs in pacman's cache"
   fi

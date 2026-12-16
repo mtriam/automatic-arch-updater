@@ -1023,11 +1023,11 @@ ab_prepare() { # base maintainer pkgname
   why=$(ab_gate "$1" "$2" "$f") || { AB_WHY=$why; AB_REFUSE=1; return 1; }
   # Missing repository dependencies and no permission to install them: not now, and no point in running the
   # (slow) aur-scan every round for a package that cannot be built anyway. This only LOOKS; with
-  # "Auto-build: install dependencies" = yes the install happens later (ab_deps), after the scan has passed.
+  # "Install what a build needs" = yes the install happens later (ab_deps), after the scan has passed.
   if [ "${AAU_AB_DEPS:-0}" != 1 ]; then
     miss=$(ab_missing_deps "$1") || { AB_WHY="could not read the dependencies of the PKGBUILD"; return 1; }
     if [ -n "$miss" ]; then
-      AB_WHY="missing dependencies: $(printf '%s\n' "$miss" | sed -E 's/[<>=].*//' | sort -u | paste -sd' ' -) (set \"Auto-build: install dependencies\" = yes, or install them yourself)"
+      AB_WHY="missing dependencies: $(printf '%s\n' "$miss" | sed -E 's/[<>=].*//' | sort -u | paste -sd' ' -) (set \"Install what a build needs\" = yes, or install them yourself)"
       return 1
     fi
   fi
@@ -1283,7 +1283,7 @@ ab_missing_deps() { # base
 }
 
 # are the dependencies of the build there? 0 = ready to build, 1 = not now (AB_WHY set).
-# The missing ones are installed only with "Auto-build: install dependencies" = yes (AAU_AB_DEPS=1).
+# The missing ones are installed only with "Install what a build needs" = yes (AAU_AB_DEPS=1).
 ab_deps() { # base
   local miss
   local -a arr=() inst=()
@@ -1292,7 +1292,7 @@ ab_deps() { # base
   mapfile -t arr <<<"$miss"
   mapfile -t inst < <(printf '%s\n' "${arr[@]%%[<>=]*}" | sort -u)
   if [ "${AAU_AB_DEPS:-0}" != 1 ]; then
-    AB_WHY="missing dependencies: ${inst[*]} (set \"Auto-build: install dependencies\" = yes, or install them yourself)"
+    AB_WHY="missing dependencies: ${inst[*]} (set \"Install what a build needs\" = yes, or install them yourself)"
     return 1
   fi
   # all of them must exist in the repositories first (output to /dev/null: a "target not found" here

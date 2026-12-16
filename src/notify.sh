@@ -275,7 +275,7 @@ auto_notify() {
   done < <(st_all warn | awk '!seen[$0]++')
   [ "$nw" -gt "$maxw" ] && notify_add warn "… and $((nw - maxw)) more warning(s): aau --warnings"
 
-  # "Routine successful updates" = no: drop the report of an update that ran and has nothing else to say. Decided on
+  # "After a trouble-free update" = no: drop the report of an update that ran and has nothing else to say. Decided on
   # what is actually shown (NL_OTHER), so a message class you switched off cannot make a clean update look special.
   if [ "$rc" = 0 ] && [ "${NT_SUCCESS:-yes}" = no ] && [ "$NL_OTHER" = 0 ] && notify_update_ran; then
     if [ "${#NL[@]}" -gt 0 ]; then

@@ -38,13 +38,13 @@ pill_v() {
 
 # ====================================================================== tabs
 TAB_IDS=(general service notifications manual advanced)
-declare -A TAB_TITLE=([general]=General [service]=Service [notifications]=Notifications [manual]=Manual [advanced]=Advanced)
+declare -A TAB_TITLE=([general]=General [service]=Automatic [notifications]=Alerts [manual]=Manual [advanced]=Rare)
 declare -A TAB_HINT=(
-  [general]="shared by the service and manual runs"
-  [service]="background service: what it does and answers unattended"
-  [notifications]="what the service reports and when"
-  [manual]="what aau answers when you run it yourself"
-  [advanced]="rare questions, one value for both modes"
+  [general]="settings for both kinds of update"
+  [service]="updates that run on their own"
+  [notifications]="what you are told about"
+  [manual]="when you run aau yourself"
+  [advanced]="questions you will seldom see"
 )
 TAB_SECS_general="service mirrors aur check cache restart display desktop"
 TAB_SECS_service="run mirrors update questions cleanup autobuild"
@@ -93,7 +93,7 @@ RISK=0; RCOL=""; RBAR=""; RLAB=""; RT=(0 0 0 0); RTMAX=0
 RHDR=""; RVL=""; RREASON=""
 
 # ============================================================ manual / service columns
-COL=0   # 1 while the Service tab is shown, else 0
+COL=0   # 1 while the Automatic tab is shown, else 0
 # what is suggested for the service (only a hint in the menu; the default is "same as manual")
 declare -A SSUG=([au.news]=stop [pm.install]=yes [au.pacnew]=notify [au.orphans]=notify [au.services]=skip [au.flatpak]=no [au.reboot]=warn
                  [pm.pgp]=stop [pm.replace]=stop [pm.remove]=stop [pm.delete]=stop [pm.provider]=stop [au.cache]=yes
@@ -257,7 +257,7 @@ risk_totals() {
 risk_header() {
   local p="" l
   if [ "$F_SVC" != yes ]; then
-    RHDR=" Auto-answer risk: ${DIM}n/a - the service is off (General tab: Service enabled)${R}"
+    RHDR=" Auto-answer risk: ${DIM}n/a - the service is off (General tab: Automatic updates)${R}"
     return 0
   fi
   risk_totals
@@ -359,21 +359,21 @@ pane_risk() {
     ab.allow|ab.vcs|ab.cooldown)
       abi=${KIDX[ab.enable]-}
       [ -n "$abi" ] && ab=${V[abi]}
-      [ "$ab" = yes ] || note="Note: no effect while \"Auto-build AUR updates\" is no" ;;
+      [ "$ab" = yes ] || note="Note: no effect while \"Build AUR updates automatically\" is no" ;;
   esac
   if [ -z "$note" ]; then
     case "$k" in
-      ab.deps)   note="Only repo packages (pacman -S --asdeps, your Install-the-packages rule applies); make dependencies stay installed and show up as orphans" ;;
+      ab.deps)   note="Only repo packages (pacman -S --asdeps, your Install-updates rule applies); make dependencies stay installed and show up as orphans" ;;
       ab.enable) note="Mitigation: refused on new maintainer, new source host, new or changed .install, cooldown, aur-scan finding; no network while compiling. Only the host of a source is compared, not its path: a new repository on the same host passes (cooldown and aur-scan are the other gates)" ;;
       ab.allow)  note="Mitigation: only updates of installed packages, never new ones; same gates as auto-build" ;;
       ab.vcs)    note="Mitigation: https git sources only, cooldown from the newest upstream commit; scan and baseline cover only the PKGBUILD" ;;
       ck.ignore) note="Mitigation: the baseline, maintainer, source-host, .install and cooldown gates of auto-build still apply" ;;
       au.pacnew)  note="Service: notify (recommended) skips the files and the run goes on, you are reminded; no skips them silently; stop ends the run (exit 3) every round until you merge them with aau" ;;
       pm.install) note="Service: stop ends the run before the install and notifies you; yes installs unattended" ;;
-      au.orphans) note="yes (manual or service) also sets Allow removing packages = yes in the same column" ;;
-      au.keepn)   note="One value for both modes. It counts only while \"Clean old packages from the cache\" is on in a mode; 1 = no downgrade from the cache (aau --rollback needs the old files)" ;;
-      au.keep)    note="One list for both modes. It counts only while a restart setting (Manual or Service) is smart" ;;
-      aur.enable) note="Separate values: AUR can be on in manual runs (paru, review) and off in the service; counts only while AUR support (General) is yes" ;;
+      au.orphans) note="yes (manual or service) also sets Let pacman remove packages = yes in the same column" ;;
+      au.keepn)   note="One value for both modes. It counts only while \"Delete old downloaded packages\" is on in a mode; 1 = no downgrade from the cache (aau --rollback needs the old files)" ;;
+      au.keep)    note="One list for both modes. It counts only while a restart setting (Manual or Automatic) is smart" ;;
+      aur.enable) note="Separate values: AUR can be on in manual runs (paru, review) and off in the service; counts only while Use AUR at all (General) is yes" ;;
     esac
   fi
   item_idle "$i"
@@ -386,26 +386,26 @@ pane_risk() {
 # section titles (cached): key = "<tab>.<section>"
 section_title() {
   case "$1" in
-    general.service)   echo "service   (turn it on to get the Service tab)" ;;
-    general.check)     echo "package check (AUR / chaotic-aur)   (before every update; service and manual)" ;;
+    general.service)   echo "automatic updates   (turn it on to get the Automatic tab)" ;;
+    general.check)     echo "safety check of AUR packages   (AUR / chaotic-aur; before every update)" ;;
     general.mirrors)   echo "mirrors" ;;
     general.aur)       echo "AUR   (master switch for both modes: no = no AUR at all, in the service and in manual runs)" ;;
-    general.cache)     echo "package cache   (one value for both modes; counts while \"Clean old packages from the cache\" is on)" ;;
-    general.restart)   echo "systemd services: restart after update   (used when set to smart)" ;;
-    general.display)   echo "output   (how a run looks)" ;;
-    general.desktop)   echo "desktop entries   (launchers in the application menu; tray starts at login)" ;;
-    service.run)       echo "run   (how the background service works)" ;;
+    general.cache)     echo "downloaded packages   (one value for both modes; counts while \"Delete old downloaded packages\" is on)" ;;
+    general.restart)   echo "services to restart   (used when set to smart)" ;;
+    general.display)   echo "screen output   (how a run looks)" ;;
+    general.desktop)   echo "menu shortcuts and tray   (application menu; tray icon at login)" ;;
+    service.run)       echo "schedule and sources   (when it runs and what it updates)" ;;
     service.update)    echo "update   (what the service answers during an update)" ;;
-    service.questions) echo "questions from pacman   (what the service answers when pacman asks)" ;;
+    service.questions) echo "pacman questions   (what the service answers when pacman asks)" ;;
     service.cleanup)   echo "cleanup   (after the update: orphans, cache, pacnew, Flatpak)" ;;
-    service.autobuild) echo "AUR auto-build   (the service builds allowlisted AUR updates itself)" ;;
+    service.autobuild) echo "automatic AUR builds   (the service builds allowlisted AUR updates itself)" ;;
     notifications.notify) echo "service notifications   (apply when saved)" ;;
     manual.update)     echo "update   (what an update run does when you run aau)" ;;
-    manual.questions)  echo "questions from pacman   (what aau answers when pacman asks)" ;;
+    manual.questions)  echo "pacman questions   (what aau answers when pacman asks)" ;;
     manual.cleanup)    echo "cleanup   (after the update: orphans, cache, pacnew, Flatpak)" ;;
     manual.aur)        echo "AUR   (paru in manual runs; AUR updates here is for manual runs only)" ;;
-    service.mirrors)   echo "mirror check   (what the service does when hm finds a problem)" ;;
-    manual.mirrors)    echo "mirror check   (what aau does when hm finds a problem)" ;;
+    service.mirrors)   echo "mirror problems   (what the service does when hm finds a problem)" ;;
+    manual.mirrors)    echo "mirror problems   (what aau does when hm finds a problem)" ;;
     advanced.rare)     echo "rarely seen questions   (one value for both modes; safe to ignore)" ;;
     *)                 echo "$1" ;;
   esac
@@ -634,9 +634,9 @@ pane_lines() { # idx cols
   PANE=("${B}${TI[i]}${R}")
   if is_split "$i"; then
     if [ "$COL" = 1 ]; then
-      PANE[0]+="  ${CYN}${B}service${R}${DIM}  (what the background service answers; the Manual tab has its own value)${R}"
+      PANE[0]+="  ${CYN}${B}automatic${R}${DIM}  (what the background service answers; the Manual tab has its own value)${R}"
     else
-      PANE[0]+="  ${CYN}${B}manual${R}${DIM}  (what aau answers when you run it; the Service tab has its own value)${R}"
+      PANE[0]+="  ${CYN}${B}manual${R}${DIM}  (what aau answers when you run it; the Automatic tab has its own value)${R}"
     fi
   fi
   txt=${DE[i]}
@@ -648,7 +648,7 @@ pane_lines() { # idx cols
   first=${IDS[i]%%;;*}
   recv "$i"; rd=$RV
   [ "${K[i]}" != au.keep ] || rd="the built-in list"
-  on_service "$i" && sg="   Service: suggested ${SSUG[${K[i]}]-}"
+  on_service "$i" && sg="   Automatic: suggested ${SSUG[${K[i]}]-}"
   room=$((w - 22 - ${#rd} - ${#sg}))
   [ "$room" -lt 8 ] && room=8
   [ "${#first}" -gt "$room" ] && first="${first:0:$((room - 1))}…"
@@ -970,11 +970,11 @@ sync_accept() {
   esac
   if [ "${V[ai]}" != "$want" ]; then
     V[ai]=$want; DIRTY=1; CHG=1
-    MSG="${DIM}Accept the reviewed changes set to ${want} (follows Review AUR build files)${R}"
+    MSG="${DIM}Accept files and build set to ${want} (follows Read AUR build files first)${R}"
   fi
 }
 
-# orphans = yes  ->  "Allow removing packages" = yes in the same column (otherwise pacman's second question stops the run)
+# orphans = yes  ->  "Let pacman remove packages" = yes in the same column (otherwise pacman's second question stops the run)
 sync_orphans() {
   local oi ri
   oi=${KIDX[au.orphans]:--1}; ri=${KIDX[pm.remove]:--1}
@@ -982,11 +982,11 @@ sync_orphans() {
   [ "${V[oi]}|${VS[oi]}" = "$1" ] && return 0
   if [ "${V[oi]}" = yes ] && [ "${V[ri]}" != yes ]; then
     V[ri]=yes; DIRTY=1; CHG=1
-    MSG="${DIM}Allow removing packages set to yes in Manual (follows Remove orphan packages)${R}"
+    MSG="${DIM}Let pacman remove packages set to yes in Manual (follows Remove packages nothing needs)${R}"
   fi
   if [ "${VS[oi]}" = yes ] && [ "${VS[ri]}" != yes ]; then
     VS[ri]=yes; DIRTY=1; CHG=1
-    MSG="${DIM}Allow removing packages set to yes in Service (follows Remove orphan packages)${R}"
+    MSG="${DIM}Let pacman remove packages set to yes in Automatic (follows Remove packages nothing needs)${R}"
   fi
   return 0
 }
@@ -1124,8 +1124,8 @@ tui_edit_text() {
     nt.warnmax)  hint='Maximum warning lines in a notification (1-20).' ;;
     nt.stale)    hint='Time without a successful service run before warning: e.g. 12h, 3d (0 = never).' ;;
     nt.repeat)   hint='Repeat interval: e.g. 1h, 6h, 1d (at least 60s).' ;;
-    au.keep)     hint='Services NOT restarted. Wildcards: docker* user@* ssh?' ;;
-    au.allow)    hint='Restarted anyway. Wildcards: docker* user@*. Empty = none.' ;;
+    au.keep)     hint='Never restart these. Wildcards: docker* user@* ssh?' ;;
+    au.allow)    hint='Always restart these. Wildcards: docker* user@*. Empty = none.' ;;
     *)           hint='Names separated by spaces, globs allowed (foo-git lib32-*). Empty = none.' ;;
   esac
   EB=${V[i]}; EP=${#EB}
@@ -1171,7 +1171,7 @@ tui_edit_text() {
 }
 
 # every split question gets its own explicit service value (= the manual one until you change it);
-# the menu item "Service enabled" shows the real systemd state
+# the menu item "Automatic updates" shows the real systemd state
 init_svc_item() {
   local si j
   for ((j = 0; j < ${#K[@]}; j++)); do
@@ -1366,7 +1366,7 @@ list_items() {
   for tab in "${TAB_IDS[@]}"; do
     if [ "$tab" = service ] && [ "$F_SVC" != yes ]; then
       echo
-      echo "${B}${CYN}══ Service ══${R}  ${DIM}hidden: the service is off (General tab: Service enabled)${R}"
+      echo "${B}${CYN}══ Automatic ══${R}  ${DIM}hidden: the service is off (General tab: Automatic updates)${R}"
       continue
     fi
     TABID=$tab
@@ -1768,7 +1768,7 @@ item_warn() {
           i=${KIDX[$t]:--1}
           [ "$i" -ge 0 ] || continue
           service_value=${VS[i]:-$(svc_norm "$t" "${V[i]}")}
-          if [ "$service_value" = notify ]; then m="$t is notify for the service, but Waiting items (nt.waiting) = no: the reminder is never shown"; break; fi
+          if [ "$service_value" = notify ]; then m="$t is notify for the service, but Things waiting for you (nt.waiting) = no: the reminder is never shown"; break; fi
         done
       fi ;;
     nt.success)
@@ -1776,7 +1776,7 @@ item_warn() {
       if [ "$value" = no ] && [ "$KG" = alert ]; then m="no is redundant at level alert: alert already hides routine reports"; fi ;;
     nt.level)
       kget nt.success
-      if [ "$value" = alert ] && [ "$KG" = no ]; then m="Routine successful updates = no is redundant at level alert (alert already hides routine reports)"; fi ;;
+      if [ "$value" = alert ] && [ "$KG" = no ]; then m="After a trouble-free update = no is redundant at level alert (alert already hides routine reports)"; fi ;;
     ab.enable|ab.allow|ab.vcs)
       kget ab.allow; a1=$KG; kget ab.vcs; a2=$KG
       if [ "$ab" = yes ] && [ -z "$a1$a2" ]; then
