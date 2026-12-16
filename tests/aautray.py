@@ -294,6 +294,40 @@ class TrayStateTests(unittest.TestCase):
         for last_run in (None, (None, None), (0, 1), (1, 1), (2, 1), (3, 1), (75, 1)):
             self.assertTrue(usable(TRAY["last_run_icon"](last_run)), last_run)
 
+    def test_last_update_reads_the_tail_first_and_the_whole_log_as_a_fallback(self):
+        def transaction(day, name):
+            stamp = "[2026-01-%02dT10:00:%02d+0100]"
+            return [
+                stamp % (day, 0) + " [PACMAN] Running 'pacman -Syu'",
+                stamp % (day, 1) + " [ALPM] transaction started",
+                stamp % (day, 2) + " [ALPM] upgraded %s (1.0-1 -> 1.1-1)" % name,
+                stamp % (day, 3) + " [ALPM] transaction completed",
+            ]
+
+        filler = ["[2026-01-05T10:00:00+0100] [ALPM] synchronizing package lists"] * 400
+        with tempfile.TemporaryDirectory() as directory:
+            both = Path(directory) / "both.log"
+            both.write_text(
+                "\n".join(transaction(1, "old") + filler + transaction(2, "new")) + "\n", encoding="utf-8"
+            )
+            newest = int(datetime.fromisoformat("2026-01-02T10:00:03+0100").timestamp())
+            self.assertEqual(
+                TRAY["read_last_update"](both, tail_bytes=2000), (newest, (("upgraded", "new"),))
+            )
+
+            only_old = Path(directory) / "only-old.log"
+            only_old.write_text("\n".join(transaction(1, "old") + filler) + "\n", encoding="utf-8")
+            oldest = int(datetime.fromisoformat("2026-01-01T10:00:03+0100").timestamp())
+            self.assertEqual(
+                TRAY["read_last_update"](only_old, tail_bytes=2000), (oldest, (("upgraded", "old"),))
+            )
+
+    def test_current_user_comes_from_the_password_database(self):
+        import os
+        import pwd
+
+        self.assertEqual(TRAY["current_user"](), pwd.getpwuid(os.getuid()).pw_name)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -236,11 +236,29 @@ if grep -qP x <<<x 2>/dev/null; then
   sm "narrow table, translated"     '\e[1;33mostrzeżenie: \e[0mniewystarczająca szerokość okna, aby wyświetlić tabelę' 1
   sm "other translated warning"     '\e[1;33mostrzeżenie: \e[0mcoś innego' 0
   unset -f gettext; unset 'LOC[pacman|warning:]'
+  # makepkg and the hooks print their markers translated too (pacman-scripts), paru has its own "error:"
+  LOC["pacman-scripts|WARNING:"]='OSTRZEŻENIE:'; LOC["pacman-scripts|ERROR:"]='BŁĄD:'; LOC["paru|error:"]='fehler:'
+  wre=$(warn_regex)
+  wm "translated makepkg warning"   '==> OSTRZEŻENIE: coś'  0
+  wm "translated makepkg error"     '==> BŁĄD: coś'         0
+  wm "english marker still matches" '==> WARNING: something' 0
+  wm "translated paru error"        'fehler: coś'           0
+  unset 'LOC[pacman-scripts|WARNING:]' 'LOC[pacman-scripts|ERROR:]' 'LOC[paru|error:]'
+  wre=$(warn_regex)
+  wm "no translation loaded, no match" '==> OSTRZEŻENIE: coś' 1
   eq "build_rules: has the soft warning rule" 1 "$(build_rules | grep -c $'^soft\tsoftwarn\t')"
   eq "build_rules: nt.pacwarn=no (AAU_SOFTWARN=0) removes it" 0 "$(AAU_SOFTWARN=0 build_rules | grep -c $'^soft\tsoftwarn\t')"
 else
   echo "skipping the warn_regex tests (no grep -P)"
 fi
+
+# has_err_marker (aau --warnings): the translated "error:" markers of the active locale
+eval "$(sed -n '/^has_err_marker() {/,/^}/p' src/client.sh)"
+rc_is "has_err_marker: nothing loaded" 1 has_err_marker "błąd: x"
+LOC["pacman|error:"]='błąd:'
+rc_is "has_err_marker: translated error" 0 has_err_marker "błąd: coś poszło nie tak"
+rc_is "has_err_marker: something else" 1 has_err_marker "warning: x"
+unset 'LOC[pacman|error:]'
 
 # ---------------------------------------------------------------- rollback_tx
 printf '%s\n' \
@@ -339,6 +357,7 @@ done
 # ---------------------------------------------------------------- root service environment
 if grep -q '^ProtectHome=' src/client.sh; then bad "aau-run.service must not set ProtectHome" "absent" "present"; else ok; fi
 if grep -qx 'export HOME=/root' src/root-main.sh; then ok; else bad "aau-root sets HOME=/root" "present" "missing"; fi
+if [ "$(grep -c '^Environment=LC_MESSAGES=C$' src/client.sh)" = 2 ]; then ok; else bad "both service units force English messages (LC_MESSAGES=C)" 2 "$(grep -c '^Environment=LC_MESSAGES=C$' src/client.sh)"; fi
 
 # ---------------------------------------------------------------- consistency
 while IFS= read -r p; do

@@ -34,6 +34,20 @@ eq("classify progress", "dim", m.classify("(1/3) upgrading foo"))
 eq("classify success", "add", m.classify("\u2705 Update completed"))
 eq("classify nothing", None, m.classify("hello"))
 
+# markers in another language come from the .mo files; here they are faked
+fake_tr = {"error:": "fehler:", "warning:": "warnung:", "ERROR:": "FEHLER:", "WARNING:": "WARNUNG:"}
+real_translated = m.translated
+m.translated = lambda dom, ids: set(ids) | {fake_tr[i] for i in ids}
+m._MARKERS = None
+eq("classify translated plain error", "err", m.classify("fehler: x"))
+eq("classify translated makepkg error", "err", m.classify("==> FEHLER: x"))
+eq("classify translated plain warning", "warn", m.classify("warnung: x"))
+eq("classify translated makepkg warning", "warn", m.classify("==> WARNUNG: x"))
+eq("classify English still works next to the translation", "err", m.classify("error: x"))
+m.translated = real_translated
+m._MARKERS = None
+eq("translated: no .mo file = the msgids only", {"error:"}, m.translated("no-such-domain-xyz", ["error:"]))
+
 eq("clean_log", ["a", "red", "last"], m.clean_log("a\r\n\x1b[31mred\x1b[0m\n\n   \nspawn /x --core\nlast\r"))
 eq("clean_log progress", ["100%"], m.clean_log("10%\r50%\r100%"))
 eq("clean_log C1 control", ["ab"], m.clean_log("a\x9bb"))

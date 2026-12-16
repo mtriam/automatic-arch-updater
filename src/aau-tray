@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """AAU status tray applet."""
 
-import getpass
 import logging
 import os
+import pwd
 import shlex
 import shutil
 import subprocess
@@ -73,6 +73,7 @@ _LAST_UPDATE_CACHE: Dict[
 ] = {}
 PACMAN_RUN_PREFIX = "[PACMAN] Running "
 PACKAGE_OPERATIONS = {"installed", "upgraded", "downgraded", "reinstalled", "removed"}
+LOG_TAIL_BYTES = 4 * 1024 * 1024   # read_last_update looks at this much of the end of pacman.log first
 
 
 def is_update_command(body: str) -> bool:
@@ -225,25 +226,24 @@ def read_last_run(path: Path = LAST_RUN) -> Optional[Tuple[Optional[int], Option
     return int(fields[1]), int(fields[2])
 
 
-def read_last_update(path: Path = PACMAN_LOG) -> Optional[Tuple[int, Tuple[Tuple[str, str], ...]]]:
-    try:
-        stat = path.stat()
-    except OSError:
-        return None
-    key = (stat.st_mtime_ns, stat.st_size, stat.st_ino)
-    cache_key = str(path)
-    cached = _LAST_UPDATE_CACHE.get(cache_key)
-    if cached and cached[0] == key:
-        return cached[1]
+_UNREADABLE = object()   # _scan_last_update: the log could not be read (not the same as "no update in it")
 
+
+def _scan_last_update(path: Path, start: int = 0):
+    """newest completed package-changing update in pacman.log from byte offset START on: (epoch, packages),
+    None if there is none, _UNREADABLE on an I/O error"""
     latest = None
     latest_packages = ()
     in_transaction = False
     update_command = False
     transaction_packages = []
     try:
-        with path.open(encoding="utf-8", errors="replace") as log:
-            for line in log:
+        with path.open("rb") as log:
+            if start:
+                log.seek(start)
+                log.readline()   # the line the offset fell into is cut: skip it
+            for raw in log:
+                line = raw.decode("utf-8", errors="replace")
                 try:
                     timestamp, body = line[1:].split("] ", 1)
                 except (IndexError, ValueError):
@@ -274,9 +274,30 @@ def read_last_update(path: Path = PACMAN_LOG) -> Optional[Tuple[int, Tuple[Tuple
                     if len(fields) > 2 and fields[1] in PACKAGE_OPERATIONS:
                         transaction_packages.append((fields[1], fields[2]))
     except OSError:
-        return None
+        return _UNREADABLE
 
-    result = (latest, latest_packages) if latest is not None else None
+    return (latest, latest_packages) if latest is not None else None
+
+
+def read_last_update(
+    path: Path = PACMAN_LOG, tail_bytes: int = LOG_TAIL_BYTES
+) -> Optional[Tuple[int, Tuple[Tuple[str, str], ...]]]:
+    try:
+        stat = path.stat()
+    except OSError:
+        return None
+    key = (stat.st_mtime_ns, stat.st_size, stat.st_ino)
+    cache_key = str(path)
+    cached = _LAST_UPDATE_CACHE.get(cache_key)
+    if cached and cached[0] == key:
+        return cached[1]
+
+    # the newest transactions are at the end of the log: look at its tail first, the whole file is the fallback
+    result = _scan_last_update(path, max(0, stat.st_size - tail_bytes))
+    if result is None and stat.st_size > tail_bytes:
+        result = _scan_last_update(path)
+    if result is _UNREADABLE:
+        return None
     _LAST_UPDATE_CACHE[cache_key] = (key, result)
     return result
 
@@ -487,6 +508,14 @@ def tail_text(output: str, limit: int = 500) -> str:
     return text if len(text) <= limit else "…" + text[-limit:]
 
 
+def current_user() -> str:
+    """login name of the real uid ($USER / $LOGNAME can be unset or wrong in a tray started by the session)"""
+    try:
+        return pwd.getpwuid(os.getuid()).pw_name
+    except KeyError:
+        return os.environ.get("USER") or os.environ.get("LOGNAME") or ""
+
+
 def last_run_icon(last_run) -> Tuple[str, ...]:
     result = last_run[0] if last_run else None
     if result is None:
@@ -651,7 +680,7 @@ class TrayApp:
 
     def _run_privileged(self, action):
         installed = self.snapshot.installed if self.snapshot else True
-        command = privileged_command(action, installed, getpass.getuser())
+        command = privileged_command(action, installed, current_user())
         if command is None:
             self._terminal(None, action)
             return

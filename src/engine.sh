@@ -6,17 +6,25 @@
 WARN_IGNORE=("Possibly missing firmware" "insufficient columns available for table display")   # @WARN_IGNORE@ synced by build.sh from src/warn-ignore.txt
 
 warn_regex() {
-  local alt p ign=""
+  local alt p k mk='ERROR:|WARNING:' ign=""
   for p in "${WARN_IGNORE[@]}"; do ign+="${ign:+|}$(to_re "$p")"; done
   local -a parts=() alts=()
+  # makepkg and the hooks print their markers translated too (gettext domain pacman-scripts)
+  for k in 'ERROR:' 'WARNING:'; do
+    IFS=$SEP read -ra alts <<<"${LOC["pacman-scripts|$k"]-}"
+    for alt in "${alts[@]}"; do [ -n "$alt" ] && mk+="|$(to_re "$alt")"; done
+  done
   if [ -n "$ign" ]; then
-    parts+=("==> (?:ERROR|WARNING):(?!\\s*(?:$ign))")
+    parts+=("==> (?:$mk)(?!\\s*(?:$ign))")
   else
-    parts+=("==> (?:ERROR|WARNING):")
+    parts+=("==> (?:$mk)")
   fi
+  # plain "error:" lines of pacman and paru
   parts+=("$(to_re 'error:')")
-  IFS=$SEP read -ra alts <<<"${LOC["pacman|error:"]-}"
-  for alt in "${alts[@]}"; do [ -n "$alt" ] && parts+=("$(to_re "$alt")"); done
+  for k in pacman paru; do
+    IFS=$SEP read -ra alts <<<"${LOC["$k|error:"]-}"
+    for alt in "${alts[@]}"; do [ -n "$alt" ] && parts+=("$(to_re "$alt")"); done
+  done
   printf '(?:^|[\\r\\n])(?:\\x1b\\[[0-9;]*m)*(?:%s)[^\\r\\n]*' "$(IFS='|'; echo "${parts[*]}")"
 }
 
@@ -33,7 +41,7 @@ soft_warn_regex() {
     t=$(gettext -e -d pacman 'insufficient columns available for table display\n')
     [ -z "$t" ] || ign+="${ign:+|}$(to_re "$t")"
   fi
-  IFS=$SEP read -ra alts <<<"${LOC["pacman|warning:"]-}"
+  IFS=$SEP read -ra alts <<<"${LOC["pacman|warning:"]-}${SEP}${LOC["paru|warning:"]-}"
   for t in 'warning:' "${alts[@]}"; do
     [ -n "$t" ] || continue
     part=$(to_re "$t")
@@ -47,7 +55,7 @@ soft_warn_regex() {
 # action<TAB>kind<TAB>regex, one rule per line
 build_rules() {
   local i dom
-  for dom in Arch-Update pacman paru; do load_loc "$dom"; done
+  for dom in Arch-Update pacman pacman-scripts paru; do load_loc "$dom"; done
   for ((i = 0; i < ${#K[@]}; i++)); do
     case "${T[i]}" in opt|text) continue ;; esac
     act_=${V[i]}

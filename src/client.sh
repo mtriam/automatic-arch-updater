@@ -211,6 +211,8 @@ TimeoutStartSec=infinity
 Environment=AAU_AUR_USER=$u
 Environment=AAU_PART=root
 Environment=TERM=dumb
+# pacman, makepkg and paru talk English here: the rules that watch their output must not depend on the locale
+Environment=LC_MESSAGES=C
 Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/bin
 ExecStart=$ROOT_BIN --auto --once
 # exit 2 (warnings) and 3 (stopped, needs you) are reported by aau itself, not as a failed unit
@@ -247,6 +249,8 @@ User=$u
 Environment=XDG_RUNTIME_DIR=/run/user/$uid
 Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus
 Environment=TERM=dumb
+# paru and flatpak output is watched for warnings: English, whatever the system locale is
+Environment=LC_MESSAGES=C
 Environment=PATH=/usr/local/bin:/usr/bin
 ExecStart=$INSTALL_BIN --agent --every $every
 Restart=on-failure
@@ -404,9 +408,23 @@ show_history() {
   echo "${DIM}exit: 0 ok · 1 a step failed · 2 finished with warnings · 3 stopped (needs you)   |   details: aau --log [-k]${R}"
 }
 
+# does the text contain the translated "error:" marker of pacman, makepkg or paru in the active locale?
+# (translations come from the .mo files the engine reads, see load_loc; English markers are checked by the caller)
+has_err_marker() {
+  local k a
+  local -a alts=()
+  for k in "pacman|error:" "pacman-scripts|ERROR:" "paru|error:"; do
+    IFS=$SEP read -ra alts <<<"${LOC[$k]-}"
+    for a in "${alts[@]}"; do
+      if [ -n "$a" ] && [[ $1 == *"$a"* ]]; then return 0; fi
+    done
+  done
+  return 1
+}
+
 # aau --warnings [-a] [N]   (identical repeats are merged unless -a)
 show_warnings() {
-  local n=20 all=0 a data rows d m rc cnt first t c extra
+  local n=20 all=0 a data rows d m rc cnt first t c extra dom
   for a in "$@"; do
     case "$a" in
       -a|--all) all=1 ;;
@@ -417,6 +435,7 @@ show_warnings() {
   setup_colors
   data=$(read_state_file warnings.log | LC_ALL=C sort -t$'\t' -k1,1)
   [ -n "$data" ] || { echo "No warnings or errors recorded. Good."; return 0; }
+  for dom in pacman pacman-scripts paru; do load_loc "$dom"; done
   if [ "$all" = 1 ]; then
     rows=$(printf '%s\n' "$data" | awk -F'\t' '{ print $1 "\t" $2 "\t" $3 "\t1\t" $1 "\t" $5 }')
   else
@@ -427,8 +446,8 @@ show_warnings() {
   fi
   while IFS=$'\t' read -r d m rc cnt first t; do
     case "$t" in
-      *ERROR*|*[Ee]rror*|*błąd*|STOP:*|"exit code"*) c=$RED ;;
-      *) c=$YEL ;;
+      *ERROR*|*[Ee]rror*|STOP:*|"exit code"*) c=$RED ;;
+      *) c=$YEL; has_err_marker "$t" && c=$RED ;;
     esac
     extra=""; [ "$cnt" -gt 1 ] && extra="  ${DIM}(×$cnt, since $first)${R}"
     printf '%s%s  %-7s%s  %s%s%s%s\n' "$DIM" "$d" "$m" "$R" "$c" "$t" "$R" "$extra"
@@ -550,6 +569,7 @@ aau_doctor() {
   dr_tool pacdiff opt ".pacnew handling (pacman-contrib)"
   dr_tool msgunfmt opt "localized questions (gettext)"
   dr_tool notify-send opt "notifications (libnotify)"
+  dr_tool pkexec opt "tray: Start / Stop without a terminal (polkit)"
   # the mirror check (opt.hm) runs aau-hm as root: it needs curl and jq, and the file itself (see "installed files")
   i=$(idx_of opt.hm)
   if [ "$i" -ge 0 ] && [ "${V[i]}" = yes ]; then
@@ -588,6 +608,9 @@ aau_doctor() {
         dr_warn "$f: ${f%/*} is not readable for you, cannot check (check: sudo ls -l $f)"
       else dr_bad "$f is missing (run: aau --install)"; fi
     done
+    if [ -r "$RUN_UNIT" ] && ! grep -q '^Environment=LC_MESSAGES=C$' "$RUN_UNIT"; then
+      dr_warn "$RUN_UNIT is from an older aau (pacman / paru output is not forced to English for the rules): run aau --install"
+    fi
     if command -v systemctl >/dev/null 2>&1; then
       if systemctl is-enabled --quiet aau-agent.service 2>/dev/null; then dr_ok "aau-agent.service is enabled"
       else dr_warn "aau-agent.service is not enabled"; fi

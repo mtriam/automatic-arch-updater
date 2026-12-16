@@ -38,6 +38,7 @@ Other : aau-logs --dump [N]  print the N newest entries as plain text (no TUI)
 import copy
 import curses
 import datetime as dt
+import gettext
 import locale
 import os
 import re
@@ -52,6 +53,7 @@ PACLOG = os.environ.get("AAU_LOGS_PACLOG", "/var/log/pacman.log")
 USER_STATE = os.environ.get("AAU_LOGS_USER_STATE") or os.path.join(
     os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "aau")
 SVC_STATE = os.environ.get("AAU_LOGS_SVC_STATE", "/var/lib/aau")
+LOCALE_DIR = os.environ.get("AAU_LOCALE_DIR", "/usr/share/locale")   # the same variable as in the shell part
 
 # harmless "==> WARNING:" texts: shown dim, not counted as warnings (same idea as WARN_IGNORE in aau)
 WARN_IGNORE = ("Possibly missing firmware", "insufficient columns available for table display",)  # @WARN_IGNORE@ synced by build.sh from src/warn-ignore.txt
@@ -75,15 +77,55 @@ def parse_ts(d, t):
     return dt.datetime.strptime(d + " " + t, "%Y-%m-%d %H:%M:%S")
 
 
+_MARKERS = None   # (error regex, warning regex), built on first use by marker_res()
+
+
+def translated(domain, msgids):
+    """msgids plus their translations in the active locale. The .mo files are those of pacman, makepkg and paru,
+    the same ones the shell part of aau reads, so error and warning lines are recognised in any language.
+    pacman's own msgids end with a space ("error: "), makepkg's do not: both are tried."""
+    out = set(msgids)
+    try:
+        tr = gettext.translation(domain, localedir=LOCALE_DIR, fallback=True)
+    except (OSError, ValueError):   # a broken .mo file
+        return out
+    for msgid in msgids:
+        for key in (msgid, msgid + " "):
+            t = tr.gettext(key).strip()
+            if t:
+                out.add(t)
+    return out
+
+
+def marker_res():
+    """(error regex, warning regex): English markers plus the translated ones"""
+    global _MARKERS
+    if _MARKERS is None:
+        def alt(items):
+            return "|".join(re.escape(x) for x in sorted(items, key=len, reverse=True))
+        plain_err, plain_warn = set(), set()
+        for dom in ("pacman", "paru"):
+            plain_err |= translated(dom, ["error:"])
+            plain_warn |= translated(dom, ["warning:"])
+        mk_err = translated("pacman-scripts", ["ERROR:"])
+        mk_warn = translated("pacman-scripts", ["WARNING:"])
+        _MARKERS = (
+            re.compile(r"==> (?:%s)|(?:^|\s)(?:%s)|❌" % (alt(mk_err), alt(plain_err))),
+            re.compile(r"==> (?:%s)|^\s*(?:%s)|⚠" % (alt(mk_warn), alt(plain_warn))),
+        )
+    return _MARKERS
+
+
 def classify(t):
     """style of a log line, or None"""
     if any(i in t for i in WARN_IGNORE):
         return "dim"
-    if re.search(r"==> ERROR|(^|\s)(error|błąd):|❌", t):
+    mark_err, mark_warn = marker_res()
+    if mark_err.search(t):
         return "err"
     if "⛔" in t:
         return "stop"
-    if re.search(r"==> WARNING|^\s*warning:|⚠", t):
+    if mark_warn.search(t):
         return "warn"
     if re.match(r"^\(\d+/\d+\)", t):
         return "dim"
