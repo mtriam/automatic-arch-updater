@@ -250,6 +250,35 @@ class TrayStateTests(unittest.TestCase):
         self.assertEqual(TRAY["tail_text"]("a\n  b  c"), "a b c")
         self.assertEqual(len(TRAY["tail_text"]("x" * 900)), 501)
 
+    def test_cancelled_polkit_prompt_does_not_open_terminal_or_show_error(self):
+        app = TRAY["TrayApp"].__new__(TRAY["TrayApp"])
+        fallbacks = []
+        errors = []
+        app._terminal = lambda _item, action: fallbacks.append(action)
+        app._show_error = errors.append
+
+        app._privileged_done("start", 126, "")
+
+        self.assertEqual(fallbacks, [])
+        self.assertEqual(errors, [])
+
+    def test_missing_authentication_agent_uses_terminal_fallback(self):
+        app = TRAY["TrayApp"].__new__(TRAY["TrayApp"])
+        fallbacks = []
+        errors = []
+        app._terminal = lambda _item, action: fallbacks.append(action)
+        app._show_error = errors.append
+
+        app._privileged_done(
+            "stop", 127, "Error executing command as another user: No authentication agent found."
+        )
+        self.assertEqual(fallbacks, ["stop"])
+        self.assertEqual(errors, [])
+
+        app._privileged_done("stop", 127, "Not authorized")
+        self.assertEqual(fallbacks, ["stop"])
+        self.assertEqual(errors, ["Cannot stop auto updates: Not authorized"])
+
     def test_menu_icons_have_a_name_that_exists(self):
         icons = Path(__file__).resolve().parents[1] / "data" / "icons"
 
