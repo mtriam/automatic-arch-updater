@@ -54,6 +54,15 @@ reset_catalog; load_config
 eq "config: an old stale value in hours is converted" "2d|" "$(getv nt.stale)"
 eq "config: invalid repeat interval -> default" "1d|" "$(getv nt.repeat)"
 
+# a cooldown with a leading zero is a decimal number (08 used to be an arithmetic error, 010 meant 8 days)
+printf '08\tab.cooldown\n' >> "$CONF"
+reset_catalog; load_config
+eq "config: cooldown 08 is 8 days" "8|" "$(getv ab.cooldown)"
+printf '010\tab.cooldown\n' >> "$CONF"
+reset_catalog; load_config
+eq "config: cooldown 010 is 10 days" "10|" "$(getv ab.cooldown)"
+eq "apply_opts: the cooldown reaches the engine as a decimal number" "10" "$( i=$(idx_of ab.cooldown); V[i]=010; apply_opts; echo "$AAU_AB_DAYS" )"
+
 # an empty value after the tab is a value (it clears a list), not a missing one
 printf '\t%s\n' ck.ignore >> "$CONF"
 reset_catalog; load_config

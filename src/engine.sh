@@ -90,7 +90,7 @@ apply_opts() {
       ab.enable)   if [ "${V[i]}" = yes ]; then AAU_AB=1; else AAU_AB=0; fi; export AAU_AB ;;
       ab.allow)    AAU_AB_ALLOW=${V[i]}; export AAU_AB_ALLOW ;;
       ab.vcs)      AAU_AB_VCS=${V[i]}; export AAU_AB_VCS ;;
-      ab.cooldown) AAU_AB_DAYS=${V[i]}; export AAU_AB_DAYS ;;
+      ab.cooldown) AAU_AB_DAYS=$((10#${V[i]})); export AAU_AB_DAYS ;;
       ab.deps)     if [ "${V[i]}" = yes ]; then AAU_AB_DEPS=1; else AAU_AB_DEPS=0; fi; export AAU_AB_DEPS ;;
       ck.scan)     if [ "${V[i]}" = yes ]; then AAU_AB_SCAN=1; else AAU_AB_SCAN=0; fi; export AAU_AB_SCAN ;;
       ck.ignore)   AAU_CK_IGNORE=${V[i]}; export AAU_CK_IGNORE ;;
@@ -965,7 +965,7 @@ ab_vcs_age() {
   [[ $h =~ ^[0-9a-f]{40,64}$ && $ct =~ ^[0-9]+$ ]] || { AB_WHY="unreadable upstream commit"; return 1; }
   ct=$(ab_seen "$1.up" "$h" "$ct")
   AB_UPHEAD=$h
-  if [ $(( $(date +%s) - ct )) -lt $(( ${AAU_AB_DAYS:-3} * 86400 )) ]; then AB_WHY="upstream commit is too new (cooling down)"; return 1; fi
+  if [ $(( $(date +%s) - ct )) -lt $(( 10#${AAU_AB_DAYS:-3} * 86400 )) ]; then AB_WHY="upstream commit is too new (cooling down)"; return 1; fi
   return 0
 }
 
@@ -1017,7 +1017,7 @@ ab_prepare() { # base maintainer pkgname
   ct=$(ab_run git -C "$AB_DIR/src/$1" log -1 --format=%ct </dev/null 2>/dev/null)
   [[ $ct =~ ^[0-9]+$ ]] || { AB_WHY="no commit date"; return 1; }
   ct=$(ab_seen "$1" "$c" "$ct")
-  if [ $(( $(date +%s) - ct )) -lt $(( ${AAU_AB_DAYS:-3} * 86400 )) ]; then AB_WHY="cooling down"; return 1; fi
+  if [ $(( $(date +%s) - ct )) -lt $(( 10#${AAU_AB_DAYS:-3} * 86400 )) ]; then AB_WHY="cooling down"; return 1; fi
   if [ "$AB_ISVCS" = 1 ] && [ -n "$AB_UPHEAD" ]; then ab_vcs_age "$1" || return 1; fi
   f=$(ab_facts "$1") || { AB_WHY="could not read the PKGBUILD"; return 1; }
   why=$(ab_gate "$1" "$2" "$f") || { AB_WHY=$why; AB_REFUSE=1; return 1; }

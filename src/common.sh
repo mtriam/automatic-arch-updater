@@ -495,7 +495,7 @@ load_config() {
       v=$(clean_list "$v")
       case "${K[i]}" in
         svc.every)   valid_interval "$v" && V[i]=$v ;;
-        ab.cooldown) [[ $v =~ ^[0-9]{1,3}$ ]] && V[i]=$v ;;
+        ab.cooldown) [[ $v =~ ^[0-9]{1,3}$ ]] && V[i]=$((10#$v)) ;;   # decimal: "08" is no octal error, "010" is not 8
         au.keepn)    [[ $v =~ ^[1-9][0-9]?$ ]] && V[i]=$v ;;
         nt.warnmax)  [[ $v =~ ^([1-9]|1[0-9]|20)$ ]] && V[i]=$v ;;
         nt.stale)    # a plain number is from an older config: hours
