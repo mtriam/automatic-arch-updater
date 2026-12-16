@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+# install.sh - build the aau package from the CURRENT working tree (uncommitted changes included) and install
+# it with pacman. This is the only way aau is installed: the programs live in /usr and belong to pacman.
+# packaging/PKGBUILD runs ./build.sh (assemble, check, test) in build().
+#   ./install.sh              build (with tests) + pacman -U
+#   ./install.sh --units      the same, then "aau --install" (reloads the systemd units and the polkit rule)
+#   ./install.sh --uninstall  pacman -R aau: stops and removes the service and the programs;
+#                             the config (/etc/aau) and the state (/var/lib/aau, your logs) stay
+set -euo pipefail
+cd "$(dirname "$0")"
+[ "$(id -u)" != 0 ] || { echo "install.sh: run it as a normal user (makepkg refuses root)" >&2; exit 1; }
+
+UNITS=0
+case "${1:-}" in
+  "")          ;;
+  --units)     UNITS=1 ;;
+  --uninstall)
+    pacman -Qq aau >/dev/null 2>&1 || { echo "install.sh: aau is not installed" >&2; exit 1; }
+    sudo pacman -R aau
+    echo "your own logs stay in ~/.local/state/aau"
+    exit 0 ;;
+  *) echo "usage: install.sh [--units|--uninstall]" >&2; exit 1 ;;
+esac
+
+# Leftovers of the old install into /usr/local (the former deploy.sh): /usr/local/bin comes first in PATH, so they
+# would shadow the package, and an unowned /etc/xdg/autostart/aau-tray.desktop would clash with the package file.
+# Only programs, launchers and icons are listed: the config, the state and the aau-build user are never touched.
+legacy_list() {
+  local n f
+  local -a c=()
+  for n in aau aau-config aau-logs aau-tray aau-terminal; do c+=("/usr/local/bin/$n" "/usr/local/bin/$n.prev"); done
+  for n in aau aau-config aau-logs aau-update aau-tray-config aau-tray-logs aau-tray-notifications; do
+    c+=("/usr/local/share/applications/$n.desktop")
+  done
+  for n in aau-config aau-logs aau-tray-enabled aau-tray-disabled aau-tray-running aau-tray-attention aau-tray-failed aau-tray-unknown; do
+    c+=("/usr/local/share/icons/hicolor/scalable/apps/$n.svg")
+  done
+  c+=(/usr/local/lib/aau /usr/local/share/aau)
+  for f in "${c[@]}"; do
+    if [ -e "$f" ] || [ -L "$f" ]; then echo "$f"; fi
+  done
+  f=/etc/xdg/autostart/aau-tray.desktop
+  if [ -e "$f" ] && ! pacman -Qqo -- "$f" >/dev/null 2>&1; then echo "$f"; fi
+  return 0
+}
+
+REMOVE_LEGACY=0
+mapfile -t LEGACY < <(legacy_list)
+if [ "${#LEGACY[@]}" -gt 0 ]; then
+  echo "Found files of the old /usr/local install (outside pacman):"
+  printf '  %s\n' "${LEGACY[@]}"
+  echo "They would shadow the package in PATH and clash with its autostart file."
+  read -r -p "Remove them after the package is built, and install the package instead? [y/N] " a || a=""
+  case "$a" in [yY]*) ;; *) echo "install.sh: nothing done" >&2; exit 1 ;; esac
+  REMOVE_LEGACY=1
+  UNITS=1   # the systemd units still point to /usr/local: they must be rewritten
+fi
+
+getv() { sed -n "s/^$1=//p" packaging/PKGBUILD | head -n 1 | tr -d "'\""; }
+pkgname=$(getv pkgname); pkgver=$(getv pkgver); pkgrel=$(getv pkgrel)
+stamp=$(date +%Y%m%d%H%M%S)
+
+# build directory outside the repository: git describe in build.sh does not find a foreign repo, nothing is littered
+work=$(mktemp -d "${TMPDIR:-/tmp}/aau-local.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+
+# tarball of the working tree: tracked + new unignored files (deleted but still tracked ones are skipped)
+git ls-files -z --cached --others --exclude-standard \
+  | tar --null --no-recursion --ignore-failed-read \
+        --transform "s|^|$pkgname-$pkgver/|" -czf "$work/$pkgname-$pkgver.tar.gz" -T -
+
+# local pkgrel with a timestamp: every build is newer than the previous one, so pacman upgrades,
+# and "aau --version" shows which build this is
+cp packaging/PKGBUILD packaging/aau.install "$work/"
+sed -i "s|^pkgrel=.*|pkgrel=$pkgrel.$stamp|" "$work/PKGBUILD"
+
+( cd "$work" && makepkg -sf --skipchecksums --noprogressbar )
+
+pkgfile=$(find "$work" -maxdepth 1 -name '*.pkg.tar.*' ! -name '*.sig' | head -n 1)
+[ -n "$pkgfile" ] || { echo "install.sh: makepkg left no package" >&2; exit 1; }
+
+if [ "$REMOVE_LEGACY" = 1 ]; then sudo rm -rf -- "${LEGACY[@]}"; fi
+sudo pacman -U --noconfirm "$pkgfile"
+
+hash -r
+if [ "$(command -v aau)" != /usr/bin/aau ]; then
+  echo "warning: $(command -v aau) shadows /usr/bin/aau (a leftover install outside pacman?)" >&2
+fi
+if [ "$UNITS" = 1 ]; then /usr/bin/aau --install; fi
+/usr/bin/aau --version

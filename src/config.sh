@@ -413,7 +413,7 @@ sync_desktop_entries_at() {
   local -a keys=(desk.aau desk.config desk.logs desk.tray)
   local -a files=(aau.desktop aau-config.desktop aau-logs.desktop aau-tray.desktop)
   [ -d "$templates" ] || {
-    echo "aau-config: desktop templates are missing; reinstall with ./deploy.sh" >&2
+    echo "aau-config: desktop templates are missing; reinstall the package: ./install.sh" >&2
     return 1
   }
   for ((j = 0; j < ${#keys[@]}; j++)); do
@@ -446,7 +446,7 @@ sync_desktop_entries_at() {
 }
 
 sync_desktop_entries() {
-  sync_desktop_entries_at /usr/local/share/aau/desktop /usr/local/share/applications /etc/xdg/autostart
+  sync_desktop_entries_at /usr/share/aau/desktop /usr/share/applications /etc/xdg/autostart
 }
 
 declare -A KIDX=()

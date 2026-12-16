@@ -17,7 +17,7 @@ fi
 case "${1:-}" in
   --core)    umask 022; STATE_DIR=$(state_dir); core_main; exit $? ;;
   -a|--auto) shift ;;
-  *) echo "aau-root: started only by aau-run.service (use /usr/local/bin/aau)" >&2; exit 1 ;;
+  *) echo "aau-root: started only by aau-run.service (use /usr/bin/aau)" >&2; exit 1 ;;
 esac
 unset AAU_HOLD AAU_HOLD_INFRA   # only this process judges the AUR check (below); nothing from outside counts
 while [ $# -gt 0 ]; do

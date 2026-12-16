@@ -46,7 +46,7 @@ import subprocess
 import sys
 import textwrap
 
-__version__ = "@VERSION@"   # stamped by deploy.sh
+__version__ = "@VERSION@"   # stamped by build.sh
 
 PACLOG = os.environ.get("AAU_LOGS_PACLOG", "/var/log/pacman.log")
 USER_STATE = os.environ.get("AAU_LOGS_USER_STATE") or os.path.join(
@@ -54,7 +54,7 @@ USER_STATE = os.environ.get("AAU_LOGS_USER_STATE") or os.path.join(
 SVC_STATE = os.environ.get("AAU_LOGS_SVC_STATE", "/var/lib/aau")
 
 # harmless "==> WARNING:" texts: shown dim, not counted as warnings (same idea as WARN_IGNORE in aau)
-WARN_IGNORE = ("Possibly missing firmware", "insufficient columns available for table display",)  # @WARN_IGNORE@ synced by deploy.sh from src/warn-ignore.txt
+WARN_IGNORE = ("Possibly missing firmware", "insufficient columns available for table display",)  # @WARN_IGNORE@ synced by build.sh from src/warn-ignore.txt
 
 OPS = {"installed": "+", "upgraded": "=", "downgraded": "=", "reinstalled": "=", "removed": "-"}
 TS_RE = re.compile(r"^\[(\d{4}-\d\d-\d\d)[T ](\d\d:\d\d(?::\d\d)?)(?:[+-]\d{4})?\] (.*)$")
@@ -1014,7 +1014,7 @@ def legend_line2(win, y, w):
 
 def run_rollback(stdscr, n):
     """leave curses, run 'aau --rollback N' on the normal screen (it shows the plan and asks), come back"""
-    exe = shutil.which("aau") or "/usr/local/bin/aau"
+    exe = shutil.which("aau") or "/usr/bin/aau"
     curses.def_prog_mode()
     curses.endwin()
     try:

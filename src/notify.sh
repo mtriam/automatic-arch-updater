@@ -218,7 +218,7 @@ notify_wait_action() {
   out=$(timeout "$w" notify-send "$@" 2>/dev/null </dev/null)
   c=$(printf '%s\n' "$out" | head -n 1 | tr -cd 'a-z')
   case "$c" in
-    logs)   launch_gui /usr/local/bin/aau-logs ;;
+    logs)   launch_gui /usr/bin/aau-logs ;;
     update) launch_gui bash -c '"$1"; printf "\n"; read -r -p "aau finished: Enter closes this window " _' _ "$INSTALL_BIN" ;;
   esac
   return 0

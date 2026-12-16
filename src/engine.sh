@@ -3,7 +3,7 @@
 
 # lines that mark a failed step: our ==> ERROR/WARNING and pacman's "error:"
 # harmless "==> WARNING:" texts (start of the text after the marker): not treated as a failure
-WARN_IGNORE=("Possibly missing firmware" "insufficient columns available for table display")   # @WARN_IGNORE@ synced by deploy.sh from src/warn-ignore.txt
+WARN_IGNORE=("Possibly missing firmware" "insufficient columns available for table display")   # @WARN_IGNORE@ synced by build.sh from src/warn-ignore.txt
 
 warn_regex() {
   local alt p ign=""
@@ -611,10 +611,10 @@ step_reboot() {
 }
 
 # ---- mirror check (hm) around the pacman transaction
-# aau-hm is a root-owned copy of the hm script (installed by deploy.sh). It runs as root, only when
+# aau-hm is a root-owned copy of the hm script (installed by the package). It runs as root, only when
 # an update is about to be installed, and only if the root-owned config says so (AAU_HM=1 is set by
 # apply_opts from opt.hm; the caller's environment does not count).
-HM_BIN=/usr/local/lib/aau/aau-hm
+HM_BIN=/usr/lib/aau/aau-hm
 HM_DIRTY=0
 
 hm_trusted() {
@@ -634,7 +634,7 @@ hm_before() {
   [ "${AAU_HM:-0}" = 1 ] || return 0
   local hrc kind act why q msg out
   if ! hm_trusted; then
-    cwarn "hm is switched on in the config, but $HM_BIN is missing or not root-owned (run ./deploy.sh)"
+    cwarn "hm is switched on in the config, but $HM_BIN is missing or not root-owned (reinstall: ./install.sh)"
     return 0
   fi
   cinfo "Checking the mirrors (hm)..."

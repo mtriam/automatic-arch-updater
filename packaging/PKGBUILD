@@ -21,13 +21,12 @@ sha256sums=('SKIP')                 # po wydaniu: updpkgsums
 
 build() {
   cd "$pkgname-$pkgver"
-  bash ./deploy.sh build            # składa, sprawdza i testuje; nic nie instaluje
-  # deploy.sh celuje w /usr/local, pakiet instaluje do /usr; wersja = wersja pakietu
+  bash ./build.sh                  # assemble, check and test; installs nothing
+  # stamp the package version into the built files
   local -a files=(build/aau build/aau-root build/aau-config build/aau-logs build/aau-tray build/aau-terminal)
-  # aau-hm jest opcjonalny (jak w deploy.sh): bez src/aau-hm nie ma build/aau-hm
+  # aau-hm is optional: without src/aau-hm there is no build/aau-hm
   if [ -f build/aau-hm ]; then files+=(build/aau-hm); fi
-  sed -i -e 's|/usr/local|/usr|g' \
-         -e "s|^AAU_VERSION=\"[^\"]*\"|AAU_VERSION=\"$pkgver-$pkgrel\"|" \
+  sed -i -e "s|^AAU_VERSION=\"[^\"]*\"|AAU_VERSION=\"$pkgver-$pkgrel\"|" \
          -e "s|^__version__ = \"[^\"]*\"|__version__ = \"$pkgver-$pkgrel\"|" \
          "${files[@]}"
 }

@@ -317,11 +317,11 @@ eq "aau-terminal (python)" 0 "$?"
 
 # ---------------------------------------------------------------- version stamps in the assembled files
 if [ -f build/aau-logs ]; then
-  if grep -qE '^__version__ = "[^@"]+"' build/aau-logs; then ok; else bad "build/aau-logs has __version__" '__version__ = "..."' "missing or @VERSION@ (run ./deploy.sh)"; fi
+  if grep -qE '^__version__ = "[^@"]+"' build/aau-logs; then ok; else bad "build/aau-logs has __version__" '__version__ = "..."' "missing or @VERSION@ (run ./build.sh)"; fi
 fi
 for b in aau aau-root aau-config; do
   [ -f "build/$b" ] || continue
-  if grep -qE '^AAU_VERSION="[^@"]+"' "build/$b"; then ok; else bad "build/$b has AAU_VERSION" 'AAU_VERSION="..."' "missing or @VERSION@ (run ./deploy.sh)"; fi
+  if grep -qE '^AAU_VERSION="[^@"]+"' "build/$b"; then ok; else bad "build/$b has AAU_VERSION" 'AAU_VERSION="..."' "missing or @VERSION@ (run ./build.sh)"; fi
 done
 
 # ---------------------------------------------------------------- root service environment
@@ -338,7 +338,7 @@ while IFS= read -r p; do
 done < src/warn-ignore.txt
 
 if [ -f build/aau-config ]; then
-  if grep -q '^ab_pkg_gate()' build/aau-config; then bad "aau-config has no engine (run ./deploy.sh)" "no ab_pkg_gate" "found"; else ok; fi
+  if grep -q '^ab_pkg_gate()' build/aau-config; then bad "aau-config has no engine (run ./build.sh)" "no ab_pkg_gate" "found"; else ok; fi
   e=$( { bash build/aau-config --list; bash build/aau-config --undescribed; } 2>&1 >/dev/null )
   case "$e" in
     *"command not found"*|*"unbound variable"*) bad "aau-config --list/--undescribed without errors" "clean" "$e" ;;
@@ -347,7 +347,7 @@ if [ -f build/aau-config ]; then
   o=$(bash build/aau-config --check 2>&1); r=$?
   case "$r" in 0) ok ;; 2) echo "skipping aau-config --check (no grep -P)" ;; *) bad "aau-config --check" "exit 0" "exit $r: $o" ;; esac
 else
-  echo "note: build/aau-config is missing (run ./deploy.sh), skipping --check"
+  echo "note: build/aau-config is missing (run ./build.sh), skipping --check"
 fi
 
 echo

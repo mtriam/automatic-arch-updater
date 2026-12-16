@@ -4,7 +4,7 @@ usage() {
 aau                  run the update yourself (first run: opens the setup menu)
 aau --install [30m]  install and start the service: aau-agent.service (you) + aau-run.service (root)
                      (every 1h by default; 90s, 30m, 2h, 1d; min 60s; saved to the config).
-                     Run it again with a new interval to change it. ./deploy.sh restarts the agent.
+                     Run it again with a new interval to change it. A package upgrade restarts the agent.
 aau --remove         stop and remove the service (the binary and your config stay)
 aau --agent          what aau-agent.service runs (user): starts aau-run.service (the root part, it runs the AUR check), AUR/Flatpak, notifies
 aau --config         menu: choose what aau answers for every question
@@ -158,10 +158,10 @@ install_service() {
   fi
 
   # what root runs must belong to root and be unwritable for others
-  for d in "$INSTALL_BIN" "$ROOT_BIN" "${ROOT_BIN%/*}" /usr/local/bin /usr/local/lib; do
+  for d in "$INSTALL_BIN" "$ROOT_BIN" "${ROOT_BIN%/*}" /usr/bin /usr/lib; do
     [ -e "$d" ] && root_trusted_file "$d" || {
       echo "aau: $d must exist, be owned by root and not be writable by others." >&2
-      echo "     deploy:  ./deploy.sh   (builds aau-root and installs both files)" >&2
+      echo "     reinstall:  ./install.sh   (builds the package and installs it with pacman)" >&2
       return 1
     }
   done
@@ -301,7 +301,7 @@ remove_service() {
   as_root rm -f -- "$AGENT_UNIT" "$RUN_UNIT" "$UNIT" "$RULE_FILE" /etc/tmpfiles.d/aau.conf || return 1
   as_root systemctl daemon-reload
   echo "Removed: aau-agent.service, aau-run.service, the polkit rule (kept: $INSTALL_BIN, $ROOT_BIN, $CONF)"
-  echo "  remove the programs too:  sudo rm -r $INSTALL_BIN /usr/local/lib/aau"
+  echo "  remove the programs too:  sudo pacman -R aau   (or ./install.sh --uninstall)"
   echo "  AUR auto-build leftovers: sudo rm /etc/sysusers.d/aau-build.conf; sudo userdel aau-build; sudo rm -r /var/cache/aau-build /var/lib/aau"
 }
 
@@ -495,25 +495,25 @@ aau_doctor() {
   printf '%saau doctor%s   aau %s\n' "$B" "$R" "$AAU_VERSION"
 
   dr_head "installed files"
-  for f in "$INSTALL_BIN" "$ROOT_BIN" "$CONFIG_BIN" /usr/local/bin/aau-logs /usr/local/bin/aau-tray /usr/local/bin/aau-terminal; do
-    if [ ! -x "$f" ]; then dr_bad "$f is missing (run ./deploy.sh)"
+  for f in "$INSTALL_BIN" "$ROOT_BIN" "$CONFIG_BIN" /usr/bin/aau-logs /usr/bin/aau-tray /usr/bin/aau-terminal; do
+    if [ ! -x "$f" ]; then dr_bad "$f is missing (reinstall: ./install.sh)"
     elif ! root_trusted_file "$f"; then dr_bad "$f is not root-owned, or is writable by others"
     else dr_ok "$f"; fi
   done
   for f in "$ROOT_BIN" "$CONFIG_BIN"; do
     v=$(sed -n 's/^AAU_VERSION="\([^"]*\)".*$/\1/p' "$f" 2>/dev/null | head -n 1)
-    [ -z "$v" ] || [ "$v" = "$AAU_VERSION" ] || dr_warn "${f##*/} is version $v, aau is $AAU_VERSION: partial install (run ./deploy.sh)"
+    [ -z "$v" ] || [ "$v" = "$AAU_VERSION" ] || dr_warn "${f##*/} is version $v, aau is $AAU_VERSION: partial install (reinstall: ./install.sh)"
   done
-  v=$(sed -n 's/^__version__ = "\([^"]*\)".*$/\1/p' /usr/local/bin/aau-logs 2>/dev/null | head -n 1)
-  [ -z "$v" ] || [ "$v" = "$AAU_VERSION" ] || dr_warn "aau-logs is version $v, aau is $AAU_VERSION: partial install (run ./deploy.sh)"
-  v=$(sed -n 's/^__version__ = "\([^"]*\)".*$/\1/p' /usr/local/bin/aau-tray 2>/dev/null | head -n 1)
-  [ -z "$v" ] || [ "$v" = "$AAU_VERSION" ] || dr_warn "aau-tray is version $v, aau is $AAU_VERSION: partial install (run ./deploy.sh)"
+  v=$(sed -n 's/^__version__ = "\([^"]*\)".*$/\1/p' /usr/bin/aau-logs 2>/dev/null | head -n 1)
+  [ -z "$v" ] || [ "$v" = "$AAU_VERSION" ] || dr_warn "aau-logs is version $v, aau is $AAU_VERSION: partial install (reinstall: ./install.sh)"
+  v=$(sed -n 's/^__version__ = "\([^"]*\)".*$/\1/p' /usr/bin/aau-tray 2>/dev/null | head -n 1)
+  [ -z "$v" ] || [ "$v" = "$AAU_VERSION" ] || dr_warn "aau-tray is version $v, aau is $AAU_VERSION: partial install (reinstall: ./install.sh)"
   # aau-hm: root-owned copy of hm (src/aau-hm), optional: only the mirror check (opt.hm) uses it
   if [ -e "$HM_BIN" ] || [ -L "$HM_BIN" ]; then
     if hm_trusted; then dr_ok "$HM_BIN"
-    else dr_bad "$HM_BIN must be a regular executable file, owned by root and not writable by others (run ./deploy.sh)"; fi
+    else dr_bad "$HM_BIN must be a regular executable file, owned by root and not writable by others (reinstall: ./install.sh)"; fi
   else
-    dr_warn "$HM_BIN is missing (optional: only the mirror check needs it; deploy.sh installs it when src/aau-hm exists)"
+    dr_warn "$HM_BIN is missing (optional: only the mirror check needs it; the package ships it when src/aau-hm exists)"
   fi
 
   dr_head "config ($CONF)"
@@ -556,7 +556,7 @@ aau_doctor() {
       dr_tool curl opt "mirror check (hm)"
       dr_tool jq opt "mirror check (hm)"
     else
-      dr_bad "the mirror check (opt.hm) is on, but $HM_BIN is missing: every run records a warning (the service stops on it). Add src/aau-hm and run ./deploy.sh, or set opt.hm = no"
+      dr_bad "the mirror check (opt.hm) is on, but $HM_BIN is missing: every run records a warning (the service stops on it). Add src/aau-hm and run ./install.sh, or set opt.hm = no"
     fi
   fi
   if [ "$aur_on" = 1 ]; then dr_tool paru opt "AUR updates"; fi
@@ -1002,11 +1002,11 @@ case "${1:-}" in
                    v=$(sed -n 's/^AAU_VERSION="\([^"]*\)".*$/\1/p' "$f" 2>/dev/null | head -n 1)
                    echo "${f##*/} ${v:-?}"
                  done
-                 v=$(sed -n 's/^__version__ = "\([^"]*\)".*$/\1/p' /usr/local/bin/aau-logs 2>/dev/null | head -n 1)
+                 v=$(sed -n 's/^__version__ = "\([^"]*\)".*$/\1/p' /usr/bin/aau-logs 2>/dev/null | head -n 1)
                  echo "aau-logs ${v:-?}"
                  exit 0 ;;
   -c|--config|--defaults|-l|--list|--check|--undescribed|--get|--set|--diff)
-                 [ -x "$CONFIG_BIN" ] || { echo "aau: $CONFIG_BIN is missing (run ./deploy.sh)" >&2; exit 1; }
+                 [ -x "$CONFIG_BIN" ] || { echo "aau: $CONFIG_BIN is missing (reinstall: ./install.sh)" >&2; exit 1; }
                  exec "$CONFIG_BIN" "$@" ;;
   --log)         shift; view_log "$@"; exit $? ;;
   --history)     shift; show_history "$@"; exit $? ;;
@@ -1054,7 +1054,7 @@ if conf_exists; then
 else
   echo "No configuration yet - opening the setup menu (w = save, the defaults are recommended)."
   sleep 1
-  [ -x "$CONFIG_BIN" ] || { echo "aau: $CONFIG_BIN is missing (run ./deploy.sh)" >&2; exit 1; }
+  [ -x "$CONFIG_BIN" ] || { echo "aau: $CONFIG_BIN is missing (reinstall: ./install.sh)" >&2; exit 1; }
   "$CONFIG_BIN" || { echo "No configuration saved. Run 'aau --config' when you are ready." >&2; exit 1; }
   load_config
 fi

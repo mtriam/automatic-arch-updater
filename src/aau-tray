@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Callable, Dict, Optional, Tuple
 
 
-__version__ = "@VERSION@"   # stamped by deploy.sh
+__version__ = "@VERSION@"   # stamped by build.sh
 
 AGENT_UNIT = "aau-agent.service"
 RUN_UNIT = "aau-run.service"
@@ -244,7 +244,6 @@ class TrayApp:
                 path
                 for path in (
                     Path("/usr/share/icons/hicolor/scalable/apps"),
-                    Path("/usr/local/share/icons/hicolor/scalable/apps"),
                 )
                 if path.is_dir()
             ),

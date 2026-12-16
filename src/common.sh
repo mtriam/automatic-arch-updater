@@ -65,13 +65,13 @@ conf_trusted() {
 }
 
 BIN=$(readlink -f -- "$0")
-INSTALL_BIN=/usr/local/bin/aau
-CONFIG_BIN=/usr/local/bin/aau-config
+INSTALL_BIN=/usr/bin/aau
+CONFIG_BIN=/usr/bin/aau-config
 UNIT=/etc/systemd/system/aau.service            # the old single unit (removed by --install)
 RUN_UNIT=/etc/systemd/system/aau-run.service    # root part, oneshot, started by the agent
 AGENT_UNIT=/etc/systemd/system/aau-agent.service  # user part, long running
 RULE_FILE=/etc/polkit-1/rules.d/50-aau.rules
-ROOT_BIN=/usr/local/lib/aau/aau-root
+ROOT_BIN=/usr/lib/aau/aau-root
 # "last seen Arch news" is shared by the service (root) and your manual runs, so news you
 # read in "aau" do not stop the service again. World-readable, written through root.
 NEWS_LAST="${AAU_NEWS_LAST:-/var/lib/aau-news-last}"

@@ -27,7 +27,7 @@
 #                      pending update are held back from pacman -Syu)
 #   aau --agent [--every 30m]   what aau-agent.service runs (normal user); the root part is aau-run.service
 #
-# Install:  ./deploy.sh [--units]   builds aau and aau-root from src/ and installs both (root-owned);
+# Install:  ./install.sh [--units]  builds the package from this tree (./build.sh) and installs it with pacman;
 #           then: aau --install
 # Needs:    expect, pacman-contrib (checkupdates, paccache, pacdiff), python3 (Arch news),
 #           gettext (msgunfmt) for the localized pacman/paru questions, polkit, systemd,
@@ -37,5 +37,5 @@
 # Logs:     ~/.local/state/aau/ (service: /var/lib/aau/, readable for your group), last 10 runs, last.log = newest
 # Debug:    AAU_DEBUG=1 aau   (expect internals -> ~/.local/state/aau/aau.debug)
 
-AAU_VERSION="@VERSION@"   # stamped by deploy.sh
+AAU_VERSION="@VERSION@"   # stamped by build.sh
 
