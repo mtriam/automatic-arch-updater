@@ -37,6 +37,91 @@ class TrayStateTests(unittest.TestCase):
             path.unlink()
             self.assertIsNone(TRAY["read_last_run"](path))
 
+    def test_last_update_uses_completed_package_changing_transaction(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "pacman.log"
+            path.write_text(
+                "\n".join(
+                    [
+                        "[2026-01-01T10:00:00+0100] [PACMAN] Running 'pacman -Syu'",
+                        "[2026-01-01T10:00:01+0100] [ALPM] transaction started",
+                        "[2026-01-01T10:00:02+0100] [ALPM] synchronizing package lists",
+                        "[2026-01-01T10:00:03+0100] [ALPM] transaction completed",
+                        "[2026-01-02T10:00:00+0100] [PACMAN] Running 'pacman -Syu'",
+                        "[2026-01-02T10:00:01+0100] [ALPM] transaction started",
+                        "[2026-01-02T10:00:02+0100] [ALPM] upgraded foo (1.0-1 -> 1.1-1)",
+                        "[2026-01-02T10:00:03+0100] [ALPM] transaction interrupted",
+                        "[2026-01-03T10:00:00+0100] [PACMAN] Running 'pacman -Syu'",
+                        "[2026-01-03T10:00:01+0100] [ALPM] transaction started",
+                        "[2026-01-03T10:00:02+0100] [ALPM] installed bar (1.0-1)",
+                        "[2026-01-03T10:00:02+0100] [ALPM] upgraded foo (1.0-1 -> 2.0-1)",
+                        "[2026-01-03T10:00:02+0100] [ALPM] downgraded baz (2.0-1 -> 1.0-1)",
+                        "[2026-01-03T10:00:02+0100] [ALPM] reinstalled core (1.0-1)",
+                        "[2026-01-03T10:00:02+0100] [ALPM] removed old (1.0-1)",
+                        "[2026-01-03T10:00:03+0100] [ALPM] transaction completed",
+                        "[2026-01-04T10:00:00+0100] [PACMAN] Running '/usr/bin/pacman --noprogressbar -S --asdeps libayatana-appindicator'",
+                        "[2026-01-04T10:00:01+0100] [ALPM] transaction started",
+                        "[2026-01-04T10:00:02+0100] [ALPM] installed libayatana-appindicator (1.0-1)",
+                        "[2026-01-04T10:00:03+0100] [ALPM] transaction completed",
+                        "[2026-01-05T10:00:00+0100] [PACMAN] Running 'pacman -U --noconfirm /tmp/aau-local.test/aau.pkg.tar.zst'",
+                        "[2026-01-05T10:00:01+0100] [ALPM] transaction started",
+                        "[2026-01-05T10:00:02+0100] [ALPM] upgraded aau (1.0-1 -> 1.1-1)",
+                        "[2026-01-05T10:00:03+0100] [ALPM] transaction completed",
+                        "[2026-01-06T10:00:00+0100] [PACMAN] Running 'pacman -U -- /var/lib/aau/pkgs/mangowm-git.pkg.tar.zst'",
+                        "[2026-01-06T10:00:01+0100] [ALPM] transaction started",
+                        "[2026-01-06T10:00:02+0100] [ALPM] upgraded mangowm-git (1.0-1 -> 2.0-1)",
+                        "[2026-01-06T10:00:03+0100] [ALPM] transaction completed",
+                    ]
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            expected = int(datetime.fromisoformat("2026-01-06T10:00:03+0100").timestamp())
+            self.assertEqual(
+                TRAY["read_last_update"](path),
+                (expected, (("upgraded", "mangowm-git"),)),
+            )
+
+            path.write_text(
+                "[2026-01-04T10:00:01+0100] [ALPM] transaction started\n"
+                "[2026-01-04T10:00:02+0100] [ALPM] transaction completed\n",
+                encoding="utf-8",
+            )
+            self.assertIsNone(TRAY["read_last_update"](path))
+
+    def test_format_last_update(self):
+        epoch = 1761234567
+        when = datetime.fromtimestamp(epoch).astimezone().strftime("%d %b %Y %H:%M")
+        self.assertEqual(
+            TRAY["format_last_update"](None),
+            "Unavailable\nNo completed package-changing transaction found",
+        )
+        self.assertEqual(
+            TRAY["format_last_update"](
+                (epoch, (("installed", "newpkg"), ("upgraded", "corepkg"), ("removed", "oldpkg")))
+            ),
+            "{}\nInstalled: newpkg\nUpgraded: corepkg\nRemoved: oldpkg".format(when),
+        )
+
+    def test_update_command_filters_local_install_and_dependency_transactions(self):
+        is_update_command = TRAY["is_update_command"]
+        self.assertTrue(is_update_command("[PACMAN] Running 'pacman -Syu'"))
+        self.assertTrue(
+            is_update_command(
+                "[PACMAN] Running 'pacman -U -- /var/lib/aau/pkgs/mangowm-git.pkg.tar.zst'"
+            )
+        )
+        self.assertFalse(
+            is_update_command(
+                "[PACMAN] Running '/usr/bin/pacman --noprogressbar -S --asdeps libayatana-appindicator'"
+            )
+        )
+        self.assertFalse(
+            is_update_command(
+                "[PACMAN] Running 'pacman -U --noconfirm /tmp/aau-local.test/aau.pkg.tar.zst'"
+            )
+        )
+
     def test_icon_prioritizes_intervention_and_active_update(self):
         snapshot = TRAY["Snapshot"]
         icon = TRAY["icon_for"]

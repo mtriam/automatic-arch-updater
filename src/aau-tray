@@ -3,6 +3,7 @@
 
 import logging
 import os
+import shlex
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -16,6 +17,7 @@ __version__ = "@VERSION@"   # stamped by build.sh
 AGENT_UNIT = "aau-agent.service"
 RUN_UNIT = "aau-run.service"
 LAST_RUN = Path("/var/lib/aau/last-run")
+PACMAN_LOG = Path("/var/log/pacman.log")
 LOCK_FILE = Path("/run/aau.lock")   # held (flock) by every run: the service and a manual "aau"
 PROC_LOCKS = Path("/proc/locks")
 POLL_SECONDS = 10
@@ -35,6 +37,46 @@ TRAY_ACTIONS = (
     ("Config", "aau-tray-config.desktop"),
     ("Update now", "aau-update.desktop"),
 )
+_LAST_UPDATE_CACHE: Dict[
+    str, Tuple[Tuple[int, int, int], Optional[Tuple[int, Tuple[Tuple[str, str], ...]]]]
+] = {}
+PACMAN_RUN_PREFIX = "[PACMAN] Running "
+PACKAGE_OPERATIONS = {"installed", "upgraded", "downgraded", "reinstalled", "removed"}
+
+
+def is_update_command(body: str) -> bool:
+    if not body.startswith(PACMAN_RUN_PREFIX):
+        return False
+    try:
+        command = shlex.split(body[len(PACMAN_RUN_PREFIX):])
+        args = shlex.split(command[0]) if len(command) == 1 else command
+    except ValueError:
+        return False
+    if not args or Path(args[0]).name != "pacman":
+        return False
+
+    sync = False
+    sysupgrade = False
+    install_file = False
+    for arg in args[1:]:
+        if arg == "--sync":
+            sync = True
+        elif arg == "--sysupgrade":
+            sysupgrade = True
+        elif arg == "--upgrade":
+            install_file = True
+        elif arg.startswith("--"):
+            continue
+        elif arg.startswith("-"):
+            flags = arg[1:]
+            sync = sync or "S" in flags
+            sysupgrade = sysupgrade or "u" in flags
+            install_file = install_file or "U" in flags
+    if sync and sysupgrade:
+        return True
+    return install_file and any(
+        arg.startswith("/var/lib/aau/pkgs/") and ".pkg.tar." in arg for arg in args[1:]
+    )
 
 
 @dataclass(frozen=True)
@@ -125,6 +167,86 @@ def read_last_run(path: Path = LAST_RUN) -> Optional[Tuple[Optional[int], Option
     ):
         return (None, None)
     return int(fields[1]), int(fields[2])
+
+
+def read_last_update(path: Path = PACMAN_LOG) -> Optional[Tuple[int, Tuple[Tuple[str, str], ...]]]:
+    try:
+        stat = path.stat()
+    except OSError:
+        return None
+    key = (stat.st_mtime_ns, stat.st_size, stat.st_ino)
+    cache_key = str(path)
+    cached = _LAST_UPDATE_CACHE.get(cache_key)
+    if cached and cached[0] == key:
+        return cached[1]
+
+    latest = None
+    latest_packages = ()
+    in_transaction = False
+    update_command = False
+    transaction_packages = []
+    try:
+        with path.open(encoding="utf-8", errors="replace") as log:
+            for line in log:
+                try:
+                    timestamp, body = line[1:].split("] ", 1)
+                except (IndexError, ValueError):
+                    continue
+                if body.startswith(PACMAN_RUN_PREFIX):
+                    update_command = is_update_command(body)
+                elif body.rstrip() == "[ALPM] transaction started":
+                    in_transaction = True
+                    transaction_packages = []
+                elif body.rstrip() == "[ALPM] transaction completed":
+                    if in_transaction and update_command and transaction_packages:
+                        try:
+                            epoch = int(datetime.fromisoformat(timestamp).timestamp())
+                        except ValueError:
+                            epoch = None
+                        if epoch is not None and (latest is None or epoch > latest):
+                            latest = epoch if latest is None else max(latest, epoch)
+                            latest_packages = tuple(transaction_packages)
+                    in_transaction = False
+                    transaction_packages = []
+                    update_command = False
+                elif body.startswith("[ALPM] transaction "):
+                    in_transaction = False
+                    transaction_packages = []
+                    update_command = False
+                elif in_transaction and body.startswith("[ALPM] "):
+                    fields = body.split()
+                    if len(fields) > 2 and fields[1] in PACKAGE_OPERATIONS:
+                        transaction_packages.append((fields[1], fields[2]))
+    except OSError:
+        return None
+
+    result = (latest, latest_packages) if latest is not None else None
+    _LAST_UPDATE_CACHE[cache_key] = (key, result)
+    return result
+
+
+def format_last_update(
+    last_update: Optional[Tuple[int, Tuple[Tuple[str, str], ...]]]
+) -> str:
+    if last_update is None:
+        return "Unavailable\nNo completed package-changing transaction found"
+    epoch, packages = last_update
+    when = datetime.fromtimestamp(epoch).astimezone().strftime("%d %b %Y %H:%M")
+    lines = [when]
+    labels = {
+        "installed": "Installed",
+        "upgraded": "Upgraded",
+        "downgraded": "Downgraded",
+        "reinstalled": "Reinstalled",
+        "removed": "Removed",
+    }
+    for operation, label in labels.items():
+        names = [name for op, name in packages if op == operation]
+        if names:
+            lines.append("{}: {}".format(label, ", ".join(names)))
+    if len(lines) == 1:
+        lines.append("No packages changed")
+    return "\n".join(lines)
 
 
 def lock_held(lock_path: Path = LOCK_FILE, locks_path: Path = PROC_LOCKS) -> bool:
@@ -251,8 +373,6 @@ class TrayApp:
         )
         if icon_dir:
             self.indicator.set_icon_theme_path(str(icon_dir))
-        self.indicator.set_title("AAU")
-
         self.menu = gtk.Menu()
         self.service_item = self._status_item()
         self.update_item = self._status_item()
@@ -312,7 +432,9 @@ class TrayApp:
         service = service_text(snapshot)
         update = update_text(snapshot)
         last_run = format_last_run(snapshot.last_run)
+        last_update = format_last_update(read_last_update())
         self.indicator.set_icon_full(icon, service)
+        self.indicator.set_tooltip_full(icon, "Last update", last_update)
         self.service_item.set_label(service)
         self.update_item.set_label(update)
         self.last_run_item.set_label(last_run)

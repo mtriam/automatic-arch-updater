@@ -1,5 +1,5 @@
 # engine.sh - the update steps: rules (runtime), core, expect script, history.
-# Shared by aau and aau-root; NOT part of aau-config (deploy.sh checks that nothing there calls it).
+# Shared by aau and aau-root; NOT part of aau-config (build.sh checks that nothing there calls it).
 
 # lines that mark a failed step: our ==> ERROR/WARNING and pacman's "error:"
 # harmless "==> WARNING:" texts (start of the text after the marker): not treated as a failure

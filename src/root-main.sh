@@ -1,6 +1,6 @@
 
 # ===================================================================== main (aau-root)
-# Only what aau-run.service needs: one root run. Everything else lives in /usr/local/bin/aau.
+# Only what aau-run.service needs: one root run. Everything else lives in /usr/bin/aau.
 umask 027
 HIST_UMASK=027
 # common.sh points HOME at the user's home: nothing that runs as root here may read their dotfiles

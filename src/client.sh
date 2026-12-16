@@ -97,8 +97,8 @@ root_trusted_file() {
 }
 
 # aau --install [interval]: the split setup
-#   /usr/local/bin/aau                   client + agent (normal user)
-#   /usr/local/lib/aau/aau-root          the root part (built by deploy.sh)
+#   /usr/bin/aau                         client + agent (normal user)
+#   /usr/lib/aau/aau-root                the root part (built by build.sh)
 #   aau-run.service   root, oneshot      aau-agent.service   normal user, long running
 #   polkit rule: that user may START aau-run.service, nothing else
 install_service() {
