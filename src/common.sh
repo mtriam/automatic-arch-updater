@@ -64,6 +64,25 @@ conf_trusted() {
   done
 }
 
+# pause of the automatic updates (set from the tray): one epoch in a file of yours. A past value = when the last
+# pause ended. A value further than PAUSE_MAX ahead is ignored: nothing running as you can pause for ever.
+PAUSE_MAX=604800
+pause_end() { # prints the stored epoch, or nothing
+  local f=${AAU_PAUSE_FILE:-$HOME/.local/state/aau/pause-until} v=""
+  [ -f "$f" ] && [ -r "$f" ] || return 0
+  read -r v < "$f" || true
+  [[ $v =~ ^[0-9]{1,12}$ ]] && printf '%s' "$((10#$v))"
+  return 0
+}
+paused_until() { # [now]; 0 = paused now, PAUSE_UNTIL = end
+  local now=${1:-} v
+  PAUSE_UNTIL=""
+  [ -n "$now" ] || now=$(date +%s)
+  v=$(pause_end)
+  [ -n "$v" ] && [ "$v" -gt "$now" ] && [ $((v - now)) -le "$PAUSE_MAX" ] || return 1
+  PAUSE_UNTIL=$v
+}
+
 BIN=$(readlink -f -- "$0")
 INSTALL_BIN=/usr/bin/aau
 CONFIG_BIN=/usr/bin/aau-config

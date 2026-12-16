@@ -437,7 +437,10 @@ stale_watch() {
   [[ $lim =~ ^[0-9]+$ ]] && [ "$lim" -gt 0 ] || return 0
   [ -f "$ok" ] || { printf '%s\n' "$now" > "$ok"; return 0; }
   read -r last < "$ok"; [[ $last =~ ^[0-9]+$ ]] || return 0
-  [ $((now - last)) -ge "$lim" ] || return 0
+  local since=$last pe
+  pe=$(pause_end)   # time spent paused does not count as "no successful update"
+  if [ -n "$pe" ] && [ "$pe" -le "$now" ] && [ "$pe" -gt "$since" ]; then since=$pe; fi
+  [ $((now - since)) -ge "$lim" ] || return 0
   age=$((now - last))
   if [ "$age" -lt 7200 ]; then age="$((age / 60)) min"; else age="$((age / 3600)) h"; fi
   if ! notify_class_visible stale; then

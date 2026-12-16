@@ -179,17 +179,37 @@ class TrayStateTests(unittest.TestCase):
             snapshot, _ = TRAY["read_snapshot"](reader, last_run, lambda: False)
             self.assertFalse(snapshot.update_active)
 
-    def test_service_and_update_labels_are_compact(self):
+    def test_labels_and_controls(self):
         snapshot = TRAY["Snapshot"]
-        service_text = TRAY["service_text"]
-        update_text = TRAY["update_text"]
-        self.assertEqual(service_text(snapshot(True, True, False, None)), "Service: on")
-        self.assertEqual(service_text(snapshot(False, False, False, None)), "Service: off")
-        self.assertEqual(service_text(snapshot(True, False, False, None)), "Service: on · stopped")
-        self.assertEqual(service_text(snapshot(None, None, None, None)), "Service: unknown")
-        self.assertEqual(update_text(snapshot(True, True, True, None)), "Update: running")
-        self.assertEqual(update_text(snapshot(True, True, False, None)), "Update: idle")
-        self.assertEqual(update_text(snapshot(None, None, None, None)), "Update: unknown")
+        text = TRAY["auto_text"]
+        controls = TRAY["menu_controls"]
+        activity = TRAY["activity_text"]
+        self.assertEqual(text(snapshot(True, True, False, None)), "Auto updates: on")
+        self.assertEqual(text(snapshot(False, False, False, None)), "Auto updates: off")
+        self.assertEqual(text(snapshot(True, False, False, None)), "Auto updates: on · agent stopped")
+        self.assertEqual(text(snapshot(False, False, False, None, False)), "Auto updates: not set up")
+        paused = snapshot(True, True, False, None, True, 4102444800)
+        self.assertTrue(text(paused).startswith("Auto updates: paused until "))
+        self.assertEqual(TRAY["icon_for"](paused), "aau-tray-paused")
+        self.assertEqual(controls(paused), ("resume", "stop"))
+        self.assertEqual(controls(snapshot(True, True, False, None)), ("pause", "stop"))
+        self.assertEqual(controls(snapshot(False, False, False, None, False)), ("start",))
+        self.assertEqual(activity(snapshot(True, True, True, None), None), "Update running…")
+        self.assertEqual(activity(snapshot(True, True, False, None), None), "")
+        running = snapshot(True, True, False, (0, 1000))
+        self.assertEqual(TRAY["next_check"](running, 3600, now=2000), 4600)
+        self.assertIsNone(TRAY["next_check"](running, 3600, now=5000))
+
+    def test_pause_file_round_trip_and_limit(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "state" / "pause-until"
+            self.assertIsNone(TRAY["read_pause"](path))
+            TRAY["write_pause"](3600, path, now=1000)
+            self.assertEqual(TRAY["read_pause"](path, now=1000), 4600)
+            TRAY["write_pause"](10 ** 9, path, now=1000)
+            self.assertEqual(TRAY["read_pause"](path, now=1000), 1000 + TRAY["PAUSE_MAX"])
+            TRAY["write_pause"](0, path, now=1000)
+            self.assertIsNone(TRAY["read_pause"](path, now=1000))
 
     def test_last_run_labels_are_compact_and_cover_all_results(self):
         format_last_run = TRAY["format_last_run"]

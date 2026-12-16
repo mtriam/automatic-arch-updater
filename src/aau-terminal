@@ -12,11 +12,28 @@ from typing import Callable, List, Optional
 # The update is not a full-screen program: when it ends the terminal would close at once and the result
 # would be lost, so the window waits for Enter. (config and logs are TUIs closed with q.)
 UPDATE_SCRIPT = 'aau; rc=$?; printf "\naau finished (exit %s). " "$rc"; read -r -p "Enter closes this window " _; exit "$rc"'
+# Start: install the service when it does not exist yet, else enable it. A successful start ends a pause.
+START_SCRIPT = r'''rc=0
+if [ "$(systemctl show -p LoadState --value aau-agent.service)" = not-found ]; then
+  echo "The background service is not installed yet: aau --install creates and starts it."
+  echo "Unless your config says otherwise, it installs updates on its own (check: aau --config)."
+  read -r -p "Install and start it? [y/N] " a || a=""
+  case "$a" in [yY]*) aau --install; rc=$? ;; *) echo "Nothing done."; rc=1 ;; esac
+else
+  sudo systemctl enable --now aau-agent.service; rc=$?
+fi
+f="$HOME/.local/state/aau/pause-until"
+if [ "$rc" = 0 ] && [ -f "$f" ]; then date +%s > "$f"; fi
+printf "\nStart finished (exit %s). " "$rc"; read -r -p "Enter closes this window " _; exit "$rc"'''
+STOP_SCRIPT = r'''sudo systemctl disable --now aau-agent.service; rc=$?
+printf "\nStop finished (exit %s). " "$rc"; read -r -p "Enter closes this window " _; exit "$rc"'''
 COMMANDS = {
     "config": ["aau-config"],
     "logs": ["aau-logs"],
     "notifications": ["aau-logs", "--notifications"],
     "update": ["bash", "-c", UPDATE_SCRIPT, "aau-update"],
+    "start": ["bash", "-c", START_SCRIPT, "aau-start"],
+    "stop": ["bash", "-c", STOP_SCRIPT, "aau-stop"],
 }
 # Keep this list and its order in sync with find_terminal() in src/engine.sh (tests/aaterminal.py checks it).
 TERMINALS = (
@@ -39,7 +56,7 @@ def build_command(
     which: Callable[[str], Optional[str]] = shutil.which,
 ) -> List[str]:
     if action not in COMMANDS:
-        raise ValueError("choose one of: config, logs, notifications, update")
+        raise ValueError("choose one of: config, logs, notifications, update, start, stop")
 
     if configured_terminal is not None:
         parts = shlex.split(configured_terminal)
@@ -63,7 +80,7 @@ def build_command(
 def main(argv: Optional[List[str]] = None) -> int:
     args = sys.argv[1:] if argv is None else argv
     if len(args) != 1 or args[0] not in COMMANDS:
-        print("usage: aau-terminal {config|logs|notifications|update}", file=sys.stderr)
+        print("usage: aau-terminal {config|logs|notifications|update|start|stop}", file=sys.stderr)
         return 2
     try:
         command = build_command(

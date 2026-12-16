@@ -6,6 +6,7 @@ import os
 import shlex
 import subprocess
 import sys
+import time
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -20,12 +21,23 @@ LAST_RUN = Path("/var/lib/aau/last-run")
 PACMAN_LOG = Path("/var/log/pacman.log")
 LOCK_FILE = Path("/run/aau.lock")   # held (flock) by every run: the service and a manual "aau"
 PROC_LOCKS = Path("/proc/locks")
+CONFIG_FILE = Path("/etc/aau/aau.conf")
+PAUSE_FILE = Path.home() / ".local/state/aau/pause-until"   # same path as pause_end() in common.sh
+PAUSE_MAX = 7 * 86400
+PAUSE_CHOICES = (
+    ("1 hour", 3600),
+    ("8 hours", 8 * 3600),
+    ("1 day", 86400),
+    ("3 days", 3 * 86400),
+    ("7 days", PAUSE_MAX),
+)
 POLL_SECONDS = 10
 ACTIVE_STATES = {"active", "activating", "reloading"}
 ENABLED_STATES = {"enabled", "enabled-runtime", "linked", "linked-runtime", "alias"}
 ICON_FOR_STATE = {
     "attention": "aau-tray-attention",
     "running": "aau-tray-running",
+    "paused": "aau-tray-paused",
     "failed": "aau-tray-failed",
     "enabled": "aau-tray-enabled",
     "disabled": "aau-tray-disabled",
@@ -85,6 +97,31 @@ class Snapshot:
     agent_active: Optional[bool]
     update_active: Optional[bool]
     last_run: Optional[Tuple[Optional[int], Optional[int]]]
+    installed: Optional[bool] = True
+    paused_until: Optional[int] = None
+
+
+def read_pause(path: Path = PAUSE_FILE, now: Optional[float] = None) -> Optional[int]:
+    """end of the active pause, or None"""
+    try:
+        text = path.read_text(encoding="ascii").strip()
+    except (OSError, UnicodeError):
+        return None
+    if not text.isdigit() or len(text) > 12:
+        return None
+    end = int(text)
+    now = time.time() if now is None else now
+    return end if 0 < end - now <= PAUSE_MAX else None
+
+
+def write_pause(seconds: int, path: Path = PAUSE_FILE, now: Optional[float] = None) -> None:
+    """pause for N seconds; 0 = resume (the file then says when the pause ended)"""
+    now = time.time() if now is None else now
+    end = int(now) + max(0, min(seconds, PAUSE_MAX))
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    temp = path.with_name(path.name + ".tmp")
+    temp.write_text("{}\n".format(end), encoding="ascii")
+    os.replace(temp, path)
 
 
 def parse_properties(output: str) -> Dict[str, str]:
@@ -279,6 +316,7 @@ def read_snapshot(
     unit_reader: Callable[[str], Tuple[Optional[Dict[str, str]], Optional[str]]] = show_unit,
     last_run_path: Path = LAST_RUN,
     lock_checker: Callable[[], bool] = lock_held,
+    pause_reader: Callable[[], Optional[int]] = read_pause,
 ) -> Tuple[Snapshot, Optional[str]]:
     agent, agent_error = unit_reader(AGENT_UNIT)
     run, run_error = unit_reader(RUN_UNIT)
@@ -292,6 +330,8 @@ def read_snapshot(
             agent_active=unit_active(agent),
             update_active=update_active,
             last_run=read_last_run(last_run_path),
+            installed=None if agent is None else agent.get("LoadState") != "not-found",
+            paused_until=pause_reader(),
         ),
         "; ".join(errors) if errors else None,
     )
@@ -303,6 +343,8 @@ def icon_for(snapshot: Snapshot) -> str:
         return ICON_FOR_STATE["attention"]
     if snapshot.update_active:
         return ICON_FOR_STATE["running"]
+    if snapshot.enabled and snapshot.agent_active and snapshot.paused_until:
+        return ICON_FOR_STATE["paused"]
     if result == 1 or (snapshot.enabled and snapshot.agent_active is False):
         return ICON_FOR_STATE["failed"]
     if (
@@ -331,22 +373,74 @@ def format_last_run(last_run: Optional[Tuple[Optional[int], Optional[int]]]) -> 
     return "Last: {} · {}".format(description, when)
 
 
-def service_text(snapshot: Snapshot) -> str:
-    if snapshot.enabled is None:
-        return "Service: unknown"
+def format_when(epoch: int, now: Optional[float] = None) -> str:
+    when = datetime.fromtimestamp(epoch)
+    today = datetime.fromtimestamp(time.time() if now is None else now).date()
+    return when.strftime("%H:%M" if when.date() == today else "%d %b %H:%M")
+
+
+def auto_text(snapshot: Snapshot) -> str:
+    if snapshot.installed is False:
+        return "Auto updates: not set up"
+    if snapshot.enabled is None or snapshot.agent_active is None:
+        return "Auto updates: unknown"
     if not snapshot.enabled:
-        return "Service: off"
-    if snapshot.agent_active is None:
-        return "Service: unknown"
+        return "Auto updates: off"
     if not snapshot.agent_active:
-        return "Service: on · stopped"
-    return "Service: on"
+        return "Auto updates: on · agent stopped"
+    if snapshot.paused_until:
+        return "Auto updates: paused until {}".format(format_when(snapshot.paused_until))
+    return "Auto updates: on"
 
 
-def update_text(snapshot: Snapshot) -> str:
+def read_interval(path: Path = CONFIG_FILE) -> int:
+    """svc.every in seconds (default 1h); for display only"""
+    value = "1h"
+    try:
+        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+            fields = line.split("\t")
+            if len(fields) == 2 and fields[1] == "svc.every":
+                value = fields[0].strip()
+    except OSError:
+        pass
+    units = {"s": 1, "m": 60, "h": 3600, "d": 86400}
+    number, unit = (value[:-1], value[-1]) if value[-1:] in units else (value, "s")
+    if not number.isdigit() or len(number) > 6 or int(number) * units[unit] < 60:
+        return 3600
+    return int(number) * units[unit]
+
+
+def next_check(snapshot: Snapshot, interval: int, now: Optional[float] = None) -> Optional[int]:
+    """approximate: last root run + interval; None when unknown, overdue or not scheduled"""
+    if not (snapshot.enabled and snapshot.agent_active) or snapshot.paused_until:
+        return None
+    if not snapshot.last_run or snapshot.last_run[1] is None:
+        return None
+    due = snapshot.last_run[1] + interval
+    return due if due > (time.time() if now is None else now) else None
+
+
+def activity_text(snapshot: Snapshot, due: Optional[int]) -> str:
+    """'' = hide the line"""
+    if snapshot.update_active:
+        return "Update running…"
     if snapshot.update_active is None:
         return "Update: unknown"
-    return "Update: {}".format("running" if snapshot.update_active else "idle")
+    return "Next check: ~{}".format(format_when(due)) if due else ""
+
+
+def menu_controls(snapshot: Snapshot) -> Tuple[str, ...]:
+    if snapshot.installed is False:
+        return ("start",)
+    if snapshot.enabled is None or snapshot.agent_active is None:
+        return ()
+    if not snapshot.enabled:
+        return ("start", "stop") if snapshot.agent_active else ("start",)
+    if not snapshot.agent_active:
+        return ("start", "stop")
+    if snapshot.paused_until:
+        return ("resume", "stop")
+    return ("pause", "stop")
 
 
 class TrayApp:
@@ -381,6 +475,21 @@ class TrayApp:
         self.menu.append(self.update_item)
         self.menu.append(self.last_run_item)
         self.menu.append(gtk.SeparatorMenuItem())
+        self.controls = {}
+        self.controls["start"] = self._control_item("Start auto updates", self._terminal, "start")
+        self.controls["resume"] = self._control_item("Resume auto updates", self._pause, 0)
+        pause_item = gtk.MenuItem.new_with_label("Pause for")
+        pause_menu = gtk.Menu()
+        for label, seconds in PAUSE_CHOICES:
+            choice = gtk.MenuItem.new_with_label(label)
+            choice.connect("activate", self._pause, seconds)
+            pause_menu.append(choice)
+        pause_item.set_submenu(pause_menu)
+        self.menu.append(pause_item)
+        self.controls["pause"] = pause_item
+        self.controls["stop"] = self._control_item("Stop auto updates", self._terminal, "stop")
+        self.controls_separator = gtk.SeparatorMenuItem()
+        self.menu.append(self.controls_separator)
         for label, desktop_file in TRAY_ACTIONS:
             self._action_item(label, desktop_file)
         self.menu.show_all()
@@ -411,6 +520,36 @@ class TrayApp:
             logging.error("Cannot open %s: %s", label, exc)
             self._show_error("Cannot open {}: {}".format(label, exc))
 
+    def _control_item(self, label, handler, argument):
+        item = self.Gtk.MenuItem.new_with_label(label)
+        item.connect("activate", handler, argument)
+        self.menu.append(item)
+        return item
+
+    def _pause(self, _item, seconds):
+        try:
+            write_pause(seconds)
+        except OSError as exc:
+            self._show_error("Cannot change the pause: {}".format(exc))
+        self.refresh()
+
+    def _terminal(self, _item, action):
+        try:
+            process = subprocess.Popen(["aau-terminal", action])
+        except OSError as exc:
+            self._show_error("Cannot open a terminal: {}".format(exc))
+            return
+
+        def check():
+            code = process.poll()
+            if code is None:
+                return True
+            if code:
+                self._show_error("Cannot open a terminal (set AAU_TERMINAL)")
+            return False
+
+        self.GLib.timeout_add_seconds(1, check)
+
     def _show_error(self, message):
         dialog = self.Gtk.MessageDialog(
             transient_for=None,
@@ -429,14 +568,19 @@ class TrayApp:
             logging.warning("Service status unavailable: %s", error)
         self.last_status_error = error
         icon = icon_for(snapshot)
-        service = service_text(snapshot)
-        update = update_text(snapshot)
+        service = auto_text(snapshot)
+        activity = activity_text(snapshot, next_check(snapshot, read_interval()))
         last_run = format_last_run(snapshot.last_run)
         last_update = format_last_update(read_last_update())
         self.indicator.set_icon_full(icon, service)
         self.indicator.set_tooltip_full(icon, "Last update", last_update)
         self.service_item.set_label(service)
-        self.update_item.set_label(update)
+        self.update_item.set_label(activity)
+        self.update_item.set_visible(bool(activity))
+        shown = menu_controls(snapshot)
+        for name, item in self.controls.items():
+            item.set_visible(name in shown)
+        self.controls_separator.set_visible(bool(shown))
         self.last_run_item.set_label(last_run)
         return True
 

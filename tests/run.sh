@@ -4,6 +4,7 @@ cd "$(dirname "$0")/.." || exit 1
 [ "$(id -u)" != 0 ] || { echo "run it as a normal user" >&2; exit 2; }
 export LC_ALL=C
 TMPD=$(mktemp -d) || exit 2
+export AAU_PAUSE_FILE="$TMPD/pause-until"
 trap 'rm -rf "$TMPD"' EXIT
 
 # shellcheck disable=SC1091
@@ -40,6 +41,17 @@ rc_is "valid 59s"   1 valid_interval 59s
 rc_is "valid 0s"    1 valid_interval 0s
 rc_is "valid empty" 1 valid_interval ""
 rc_is "valid too long" 1 valid_interval 999999d
+
+# ---------------------------------------------------------------- pause
+rc_is "pause: no file" 1 paused_until 1000
+echo 2000 > "$AAU_PAUSE_FILE"
+rc_is "pause: active" 0 paused_until 1000
+rc_is "pause: over" 1 paused_until 2000
+echo $((1000 + PAUSE_MAX + 1)) > "$AAU_PAUSE_FILE"
+rc_is "pause: too far ahead is ignored" 1 paused_until 1000
+echo 'x[$(id)]' > "$AAU_PAUSE_FILE"
+eq "pause: junk is ignored" "" "$(pause_end)"
+rm -f "$AAU_PAUSE_FILE"
 
 # ---------------------------------------------------------------- pick / count / names_of
 eq "pick 1 3"        "1 3"   "$(pick 5 '1 3' | j)"

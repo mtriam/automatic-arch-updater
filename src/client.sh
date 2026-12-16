@@ -6,6 +6,7 @@ aau --install [30m]  install and start the service: aau-agent.service (you) + aa
                      (every 1h by default; 90s, 30m, 2h, 1d; min 60s; saved to the config).
                      Run it again with a new interval to change it. A package upgrade restarts the agent.
 aau --remove         stop and remove the service (the binary and your config stay)
+                     pause / stop / start: tray menu (a pause lasts at most 7 days and survives reboots)
 aau --agent          what aau-agent.service runs (user): starts aau-run.service (the root part, it runs the AUR check), AUR/Flatpak, notifies
 aau --config         menu: choose what aau answers for every question
 aau --defaults       write the recommended defaults, no menu
@@ -611,7 +612,9 @@ aau_doctor() {
       3) dr_warn "$n (stopped, needs you: run aau)" ;;
       *) dr_bad "$n (failed: aau --log -s)" ;;
     esac
-    if [ -f "$AGENT_UNIT" ]; then
+    if paused_until "$now"; then
+      dr_warn "automatic updates are paused until $(date -d "@$PAUSE_UNTIL" '+%F %T') (resume: tray menu)"
+    elif [ -f "$AGENT_UNIT" ]; then
       conf_every 1h; secs=$(parse_interval "$CONF_EVERY")
       if [ $((ep + secs)) -gt "$now" ]; then dr_ok "next round about $(date -d "@$((ep + secs))" '+%F %T') (every $CONF_EVERY)"
       else dr_warn "the next round was due $(dr_ago $((now - ep - secs))) ago (every $CONF_EVERY)"; fi
@@ -622,7 +625,10 @@ aau_doctor() {
   lim=${NT_STALE_SECONDS:-259200}
   if [ -r "$USER_STATE/last-ok" ] && read -r ok_ep < "$USER_STATE/last-ok" && [[ $ok_ep =~ ^[0-9]+$ ]]; then
     n="last successful round $(dr_ago $((now - ok_ep))) ago"
-    if [ "$lim" -gt 0 ] && [ $((now - ok_ep)) -ge "$lim" ]; then dr_bad "$n (limit ${NT_STALE:-3d})"; else dr_ok "$n"; fi
+    local since=$ok_ep pe
+    pe=$(pause_end)
+    if [ -n "$pe" ] && [ "$pe" -gt "$since" ]; then since=$pe; fi
+    if [ "$lim" -gt 0 ] && [ $((now - since)) -ge "$lim" ]; then dr_bad "$n (limit ${NT_STALE:-3d})"; else dr_ok "$n"; fi
   fi
   cut=$(date -d '7 days ago' '+%F %T')
   n=$(read_state_file ab-refused.log | awk -F'\t' -v c="$cut" '$1 >= c' | wc -l)
@@ -956,7 +962,7 @@ agent_cycle() {
 # what aau-agent.service runs: wall-clock ticks (a resume from sleep is noticed within 30 s).
 # The interval is re-read from /etc/aau/aau.conf on every tick; --every / AAU_AUTO_INTERVAL is the fallback.
 agent_loop() {
-  local base=${EVERY:-${AAU_AUTO_INTERVAL:-1h}} cur="" new secs=3600 last=0 retry=0 prev now rc warned_bad=""
+  local base=${EVERY:-${AAU_AUTO_INTERVAL:-1h}} cur="" new secs=3600 last=0 retry=0 prev now rc warned_bad="" paused=""
   valid_interval "$base" || { echo "aau: bad interval '$base' (use e.g. 90s, 30m, 2h, 1d; at least 60s)" >&2; return 1; }
   trap 'exit 0' INT TERM
   echo "aau --agent: aau-run.service (with the AUR check) -> AUR/Flatpak -> notification; interval from $CONF (fallback $base)"
@@ -976,7 +982,16 @@ agent_loop() {
       printf '%s aau --agent: wake-up from sleep detected, giving the network a moment\n' "$(date '+%F %T')"
       sleep 15; now=$(date +%s)
     fi
-    if [ "$now" -ge $((last + secs)) ] && [ "$now" -ge "$retry" ]; then
+    if paused_until "$now"; then
+      if [ "$PAUSE_UNTIL" != "$paused" ]; then
+        paused=$PAUSE_UNTIL
+        printf '%s aau --agent: paused until %s\n' "$(date '+%F %T')" "$(date -d "@$paused" '+%F %T')"
+      fi
+    elif [ -n "$paused" ]; then
+      paused=""; last=0; retry=0
+      printf '%s aau --agent: pause ended\n' "$(date '+%F %T')"
+    fi
+    if [ -z "$paused" ] && [ "$now" -ge $((last + secs)) ] && [ "$now" -ge "$retry" ]; then
       if wait_net 180; then
         ( agent_cycle ); rc=$?
         last=$(date +%s)

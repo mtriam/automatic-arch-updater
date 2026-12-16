@@ -45,6 +45,10 @@ class TerminalCommandTests(unittest.TestCase):
         )
         self.assertEqual(TERMINAL["COMMANDS"]["config"], ["aau-config"])
 
+    def test_start_and_stop_run_in_a_terminal(self):
+        self.assertIn("aau --install", TERMINAL["COMMANDS"]["start"][2])
+        self.assertIn("disable --now aau-agent.service", TERMINAL["COMMANDS"]["stop"][2])
+
     def test_only_known_actions_are_allowed(self):
         with self.assertRaisesRegex(ValueError, "config, logs, notifications, update"):
             TERMINAL["build_command"]("shell", which=lambda name: "/usr/bin/" + name)
