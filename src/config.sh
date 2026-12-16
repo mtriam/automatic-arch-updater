@@ -28,12 +28,13 @@ fit() {
 
 # pill_v VALUE [dim] -> PV (no subshell: the menu draws many of these per frame)
 pill_v() {
-  local c=''
+  local c='' label=$1
   case "$1" in
-    yes|go|on|deny-first|allow-first) c=$GRN ;; no) c=$RED ;; ask|stop|warn|alert) c=$YEL ;; hold|yy|yh|smart|notify) c=$CYN ;; skip|all) c=$BLU ;;
+    deny-first|allow-first) c=$GRN; label=${1%-first} ;;
+    yes|go|on) c=$GRN ;; no) c=$RED ;; ask|stop|warn|alert) c=$YEL ;; hold|yy|yh|smart|notify) c=$CYN ;; skip|all) c=$BLU ;;
   esac
-  if [ "${2:-0}" = 1 ]; then printf -v PV '%s‹ %-6s ›%s' "$DIM" "$1" "$R"; return 0; fi
-  printf -v PV '%s‹ %-6s ›%s' "$c$B" "$1" "$R"
+  if [ "${2:-0}" = 1 ]; then printf -v PV '%s‹ %-6s ›%s' "$DIM" "$label" "$R"; return 0; fi
+  printf -v PV '%s‹ %-6s ›%s' "$c$B" "$label" "$R"
 }
 
 # ====================================================================== tabs
@@ -655,7 +656,7 @@ pane_lines() { # idx cols
     fi
     PANE+=("  Applies whenever hm reports this outcome (original hm: no per-repository check)")
   elif [ "${K[i]}" = au.restart-order ]; then
-    PANE+=("  ${B}deny-first${R} protected list wins   ${B}allow-first${R} allowed list wins")
+    PANE+=("  ${B}deny${R} Deny wins   ${B}allow${R} Allow wins (when both match)")
     PANE+=("")
   elif [ "${T[i]}" = opt ]; then
     PANE+=("  ${GRN}${B}yes${R} on   ${RED}${B}no${R} off   (an option of aau, not a question)")
