@@ -336,6 +336,25 @@ with patch.object(m, "parse_pacman", return_value=([tx_i], None)), patch.object(
     eq("completed rollback check updates the transaction", True, data.apply_rollback())
     eq("rollback mark remains available", (True, []), tx_i.rb)
 
+# Auto-refresh keeps the established color until the next verdict replaces it.
+fresh_tx = m.Tx(tx_i.ts, tx_i.cmd)
+fresh_tx.pk, fresh_tx.done, fresh_tx.rbn, fresh_tx.log_ts = tx_i.pk, True, 2, tx_i.log_ts
+released.clear()
+
+def changed_rollback(_):
+    released.wait(3)
+    return {fresh_tx: {("installed", "x", "1-1", ""): (1, "2-1", "")}}
+
+with patch.object(m, "parse_pacman", return_value=([fresh_tx], None)), patch.object(m, "load_runs", return_value=([], [])), \
+     patch.object(m, "rollback_package_states", side_effect=changed_rollback):
+    fresh = m.Data(90, background=True)
+    fresh.retain_rollback_marks(data)
+    eq("pending refresh keeps the previous undo color", ((True, []), "clean"), (fresh_tx.rb, fresh_tx.rbk))
+    released.set()
+    eq("refreshed rollback check finishes", True, fresh.rollback_ready.wait(3))
+    fresh.apply_rollback()
+    eq("changed package state replaces the old mark", (False, ""), (fresh_tx.rb[0], fresh_tx.rbk))
+
 with patch.object(m.curses, "curs_set"), patch.object(m, "init_styles"), \
      patch.object(m, "notifications_view", return_value=True), patch.object(m, "Data") as load_history:
     m.ui(Mock(), 1, mouse=False, start_notifications=True)

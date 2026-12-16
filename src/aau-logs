@@ -601,12 +601,24 @@ class Data:
         finally:
             self.rollback_ready.set()
 
+    def retain_rollback_marks(self, previous):
+        """Keep the last rendered verdict on unchanged, unambiguous transactions."""
+        prior = {tx.log_ts: tx for tx in previous.rollback_txs
+                 if tx.rbn and tx.rb is not None and previous.rollback_timestamps[tx.log_ts] == 1}
+        for tx in self.rollback_txs:
+            if not tx.rbn or self.rollback_timestamps[tx.log_ts] != 1:
+                continue
+            old = prior.get(tx.log_ts)
+            if old is not None and old.pk == tx.pk:
+                tx.rb, tx.rbk, tx.rbwhy = old.rb, old.rbk, old.rbwhy
+
     def apply_rollback(self):
         if self.rollback_applied or not self.rollback_ready.is_set():
             return False
         for tx in self.rollback_txs:
             if not tx.rbn or not any(rollback_package_entries(tx)):
                 continue
+            tx.rbk, tx.rbwhy = "", []
             if self.rollback_timestamps[tx.log_ts] > 1:
                 tx.rb = False, ["more than one transaction started at this timestamp"]
             elif self.rollback_states is None:
@@ -1178,11 +1190,14 @@ def ui(stdscr, filt, mouse=True, start_notifications=False):
                 st["sel"] = n
                 return
 
-    def reload():
+    def reload(retain_marks=True):
         nonlocal data
         v_ = view()
         keep = ident(v_[st["sel"]]) if 0 <= st["sel"] < len(v_) else None
+        previous = data
         data = Data(DAYS, background=True)
+        if retain_marks:
+            data.retain_rollback_marks(previous)
         st["gen"] += 1
         reselect(keep)
 
@@ -1380,7 +1395,7 @@ def ui(stdscr, filt, mouse=True, start_notifications=False):
                 msg = "cannot be undone: " + ", ".join(tx_.rb[1][:3])
             else:
                 run_rollback(stdscr, tx_.log_ts)
-                reload()
+                reload(retain_marks=False)
                 msg = "back from aau --rollback"
         elif k == ord("r"):
             reload()
