@@ -523,7 +523,7 @@ aau_doctor() {
   else
     load_config; notify_apply_config; cok=1
     dr_ok "readable (file version $CONF_VERSION, this aau writes version $CONFIG_VERSION)"
-    dr_ok "service notifications: $NT_ENABLED, level $NT_LEVEL, stale alert ${NT_STALE_HOURS}h, repeat ${NT_REPEAT_SECONDS}s"
+    dr_ok "service notifications: $NT_ENABLED, level $NT_LEVEL, stale alert ${NT_STALE}, repeat ${NT_REPEAT_SECONDS}s"
     if [ "$CONF_VERSION" -lt "$CONFIG_VERSION" ]; then dr_warn "written by an older aau: open aau --config and save (w) to bring it up to date"; fi
     if [ "${#CONF_NEW[@]}" -gt 0 ]; then
       t=""
@@ -619,10 +619,10 @@ aau_doctor() {
   else
     dr_warn "no service run recorded yet ($SVC_STATE/last-run)"
   fi
-  lim=${NT_STALE_HOURS:-${AAU_STALE_HOURS:-72}}
+  lim=${NT_STALE_SECONDS:-259200}
   if [ -r "$USER_STATE/last-ok" ] && read -r ok_ep < "$USER_STATE/last-ok" && [[ $ok_ep =~ ^[0-9]+$ ]]; then
     n="last successful round $(dr_ago $((now - ok_ep))) ago"
-    if [[ $lim =~ ^[0-9]+$ ]] && [ "$lim" -gt 0 ] && [ $((now - ok_ep)) -ge $((lim * 3600)) ]; then dr_bad "$n (limit ${lim} h)"; else dr_ok "$n"; fi
+    if [ "$lim" -gt 0 ] && [ $((now - ok_ep)) -ge "$lim" ]; then dr_bad "$n (limit ${NT_STALE:-3d})"; else dr_ok "$n"; fi
   fi
   cut=$(date -d '7 days ago' '+%F %T')
   n=$(read_state_file ab-refused.log | awk -F'\t' -v c="$cut" '$1 >= c' | wc -l)

@@ -81,13 +81,13 @@ service_failure_notify
 service_failure_notify
 eq "service failure alert is deduplicated" 1 "$(wc -l < "$TMPD/notify-sent")"
 
-NT_STALE_HOURS=0
+NT_STALE_SECONDS=0
 stale_watch 0
 [[ $(cat "$STATE_DIR/last-ok") =~ ^[0-9]+$ ]] && ok || bad "stale disabled still records last success" timestamp missing
 
 # Malformed notification timestamps are ignored instead of entering shell arithmetic.
 printf 'not-a-timestamp\n' > "$STATE_DIR/stale.notified"
-NT_STALE_HOURS=1
+NT_STALE_SECONDS=3600
 printf '%s\n' "$(( $(date +%s) - 7200 ))" > "$STATE_DIR/last-ok"
 stale_watch 3
 eq "malformed stale alert timestamp is safely replaced" 2 "$(wc -l < "$TMPD/notify-sent")"

@@ -191,7 +191,7 @@ nt.warnmax|notify|b|4|text|aau|aau setting|Warnings to show|Maximum number of wa
 nt.needs|notify|b|yes|opt|aau|aau setting|Needs-you alerts|Notify when the service stops and needs a manual answer. Turning this off can hide a stopped update.
 nt.failed|notify|b|yes|opt|aau|aau setting|Failure alerts|Notify when an update fails or aau-run.service leaves no result. Turning this off can hide a broken service.
 nt.refused|notify|b|yes|opt|aau|aau setting|AUR build refusal alerts|Send the separate critical alert when an AUR auto-build refuses a package. Turning this off hides a security refusal.
-nt.stale|notify|b|72|text|aau|aau setting|Stale service alert (hours)|Alert after this many hours without a successful service run. 0 disables the alert; the last-success time is still recorded.
+nt.stale|notify|b|3d|text|aau|aau setting|Stale service alert|Alert after this long without a successful service run: 1h, 1d, 3d and so on, the same scale as Repeat identical notices (at least 60s). 0 disables the alert; the last-success time is still recorded.
 nt.buttons|notify|b|yes|opt|aau|aau setting|Notification buttons|Show action buttons on service reports when the desktop supports them. Does not remove the buttons from the safety-critical automatic-reboot prompt.
 nt.icons|notify|b|yes|opt|aau|aau setting|Notification icons|Show icons in service reports and alerts.
 nt.pacwarn|notify|b|yes|opt|aau|aau setting|Other pacman warnings|Pacman's own plain "warning:" lines (not the ==> WARNING: lines of hooks) are reported like other warnings: summary, history, warnings.log, notification and exit code 2. They never stop the service. Lines about .pacnew / .pacsave files are left out: those are reported as waiting items. no = only ==> WARNING:, ==> ERROR: and error: lines count, as before. Applies to manual runs and the service.
@@ -473,7 +473,11 @@ load_config() {
         ab.cooldown) [[ $v =~ ^[0-9]{1,3}$ ]] && V[i]=$v ;;
         au.keepn)    [[ $v =~ ^[1-9][0-9]?$ ]] && V[i]=$v ;;
         nt.warnmax)  [[ $v =~ ^([1-9]|1[0-9]|20)$ ]] && V[i]=$v ;;
-        nt.stale)    [[ $v =~ ^(0|[1-9][0-9]{0,4})$ ]] && V[i]=$v ;;
+        nt.stale)    # a plain number is from an older config: hours
+                     if [[ $v =~ ^[1-9][0-9]{0,4}$ ]]; then
+                       if [ $((v % 24)) = 0 ]; then v=$((v / 24))d; else v=${v}h; fi
+                     fi
+                     valid_stale "$v" && V[i]=$v ;;
         nt.repeat)   valid_interval "$v" && V[i]=$v ;;
         au.keep)     [ -n "$v" ] && V[i]=$v ;;   # this list cannot be empty (the menu refuses it too)
         *)           V[i]=$v ;;
@@ -585,6 +589,9 @@ parse_interval() {
     d) echo $((10#$n * 86400)) ;;
   esac
 }
+
+# stale alert: 0 (off) or an interval with a unit
+valid_stale() { [ "$1" = 0 ] || { [[ $1 == *[smhd] ]] && valid_interval "$1"; }; }
 
 # valid interval: 90s / 30m / 2h / 1d, at least 60 seconds
 valid_interval() {

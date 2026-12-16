@@ -855,11 +855,13 @@ REPEAT_STEPS=(1m 5m 10m 15m 30m 1h 2h 3h 4h 6h 8h 12h 1d 2d 3d 4d 5d 6d 7d 14d 3
 
 # step_value KEY VALUE +1|-1 -> SV (no wrap-around)
 step_value() {
-  local k=$1 v=$2 d=$3 min=0 max=0 s=1 ref cur x sec
+  local k=$1 v=$2 d=$3 min=0 max=0 s=1 cur x sec
   SV=$v
-  if [ "$k" = nt.repeat ]; then
+  if [ "$k" = nt.repeat ] || [ "$k" = nt.stale ]; then
+    local -a steps=("${REPEAT_STEPS[@]}")
+    [ "$k" != nt.stale ] || steps=(0 "${steps[@]}")
     cur=$(parse_interval "$v") || return 0
-    for x in "${REPEAT_STEPS[@]}"; do
+    for x in "${steps[@]}"; do
       sec=$(parse_interval "$x")
       if [ "$d" -gt 0 ]; then
         if [ "$sec" -gt "$cur" ]; then SV=$x; break; fi
@@ -871,18 +873,9 @@ step_value() {
     au.keepn)    min=1; max=99 ;;
     nt.warnmax)  min=1; max=20 ;;
     ab.cooldown) max=999 ;;
-    nt.stale)    max=99999 ;;
     *) return 0 ;;
   esac
   v=$((10#$v))
-  if [ "$k" = nt.stale ]; then
-    # the step grows with the value: 1 up to 12 h, 2 up to 48 h, 12 up to 168 h, then 24
-    ref=$v; [ "$d" -gt 0 ] || ref=$((v - 1))
-    if   [ "$ref" -lt 12 ];  then s=1
-    elif [ "$ref" -lt 48 ];  then s=2
-    elif [ "$ref" -lt 168 ]; then s=12
-    else s=24; fi
-  fi
   if [ "$d" -gt 0 ]; then v=$(((v / s + 1) * s)); else v=$((((v - 1) / s) * s)); fi
   [ "$v" -ge "$min" ] || v=$min
   [ "$v" -le "$max" ] || v=$max
@@ -1033,7 +1026,7 @@ text_check() {
     ab.cooldown) [[ $v =~ ^[0-9]{1,3}$ ]] || TERR="invalid: number of days (0-999)" ;;
     au.keepn)    [[ $v =~ ^[1-9][0-9]?$ ]] || TERR="invalid: number of versions (1-99)" ;;
     nt.warnmax)  [[ $v =~ ^([1-9]|1[0-9]|20)$ ]] || TERR="invalid: warning lines (1-20)" ;;
-    nt.stale)    [[ $v =~ ^(0|[1-9][0-9]{0,4})$ ]] || TERR="invalid: hours (0-99999, 0 = off)" ;;
+    nt.stale)    valid_stale "$v" || TERR="invalid: e.g. 12h, 3d (min 60s, 0 = off)" ;;
     nt.repeat)   valid_interval "$v" || TERR="invalid: e.g. 1h, 6h, 1d (min 60s)" ;;
     au.keep)     [ -n "$v" ] || TERR="the list cannot be empty (r = built-in)" ;;
   esac
@@ -1113,7 +1106,7 @@ tui_edit_text() {
     ab.cooldown) hint='Days to wait after the newest AUR commit (0-999).' ;;
     au.keepn)    hint='Versions of every installed package kept in the cache (1-99).' ;;
     nt.warnmax)  hint='Maximum warning lines in a notification (1-20).' ;;
-    nt.stale)    hint='Hours without a successful service run before warning (0 = never).' ;;
+    nt.stale)    hint='Time without a successful service run before warning: e.g. 12h, 3d (0 = never).' ;;
     nt.repeat)   hint='Repeat interval: e.g. 1h, 6h, 1d (at least 60s).' ;;
     au.keep)     hint='Services that smart restart never touches: delete names to allow restarting them, add your own (foo-* or bar.service).' ;;
     *)           hint='Names separated by spaces, globs allowed (foo-git lib32-*). Empty = none.' ;;
@@ -1827,7 +1820,7 @@ cli_valid() { # idx service(0|1) value
     ab.cooldown) [[ $v =~ ^[0-9]{1,3}$ ]]; return ;;
     au.keepn)    [[ $v =~ ^[1-9][0-9]?$ ]]; return ;;
     nt.warnmax)  [[ $v =~ ^([1-9]|1[0-9]|20)$ ]]; return ;;
-    nt.stale)    [[ $v =~ ^(0|[1-9][0-9]{0,4})$ ]]; return ;;
+    nt.stale)    valid_stale "$v"; return ;;
     nt.repeat)   valid_interval "$v"; return ;;
     au.keep)     [ -n "$v" ] && [ "$(clean_list "$v")" = "$v" ]; return ;;
   esac

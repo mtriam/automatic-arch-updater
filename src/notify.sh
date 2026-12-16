@@ -34,8 +34,10 @@ notify_apply_config() {
 
   NT_WARNMAX=$(notify_value nt.warnmax AAU_NOTIFY_WARNMAX AAU_NOTIFY_WARN_MAX); NT_WARNMAX=${NT_WARNMAX:-4}
   [[ $NT_WARNMAX =~ ^([1-9]|1[0-9]|20)$ ]] || NT_WARNMAX=4
-  NT_STALE_HOURS=$(notify_value nt.stale AAU_NOTIFY_STALE_HOURS AAU_STALE_HOURS); NT_STALE_HOURS=${NT_STALE_HOURS:-72}
-  [[ $NT_STALE_HOURS =~ ^(0|[1-9][0-9]{0,4})$ ]] || NT_STALE_HOURS=72
+  v=$(notify_value nt.stale AAU_NOTIFY_STALE_HOURS AAU_STALE_HOURS); v=${v:-3d}
+  [[ $v =~ ^[1-9][0-9]{0,4}$ ]] && v=${v}h   # the legacy variables are in hours
+  valid_stale "$v" || v=3d
+  NT_STALE=$v; NT_STALE_SECONDS=$(parse_interval "$v")
 
   v=$(notify_value nt.repeat AAU_NOTIFY_REPEAT)
   v=${v:-1d}
@@ -224,8 +226,8 @@ notify_wait_action() {
 
 notify_test() {
   notify_load_config || return 1
-  printf 'Service notifications: %s; level %s; routine successes %s; buttons %s; icons %s; repeat %ss; stale alert %sh\n' \
-    "$NT_ENABLED" "$NT_LEVEL" "$NT_SUCCESS" "$NT_BUTTONS" "$NT_ICONS" "$NT_REPEAT_SECONDS" "$NT_STALE_HOURS"
+  printf 'Service notifications: %s; level %s; routine successes %s; buttons %s; icons %s; repeat %ss; stale alert %s\n' \
+    "$NT_ENABLED" "$NT_LEVEL" "$NT_SUCCESS" "$NT_BUTTONS" "$NT_ICONS" "$NT_REPEAT_SECONDS" "$NT_STALE"
   local -a nargs=(-u normal -a aau) aa=(-A "logs=Show logs" -A "update=Run update")
   notify_icon_args dialog-information; nargs+=("${NOTIFY_ICON_ARGS[@]}")
   if ! notify_has_actions; then
@@ -427,7 +429,7 @@ service_failure_notify() {
 }
 
 stale_watch() {
-  local ok="$STATE_DIR/last-ok" nf="$STATE_DIR/stale.notified" last="" notified="" now lim=${NT_STALE_HOURS:-72} hours
+  local ok="$STATE_DIR/last-ok" nf="$STATE_DIR/stale.notified" last="" notified="" now lim=${NT_STALE_SECONDS:-259200} age
   now=$(date +%s)
   case "$1" in
     0|2) printf '%s\n' "$now" > "$ok"; rm -f "$nf"; return 0 ;;
@@ -435,25 +437,26 @@ stale_watch() {
   [[ $lim =~ ^[0-9]+$ ]] && [ "$lim" -gt 0 ] || return 0
   [ -f "$ok" ] || { printf '%s\n' "$now" > "$ok"; return 0; }
   read -r last < "$ok"; [[ $last =~ ^[0-9]+$ ]] || return 0
-  [ $((now - last)) -ge $((lim * 3600)) ] || return 0
-  hours=$(( (now - last) / 3600 ))
+  [ $((now - last)) -ge "$lim" ] || return 0
+  age=$((now - last))
+  if [ "$age" -lt 7200 ]; then age="$((age / 60)) min"; else age="$((age / 3600)) h"; fi
   if ! notify_class_visible stale; then
-    printf '%s aau --agent: no successful update round for %s h\n' "$(date '+%F %T')" "$hours"
-    notify_log critical "aau: no successful update for ${hours} h" \
+    printf '%s aau --agent: no successful update round for %s\n' "$(date '+%F %T')" "$age"
+    notify_log critical "aau: no successful update for ${age}" \
       "Last successful round: $(date -d "@$last" '+%F %T'). See: aau --history, aau --warnings" filtered
     return 0
   fi
   [ -r "$nf" ] && read -r notified < "$nf"
   [[ $notified =~ ^[0-9]+$ ]] || notified=0
   [ $((now - notified)) -ge "${NT_REPEAT_SECONDS:-86400}" ] || return 0
-  printf '%s aau --agent: no successful update round for %s h\n' "$(date '+%F %T')" "$hours"
+  printf '%s aau --agent: no successful update round for %s\n' "$(date '+%F %T')" "$age"
   notify_icon_args dialog-warning
-  if notify_send -u critical -a aau "${NOTIFY_ICON_ARGS[@]}" -- "aau: no successful update for ${hours} h" \
+  if notify_send -u critical -a aau "${NOTIFY_ICON_ARGS[@]}" -- "aau: no successful update for ${age}" \
     "Last successful round: $(date -d "@$last" '+%F %T'). See: aau --history, aau --warnings"; then
-    notify_log critical "aau: no successful update for ${hours} h" "Last successful round: $(date -d "@$last" '+%F %T'). See: aau --history, aau --warnings" sent
+    notify_log critical "aau: no successful update for ${age}" "Last successful round: $(date -d "@$last" '+%F %T'). See: aau --history, aau --warnings" sent
     printf '%s\n' "$now" > "$nf"
   else
-    notify_log critical "aau: no successful update for ${hours} h" "Last successful round: $(date -d "@$last" '+%F %T'). See: aau --history, aau --warnings" undelivered
+    notify_log critical "aau: no successful update for ${age}" "Last successful round: $(date -d "@$last" '+%F %T'). See: aau --history, aau --warnings" undelivered
   fi
   return 0
 }

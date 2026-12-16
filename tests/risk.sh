@@ -220,6 +220,7 @@ eq "text_check: versions 0" "bad" "$(tc au.keepn 0)"
 eq "text_check: versions 99" "" "$(tc au.keepn 99)"
 eq "text_check: warning lines 21" "bad" "$(tc nt.warnmax 21)"
 eq "text_check: stale 0 (off)" "" "$(tc nt.stale 0)"
+eq "text_check: stale without a unit" "bad" "$(tc nt.stale 72)"
 eq "text_check: repeat 5s" "bad" "$(tc nt.repeat 5s)"
 eq "text_check: protected services cannot be empty" "bad" "$(tc au.keep "")"
 eq "text_check: an ignore list can be empty" "" "$(tc ck.ignore "")"
@@ -240,8 +241,8 @@ reset_catalog; set_flags; TABID=general
 sv() { step_value "$1" "$2" "$3"; printf '%s' "$SV"; }
 eq "step: warnings +1 / max" "5 20" "$(sv nt.warnmax 4 1) $(sv nt.warnmax 20 1)"
 eq "step: versions min" "1" "$(sv au.keepn 1 -1)"
-eq "step: stale up" "1 14 14 60 60 84 192" "$(for v in 0 12 13 48 50 72 168; do sv nt.stale "$v" 1; echo; done | j)"
-eq "step: stale down" "0 11 12 46 60 168" "$(for v in 0 12 14 48 72 192; do sv nt.stale "$v" -1; echo; done | j)"
+eq "step: stale up" "1m 2h 4d 30d" "$(for v in 0 1h 3d 30d; do sv nt.stale "$v" 1; echo; done | j)"
+eq "step: stale down" "0 0 12h" "$(for v in 0 1m 1d; do sv nt.stale "$v" -1; echo; done | j)"
 eq "step: repeat" "2d 12h 30d 1m" "$(sv nt.repeat 1d 1) $(sv nt.repeat 1d -1) $(sv nt.repeat 30d 1) $(sv nt.repeat 1m -1)"
 eq "step: repeat from a custom value" "2h 1h" "$(sv nt.repeat 90m 1) $(sv nt.repeat 90m -1)"
 

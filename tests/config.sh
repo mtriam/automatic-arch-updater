@@ -48,7 +48,10 @@ eq "config: an invalid number of versions -> default" "3|" "$(getv au.keepn)"
 printf '0\tnt.warnmax\n100000\tnt.stale\n5s\tnt.repeat\n' >> "$CONF"
 reset_catalog; load_config
 eq "config: invalid notification warning limit -> default" "4|" "$(getv nt.warnmax)"
-eq "config: invalid stale limit -> default" "72|" "$(getv nt.stale)"
+eq "config: invalid stale limit -> default" "3d|" "$(getv nt.stale)"
+printf '48\tnt.stale\n' >> "$CONF"
+reset_catalog; load_config
+eq "config: an old stale value in hours is converted" "2d|" "$(getv nt.stale)"
 eq "config: invalid repeat interval -> default" "1d|" "$(getv nt.repeat)"
 
 # an empty value after the tab is a value (it clears a list), not a missing one
