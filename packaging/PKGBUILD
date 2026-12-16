@@ -17,7 +17,7 @@ optdepends=('paru: AUR updates'
             'rebuild-detector: list AUR packages to rebuild')
 install=aau.install
 source=("$pkgname-$pkgver.tar.gz::$url/archive/v$pkgver.tar.gz")
-sha256sums=('SKIP')                 # po wydaniu: updpkgsums
+sha256sums=('SKIP')                 # after a release: updpkgsums
 
 build() {
   cd "$pkgname-$pkgver"
@@ -50,5 +50,5 @@ package() {
     data/aau-tray-logs.desktop data/aau-tray-notifications.desktop -t "$pkgdir/usr/share/aau/desktop"
   install -Dm644 data/icons/aau-config.svg data/icons/aau-logs.svg data/icons/aau-tray-*.svg \
     -t "$pkgdir/usr/share/icons/hicolor/scalable/apps"
-  if [ -f LICENSE ]; then install -Dm644 LICENSE -t "$pkgdir/usr/share/licenses/$pkgname"; fi
+  install -Dm644 LICENSE -t "$pkgdir/usr/share/licenses/$pkgname"
 }

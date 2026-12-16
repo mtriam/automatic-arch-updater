@@ -1209,10 +1209,10 @@ dirty_check() {
   return 0
 }
 
-# returns 0 when saved, 1 when left without saving
+# returns 0 when saved, 1 when left without saving, 2 when there is no terminal
 tui() {
   if ! { [ -t 0 ] && [ -t 1 ]; }; then
-    echo "aau --config needs a terminal" >&2; return 1
+    echo "aau --config needs a terminal" >&2; return 2
   fi
   setup_colors
   CUR=0; TOP=0; DIRTY=0; NMOD=0; CHG=0; MSG=""; RONLY=0; COL=0; RHDR_OK=0; RULEW=0; SKIP=0; WINCHED=0
@@ -1890,7 +1890,7 @@ cli_set() { # key=value[@service form: key@service=value] ...
     pr=; [ "$ri" -ge 0 ] && pr=${V[ri]}
     if [ "$s" = 1 ]; then VS[i]=$v; else V[i]=$v; fi
     MSG=""; sync_accept "$pr"; sync_orphans "$po"
-    echo "set $k${s:+}$([ "$s" = 1 ] && echo @service)=$v"
+    echo "set $k$([ "$s" = 1 ] && echo @service)=$v"
     [ -z "$MSG" ] || echo "  $MSG"
   done
   save_config || { echo "aau-config: could not save $CONF" >&2; return 1; }

@@ -381,8 +381,8 @@ RUNNING_SECS = 1800
 
 
 class Run:
-    running = False      # log wciaz sie pisze (wiersz historii powstaje na KONCU runu)
-    unfinished = False   # log bez wiersza historii, od dawna nietkniety: run zabity?
+    running = False      # the log is still being written (the history line is added at the END of a run)
+    unfinished = False   # a log without a history line, untouched for a long time: was the run killed?
 
 
 def list_dir(d):

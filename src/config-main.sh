@@ -27,6 +27,7 @@ case "${1:-}" in
     load_catalog; collect_extras; load_config
     tui; rc=$?
     [ "$rc" = 0 ] && restart_after_config
+    [ "$rc" != 1 ] || rc=0   # leaving the menu without saving is not an error (2 = no terminal stays one)
     exit $rc ;;
   --defaults)
     load_catalog; collect_extras

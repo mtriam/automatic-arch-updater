@@ -418,7 +418,7 @@ step_orphans() {
   if [ "$q" -ne 0 ]; then cinfo "-> pacman -Rns stopped (code $q)"; return 0; fi
   o=$(pacman -Qdtq 2>/dev/null) || true
   n=$(count "$o")
-  if [ "$n" -gt 0 ]; then st orphans "$n"; else st orphans ""; fi   # st_get bierze ostatnia wartosc
+  if [ "$n" -gt 0 ]; then st orphans "$n"; else st orphans ""; fi   # st_get takes the last value
   return 0
 }
 
@@ -990,7 +990,7 @@ ab_skip() { # name reason
   n=$(ab_clean "$1"); r=$(ab_clean "$2")
   printf '\002-> AUR auto-build: %s NOT installed: %s\n\003' "$n" "$r"
   ab_note "$n: $r"
-  AB_REPORTED=1   # tu znaczy "juz zgloszone": step_autobuild nie dodaje wtedy ogolnej notatki
+  AB_REPORTED=1   # already reported: step_autobuild then adds no general note
 }
 
 # age of a commit counts from the moment root FIRST SAW it, never from its commit date alone (the date is set by
@@ -1055,9 +1055,14 @@ ab_prepare() { # base maintainer pkgname
 }
 
 # a line every minute so the run is not taken for silent during a long build
-ab_beat() { # base: co minute pokazuje ostatnia linie logu budowania (tekst niezaufany: blok raw \002..\003)
-  local lg=$STATE_DIR/ab-$1.log m=0 last
-  while sleep 60 >/dev/null 2>&1 </dev/null; do
+ab_beat() { # base: shows the last line of the build log every minute (untrusted text: raw block \002..\003)
+  local lg=$STATE_DIR/ab-$1.log m=0 last sp=""
+  # the caller ends this loop with kill: take the sleep along, or it lingers for up to a minute
+  trap '[ -z "$sp" ] || kill "$sp" 2>/dev/null; exit 0' TERM
+  while :; do
+    sleep 60 >/dev/null 2>&1 </dev/null &
+    sp=$!
+    wait "$sp" 2>/dev/null || break
     m=$((m + 1))
     cinfo "-> still building $1 (${m} min)"
     last=$(tail -n 1 -- "$lg" 2>/dev/null | LC_ALL=C sed -E 's/\r$//; s/.*\r//; s/\x1b\[[0-9;?]*[A-Za-z]//g' | cut -c1-160 | news_clean)
@@ -1786,7 +1791,7 @@ step_remind() {
   return 0
 }
 
-# przebieg bez aktualizacji: to, co serwis ma robic sam (orphany z "yes" w kolumnie Service), nadal sie dzieje
+# a run with nothing to update: what the service is set to do on its own (orphans = yes in the Service column) still happens
 step_idle() {
   if [ "${AAU_ORPHANS:-}" = yes ]; then step_orphans; fi
   step_remind
