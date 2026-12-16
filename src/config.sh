@@ -30,7 +30,7 @@ fit() {
 pill_v() {
   local c=''
   case "$1" in
-    yes|go|on) c=$GRN ;; no) c=$RED ;; ask|stop|warn|alert) c=$YEL ;; hold|yy|yh|smart|notify) c=$CYN ;; skip|all) c=$BLU ;;
+    yes|go|on|deny-first|allow-first) c=$GRN ;; no) c=$RED ;; ask|stop|warn|alert) c=$YEL ;; hold|yy|yh|smart|notify) c=$CYN ;; skip|all) c=$BLU ;;
   esac
   if [ "${2:-0}" = 1 ]; then printf -v PV '%s‹ %-6s ›%s' "$DIM" "$1" "$R"; return 0; fi
   printf -v PV '%s‹ %-6s ›%s' "$c$B" "$1" "$R"
@@ -60,7 +60,7 @@ declare -A SECKEYS=(
   [manual.mirrors]="hm.partial hm.none hm.api"
   [general.display]="opt.squeeze opt.summary"
   [general.cache]="au.keepn"
-  [general.restart]="au.keep"
+  [general.restart]="au.keep au.allow au.restart-order"
   [general.desktop]="desk.aau desk.config desk.logs desk.tray"
   [service.run]="svc.every aur.enable fp.update"
   [service.update]="au.news pm.install au.services au.reboot"
@@ -479,7 +479,7 @@ item_shown() {
   case "${K[$1]}" in
     nt.enable)       [ "$F_SVC" = yes ] ;;
     nt.*)            [ "$F_SVC" = yes ] && [ "$F_NT" = yes ] ;;
-    au.keep)         [ "$F_SM" = yes ] ;;
+    au.keep|au.allow|au.restart-order) [ "$F_SM" = yes ] ;;
     fp.update|au.flatpak) command -v flatpak >/dev/null 2>&1 ;;
     aur.enable)      [ "$F_AM" = yes ] ;;
     hm.*)            [ "$F_HM" = yes ] ;;
@@ -654,6 +654,9 @@ pane_lines() { # idx cols
       PANE+=("  ${GRN}${B}g${R} go on, note in the log   ${YEL}${B}W${R} go on + warning   ${YEL}${B}a${R} you decide   ${RED}${B}S${R} do not start")
     fi
     PANE+=("  Applies whenever hm reports this outcome (original hm: no per-repository check)")
+  elif [ "${K[i]}" = au.restart-order ]; then
+    PANE+=("  ${B}deny-first${R} protected list wins   ${B}allow-first${R} allowed list wins")
+    PANE+=("")
   elif [ "${T[i]}" = opt ]; then
     PANE+=("  ${GRN}${B}yes${R} on   ${RED}${B}no${R} off   (an option of aau, not a question)")
     PANE+=("")
@@ -672,7 +675,7 @@ pane_lines() { # idx cols
     fi
   elif [ "${T[i]}" = list ]; then
     if on_service "$i"; then PANE+=("  ${YEL}${B}stop${R} the service stops and notifies you   ${BLU}${B}skip${R} the service presses Enter (nothing chosen)"); else PANE+=("  ${YEL}${B}ask${R} you choose   ${BLU}${B}skip${R} aau presses Enter (you choose nothing)"); fi
-    if [ "${K[i]}" = au.services ]; then PANE+=("  ${RED}${B}all${R} restart every service (also display manager, network)   ${CYN}${B}smart${R} (m) only harmless ones"); else PANE+=(""); fi
+    if [ "${K[i]}" = au.services ]; then PANE+=("  ${RED}${B}all${R} restart every service (also display manager, network)   ${CYN}${B}smart${R} (m) uses the lists in General"); else PANE+=(""); fi
   else
     if [ "${K[i]}" = au.update ]; then PANE+=("  ${GRN}${B}yes${R} goes on at once   ${YEL}${B}ask${R} you confirm (manual runs only; the service always goes on)"); elif [ "${K[i]}" = pr.review ]; then PANE+=("  ${RED}${B}no${R} aborts the whole upgrade (paru stops)"); elif [ "${K[i]}" = au.reboot ] && on_service "$i"; then PANE+=("  ${YEL}${B}warn${R} (W) the service only notifies you   ${RED}${B}yes${R} restarts by itself: buttons Restart now / Postpone / Cancel, then 60 s"); elif [ "${K[i]}" = pm.install ] && on_service "$i"; then PANE+=("  ${GRN}${B}yes${R} installs without asking   ${YEL}${B}stop${R} the service stops before the install and notifies you (you answer in aau)"); elif [ "${K[i]}" = au.pacnew ] && on_service "$i"; then PANE+=("  ${YEL}${B}stop${R} the service stops and notifies you (pacdiff needs you)   ${CYN}${B}notify${R} (N) skips them, you are only reminded   ${RED}${B}no${R} skips them silently"); elif [ "${K[i]}" = au.orphans ] && on_service "$i"; then PANE+=("  ${GRN}${B}yes${R} removes them   ${CYN}${B}notify${R} (N) leaves them, you are reminded   ${RED}${B}no${R} leaves them silently"); elif on_service "$i"; then PANE+=("  ${GRN}${B}yes${R} answers yes   ${RED}${B}no${R} answers no   ${YEL}${B}stop${R} the service stops and notifies you (you answer in aau)"); else PANE+=("  ${GRN}${B}yes${R} answers yes   ${RED}${B}no${R} answers no   ${YEL}${B}ask${R} you type the answer"); fi
     if [[ $HOLD_KEYS == *" ${K[i]} "* ]]; then
@@ -1108,7 +1111,8 @@ tui_edit_text() {
     nt.warnmax)  hint='Maximum warning lines in a notification (1-20).' ;;
     nt.stale)    hint='Time without a successful service run before warning: e.g. 12h, 3d (0 = never).' ;;
     nt.repeat)   hint='Repeat interval: e.g. 1h, 6h, 1d (at least 60s).' ;;
-    au.keep)     hint='Services that smart restart never touches: delete names to allow restarting them, add your own (foo-* or bar.service).' ;;
+    au.keep)     hint='Protected services and patterns (foo-* or bar.service).' ;;
+    au.allow)    hint='Allowed services and patterns (foo-* or bar.service). Leave empty for no exceptions.' ;;
     *)           hint='Names separated by spaces, globs allowed (foo-git lib32-*). Empty = none.' ;;
   esac
   EB=${V[i]}; EP=${#EB}

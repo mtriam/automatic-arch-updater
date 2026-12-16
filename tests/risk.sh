@@ -82,7 +82,10 @@ restore_fn as_root
 eq "menu: versions to keep are on exactly one tab" 1 "$(tab_count "$(idx_of au.keepn)")"
 eq "menu: ... and it is General" "general" "$(TABID=general; build_rows; for r in "${ITEMROWS[@]}"; do [ "${RREF[r]}" = "$(idx_of au.keepn)" ] && echo general; done)"
 fresh; setv au.services smart; set_flags
-eq "menu: protected services are on exactly one tab" 1 "$(tab_count "$(idx_of au.keep)")"
+for key in au.keep au.allow au.restart-order; do
+  eq "menu: $key is on exactly one tab" 1 "$(tab_count "$(idx_of "$key")")"
+  eq "menu: $key is in General" "general" "$(TABID=general; build_rows; for r in "${ITEMROWS[@]}"; do [ "${RREF[r]}" = "$(idx_of "$key")" ] && echo general; done)"
+done
 
 # ---- options that follow other options
 fresh; setv au.orphans yes; sync_orphans "ask|"

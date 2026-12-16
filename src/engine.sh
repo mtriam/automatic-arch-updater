@@ -80,6 +80,8 @@ apply_opts() {
       hm.api)      mode_val "$i"; AAU_HM_API=$MV; export AAU_HM_API ;;
       au.services) mode_val "$i"; AAU_SERVICES=$MV; export AAU_SERVICES ;;
       au.keep)     AAU_SERVICES_PROT=${V[i]}; export AAU_SERVICES_PROT ;;
+      au.allow)    AAU_SERVICES_ALLOW=${V[i]}; export AAU_SERVICES_ALLOW ;;
+      au.restart-order) AAU_SERVICES_ORDER=${V[i]}; export AAU_SERVICES_ORDER ;;
       au.keepn)    AAU_CACHE_KEEP=${V[i]}; export AAU_CACHE_KEEP ;;
       au.orphans)  mode_val "$i"; AAU_ORPHANS=$MV; export AAU_ORPHANS ;;
       au.pacnew)   mode_val "$i"; AAU_PACNEW=$MV; export AAU_PACNEW ;;
@@ -342,15 +344,23 @@ step_news() {
   return 0
 }
 
-# services that "smart" never restarts: they end your session, cut the network or kill containers / VMs.
-# Own patterns: AAU_SERVICES_KEEP="foo.service bar-*" (names with or without .service)
-svc_keep() { # 0 = leave this unit alone
-  local p; local -a pats=()
-  read -ra pats <<<"${AAU_SERVICES_PROT:-$SERVICES_KEEP_DEFAULT} ${AAU_SERVICES_KEEP:-}"
-  for p in "${pats[@]}"; do
-    [[ $1 == $p || ${1%.service} == $p ]] && return 0
+# Match unit names with or without the .service suffix, including glob patterns.
+svc_matches() {
+  local unit=$1 pattern
+  local -a patterns=()
+  read -ra patterns <<<"$2"
+  for pattern in "${patterns[@]}"; do
+    [[ $unit == $pattern || ${unit%.service} == $pattern ]] && return 0
   done
   return 1
+}
+
+svc_keep() { # 0 = leave this unit alone
+  if [ "${AAU_SERVICES_ORDER:-deny-first}" = allow-first ] &&
+     svc_matches "$1" "${AAU_SERVICES_ALLOW:-}"; then
+    return 1
+  fi
+  svc_matches "$1" "${AAU_SERVICES_PROT:-$SERVICES_KEEP_DEFAULT} ${AAU_SERVICES_KEEP:-}"
 }
 
 step_services() {
@@ -365,7 +375,7 @@ step_services() {
   if [ "${AAU_SERVICES:-}" = smart ]; then
     for u in "${units[@]}"; do svc_keep "$u" || chosen+=("$u"); done
     if [ "${#chosen[@]}" -eq 0 ]; then
-      cinfo "-> smart restart: nothing harmless to restart, the rest is left alone"
+      cinfo "-> smart restart: all services on old code are protected"
       st stale "${units[*]}"; return 0
     fi
     cinfo "-> smart restart: ${chosen[*]}"
