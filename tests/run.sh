@@ -208,7 +208,14 @@ prune_logs "$LD"; eq "prune_logs: fresh stay, old go" 12 "$(ls "$LD" | wc -l)"
 # ---------------------------------------------------------------- warn_regex (what counts as a warning/error line)
 if grep -qP x <<<x 2>/dev/null; then
   wre=$(warn_regex)
-  wm() { printf '%b\n' "$2" | grep -qP -- "$wre"; local r=$?; eq "warn_regex: $1" "$3" "$r"; }
+  tcl_match() { # label regex sample want (0 = match): the same regex run by Tcl, the engine that expect really uses
+    command -v expect >/dev/null 2>&1 || return 0
+    local r
+    RE=$2 SAMPLE=$3 expect -c 'if {[catch {regexp -- $env(RE) $env(SAMPLE)} m]} { puts stderr "tcl: $m"; exit 2 }; exit [expr {$m ? 0 : 1}]'
+    r=$?
+    eq "$1 (Tcl)" "$4" "$r"
+  }
+  wm() { printf '%b\n' "$2" | grep -qP -- "$wre"; local r=$?; eq "warn_regex: $1" "$3" "$r"; tcl_match "warn_regex: $1" "$wre" "$(printf '%b\n' "$2")" "$3"; }
   wm "warning marker"               '==> WARNING: something'                     0
   wm "error marker"                 '==> ERROR: boom'                            0
   wm "pacman error"                 'error: failed to commit transaction'        0
@@ -218,7 +225,7 @@ if grep -qP x <<<x 2>/dev/null; then
   wm "plain output"                 'upgrading foo...'                           1
   wm "pacman warning is not a hard warning" 'warning: foo is up to date -- reinstalling' 1
   swre=$(soft_warn_regex)
-  sm() { printf '%b\n' "$2" | grep -qP -- "$swre"; local r=$?; eq "soft_warn_regex: $1" "$3" "$r"; }
+  sm() { printf '%b\n' "$2" | grep -qP -- "$swre"; local r=$?; eq "soft_warn_regex: $1" "$3" "$r"; tcl_match "soft_warn_regex: $1" "$swre" "$(printf '%b\n' "$2")" "$3"; }
   sm "pacman warning"               'warning: foo is up to date -- reinstalling' 0
   sm "colored pacman warning"       '\e[1;33mwarning: foo is up to date'         0
   sm "after other lines"            'upgrading foo...\nwarning: bar'             0
@@ -380,6 +387,7 @@ source tests/devel.sh
 source tests/terminal.sh
 source tests/downloads.sh
 source tests/pending.sh
+source tests/tclrules.sh
 
 # ---------------------------------------------------------------- ab_seen (the cooldown counts from the first sighting)
 AB_STATE="$TMPD/state"
