@@ -3,6 +3,9 @@
 # Only what aau-run.service needs: one root run. Everything else lives in /usr/local/bin/aau.
 umask 027
 HIST_UMASK=027
+# common.sh points HOME at the user's home: nothing that runs as root here may read their dotfiles
+# (~/.curlrc, ~/.expect.rc). as_user sets the user's HOME itself.
+export HOME=/root
 export AAU_PART=root
 AUTO=1
 # one aau run at a time (service vs. your manual "aau"): re-exec under flock; -o keeps the lock fd away from the children

@@ -215,9 +215,10 @@ ExecStart=$ROOT_BIN --auto --once
 # exit 2 (warnings) and 3 (stopped, needs you) are reported by aau itself, not as a failed unit
 SuccessExitStatus=2 3 75
 # hardening (check: systemd-analyze security aau-run.service). If a package hook ever breaks,
-# relax with: systemctl edit aau-run.service  ->  [Service] NoNewPrivileges=no / ProtectHome=no
+# relax with: systemctl edit aau-run.service  ->  [Service] NoNewPrivileges=no
+# no ProtectHome: package hooks (systemd-tmpfiles) write to /home, /root and /run/user, and a failed
+# hook stops the run before the next install
 NoNewPrivileges=yes
-ProtectHome=yes
 PrivateTmp=yes
 ProtectHostname=yes
 ProtectKernelLogs=yes

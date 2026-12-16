@@ -317,6 +317,10 @@ for b in aau aau-root aau-config; do
   if grep -qE '^AAU_VERSION="[^@"]+"' "build/$b"; then ok; else bad "build/$b has AAU_VERSION" 'AAU_VERSION="..."' "missing or @VERSION@ (run ./deploy.sh)"; fi
 done
 
+# ---------------------------------------------------------------- root service environment
+if grep -q '^ProtectHome=' src/client.sh; then bad "aau-run.service must not set ProtectHome" "absent" "present"; else ok; fi
+if grep -qx 'export HOME=/root' src/root-main.sh; then ok; else bad "aau-root sets HOME=/root" "present" "missing"; fi
+
 # ---------------------------------------------------------------- consistency
 while IFS= read -r p; do
   [ -n "$p" ] || continue
