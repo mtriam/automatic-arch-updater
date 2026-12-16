@@ -223,6 +223,48 @@ class TrayStateTests(unittest.TestCase):
         self.assertEqual(format_last_run((3, epoch)), "Last: needs you · " + when)
         self.assertEqual(format_last_run((75, epoch)), "Last: exit 75 · " + when)
 
+    def test_start_and_stop_use_a_graphical_polkit_prompt(self):
+        build = TRAY["privileged_command"]
+        which = lambda name: "/usr/bin/pkexec" if name == "pkexec" else None
+        stop = ["/usr/bin/pkexec", "/usr/bin/systemctl", "disable", "--now", "aau-agent.service"]
+        start = ["/usr/bin/pkexec", "/usr/bin/systemctl", "enable", "--now", "aau-agent.service"]
+        self.assertEqual(build("stop", True, "ann", which), stop)
+        self.assertEqual(build("start", True, "ann", which), start)
+        self.assertEqual(build("start", None, "ann", which), start)
+        self.assertEqual(
+            build("start", False, "ann", which),
+            ["/usr/bin/pkexec", "/usr/bin/env", "AAU_AUR_USER=ann", "/usr/bin/aau", "--install"],
+        )
+        self.assertIsNone(build("stop", True, "ann", lambda _name: None))
+        with self.assertRaises(ValueError):
+            build("update", True, "ann", which)
+
+    def test_terminal_is_only_a_fallback_for_a_missing_authentication_agent(self):
+        fallback = TRAY["needs_terminal_fallback"]
+        self.assertTrue(
+            fallback(127, "Error executing command as another user: No authentication agent found.")
+        )
+        self.assertFalse(fallback(127, "Error executing command as another user: Not authorized"))
+        self.assertFalse(fallback(126, "No authentication agent found"))
+        self.assertFalse(fallback(1, "Failed to disable unit"))
+        self.assertEqual(TRAY["tail_text"]("a\n  b  c"), "a b c")
+        self.assertEqual(len(TRAY["tail_text"]("x" * 900)), 501)
+
+    def test_menu_icons_have_a_name_that_exists(self):
+        icons = Path(__file__).resolve().parents[1] / "data" / "icons"
+
+        def usable(names):
+            return any(not name.startswith("aau-") or (icons / (name + ".svg")).exists() for name in names)
+
+        self.assertEqual(
+            set(TRAY["ACTION_ICONS"]), {desktop for _label, desktop in TRAY["TRAY_ACTIONS"]}
+        )
+        self.assertEqual(set(TRAY["CONTROL_ICONS"]), {"start", "resume", "pause", "stop"})
+        for names in list(TRAY["ACTION_ICONS"].values()) + list(TRAY["CONTROL_ICONS"].values()):
+            self.assertTrue(usable(names), names)
+        for last_run in (None, (None, None), (0, 1), (1, 1), (2, 1), (3, 1), (75, 1)):
+            self.assertTrue(usable(TRAY["last_run_icon"](last_run)), last_run)
+
 
 if __name__ == "__main__":
     unittest.main()

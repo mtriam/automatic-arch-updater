@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """AAU status tray applet."""
 
+import getpass
 import logging
 import os
 import shlex
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from dataclasses import dataclass
 from datetime import datetime
@@ -49,6 +52,22 @@ TRAY_ACTIONS = (
     ("Config", "aau-tray-config.desktop"),
     ("Update now", "aau-update.desktop"),
 )
+SYSTEMCTL = "/usr/bin/systemctl"
+ENV_BIN = "/usr/bin/env"
+AAU_BIN = "/usr/bin/aau"
+ICON_DIR = Path("/usr/share/icons/hicolor/scalable/apps")
+CONTROL_ICONS = {
+    "start": ("aau-tray-enabled",),
+    "resume": ("aau-tray-enabled",),
+    "pause": ("aau-tray-paused", "media-playback-pause"),
+    "stop": ("aau-tray-disabled", "media-playback-stop"),
+}
+ACTION_ICONS = {
+    "aau-tray-logs.desktop": ("aau-logs",),
+    "aau-tray-notifications.desktop": ("preferences-system-notifications", "aau-logs"),
+    "aau-tray-config.desktop": ("aau-config",),
+    "aau-update.desktop": ("aau-tray-running",),
+}
 _LAST_UPDATE_CACHE: Dict[
     str, Tuple[Tuple[int, int, int], Optional[Tuple[int, Tuple[Tuple[str, str], ...]]]]
 ] = {}
@@ -443,30 +462,62 @@ def menu_controls(snapshot: Snapshot) -> Tuple[str, ...]:
     return ("pause", "stop")
 
 
+def privileged_command(action, installed, user, which=shutil.which):
+    """Build the pkexec command for service control, or return None if pkexec is absent."""
+    pkexec = which("pkexec")
+    if pkexec is None:
+        return None
+    if action == "stop":
+        return [pkexec, SYSTEMCTL, "disable", "--now", AGENT_UNIT]
+    if action == "start":
+        if installed is False:
+            return [pkexec, ENV_BIN, "AAU_AUR_USER=" + user, AAU_BIN, "--install"]
+        return [pkexec, SYSTEMCTL, "enable", "--now", AGENT_UNIT]
+    raise ValueError("action must be start or stop")
+
+
+def needs_terminal_fallback(code: int, output: str) -> bool:
+    """Use a terminal only if pkexec could not find a graphical authentication agent."""
+    text = output.lower()
+    return code == 127 and ("authentication agent" in text or "error getting authority" in text)
+
+
+def tail_text(output: str, limit: int = 500) -> str:
+    text = " ".join(output.split())
+    return text if len(text) <= limit else "…" + text[-limit:]
+
+
+def last_run_icon(last_run) -> Tuple[str, ...]:
+    result = last_run[0] if last_run else None
+    if result is None:
+        return ("aau-tray-unknown",)
+    if result == 0:
+        return ("aau-tray-enabled",)
+    if result == 2:
+        return ("dialog-warning", "aau-tray-attention")
+    if result == 3:
+        return ("aau-tray-attention",)
+    return ("aau-tray-failed",)
+
+
 class TrayApp:
     def __init__(self, gtk, gio_unix, glib, indicator_module):
         self.Gtk = gtk
         self.GioUnix = gio_unix
         self.GLib = glib
         self.last_status_error = None
+        self.snapshot = None
+        self.busy = False
+        self._icons = {}
         self.indicator = indicator_module.Indicator.new(
             "aau-tray",
             ICON_FOR_STATE["unknown"],
             indicator_module.IndicatorCategory.APPLICATION_STATUS,
         )
         self.indicator.set_status(indicator_module.IndicatorStatus.ACTIVE)
-        icon_dir = next(
-            (
-                path
-                for path in (
-                    Path("/usr/share/icons/hicolor/scalable/apps"),
-                )
-                if path.is_dir()
-            ),
-            None,
-        )
-        if icon_dir:
-            self.indicator.set_icon_theme_path(str(icon_dir))
+        if ICON_DIR.is_dir():
+            self.indicator.set_icon_theme_path(str(ICON_DIR))
+            self.Gtk.IconTheme.get_default().append_search_path(str(ICON_DIR))
         self.menu = gtk.Menu()
         self.service_item = self._status_item()
         self.update_item = self._status_item()
@@ -476,9 +527,14 @@ class TrayApp:
         self.menu.append(self.last_run_item)
         self.menu.append(gtk.SeparatorMenuItem())
         self.controls = {}
-        self.controls["start"] = self._control_item("Start auto updates", self._terminal, "start")
-        self.controls["resume"] = self._control_item("Resume auto updates", self._pause, 0)
-        pause_item = gtk.MenuItem.new_with_label("Pause for")
+        self.controls["start"] = self._control_item(
+            "Start auto updates", self._privileged, "start", "start"
+        )
+        self.controls["resume"] = self._control_item(
+            "Resume auto updates", self._pause, 0, "resume"
+        )
+        pause_item = gtk.ImageMenuItem.new_with_label("Pause for")
+        self._set_icon(pause_item, CONTROL_ICONS["pause"])
         pause_menu = gtk.Menu()
         for label, seconds in PAUSE_CHOICES:
             choice = gtk.MenuItem.new_with_label(label)
@@ -487,7 +543,9 @@ class TrayApp:
         pause_item.set_submenu(pause_menu)
         self.menu.append(pause_item)
         self.controls["pause"] = pause_item
-        self.controls["stop"] = self._control_item("Stop auto updates", self._terminal, "stop")
+        self.controls["stop"] = self._control_item(
+            "Stop auto updates", self._privileged, "stop", "stop"
+        )
         self.controls_separator = gtk.SeparatorMenuItem()
         self.menu.append(self.controls_separator)
         for label, desktop_file in TRAY_ACTIONS:
@@ -498,12 +556,13 @@ class TrayApp:
         glib.timeout_add_seconds(POLL_SECONDS, self.refresh)
 
     def _status_item(self):
-        item = self.Gtk.MenuItem.new_with_label("")
+        item = self.Gtk.ImageMenuItem.new_with_label("")
         item.set_sensitive(False)
         return item
 
     def _action_item(self, label, desktop_file):
-        item = self.Gtk.MenuItem.new_with_label(label)
+        item = self.Gtk.ImageMenuItem.new_with_label(label)
+        self._set_icon(item, ACTION_ICONS.get(desktop_file, ()))
         item.connect("activate", self._launch, desktop_file)
         self.menu.append(item)
 
@@ -520,8 +579,9 @@ class TrayApp:
             logging.error("Cannot open %s: %s", label, exc)
             self._show_error("Cannot open {}: {}".format(label, exc))
 
-    def _control_item(self, label, handler, argument):
-        item = self.Gtk.MenuItem.new_with_label(label)
+    def _control_item(self, label, handler, argument, icon):
+        item = self.Gtk.ImageMenuItem.new_with_label(label)
+        self._set_icon(item, CONTROL_ICONS[icon])
         item.connect("activate", handler, argument)
         self.menu.append(item)
         return item
@@ -549,6 +609,97 @@ class TrayApp:
             return False
 
         self.GLib.timeout_add_seconds(1, check)
+
+    def _set_icon(self, item, candidates):
+        theme = self.Gtk.IconTheme.get_default()
+        name = next((candidate for candidate in candidates if theme.has_icon(candidate)), None)
+        if name is None or self._icons.get(id(item)) == name:
+            return
+        self._icons[id(item)] = name
+        item.set_image(self.Gtk.Image.new_from_icon_name(name, self.Gtk.IconSize.MENU))
+        item.set_always_show_image(True)
+
+    def _privileged(self, _item, action):
+        if self.busy:
+            return
+        installed = self.snapshot.installed if self.snapshot else True
+        if action == "start" and installed is False:
+            self._confirm_install()
+        else:
+            self._run_privileged(action)
+
+    def _confirm_install(self):
+        dialog = self.Gtk.MessageDialog(
+            transient_for=None,
+            modal=False,
+            message_type=self.Gtk.MessageType.QUESTION,
+            buttons=self.Gtk.ButtonsType.YES_NO,
+            text="Install and start the background service?",
+        )
+        dialog.format_secondary_text(
+            "The auto-update service is not installed yet: aau --install creates and starts it.\n"
+            "Unless your config says otherwise, it installs updates on its own (check: aau --config)."
+        )
+
+        def answered(window, response):
+            window.destroy()
+            if response == self.Gtk.ResponseType.YES:
+                self._run_privileged("start")
+
+        dialog.connect("response", answered)
+        dialog.show()
+
+    def _run_privileged(self, action):
+        installed = self.snapshot.installed if self.snapshot else True
+        command = privileged_command(action, installed, getpass.getuser())
+        if command is None:
+            self._terminal(None, action)
+            return
+        output = None
+        try:
+            output = tempfile.TemporaryFile(mode="w+", encoding="utf-8", errors="replace")
+            process = subprocess.Popen(
+                command, stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT
+            )
+        except OSError as exc:
+            if output is not None:
+                output.close()
+            self._show_error("Cannot {} auto updates: {}".format(action, exc))
+            return
+        self.busy = True
+
+        def check():
+            code = process.poll()
+            if code is None:
+                return True
+            self.busy = False
+            output.seek(0)
+            text = output.read()
+            output.close()
+            self._privileged_done(action, code, text)
+            return False
+
+        self.GLib.timeout_add_seconds(1, check)
+
+    def _privileged_done(self, action, code, text):
+        if code == 0:
+            if action == "start" and PAUSE_FILE.exists():
+                try:
+                    write_pause(0)
+                except OSError as exc:
+                    logging.warning("Cannot end the pause: %s", exc)
+            self.refresh()
+            return
+        if code == 126:
+            return
+        if needs_terminal_fallback(code, text):
+            self._terminal(None, action)
+            return
+        self._show_error(
+            "Cannot {} auto updates: {}".format(
+                action, tail_text(text) or "exit code {}".format(code)
+            )
+        )
 
     def _show_error(self, message):
         dialog = self.Gtk.MessageDialog(
@@ -582,6 +733,13 @@ class TrayApp:
             item.set_visible(name in shown)
         self.controls_separator.set_visible(bool(shown))
         self.last_run_item.set_label(last_run)
+        self.snapshot = snapshot
+        self._set_icon(self.service_item, (icon, "dialog-information"))
+        self._set_icon(
+            self.update_item,
+            ("aau-tray-running",) if snapshot.update_active else ("appointment-soon", "aau-tray-enabled"),
+        )
+        self._set_icon(self.last_run_item, last_run_icon(snapshot.last_run))
         return True
 
 
