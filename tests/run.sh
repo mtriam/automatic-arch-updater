@@ -302,8 +302,15 @@ if [ -f build/aau ]; then
 #!/usr/bin/env bash
 case "$1" in
   -Q) printf '%s\n' 'changed 3-1' 'archived 2-1' 'invalid 2-1' ;;
-  -Qp) [[ $3 == */archived-1-1-any.pkg.tar.zst ]] && printf 'archived 1-1\n' ;;
-  -Si) [ "$3" = from-repo ] ;;
+  -Qp)
+    shift 2
+    rc=0
+    for f in "$@"; do
+      if [[ $f == */archived-1-1-any.pkg.tar.zst ]]; then printf 'archived 1-1\n'
+      else rc=1; fi
+    done
+    exit "$rc" ;;
+  -Slq) printf 'from-repo\n' ;;
   *) exit 1 ;;
 esac
 EOF
@@ -313,7 +320,7 @@ printf '%s\n' "$ROLLBACK_TEST_CACHE"
 EOF
   chmod +x "$TMPD/rollback-bin/"*
   eq "shared rollback checks reject drift and invalid cache files" \
-    $'0\t1\t3-1\n1\t0\t2-1\n2\t3\t2-1\n3\t2\tabsent\n4\t0\tabsent' \
+    $'0\t1\t3-1\t\n1\t0\t2-1\t'"$TMPD/rollback-cache/archived-1-1-any.pkg.tar.zst"$'\n2\t3\t2-1\t\n3\t2\tabsent\t\n4\t0\tabsent\trepository' \
     "$(PATH="$TMPD/rollback-bin:$PATH" ROLLBACK_TEST_CACHE="$TMPD/rollback-cache" \
       bash build/aau --rollback-package-states <<< $'0\tupgraded\tchanged\t1-1\t2-1\n1\tupgraded\tarchived\t1-1\t2-1\n2\tupgraded\tinvalid\t1-1\t2-1\n3\tinstalled\tabsent\t1-1\n4\tremoved\tfrom-repo\t1-1')"
 fi

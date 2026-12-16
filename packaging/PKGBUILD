@@ -6,7 +6,7 @@ pkgdesc='Automatic Arch Updater: unattended pacman/AUR/Flatpak updates driven by
 arch=(any)
 url='https://github.com/mtriam/aau'
 license=('GPL-3.0-only')
-depends=(bash expect pacman-contrib python python-gobject libayatana-appindicator systemd polkit sudo util-linux procps-ng curl jq)
+depends=(bash expect pacman-contrib python pyalpm python-gobject libayatana-appindicator systemd polkit sudo util-linux procps-ng curl jq)
 optdepends=('paru: AUR updates'
             'flatpak: Flatpak updates'
             'libnotify: desktop notifications'

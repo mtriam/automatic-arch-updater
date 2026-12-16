@@ -873,47 +873,111 @@ rollback_package_source() {
   return 1
 }
 
-# Read package checks from aau-logs on stdin, using one pacman database snapshot.
+# Query archive metadata in bounded batches. With a damaged archive pacman can
+# omit a row, so split failed batches to isolate unreadable files.
+rollback_archive_batch() {
+  local -n candidates=$1 expected=$2 found_archives=$3
+  local start=$4 count=$5 offset index output half
+  local -a rows=()
+  if output=$(pacman -Qp -- "${candidates[@]:start:count}" 2>/dev/null); then
+    mapfile -t rows <<<"$output"
+  fi
+  if [ "${#rows[@]}" -ne "$count" ]; then
+    [ "$count" -gt 1 ] || return 0
+    half=$((count / 2))
+    rollback_archive_batch "$1" "$2" "$3" "$start" "$half"
+    rollback_archive_batch "$1" "$2" "$3" "$((start + half))" "$((count - half))"
+    return 0
+  fi
+  for ((offset=0; offset<count; offset++)); do
+    index=$((start + offset))
+    output=${rows[offset]}
+    if [ "$output" = "${expected[index]}" ]; then
+      found_archives[$output]=${candidates[index]}
+    fi
+  done
+}
+
+# Evaluate history with a single installed-package snapshot and batched lookups.
 rollback_package_states() {
-  local packages key op name old new version state source_key
-  local -a cdirs=()
-  local -A installed=() availability=()
+  local packages key op name old new version state cd f target i count source repo_loaded=0
+  local -a cdirs=() keys=() states=() versions=() targets=() repo_names=()
+  local -a archives=() archive_targets=()
+  local -A installed=() searched=() available=() repo=()
   mapfile -t cdirs < <(pacman-conf CacheDir 2>/dev/null)
   [ "${#cdirs[@]}" -gt 0 ] || cdirs=(/var/cache/pacman/pkg/)
   packages=$(LC_ALL=C pacman -Q) || return 1
   while read -r name version; do
     [ -z "$name" ] || installed[$name]=$version
   done <<<"$packages"
+
   while IFS=$'\t' read -r key op name old new; do
     [[ $key =~ ^[0-9]+$ ]] || return 1
+    target=""
     if [[ ! $name =~ $AB_NAME_RE || ! $old =~ $AB_VER_RE ]]; then
-      printf '%s\t2\tabsent\n' "$key"
-      continue
-    fi
-    case "$op" in
-      installed|removed|upgraded|downgraded) ;;
-      *) return 1 ;;
-    esac
-    rollback_package_state "$op" "${installed[$name]-}" "$old" "$new"; state=$?
-    if [ "$state" = 0 ] && [ "$op" != installed ]; then
-      source_key="$op/$name/$old"
-      if [ -z "${availability[$source_key]-}" ]; then
-        if rollback_package_source "$op" "$name" "$old" "${cdirs[@]}" >/dev/null; then
-          availability[$source_key]=0
-        else
-          availability[$source_key]=3
+      state=2 version=absent
+    else
+      case "$op" in
+        installed|removed|upgraded|downgraded) ;;
+        *) return 1 ;;
+      esac
+      version=${installed[$name]-}
+      rollback_package_state "$op" "$version" "$old" "$new"; state=$?
+      if [ "$state" = 0 ] && [ "$op" != installed ]; then
+        target="$name $old"
+        if [ -z "${searched[$target]-}" ]; then
+          searched[$target]=1
+          for cd in "${cdirs[@]}"; do
+            for f in "${cd%/}/$name-$old-"*.pkg.tar.*; do
+              [ -f "$f" ] || continue
+              case "$f" in *.sig) continue ;; esac
+              archives+=("$f")
+              archive_targets+=("$target")
+            done
+          done
         fi
       fi
-      state=${availability[$source_key]}
     fi
-    printf '%s\t%s\t%s\n' "$key" "$state" "${installed[$name]:-absent}"
+    keys+=("$key"); states+=("$state"); versions+=("${version:-absent}"); targets+=("$target")
+    if [ -n "$target" ] && [ "$op" = removed ]; then
+      repo_names+=("$name")
+    else
+      repo_names+=("")
+    fi
+  done
+
+  for ((i=0; i<${#archives[@]}; i+=128)); do
+    count=$((${#archives[@]} - i))
+    [ "$count" -le 128 ] || count=128
+    rollback_archive_batch archives archive_targets available "$i" "$count"
+  done
+  for i in "${!keys[@]}"; do
+    target=${targets[i]}
+    name=${repo_names[i]}
+    state=${states[i]}
+    source=""
+    [ -z "$target" ] || source=${available[$target]-}
+    if [ -n "$target" ] && [ -z "$source" ]; then
+      state=3
+      if [ -n "$name" ]; then
+        # Build the repository index only if an actual removal needs it.
+        if [ "$repo_loaded" = 0 ]; then
+          while IFS= read -r version; do
+            [ -z "$version" ] || repo[$version]=1
+          done < <(pacman -Slq 2>/dev/null)
+          repo_loaded=1
+        fi
+        if [ -n "${repo[$name]-}" ]; then state=0 source=repository; fi
+      fi
+    fi
+    printf '%s\t%s\t%s\t%s\n' "${keys[i]}" "$state" "${versions[i]}" "$source"
   done
 }
 
 aau_rollback() {
   local n=1 a data ts op name o nw cur found state miss=0
   local -a cdirs=() files=() reinst=() gone=()
-  local q="" drift=0
+  local q="" drift=0 check_rc
   local dry=0 selector_re='^([0-9]+|[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}(:[0-9]{2})?([+-][0-9]{4})?)$'
   for a in "$@"; do
     case "$a" in
@@ -973,6 +1037,10 @@ aau_rollback() {
   if [ "$drift" = 1 ]; then echo "aau: rollback blocked because package state changed since that transaction" >&2; return 1; fi
   if [ "$miss" = 1 ]; then echo "aau: not every old version is in the cache: nothing was changed" >&2; return 1; fi
   [ $(( ${#files[@]} + ${#reinst[@]} + ${#gone[@]} )) -gt 0 ] || { echo "Nothing to restore."; return 0; }
+  if [ "${#reinst[@]}" -eq 0 ] && [ -x /usr/bin/aau-logs ]; then
+    /usr/bin/aau-logs --check-rollback "${#files[@]}" "${files[@]}" "${gone[@]}"; check_rc=$?
+    [ "$check_rc" != 1 ] || return 1
+  fi
   if (( (${#files[@]} > 0) + (${#reinst[@]} > 0) + (${#gone[@]} > 0) > 1 )); then
     echo "Warning: this rollback uses separate pacman transactions. A failure can leave it partially applied." >&2
   fi

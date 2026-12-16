@@ -19,9 +19,7 @@ Keys  : Up/Down change the entry, Shift+Up/Down (or K/J) jump 10 entries,
         m source (all / service / aau), c collapse repeated entries (xN),
         v versions, s scriptlets, / search (package, pacman notes, log text),
         u undo the selected transaction (runs "aau --rollback" with its start timestamp); a ↺ in the list marks the transactions
-        that can be undone: the old versions are in the package cache (installs and removals always can);
-        green = installs / removals, an exact restore, or a downgrade where nothing linked by
-        dependencies changed later; yellow = a linked package changed later (partial upgrade risk),
+        that can be undone. Green = the package dependency check passed; yellow = the check is incomplete.
         Tab notifications (what the service sent; a = show / hide filtered entries; Tab or Esc = back),
         r reload (keeps the selected entry), ? show / hide the legend
         (shown at start on terminals of 30+ rows and 80+ columns), q quit
@@ -47,6 +45,7 @@ import shutil
 import subprocess
 import sys
 import textwrap
+import threading
 
 __version__ = "@VERSION@"   # stamped by build.sh
 
@@ -175,8 +174,8 @@ class Tx:
         self.failed = False
         self.rbn = 0        # number for aau --rollback N (1 = newest completed transaction), 0 = none
         self.rb = None      # rollback_check(): None = nothing to undo, else (possible, missing)
-        self.rbk = ""       # rollback_kind(): "" / plain / exact / clean / partial
-        self.rbwhy = []     # classify_undo(): why an undo is "partial" (what is linked and changed later)
+        self.rbk = ""       # dependency check: clean / partial
+        self.rbwhy = []     # reasons the dependency check is incomplete
 
     def counts(self):
         return (sum(1 for p in self.pk if p[0] == "+"),
@@ -279,10 +278,10 @@ def rollback_package_states(txs):
             return None
         states = {}
         for i, ((tx, entry), line) in enumerate(zip(entries, lines)):
-            key, state, current = line.split("\t")
+            key, state, current, source = line.split("\t", 3)
             if key != str(i) or state not in ("0", "1", "2", "3"):
                 return None
-            states.setdefault(tx, {})[entry] = (int(state), current)
+            states.setdefault(tx, {})[entry] = (int(state), current, source)
         return states
     except (OSError, ValueError, subprocess.SubprocessError):
         return None
@@ -295,7 +294,7 @@ def rollback_check(tx, states):
     reasons, acts = [], 0
     for entry in rollback_package_entries(tx):
         _, name, old, _ = entry
-        state, current = states[entry]
+        state, current = states[entry][:2]
         if state == 2:
             continue
         acts += 1
@@ -306,143 +305,75 @@ def rollback_check(tx, states):
     return (not reasons, reasons) if acts else None
 
 
-def rollback_kind(tx, drift=None, later=True):
-    """How an undo relates to a partial upgrade (call after tx.rb is set):
-    ""      nothing to undo, or not possible: no kind
-    plain   only installs / removals: no version goes back
-    exact   versions go back, but nothing changed packages after this transaction:
-            the system returns to a state it really had
-    partial versions go back while later transactions changed packages:
-            the result can be a mix of versions that never ran together
-    clean   versions go back, later transactions changed packages, but none of them is linked by
-            dependencies to the packages that go back: no partial-upgrade risk found
-    drift is None = not analysed (old rule: only the newest transaction is exact);
-    drift = list of reasons (from drift_check); later = did any transaction change packages after this one"""
-    if tx.rb is None or not tx.rb[0]:
-        return ""
-    if not any(op == "=" and " -> " in v for op, _, v in tx.pk):
-        return "plain"
-    if drift is None:
-        return "exact" if tx.rbn == 1 else "partial"
-    if drift:
-        return "partial"
-    return "clean" if later else "exact"
-
-
-# ------------------------------------------------------------------ dependency graph (partial-upgrade check)
-GRAPH_CACHE = {}
-
-
 def db_local_dir():
-    env = os.environ.get("AAU_LOGS_DBPATH")
-    if env is not None:
-        base = env
-    else:
-        base = ""
+    base = os.environ.get("AAU_LOGS_DBPATH")
+    if base is None:
         try:
-            r = subprocess.run(["pacman-conf", "DBPath"], capture_output=True,
-                               stdin=subprocess.DEVNULL, timeout=10)
-            base = r.stdout.decode("utf-8", "replace").strip()
+            result = subprocess.run(["pacman-conf", "DBPath"], capture_output=True, text=True,
+                                    stdin=subprocess.DEVNULL, timeout=5, check=True)
+            base = result.stdout.strip()
         except (OSError, subprocess.SubprocessError):
-            pass
-        base = base or "/var/lib/pacman/"
-    return os.path.join(base, "local")
+            base = ""
+    return os.path.join(base or "/var/lib/pacman", "local")
 
 
-def parse_desc(text):
-    """a pacman local-db 'desc' file: {SECTION: [lines]}"""
-    d, cur = {}, None
-    for ln in text.split("\n"):
-        ln = ln.strip()
-        if len(ln) > 2 and ln[0] == "%" and ln[-1] == "%":
-            cur = ln[1:-1]
-            d[cur] = []
-        elif ln and cur:
-            d[cur].append(ln)
-    return d
-
-
-def dep_token(s):
-    """'bash>=5' -> 'bash', 'libfoo.so=1-64' -> 'libfoo.so'"""
-    return re.split(r"[<>=]", s, maxsplit=1)[0].strip()
-
-
-def load_graph():
-    """(needs, needed_by) of the installed packages: needs[x] = packages that x depends on (provides resolved),
-    needed_by[p] = packages that depend on p. Read from the local pacman database, cached by its mtime.
-    None = the database could not be read (no verdict possible)."""
-    loc = db_local_dir()
+def rollback_handle():
     try:
-        key = (loc, os.stat(loc).st_mtime_ns)
-        names = os.listdir(loc)
-    except OSError:
+        import pyalpm
+    except ImportError:
         return None
-    if key in GRAPH_CACHE:
-        return GRAPH_CACHE[key]
-    deps, prov = {}, {}
-    for dn in names:
-        try:
-            with open(os.path.join(loc, dn, "desc"), encoding="utf-8", errors="replace") as f:
-                d = parse_desc(f.read())
-        except OSError:
+    try:
+        return pyalpm, pyalpm.Handle("/", os.path.dirname(db_local_dir()))
+    except (OSError, pyalpm.error):
+        return None
+
+
+def check_rollback_dependencies(alpm, archives, removals):
+    """Prepare a read-only libalpm transaction using installed and cached metadata."""
+    if alpm is None:
+        return 2, ["libalpm dependency check unavailable"]
+    pyalpm, handle = alpm
+    transaction = None
+    preparing = False
+    try:
+        transaction = handle.init_transaction(nolock=True)
+        local = handle.get_localdb()
+        for archive in archives:
+            transaction.add_pkg(handle.load_pkg(archive))
+        for name in removals:
+            package = local.get_pkg(name)
+            if package is None:
+                return 2, ["installed state changed while checking " + name]
+            transaction.remove_pkg(package)
+        preparing = True
+        transaction.prepare()
+        return 0, []
+    except pyalpm.error as exc:
+        if preparing and len(exc.args) > 2 and isinstance(exc.args[2], list) and exc.args[2]:
+            details = [" · ".join(str(value) for value in item if value)
+                       if isinstance(item, tuple) else str(item) for item in exc.args[2]]
+            return 1, ["libalpm rejected the rollback: " + detail for detail in details]
+        return 2, ["libalpm could not verify the rollback: " + str(exc)]
+    finally:
+        if transaction is not None:
+            transaction.release()
+
+
+def rollback_dependencies(alpm, states):
+    archives, removals = [], []
+    for (op, name, _, _), (state, _, source) in states.items():
+        if state != 0:
             continue
-        nm = (d.get("NAME") or [""])[0]
-        if not nm:
-            continue
-        deps[nm] = [dep_token(x) for x in d.get("DEPENDS", [])]
-        prov.setdefault(nm, set()).add(nm)
-        for pr in d.get("PROVIDES", []):
-            prov.setdefault(dep_token(pr), set()).add(nm)
-    needs, needed_by = {}, {}
-    for x, tokens in deps.items():
-        for tok in tokens:
-            for p in prov.get(tok, ()):
-                if p != x:
-                    needs.setdefault(x, set()).add(p)
-                    needed_by.setdefault(p, set()).add(x)
-    GRAPH_CACHE.clear()
-    GRAPH_CACHE[key] = (needs, needed_by)
-    return GRAPH_CACHE[key]
-
-
-def drift_check(tx, later, graph):
-    """Why undoing tx could leave a mix of versions that never ran together: packages that go back and
-    (a) changed again later, or (b) are linked by dependencies (either direction) to a package that changed later.
-    Packages of the same transaction go back together and do not count. [] = nothing found."""
-    needs, needed_by = graph
-    mem = [name for op, name, v in tx.pk if op == "=" and " -> " in v]
-    own = {p[1] for p in tx.pk}
-    out = []
-    for p in mem:
-        if p in later:
-            out.append("%s: changed again after this transaction" % p)
-    for p in mem:
-        for x in sorted(needs.get(p, ())):
-            if x in later and x not in own:
-                out.append("%s depends on %s (changed later)" % (p, x))
-        for x in sorted(needed_by.get(p, ())):
-            if x in later and x not in own:
-                out.append("%s (changed later) depends on %s" % (x, p))
-    return list(dict.fromkeys(out))
-
-
-def classify_undo(txs, graph=None):
-    """Sets tx.rbk and tx.rbwhy of every transaction (call after tx.rb is set). graph=None loads it when needed;
-    without a readable database the old rule stays (only the newest transaction is exact)."""
-    for t in txs:
-        t.rbk, t.rbwhy = rollback_kind(t), []
-    gr, tried, later = graph, graph is not None, set()
-    for t in sorted(txs, key=lambda x: x.ts, reverse=True):
-        if t.rbk in ("exact", "partial"):
-            if not later:
-                t.rbk = rollback_kind(t, [], False)
-            else:
-                if not tried:
-                    gr, tried = load_graph(), True
-                if gr:
-                    t.rbwhy = drift_check(t, later, gr)
-                    t.rbk = rollback_kind(t, t.rbwhy, True)
-        later.update(p[1] for p in t.pk)
+        if op == "installed":
+            removals.append(name)
+        elif not source or source == "repository":
+            return 2, ["repository package metadata has not been checked for " + name]
+        else:
+            archives.append(source)
+    status, reasons = check_rollback_dependencies(alpm, archives, removals)
+    if status == 0 and archives and removals:
+        return 2, ["restoring and removing packages run as separate pacman transactions"]
+    return status, reasons
 
 
 # ------------------------------------------------------------------ aau runs
@@ -627,7 +558,7 @@ def build_items(txs, runs):
 
 
 class Data:
-    def __init__(self, days):
+    def __init__(self, days, background=False):
         global DATE_FMT
         self.errs = []
         self.logs = {}
@@ -640,24 +571,57 @@ class Data:
         timestamps = Counter(t.log_ts for t in txs if t.rbn)
         txs = [t for t in txs if t.ts >= cutoff]
         runs = [r for r in runs if r.ts >= cutoff]
-        if any(t.rbn for t in txs):
-            states = rollback_package_states(txs)
-            for t in txs:
-                if not t.rbn or not any(rollback_package_entries(t)):
-                    continue
-                if timestamps[t.log_ts] > 1:
-                    t.rb = False, ["more than one transaction started at this timestamp"]
-                elif states is None:
-                    t.rb = False, ["current package state unavailable"]
-                else:
-                    t.rb = rollback_check(t, states[t])
-            classify_undo(txs)
+        self.rollback_ready = threading.Event()
+        self.rollback_applied = False
+        self.rollback_txs = txs
+        self.rollback_timestamps = timestamps
+        self.rollback_states = None
+        self.rollback_verdicts = {}
+        if background and any(t.rbn for t in txs):
+            threading.Thread(target=self.check_rollback, daemon=True).start()
+        else:
+            self.check_rollback()
+            self.apply_rollback()
         self.items = build_items(txs, runs)
         self.collapsed = collapse(self.items)
         # a year in the date only when the list reaches into another year (one format for the whole
         # list, so the columns stay aligned)
         years = {i.ts.year for i in self.items} | {dt.datetime.now().year}
         DATE_FMT = "%y-%m-%d %H:%M" if len(years) > 1 else "%m-%d %H:%M"
+
+    def check_rollback(self):
+        try:
+            self.rollback_states = rollback_package_states(self.rollback_txs)
+            if self.rollback_states:
+                alpm = rollback_handle()
+                for tx, states in self.rollback_states.items():
+                    checked = rollback_check(tx, states)
+                    if checked and checked[0]:
+                        self.rollback_verdicts[tx] = rollback_dependencies(alpm, states)
+        finally:
+            self.rollback_ready.set()
+
+    def apply_rollback(self):
+        if self.rollback_applied or not self.rollback_ready.is_set():
+            return False
+        for tx in self.rollback_txs:
+            if not tx.rbn or not any(rollback_package_entries(tx)):
+                continue
+            if self.rollback_timestamps[tx.log_ts] > 1:
+                tx.rb = False, ["more than one transaction started at this timestamp"]
+            elif self.rollback_states is None:
+                tx.rb = False, ["current package state unavailable"]
+            else:
+                tx.rb = rollback_check(tx, self.rollback_states[tx])
+                if tx in self.rollback_verdicts:
+                    status, reasons = self.rollback_verdicts[tx]
+                    if status == 1:
+                        tx.rb = False, reasons
+                    else:
+                        tx.rbk = "partial" if status == 2 else "clean"
+                        tx.rbwhy = reasons
+        self.rollback_applied = True
+        return True
 
     def run_log(self, r):
         key = (r.dir, r.lg)
@@ -776,7 +740,7 @@ def undoable(it):
 
 
 def undo_style(it):
-    """green = installs / removals or an exact restore, yellow = downgrade with later changes (partial upgrade risk)"""
+    """Green when libalpm can prepare the rollback, yellow when the check is incomplete."""
     return "warn" if getattr(getattr(it, "tx", None), "rbk", "") == "partial" else "ok"
 
 
@@ -839,24 +803,11 @@ def build_doc(it, width, data, ver=True, script=False):
         add("transaction: =%d  +%d  -%d  · %s" % (u, a, d, state), "err" if tx.failed else "dim")
         if tx.rb is not None:
             if tx.rb[0] and tx.rbk == "partial":
-                add("undo: possible, but check first (press u): it puts older versions back while %d later "
-                    "transaction(s) changed packages after it, so the result can be a partial upgrade: versions that "
-                    "never ran together" % (tx.rbn - 1), "warn")
+                add("undo: possible, dependency check incomplete (press u for the plan)", "warn")
                 for why in tx.rbwhy[:8]:
-                    add("  \u00b7 " + why, "warn")
-                if len(tx.rbwhy) > 8:
-                    add("  \u00b7 \u2026 +%d more" % (len(tx.rbwhy) - 8), "warn")
-            elif tx.rb[0] and tx.rbk == "clean":
-                add("undo: possible, press u: later transactions changed other packages, but none "
-                    "of them is linked by dependencies to the packages this undo puts back (hidden couplings are "
-                    "not visible)", "add")
-            elif tx.rb[0] and tx.rbk == "exact":
-                add("undo: possible, press u: nothing changed packages after this transaction, "
-                    "review the rollback plan before confirming", "add")
-            elif tx.rb[0] and tx.rbk == "plain":
-                add("undo: possible, press u: only installs / removals, no version goes back", "add")
+                    add("  · " + why, "warn")
             elif tx.rb[0]:
-                add("undo: possible, press u", "add")
+                add("undo: possible, press u. Package dependencies passed the check.", "add")
             else:
                 add("cannot be undone: " + ", ".join(tx.rb[1][:6])
                     + (" …" if len(tx.rb[1]) > 6 else ""), "dim")
@@ -1052,7 +1003,7 @@ def legend_line(win, y, w):
 
 def legend_line2(win, y, w):
     put_segs(win, y, 0, [(" ", 0), (UNDO, S["ok"]), (" undo possible (u)  ", S["dim"]),
-                         (UNDO, S["warn"]), (" downgrade, a linked package changed later: partial-upgrade risk", S["dim"])], w - 1)
+                         (UNDO, S["warn"]), (" dependency check incomplete", S["dim"])], w - 1)
 
 
 def run_rollback(stdscr, timestamp):
@@ -1199,7 +1150,7 @@ def notifications_view(stdscr, days, show_all=False):
             top += -WHEEL if bs & BTN_UP else WHEEL if bs & BTN_DOWN else 0
 
 
-def ui(stdscr, data, filt, mouse=True, start_notifications=False):
+def ui(stdscr, filt, mouse=True, start_notifications=False):
     curses.curs_set(0)
     stdscr.keypad(True)
     init_styles()
@@ -1210,6 +1161,7 @@ def ui(stdscr, data, filt, mouse=True, start_notifications=False):
             pass
     if start_notifications and notifications_view(stdscr, DAYS, show_all=True):
         return
+    data = Data(DAYS, background=True)
     st = {"sel": 0, "ltop": 0, "top": 0, "anchor": -1, "filt": filt, "query": "", "ver": True,
           "script": False, "src": 0, "coll": True, "legend": None, "gen": 0, "hl": -1}
     doc, dkey = [], None
@@ -1230,11 +1182,13 @@ def ui(stdscr, data, filt, mouse=True, start_notifications=False):
         nonlocal data
         v_ = view()
         keep = ident(v_[st["sel"]]) if 0 <= st["sel"] < len(v_) else None
-        data = Data(DAYS)
+        data = Data(DAYS, background=True)
         st["gen"] += 1
         reselect(keep)
 
     while True:
+        if data.apply_rollback():
+            st["gen"] += 1
         h, w = stdscr.getmaxyx()
         stdscr.erase()
         if h < 12 or w < 60:
@@ -1330,10 +1284,11 @@ def ui(stdscr, data, filt, mouse=True, start_notifications=False):
         stdscr.refresh()
 
         running = any(getattr(r, "running", False) for it_ in data.items for r in it_.runs)
-        stdscr.timeout(REFRESH_MS if running else -1)
+        pending = not data.rollback_applied
+        stdscr.timeout(150 if pending else REFRESH_MS if running else -1)
         k = stdscr.getch()
         if k == -1:                      # timeout: an aau run is going, look again
-            if running:
+            if running and not pending:
                 reload()
             continue
         msg = ""
@@ -1419,9 +1374,9 @@ def ui(stdscr, data, filt, mouse=True, start_notifications=False):
             st["legend"] = not legend
         elif k == ord("u"):
             tx_ = cur.tx if cur else None
-            if tx_ is None or tx_.rb is None:
+            if tx_ is None or not tx_.rbn or (data.rollback_applied and tx_.rb is None):
                 msg = "nothing to undo in this entry (only completed pacman transactions)"
-            elif not tx_.rb[0]:
+            elif data.rollback_applied and not tx_.rb[0]:
                 msg = "cannot be undone: " + ", ".join(tx_.rb[1][:3])
             else:
                 run_rollback(stdscr, tx_.log_ts)
@@ -1464,6 +1419,16 @@ DAYS = 90
 def main():
     global DAYS
     args = sys.argv[1:]
+    if args[:1] == ["--check-rollback"]:
+        if len(args) < 2 or not args[1].isdigit():
+            return 2
+        count = int(args[1])
+        if count > len(args) - 2:
+            return 2
+        status, reasons = check_rollback_dependencies(rollback_handle(), args[2:2 + count], args[2 + count:])
+        for reason in reasons:
+            print(reason, file=sys.stderr)
+        return status
     dump, filt, color, mouse, start_notifications = None, 1, sys.stdout.isatty(), True, False
     i = 0
     while i < len(args):
@@ -1494,16 +1459,15 @@ def main():
             print("aau-logs: unknown argument: " + a, file=sys.stderr)
             return 2
         i += 1
-    data = Data(DAYS)
     if dump is not None:
-        do_dump(data, dump, filt, color)
+        do_dump(Data(DAYS), dump, filt, color)
         return 0
     if not (sys.stdin.isatty() and sys.stdout.isatty()):
         print("aau-logs: needs a terminal (use --dump for plain text)", file=sys.stderr)
         return 1
     locale.setlocale(locale.LC_ALL, "")
     os.environ.setdefault("ESCDELAY", "25")   # Esc / q without the 1 s wait of curses
-    curses.wrapper(ui, data, filt, mouse, start_notifications)
+    curses.wrapper(ui, filt, mouse, start_notifications)
     return 0
 
 

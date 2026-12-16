@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
 # tests/aaulogs.py - tests of the pure parts of src/aau-logs (run by tests/run.sh from the repository root)
 import datetime as dt
+import io
+import tarfile
 import importlib.machinery
 import importlib.util
 import os
 import sys
 import tempfile
 from types import SimpleNamespace as NS
+from unittest.mock import Mock, patch
+from threading import Event
 
 loader = importlib.machinery.SourceFileLoader("aaulogs", "src/aau-logs")
 spec = importlib.util.spec_from_loader("aaulogs", loader)
@@ -229,124 +233,53 @@ eq("undoable: yes", True, m.undoable(it_u))
 eq("left_segments: the undo mark", (m.UNDO, "ok"), m.left_segments(it_u)[4])
 eq("left_segments: no mark without a transaction", (" ", "ok"), m.left_segments(it_)[4])
 
-# ---- rollback_kind: installs / removals, exact restore, partial-upgrade risk
+# ---- dependency verdict and undo colors
 tx_k = m.Tx(t0, "pacman -Syu")
-tx_k.pk, tx_k.done, tx_k.rbn, tx_k.rb = [("=", "foo", "1 -> 2")], True, 1, (True, [])
-eq("rollback_kind: upgrade of the newest transaction = exact", "exact", m.rollback_kind(tx_k))
-tx_k.rbn = 3
-eq("rollback_kind: upgrade with later transactions = partial", "partial", m.rollback_kind(tx_k))
-tx_k.rb = (False, ["foo 1"])
-eq("rollback_kind: not possible = no kind", "", m.rollback_kind(tx_k))
-tx_k.rb = None
-eq("rollback_kind: nothing to undo = no kind", "", m.rollback_kind(tx_k))
-eq("rollback_kind: an install is plain", "plain", m.rollback_kind(tx_i))
-tx_n.rb = (True, [])
-eq("rollback_kind: a plain reinstall is plain", "plain", m.rollback_kind(tx_n))
-tx_r.rb, tx_r.rbn = (True, []), 5
-eq("rollback_kind: a removal is plain even when it is old", "plain", m.rollback_kind(tx_r))
-
-# ---- the undo mark and the panel line follow the kind
-tx_k.rb, tx_k.rbk = (True, []), "partial"
+tx_k.pk, tx_k.done, tx_k.rbn, tx_k.rb = [("=", "example-lib", "1-1 -> 2-1")], True, 9, (True, [])
 it_p = NS(ts=t0, sev=1, tx=tx_k, runs=[])
-eq("left_segments: yellow undo mark for a partial-upgrade risk", (m.UNDO, "warn"), m.left_segments(it_p)[4])
-tx_k.rbk = "exact"
-eq("left_segments: green undo mark for an exact restore", (m.UNDO, "ok"), m.left_segments(it_p)[4])
-tx_k.rbk = "plain"
-eq("left_segments: green undo mark for installs / removals", (m.UNDO, "ok"), m.left_segments(it_p)[4])
-
-
-def undo_line(rbk):
-    tx_k.rbk = rbk
-    return [(t, s) for t, s in m.build_doc(it_p, 400, None) if t.startswith("undo:")]
-
-
-eq("build_doc: partial = yellow warning", "warn", undo_line("partial")[0][1])
-eq("build_doc: partial names the risk", True, "partial upgrade" in undo_line("partial")[0][0])
-eq("build_doc: exact = green", "add", undo_line("exact")[0][1])
-eq("build_doc: plain = green", "add", undo_line("plain")[0][1])
-
-# ---- dependency graph and drift: a later change matters only when it is linked by dependencies
-def db_add(loc, name, ver, depends=(), provides=()):
-    p = os.path.join(loc, name + "-" + ver)
-    os.makedirs(p)
-    body = "%NAME%\n" + name + "\n\n%VERSION%\n" + ver + "\n\n"
-    if depends:
-        body += "%DEPENDS%\n" + "\n".join(depends) + "\n\n"
-    if provides:
-        body += "%PROVIDES%\n" + "\n".join(provides) + "\n\n"
-    with open(os.path.join(p, "desc"), "w") as f:
-        f.write(body)
-
-
-def mktx(ts, *pk):
-    t = m.Tx(ts, "pacman -Syu")
-    t.pk, t.done, t.rb = list(pk), True, (True, [])
-    return t
-
+tx_k.rbk = "partial"
+tx_k.rbwhy = ["repository package metadata unavailable"]
+eq("incomplete dependency check = yellow", (m.UNDO, "warn"), m.left_segments(it_p)[4])
+eq("dependency uncertainty is shown", True,
+   any("repository package metadata unavailable" in text for text, _ in m.build_doc(it_p, 400, None)))
+tx_k.rbk = "clean"
+eq("passed dependency check = green despite later transactions", (m.UNDO, "ok"), m.left_segments(it_p)[4])
+tx_k.rb = False, ["dependency conflict"]
+eq("failed dependency check hides the undo mark", (" ", "ok"), m.left_segments(it_p)[4])
 
 with tempfile.TemporaryDirectory() as d:
     loc = os.path.join(d, "local")
     os.makedirs(loc)
     with open(os.path.join(loc, "ALPM_DB_VERSION"), "w") as f:
         f.write("9\n")
-    db_add(loc, "perl", "5.40-1")
-    db_add(loc, "perl-timedate", "2.38-1", depends=["perl>=5.8"])
-    db_add(loc, "glibc", "2.40-1", provides=["libc.so=6-64"])
-    db_add(loc, "libpng", "1.6.2-1", depends=["glibc"], provides=["libpng16.so=16-64"])
-    db_add(loc, "imagemagick", "7.1-1", depends=["glibc", "libpng"])
-    db_add(loc, "app", "1-1", depends=["libpng16.so=16-64"])
-    os.environ["AAU_LOGS_DBPATH"] = d
-    g = m.load_graph()
-    eq("load_graph: read", True, g is not None)
-    eq("load_graph: versions are cut", {"perl"}, g[0]["perl-timedate"])
-    eq("load_graph: provides are resolved", {"libpng"}, g[0]["app"])
-    eq("load_graph: reverse edges", {"app", "imagemagick"}, g[1]["libpng"])
-    eq("load_graph: cached", True, m.load_graph() is g)
-
-    tx_pt = mktx(t0, ("=", "perl-timedate", "2.37-1 -> 2.38-1"))
-    tx_pt.rbn = 2
-    eq("drift: an unrelated later change is no risk", [], m.drift_check(tx_pt, {"imagemagick"}, g))
-    eq("drift: a dependency changed later", ["perl-timedate depends on perl (changed later)"],
-       m.drift_check(tx_pt, {"perl"}, g))
-    tx_lp = mktx(t0, ("=", "libpng", "1.6.1-1 -> 1.6.2-1"))
-    eq("drift: a dependent changed later", ["app (changed later) depends on libpng"], m.drift_check(tx_lp, {"app"}, g))
-    eq("drift: the package itself changed again", ["libpng: changed again after this transaction"],
-       m.drift_check(tx_lp, {"libpng"}, g))
-    tx_both = mktx(t0, ("=", "perl-timedate", "2.37-1 -> 2.38-1"), ("=", "perl", "5.39-1 -> 5.40-1"))
-    eq("drift: packages of the same transaction go back together", ["perl: changed again after this transaction"],
-       m.drift_check(tx_both, {"perl"}, g))
-
-    ta = mktx(t0, ("=", "perl-timedate", "2.37-1 -> 2.38-1"))
-    tb = mktx(t0 + 3600 * s, ("=", "imagemagick", "1-1 -> 2-1"))
-    ta.rbn, tb.rbn = 2, 1
-    m.classify_undo([ta, tb], graph=g)
-    eq("classify_undo: unrelated later change = clean, newest = exact", ("clean", "exact"), (ta.rbk, tb.rbk))
-    eq("classify_undo: no reasons for a clean one", [], ta.rbwhy)
-    tb2 = mktx(t0 + 3600 * s, ("=", "perl", "1-1 -> 2-1"))
-    tb2.rbn = 1
-    m.classify_undo([ta, tb2], graph=g)
-    eq("classify_undo: a linked later change = partial", "partial", ta.rbk)
-    eq("classify_undo: ... with the reason", ["perl-timedate depends on perl (changed later)"], ta.rbwhy)
-    tp = mktx(t0, ("+", "x", "1"))
-    tp.rbn = 3
-    m.classify_undo([tp, tb], graph=g)
-    eq("classify_undo: an install stays plain", "plain", tp.rbk)
-
-    os.environ["AAU_LOGS_DBPATH"] = os.path.join(d, "nope")
-    eq("load_graph: unreadable database", None, m.load_graph())
-    m.classify_undo([ta, tb])
-    eq("classify_undo: without a graph the old rule stays", ("partial", "exact"), (ta.rbk, tb.rbk))
-    del os.environ["AAU_LOGS_DBPATH"]
-
-eq("rollback_kind: drift, nothing later = exact", "exact", m.rollback_kind(tx_k, [], False))
-eq("rollback_kind: drift, empty reasons = clean", "clean", m.rollback_kind(tx_k, [], True))
-eq("rollback_kind: drift with reasons = partial", "partial", m.rollback_kind(tx_k, ["x"], True))
-
-eq("build_doc: clean = green", "add", undo_line("clean")[0][1])
-tx_k.rbk, tx_k.rbwhy = "partial", ["a depends on b (changed later)"]
-eq("build_doc: the reasons are listed", True,
-   any("a depends on b (changed later)" in t for t, _ in m.build_doc(it_p, 400, None)))
-tx_k.rbwhy = []
+    for pkg, ver, section in [
+        ("example-lib", "2-1", "%PROVIDES%\nexample.so=1-64\n\n"),
+        ("example-app", "1-1", "%DEPENDS%\nexample-lib\nexample.so=1-64\n\n"),
+    ]:
+        path = os.path.join(loc, pkg + "-" + ver)
+        os.mkdir(path)
+        with open(os.path.join(path, "desc"), "w") as f:
+            f.write("%%NAME%%\n%s\n\n%%VERSION%%\n%s\n\n%s" % (pkg, ver, section))
+        open(os.path.join(path, "files"), "w").close()
+    with patch.dict(os.environ, {"AAU_LOGS_DBPATH": d}):
+        alpm = m.rollback_handle()
+        if alpm is not None:
+            for provided, expected in (("1-64", 0), ("0-64", 1)):
+                archive = os.path.join(d, "example-lib-1-1-any.pkg.tar")
+                metadata = ("pkgname = example-lib\npkgver = 1-1\narch = any\nsize = 1\nbuilddate = 1\npkgdesc = Test library\n"
+                            "provides = example.so=" + provided + "\n").encode()
+                with tarfile.open(archive, "w") as tar:
+                    info = tarfile.TarInfo(".PKGINFO")
+                    info.size = len(metadata)
+                    tar.addfile(info, io.BytesIO(metadata))
+                    payload = tarfile.TarInfo("usr/share/example-lib")
+                    payload.size = 1
+                    tar.addfile(payload, io.BytesIO(b"x"))
+                status, reasons = m.check_rollback_dependencies(alpm, [archive], [])
+                eq("libalpm checks the restored library provider " + provided, expected, status)
+                if expected:
+                    eq("libalpm names the unmet requirement", True,
+                       any("example.so=1-64" in text for text in reasons))
 
 # ---- notifications view (Tab): parsing, loading, compact layout
 NOTIF = ("2026-01-01 10:00:00\tnormal\tsent\taau: notice\tline one\x1eline two\n"
@@ -382,5 +315,30 @@ with tempfile.TemporaryDirectory() as d:
     m.USER_STATE = os.path.join(d, "nope")
     eq("load_notifications: a missing file is not an error", ([], None), m.load_notifications(90))
     m.USER_STATE = old_state
+
+# A pending pacman check must not delay the first render or notifications.
+released = Event()
+tx_i.ts = dt.datetime.now()
+tx_i.log_ts = "test transaction"
+tx_i.rb = None
+
+def delayed_rollback(_):
+    released.wait(3)
+    return {tx_i: {("installed", "x", "1-1", ""): (0, "1-1", "")}}
+
+with patch.object(m, "parse_pacman", return_value=([tx_i], None)), patch.object(m, "load_runs", return_value=([], [])), \
+     patch.object(m, "rollback_package_states", side_effect=delayed_rollback), \
+     patch.object(m, "rollback_dependencies", return_value=(0, [])):
+    data = m.Data(90, background=True)
+    eq("logs can render while rollback checks are pending", False, data.apply_rollback())
+    released.set()
+    eq("background rollback check finishes", True, data.rollback_ready.wait(3))
+    eq("completed rollback check updates the transaction", True, data.apply_rollback())
+    eq("rollback mark remains available", (True, []), tx_i.rb)
+
+with patch.object(m.curses, "curs_set"), patch.object(m, "init_styles"), \
+     patch.object(m, "notifications_view", return_value=True), patch.object(m, "Data") as load_history:
+    m.ui(Mock(), 1, mouse=False, start_notifications=True)
+    eq("closing notifications never loads transaction history", False, load_history.called)
 
 sys.exit(1 if fails else 0)
