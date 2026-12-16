@@ -81,7 +81,6 @@ apply_opts() {
       au.services) mode_val "$i"; AAU_SERVICES=$MV; export AAU_SERVICES ;;
       au.keep)     AAU_SERVICES_PROT=${V[i]}; export AAU_SERVICES_PROT ;;
       au.allow)    AAU_SERVICES_ALLOW=${V[i]}; export AAU_SERVICES_ALLOW ;;
-      au.restart-order) AAU_SERVICES_ORDER=${V[i]}; export AAU_SERVICES_ORDER ;;
       au.keepn)    AAU_CACHE_KEEP=${V[i]}; export AAU_CACHE_KEEP ;;
       au.orphans)  mode_val "$i"; AAU_ORPHANS=$MV; export AAU_ORPHANS ;;
       au.pacnew)   mode_val "$i"; AAU_PACNEW=$MV; export AAU_PACNEW ;;
@@ -355,11 +354,8 @@ svc_matches() {
   return 1
 }
 
-svc_keep() { # 0 = leave this unit alone
-  if [ "${AAU_SERVICES_ORDER:-deny-first}" = allow-first ] &&
-     svc_matches "$1" "${AAU_SERVICES_ALLOW:-}"; then
-    return 1
-  fi
+svc_keep() { # 0 = leave this unit alone; an exception (au.allow) wins over the protected list
+  svc_matches "$1" "${AAU_SERVICES_ALLOW:-}" && return 1
   svc_matches "$1" "${AAU_SERVICES_PROT:-$SERVICES_KEEP_DEFAULT} ${AAU_SERVICES_KEEP:-}"
 }
 

@@ -30,7 +30,6 @@ fit() {
 pill_v() {
   local c='' label=$1
   case "$1" in
-    deny-first|allow-first) c=$GRN; label=${1%-first} ;;
     yes|go|on) c=$GRN ;; no) c=$RED ;; ask|stop|warn|alert) c=$YEL ;; hold|yy|yh|smart|notify) c=$CYN ;; skip|all) c=$BLU ;;
   esac
   if [ "${2:-0}" = 1 ]; then printf -v PV '%s‹ %-6s ›%s' "$DIM" "$label" "$R"; return 0; fi
@@ -61,7 +60,7 @@ declare -A SECKEYS=(
   [manual.mirrors]="hm.partial hm.none hm.api"
   [general.display]="opt.squeeze opt.summary"
   [general.cache]="au.keepn"
-  [general.restart]="au.keep au.allow au.restart-order"
+  [general.restart]="au.keep au.allow"
   [general.desktop]="desk.aau desk.config desk.logs desk.tray"
   [service.run]="svc.every aur.enable fp.update"
   [service.update]="au.news pm.install au.services au.reboot"
@@ -121,6 +120,7 @@ rowpill() {
     read -ra a <<<"${V[i]}"
     if [ "${#a[@]}" -eq 0 ]; then l=none; else l=${#a[@]}; fi
     case "${K[i]}" in svc.every|ab.cooldown|au.keepn|nt.warnmax|nt.stale|nt.repeat) l=${V[i]} ;; esac
+    case "${K[i]}" in au.keep|au.allow) printf -v PV '%s[ %-6s ]%s' "$CYN$B" "$l" "$R"; return 0 ;; esac
     printf -v PV '%s‹ %-6s ›%s' "$CYN$B" "$l" "$R"
   else
     colv "$i"; pill_v "$CV" "${2:-0}"
@@ -178,6 +178,10 @@ risk_of() {
   elif [ -n "${VS[i]-}" ]; then v=${VS[i]}; svc=1
   else v=${V[i]}; fi
   k=${K[i]}; RISK=0
+  if [ "$k" = au.allow ]; then
+    case " $v " in *" * "*|*" *.service "*) RISK=3 ;; "  ") ;; *) RISK=1 ;; esac
+    return 0
+  fi
   if [ "$k" = au.keep ]; then if keep_missing "$v"; then RISK=1; fi; return 0; fi
   case "$k" in
     ab.allow|ab.vcs|ab.cooldown|ab.deps)   # without auto-build these lists do nothing
@@ -309,6 +313,7 @@ risk_warning() {
     au.reboot)   echo "yes = the computer reboots after a kernel update (service: 60 s countdown, can be cancelled)" ;;
     au.news)     echo "skip = news are not read: updates go on even if a news item needs manual steps first" ;;
     au.services) echo "all = every service on old code is restarted, also display manager and network (can log you out)" ;;
+    au.allow)    echo "exceptions override the protected list; * restarts everything (can log you out)" ;;
     au.keep)     echo "a name removed from this list may be restarted by smart: display manager, login, network, ssh" ;;
     fp.update)   echo "yes = Flatpak apps are updated unattended" ;;
     opt.hm)      echo "yes = aau changes the mirror lists (#UH#) as root before and after the update" ;;
@@ -386,7 +391,7 @@ section_title() {
     general.mirrors)   echo "mirrors" ;;
     general.aur)       echo "AUR   (master switch for both modes: no = no AUR at all, in the service and in manual runs)" ;;
     general.cache)     echo "package cache   (one value for both modes; counts while \"Clean old packages from the cache\" is on)" ;;
-    general.restart)   echo "service restart   (one list for both modes; counts while a restart setting is smart)" ;;
+    general.restart)   echo "smart restart   (names or wildcards, e.g. sshd  docker*  user@*)" ;;
     general.display)   echo "output   (how a run looks)" ;;
     general.desktop)   echo "desktop entries   (launchers in the application menu; tray starts at login)" ;;
     service.run)       echo "run   (how the background service works)" ;;
@@ -480,7 +485,7 @@ item_shown() {
   case "${K[$1]}" in
     nt.enable)       [ "$F_SVC" = yes ] ;;
     nt.*)            [ "$F_SVC" = yes ] && [ "$F_NT" = yes ] ;;
-    au.keep|au.allow|au.restart-order) [ "$F_SM" = yes ] ;;
+    au.keep|au.allow) [ "$F_SM" = yes ] ;;
     fp.update|au.flatpak) command -v flatpak >/dev/null 2>&1 ;;
     aur.enable)      [ "$F_AM" = yes ] ;;
     hm.*)            [ "$F_HM" = yes ] ;;
@@ -648,6 +653,7 @@ pane_lines() { # idx cols
   [ "$room" -lt 8 ] && room=8
   [ "${#first}" -gt "$room" ] && first="${first:0:$((room - 1))}…"
   PANE+=("${DIM}  Recommended: ${rd}${sg}   Question: \"${first}\"${R}")
+  case "${K[i]}" in au.keep|au.allow) PANE[-1]="${DIM}  * any text   ? one character   [0-9] one of these   .service is optional${R}" ;; esac
   if [[ ${K[i]} == hm.* ]]; then
     if on_service "$i"; then
       PANE+=("  ${GRN}${B}g${R} go on, note in the log   ${YEL}${B}W${R} go on + warning   ${RED}${B}S${R} stop: the service stops and notifies you")
@@ -1112,8 +1118,8 @@ tui_edit_text() {
     nt.warnmax)  hint='Maximum warning lines in a notification (1-20).' ;;
     nt.stale)    hint='Time without a successful service run before warning: e.g. 12h, 3d (0 = never).' ;;
     nt.repeat)   hint='Repeat interval: e.g. 1h, 6h, 1d (at least 60s).' ;;
-    au.keep)     hint='Protected services and patterns (foo-* or bar.service).' ;;
-    au.allow)    hint='Allowed services and patterns (foo-* or bar.service). Leave empty for no exceptions.' ;;
+    au.keep)     hint='Never restarted. Wildcards: * ? [0-9], e.g. docker* user@*' ;;
+    au.allow)    hint='Restarted even if protected. Wildcards: * ? [0-9]. Empty = none.' ;;
     *)           hint='Names separated by spaces, globs allowed (foo-git lib32-*). Empty = none.' ;;
   esac
   EB=${V[i]}; EP=${#EB}

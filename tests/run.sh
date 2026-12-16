@@ -273,17 +273,17 @@ QUERY_OUT="partial output" QUERY_RC=2 rc_is "AUR query reports other failures" 2
 eq "AUR query passes through a successful package list" "foo 1 -> 2" "$(QUERY_OUT='foo 1 -> 2' QUERY_RC=0 aur_update_list)"
 restore_fn as_user
 
-# Smart restart checks both lists without prompting.
-AAU_SERVICES_PROT='bluetooth.service vpn@*.service' AAU_SERVICES_ALLOW='' AAU_SERVICES_ORDER=allow-first \
-  rc_is "smart restart: empty Allow still protects Bluetooth" 0 svc_keep bluetooth.service
-AAU_SERVICES_PROT='bluetooth.service' AAU_SERVICES_ALLOW='bluetooth' AAU_SERVICES_ORDER=deny-first \
-  rc_is "smart restart: Deny wins a conflict by default" 0 svc_keep bluetooth.service
-AAU_SERVICES_PROT='vpn@*.service' AAU_SERVICES_ALLOW='vpn@*' AAU_SERVICES_ORDER=allow-first \
-  rc_is "smart restart: Allow wins with matching patterns" 1 svc_keep vpn@office.service
-AAU_SERVICES_PROT='bluetooth.service' AAU_SERVICES_ALLOW='printer' AAU_SERVICES_ORDER=allow-first \
-  rc_is "smart restart: a Deny-only service stays protected" 0 svc_keep bluetooth.service
-AAU_SERVICES_PROT='bluetooth.service' AAU_SERVICES_ALLOW='printer' AAU_SERVICES_ORDER=deny-first \
-  rc_is "smart restart: an unlisted service can restart" 1 svc_keep example.service
+# Smart restart: an exception wins over the protected list.
+AAU_SERVICES_PROT='bluetooth.service' AAU_SERVICES_ALLOW='' \
+  rc_is "smart restart: no exceptions, Bluetooth stays" 0 svc_keep bluetooth.service
+AAU_SERVICES_PROT='bluetooth.service' AAU_SERVICES_ALLOW='bluetooth' \
+  rc_is "smart restart: an exception wins" 1 svc_keep bluetooth.service
+AAU_SERVICES_PROT='vpn@*.service' AAU_SERVICES_ALLOW='vpn@*' \
+  rc_is "smart restart: a wildcard exception wins" 1 svc_keep vpn@office.service
+AAU_SERVICES_PROT='bluetooth.service' AAU_SERVICES_ALLOW='printer' \
+  rc_is "smart restart: another exception changes nothing" 0 svc_keep bluetooth.service
+AAU_SERVICES_PROT='bluetooth.service' AAU_SERVICES_ALLOW='' \
+  rc_is "smart restart: an unlisted service restarts" 1 svc_keep example.service
 
 # ---------------------------------------------------------------- rollback_tx
 printf '%s\n' \

@@ -122,7 +122,7 @@ SUMMARY="${AAU_SUMMARY:-0}"
 
 CONF=/etc/aau/aau.conf   # root-owned: the service refuses it otherwise (see conf_trusted)
 # written into the config header; bump it when an option is renamed or its meaning changes
-CONFIG_VERSION=4
+CONFIG_VERSION=5
 # set by load_config: the version of the file, and the catalog keys the file does not mention yet
 CONF_VERSION=0
 declare -a CONF_NEW=()
@@ -161,9 +161,8 @@ ab.deps|aur|b|no|opt|aau|aau setting|Auto-build: install dependencies|Before it 
 au.update|update|b|yes|yn|Arch-Update|Proceed with update?|Start the update|aau lists the available updates and, in a manual run, asks whether to go on: "yes" continues at once, "ask" lets you type the answer. The service never asks: it always goes on (to hold it back, switch the service off). The real safety question comes later from pacman ("Install the packages"), where you see all package names and sizes.
 au.news|update|b|ask|list|Arch-Update|Select the news to read|Read Arch Linux news|Shown only when there is Arch Linux news you have not seen yet. Some news require manual steps before an update, so reading them is wise. "ask": you type numbers (0 = all) or just Enter to go on. "skip": aau presses Enter, so you read nothing (the news count as seen). The service has its own value in the service section: "stop" (default) stops and notifies you, "skip" reads nothing and lets the update go on.
 au.services|update|b|ask|list|Arch-Update|Select the service(s) to restart|Restart services after the update|Shown when updated packages left running services on old code (their process still uses deleted files). "ask": you type numbers (0 = all) or Enter to restart nothing. "skip": nothing is restarted (the service lists them in its notification). "all": restarts every one of them, also the display manager, login and network services, which can log you out or cut the connection: fine when you sit at the computer, dangerous in the background service. "smart": uses the protected and allowed service lists in General. A skipped service stays on the "still running old code" list. In the service "stop" stops the whole run at this question and notifies you (the cleanup steps after it are skipped).
-au.keep|update|b||text|aau|aau setting|Smart restart: protected services|Smart skips matching services, unless the Allow list takes precedence and also matches. The built-in list includes display, login, network, Bluetooth and other services. Use names with or without .service and shell patterns such as foo-*.
-au.allow|update|b||text|aau|aau setting|Smart restart: allowed services|Optional exceptions to the protected list. A matching service is restarted if Allow wins a conflict. An empty list keeps the usual protected-list behavior. Use names with or without .service and shell patterns such as foo-*.
-au.restart-order|update|b|deny-first|opt|aau|aau setting|Smart restart: conflict priority|When both lists match, Deny first skips the service and Allow first restarts it. Services that match neither list are restarted. The two lists and this setting apply to both Manual and Service when Smart is selected.
+au.keep|update|b||text|aau|aau setting|Never restart these services|Used only when a restart setting is smart: every service on old code is restarted except the ones listed here (and exceptions win over this list). The built-in list covers display, login, network, Bluetooth and other services. Names with or without .service, wildcards * ? [0-9] allowed (docker* user@*). A pattern must match the whole name.
+au.allow|update|b||text|aau|aau setting|Exceptions: restart them anyway|Services listed here are restarted even when the protected list matches them. Empty = no exceptions. Names or wildcards. A lone * restarts everything, also the display manager, which can log you out.
 au.orphans|cleanup|b|ask|yn|Arch-Update|Would you like to remove this orphan package (and its potential dependencies) now?;;Would you like to remove these orphan packages (and their potential dependencies) now?|Remove orphan packages|Orphans are packages installed as dependencies that nothing needs any more. "ask": you decide each time (recommended). "no" always keeps them, "yes" always removes them together with their dependencies. pacman then asks its own confirmation (see "Allow removing packages"). Service: notify (recommended) leaves them and only reminds you in the report, no leaves them silently (no status, no reminder), yes removes them. The service never stops on orphans.
 au.cache|cleanup|b|yes|yn|Arch-Update|Would you like to remove it from the cache now?;;Would you like to remove them from the cache now?|Clean old packages from the cache|Deletes old and uninstalled package files from pacman's cache to free disk space (paccache): of every installed package the newest N versions stay (N = "Package cache: versions to keep", 3 by default), packages that are no longer installed are removed completely. Safe in normal use; you only lose the ability to downgrade to the versions that are removed. The leftovers of interrupted downloads are a separate option (Remove stale download directories).
 au.keepn|cleanup|b|3|text|aau|aau setting|Package cache: versions to keep|How many versions of every installed package "Clean old packages from the cache" leaves in pacman's cache (paccache -k). 3 = the installed one and the two before it, so you can downgrade. 1 = only the installed version: no downgrade from the cache, and aau --rollback / the u key in aau-logs need the old files. A number from 1 to 99. One value for both modes (General tab); it counts only while "Clean old packages from the cache" is on.
@@ -313,7 +312,6 @@ opts_of() {
   [ "${K[$1]}" = svc.every ] && { echo "interval: 90s, 30m, 2h, 1d (min 60s)"; return; }
   [ "${K[$1]}" = ab.cooldown ] && { echo "days: 0-999"; return; }
   [ "${K[$1]}" = au.keepn ] && { echo "number of versions: 1-99"; return; }
-  [ "${K[$1]}" = au.restart-order ] && { echo "deny-first allow-first"; return; }
   [ "${K[$1]}" = nt.level ] && { echo "alert on all"; return; }
   [ "${K[$1]}" = au.update ] && { echo "yes ask"; return; }
   case "${K[$1]}" in hm.partial|hm.none|hm.api) echo "go warn ask stop"; return ;; esac
@@ -446,7 +444,7 @@ load_config() {
   done
   CONF_UNKNOWN=()
   for k in "${!present[@]}"; do
-    case "$k" in x.*) continue ;; esac
+    case "$k" in x.*|au.restart-order) continue ;; esac
     [ -n "${HAVE["$k"]-}" ] || CONF_UNKNOWN+=("$k")
   done
   if [ "${#CONF_UNKNOWN[@]}" -gt 1 ]; then
@@ -458,6 +456,11 @@ load_config() {
   # doing what it did. (au.orphans: stop -> notify is done by svc_norm; an orphans "no" stays no = silent.)
   if [ "$CONF_VERSION" -lt 4 ] && [ "${cfg["au.pacnew@service"]-}" = no ]; then
     cfg["au.pacnew@service"]=notify
+  fi
+  # version 5: exceptions (au.allow) always win. With the old default "deny-first" the list had no effect,
+  # so it is dropped to keep the behaviour (the previous file stays in aau.conf.bak after a save)
+  if [ "$CONF_VERSION" -lt 5 ] && [ "${cfg[au.restart-order]-}" != allow-first ]; then
+    unset 'cfg[au.allow]'
   fi
   # "AUR support" is newer than the first configs: an existing config without it keeps AUR (yes);
   # only a new config gets the default (no)
