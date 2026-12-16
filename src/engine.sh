@@ -723,7 +723,7 @@ AB_NAME_RE='^[A-Za-z0-9@_+][A-Za-z0-9@._+-]*$'
 AB_VER_RE='^[A-Za-z0-9._+:~-]+$'
 AB_FILE_RE='^[A-Za-z0-9@_+][A-Za-z0-9@._+:~-]*$'   # package file names: an epoch gives "name-1:1.0-1-x86_64.pkg.tar.zst"
 AB_NOTE=""; AB_FILES=(); AB_NAMES=(); AB_COMMIT=""; AB_FACTS=""; AB_WHY=""
-AB_ISVCS=0; AB_UPHEAD=""; AB_UPREF=""; AB_UPURL=""; AB_REFUSED=0
+AB_ISVCS=0; AB_UPHEAD=""; AB_UPREF=""; AB_UPURL=""; AB_REFUSED=0; AB_DB_FRESH=0
 # paths whose NEW appearance in a built package makes the auto-build refuse it (root-run hooks, units, rules, config...)
 AB_SENS_RE='^(etc/|boot/|usr/share/libalpm/|usr/local/|usr/lib/systemd/(system|system-generators|system-sleep|system-shutdown|system-environment-generators|network)/|usr/lib/(modules|NetworkManager|elogind|pm-utils)/|usr/lib/udev/|usr/lib/(sysusers|tmpfiles|modules-load|sysctl|binfmt|modprobe)\.d/|usr/share/polkit-1/|usr/share/dbus-1/(system|system-services|system\.d)/|usr/lib/security/|usr/lib/initcpio/|usr/lib/dracut/)'
 
@@ -1295,6 +1295,22 @@ ab_deps() { # base
   mapfile -t inst < <(printf '%s\n' "${arr[@]%%[<>=]*}" | sort -u)
   if [ "${AAU_AB_DEPS:-0}" != 1 ]; then
     AB_WHY="missing dependencies: ${inst[*]} (set \"Install what a build needs\" = yes, or install them yourself)"
+    return 1
+  fi
+  # Never install from a stale sync database next to a system that is not fully upgraded (that is a partial upgrade).
+  # The database must have been refreshed by this run's pacman -Syu; otherwise it is refreshed now, but only when no
+  # update is pending (checkupdates works on its own fresh copy). In both cases nothing may be left to upgrade.
+  if [ "${AB_DB_FRESH:-0}" != 1 ]; then
+    local cu=0
+    as_user checkupdates >/dev/null 2>&1 || cu=$?
+    if [ "$cu" != 2 ]; then
+      AB_WHY="updates are pending (or could not be checked): the dependencies are installed after the next update"
+      return 1
+    fi
+    if ! pm_run pacman -Sy; then AB_WHY="could not refresh the package database"; return 1; fi
+  fi
+  if [ -n "$(pacman -Qu 2>/dev/null | grep -v '\[ignored\]')" ]; then
+    AB_WHY="the system is not fully upgraded (held back or new updates): the dependencies are installed when it is"
     return 1
   fi
   # all of them must exist in the repositories first (output to /dev/null: a "target not found" here
@@ -1894,6 +1910,7 @@ core_main() {
       fi
       hm_clean
       if [ "$rc" -ne 0 ]; then cinfo "-> pacman stopped (code $rc), nothing else was done"; return 1; fi
+      AB_DB_FRESH=1   # the sync database was refreshed by this run's pacman -Syu
       repo_done=$(printf '%s\n' "$repo" | awk -v h=" $held " 'NF && index(h, " " $1 " ") == 0')
       ndone=$(count "$repo_done")
       if [ "$ndone" -gt 0 ]; then st repo_updated "$ndone"; st repo_names "$(names_of "$repo_done")"; fi

@@ -387,6 +387,7 @@ source tests/devel.sh
 source tests/terminal.sh
 source tests/downloads.sh
 source tests/pending.sh
+source tests/deps.sh
 source tests/tclrules.sh
 
 # ---------------------------------------------------------------- ab_seen (the cooldown counts from the first sighting)
