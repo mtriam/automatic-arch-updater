@@ -260,6 +260,19 @@ rc_is "has_err_marker: translated error" 0 has_err_marker "błąd: coś poszło 
 rc_is "has_err_marker: something else" 1 has_err_marker "warning: x"
 unset 'LOC[pacman|error:]'
 
+# paru uses the same code for an empty result and some failures
+save_fn as_user
+as_user() {
+  printf '%s' "${QUERY_OUT:-}"
+  printf '%s' "${QUERY_ERROR:-}" >&2
+  return "${QUERY_RC:-1}"
+}
+rc_is "AUR query accepts a silent exit 1" 0 aur_update_list
+QUERY_ERROR="network unavailable" rc_is "AUR query reports an exit 1 with diagnostics" 1 aur_update_list
+QUERY_OUT="partial output" QUERY_RC=2 rc_is "AUR query reports other failures" 2 aur_update_list
+eq "AUR query passes through a successful package list" "foo 1 -> 2" "$(QUERY_OUT='foo 1 -> 2' QUERY_RC=0 aur_update_list)"
+restore_fn as_user
+
 # ---------------------------------------------------------------- rollback_tx
 printf '%s\n' \
   "[2026-01-01T10:00:00+0100] [PACMAN] Running 'pacman -Syu'" \
@@ -276,6 +289,10 @@ printf '%s\n' \
 eq "rollback_tx 1: newest completed transaction" $'2026-01-03T10:00:01+0100\nremoved\tqux\t3.0-1\t' "$(rollback_tx 1 < "$TMPD/pacman.log")"
 eq "rollback_tx 2: the interrupted one is skipped" $'2026-01-01T10:00:01+0100\nupgraded\tfoo\t1.0-1\t1.1-1\ninstalled\tbar\t2.0-1\t' "$(rollback_tx 2 < "$TMPD/pacman.log")"
 eq "rollback_tx 3: there are only two" "" "$(rollback_tx 3 < "$TMPD/pacman.log")"
+eq "rollback_tx: timestamp selects the older transaction" "$(rollback_tx 2 < "$TMPD/pacman.log")" \
+  "$(rollback_tx 2026-01-01T10:00:01+0100 < "$TMPD/pacman.log")"
+cat "$TMPD/pacman.log" "$TMPD/pacman.log" > "$TMPD/duplicate.log"
+rc_is "rollback_tx: ambiguous timestamp is rejected" 2 rollback_tx 2026-01-01T10:00:01+0100 < "$TMPD/duplicate.log"
 
 # ---------------------------------------------------------------- ab_refuse (the loud refusal of the auto-build)
 STATE_DIR="$TMPD/rsd"; mkdir -p "$STATE_DIR"; AAU_STATUS="$TMPD/rst"; : > "$AAU_STATUS"

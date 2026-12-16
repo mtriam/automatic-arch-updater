@@ -407,6 +407,7 @@ def format_last_run(last_run: Optional[Tuple[Optional[int], Optional[int]]]) -> 
         1: "failed",
         2: "warnings",
         3: "needs you",
+        4: "postponed",
     }
     description = descriptions.get(result, "exit {}".format(result))
     when = datetime.fromtimestamp(epoch).astimezone().strftime("%d %b %H:%M")

@@ -22,12 +22,12 @@ aau --notifications [N]  the last N notification events (including ones hidden b
 aau --notify-test    send a test notification with the buttons (show logs, run update)
 aau --doctor         check the installation: files, programs, config, service, last runs (alias: --status)
 aau --plan [--manual]  what a run would do now: updates, AUR check, where it would stop; installs nothing
-aau --rollback [-n] [N]  undo the N-th newest pacman transaction (-n = only show the plan): old versions come back from
+aau --rollback [-n] [N|TIMESTAMP]  undo a pacman transaction by number or start timestamp (-n = only show the plan): old versions come back from
                      the package cache, what it installed is removed, what it removed is reinstalled (cache, else repositories)
 aau --check          self-test of the rule order only (not of the expect run)
 aau --aurck [-v] [pkg]  the built-in AUR check by hand (it also runs before every update; AAU_AURCK=0 skips it)
 one run now:         systemctl start aau-run.service (as you; log: aau --log -s)
-aau --version        version of aau, aau-root and aau-config as installed (differences = partial install)
+aau --version        versions of the installed AAU programs (differences = partial install)
 aau --help           this text
 
 How the two fit together: there is ONE config (/etc/aau/aau.conf, root-owned; saving it asks for sudo).
@@ -216,7 +216,7 @@ Environment=LC_MESSAGES=C
 Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/bin
 ExecStart=$ROOT_BIN --auto --once
 # exit 2 (warnings) and 3 (stopped, needs you) are reported by aau itself, not as a failed unit
-SuccessExitStatus=2 3 75
+SuccessExitStatus=2 3 4 75
 # hardening (check: systemd-analyze security aau-run.service). If a package hook ever breaks,
 # relax with: systemctl edit aau-run.service  ->  [Service] NoNewPrivileges=no
 # no ProtectHome: package hooks (systemd-tmpfiles) write to /home, /root and /run/user, and a failed
@@ -359,7 +359,7 @@ view_log() {
       *)            n=$a ;;
     esac
   done
-  [ "$n" -ge 1 ] || n=1
+  [[ ! $n =~ ^0+$ ]] || n=1
   [ "$keep" = 1 ] && sub=keep
   [ "$src" != svc ] && lines+=$(list_logs "$USER_STATE" "$sub")$'\n'
   [ "$src" != user ] && [ "$SVC_STATE" != "$USER_STATE" ] && lines+=$(list_logs "$SVC_STATE" "$sub")$'\n'
@@ -633,6 +633,7 @@ aau_doctor() {
       0) dr_ok "$n" ;;
       2) dr_warn "$n (warnings: aau --warnings)" ;;
       3) dr_warn "$n (stopped, needs you: run aau)" ;;
+      4) dr_warn "$n (update postponed)" ;;
       *) dr_bad "$n (failed: aau --log -s)" ;;
     esac
     if paused_until "$now"; then
@@ -691,9 +692,11 @@ aau_plan() {
   repo=$(checkupdates 2>/dev/null); rc=$?
   case "$rc" in 0) ;; 2) repo="" ;; *) echo "aau: checkupdates failed (code $rc) - no network?" >&2; return 1 ;; esac
   aur=""; fp=""
-  if [ "${AAU_AUR_ON:-0}" = 1 ] && command -v paru >/dev/null 2>&1; then aur=$(paru -Qua 2>/dev/null) || true; fi
+  if [ "${AAU_AUR_ON:-0}" = 1 ] && command -v paru >/dev/null 2>&1; then
+    aur=$(aur_update_list) || { echo "aau: could not check for AUR updates (paru -Qua)" >&2; return 1; }
+  fi
   if [ "${AAU_FLATPAK:-1}" = 1 ] && have_user && command -v flatpak >/dev/null 2>&1; then
-    fp=$(flatpak remote-ls --updates --columns=application 2>/dev/null) || true
+    fp=$(flatpak remote-ls --updates --columns=application) || return 1
   fi
   nrepo=$(count "$repo"); naur=$(count "$aur"); nfp=$(count "$fp")
   dr_head "updates"
@@ -834,28 +837,34 @@ aau_plan() {
 # Undo the N-th newest pacman transaction: the old versions of upgraded / downgraded packages come back from the
 # package cache (pacman -U), a removed package from the cache or else from the repositories (pacman -S), and what the
 # transaction installed is removed (pacman -R, in the end; it refuses while something needs the package).
-# All or nothing: if an old file is missing (and the repositories do not have the package), nothing is changed.
+# Check package availability before invoking pacman. Each pacman invocation commits separately.
 aau_rollback() {
   local n=1 a data ts op name o nw cur f cd found miss=0 re='^[A-Za-z0-9@_+][A-Za-z0-9@._+-]*$' vre='^[A-Za-z0-9._+:~-]+$'
   local -a cdirs=() files=() reinst=() gone=()
-  local q=""
-  local dry=0
+  local q="" drift=0
+  local dry=0 selector_re='^([0-9]+|[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}(:[0-9]{2})?([+-][0-9]{4})?)$'
   for a in "$@"; do
     case "$a" in
       -n|--dry-run) dry=1 ;;
-      ''|*[!0-9]*)  echo "usage: aau --rollback [-n] [N]   (N-th newest pacman transaction, default 1; -n = only show the plan)" >&2; return 1 ;;
-      *)            n=$a ;;
+      *) [[ $a =~ $selector_re ]] || { echo "usage: aau --rollback [-n] [N|TIMESTAMP]" >&2; return 1; }; n=$a ;;
     esac
   done
-  [ "$n" -ge 1 ] || n=1
+  [[ ! $n =~ ^0+$ ]] || n=1
   [ -r /var/log/pacman.log ] || { echo "aau: cannot read /var/log/pacman.log" >&2; return 1; }
-  data=$(rollback_tx "$n" < /var/log/pacman.log)
-  [ -n "$data" ] || { echo "aau: there is no completed pacman transaction number $n in /var/log/pacman.log" >&2; return 1; }
+  # take the lock (fd 9) and keep it until aau exits: the service cannot start in the middle of the undo
+  if [ "$dry" = 0 ] && command -v flock >/dev/null 2>&1 && [ -e /run/aau.lock ] && { exec 9</run/aau.lock; } 2>/dev/null; then
+    if ! flock -n 9; then
+      echo "aau: another aau run (the service?) is in progress, try again in a moment" >&2
+      exec 9<&-; return 1
+    fi
+  fi
+  data=$(rollback_tx "$n" < /var/log/pacman.log) || { echo "aau: more than one transaction started at $n" >&2; return 1; }
+  [ -n "$data" ] || { echo "aau: no completed pacman transaction matches $n" >&2; return 1; }
   ts=$(head -n 1 <<<"$data")
   mapfile -t cdirs < <(pacman-conf CacheDir 2>/dev/null)
   [ "${#cdirs[@]}" -gt 0 ] || cdirs=(/var/cache/pacman/pkg/)
   setup_colors
-  printf 'Transaction %s (number %s from the newest). To undo it:\n' "$ts" "$n"
+  printf 'Transaction %s. To undo it:\n' "$ts"
   while IFS=$'\t' read -r op name o nw; do
     [ -n "$op" ] || continue
     case "$op" in
@@ -867,8 +876,14 @@ aau_rollback() {
     if [ "$op" = installed ]; then
       # what the transaction added goes away again (pacman -R refuses when something still needs the package)
       if [ -z "$cur" ]; then printf '  %s· %s %s: installed by it, already gone%s\n' "$DIM" "$name" "$o" "$R"
-      elif [ "$cur" != "$o" ]; then printf '  %s! %s: installed now: %s, that transaction installed %s: left alone%s\n' "$YEL" "$name" "$cur" "$o" "$R"
+      elif [ "$cur" != "$o" ]; then drift=1; printf '  %s! %s: installed now: %s, that transaction installed %s%s\n' "$YEL" "$name" "$cur" "$o" "$R"
       else gone+=("$name"); printf '  %s✔ %s %s: remove (it was installed by that transaction)%s\n' "$GRN" "$name" "$o" "$R"; fi
+      continue
+    fi
+    if { [ "$op" = removed ] && [ -n "$cur" ]; } ||
+       { [ "$op" != removed ] && { [ -z "$nw" ] || [ "$cur" != "$nw" ]; }; }; then
+      drift=1
+      printf '  %s! %s changed since that transaction (installed now: %s)%s\n' "$YEL" "$name" "${cur:-absent}" "$R"
       continue
     fi
     found=""
@@ -888,20 +903,15 @@ aau_rollback() {
     fi
     files+=("$found")
     if [ "$op" = removed ]; then printf '  %s✔ %s %s: reinstall%s\n' "$GRN" "$name" "$o" "$R"
-    elif [ -n "$cur" ] && [ -n "$nw" ] && [ "$cur" != "$nw" ]; then
-      printf '  %s! %s: back to %s (installed now: %s, that transaction installed %s: changed since)%s\n' "$YEL" "$name" "$o" "$cur" "$nw" "$R"
     else printf '  %s✔ %s: %s -> %s%s\n' "$GRN" "$name" "${cur:-?}" "$o" "$R"; fi
   done < <(tail -n +2 <<<"$data")
+  if [ "$drift" = 1 ]; then echo "aau: rollback blocked because package state changed since that transaction" >&2; return 1; fi
   if [ "$miss" = 1 ]; then echo "aau: not every old version is in the cache: nothing was changed" >&2; return 1; fi
   [ $(( ${#files[@]} + ${#reinst[@]} + ${#gone[@]} )) -gt 0 ] || { echo "Nothing to restore."; return 0; }
-  [ "$dry" = 0 ] || return 0
-  # take the lock (fd 9) and keep it until aau exits: the service cannot start in the middle of the undo
-  if command -v flock >/dev/null 2>&1 && [ -e /run/aau.lock ] && { exec 9</run/aau.lock; } 2>/dev/null; then
-    if ! flock -n 9; then
-      echo "aau: another aau run (the service?) is in progress, try again in a moment" >&2
-      exec 9<&-; return 1
-    fi
+  if (( (${#files[@]} > 0) + (${#reinst[@]} > 0) + (${#gone[@]} > 0) > 1 )); then
+    echo "Warning: this rollback uses separate pacman transactions. A failure can leave it partially applied." >&2
   fi
+  [ "$dry" = 0 ] || return 0
   [ "${#files[@]}" -eq 0 ] || q="restore ${#files[@]} package(s) from the cache"
   [ "${#reinst[@]}" -eq 0 ] || q+="${q:+, }reinstall ${#reinst[@]} from the repositories"
   [ "${#gone[@]}" -eq 0 ] || q+="${q:+, }remove ${#gone[@]}"
@@ -966,6 +976,7 @@ agent_cycle() {
     return 1
   fi
   rc_root=$LR_RC
+  if [ "$rc_root" = 4 ]; then stale_watch 4; return 4; fi
   agent_sync_devel
 
   # AUR and Flatpak only after a root run that finished (a stop or failure there ends the round)
@@ -1036,12 +1047,14 @@ case "${1:-}" in
   --core)        STATE_DIR=$(state_dir); core_main; exit $? ;;
   -h|--help)     usage; exit 0 ;;
   -V|--version)  echo "aau $AAU_VERSION"
-                 for f in "$ROOT_BIN" "$CONFIG_BIN"; do
-                   v=$(sed -n 's/^AAU_VERSION="\([^"]*\)".*$/\1/p' "$f" 2>/dev/null | head -n 1)
-                   echo "${f##*/} ${v:-?}"
+                 for f in "$ROOT_BIN" "$CONFIG_BIN" /usr/bin/aau-logs /usr/bin/aau-tray /usr/bin/aau-terminal "$HM_BIN"; do
+                   if [ ! -f "$f" ]; then
+                     [ "$f" = "$HM_BIN" ] || printf '%s (missing)\n' "${f##*/}"
+                     continue
+                   fi
+                   v=$(sed -nE 's/^(AAU_VERSION=|__version__ = )"([^"]*)".*$/\2/p' "$f" 2>/dev/null | head -n 1)
+                   printf '%s %s\n' "${f##*/}" "${v:-(version unavailable)}"
                  done
-                 v=$(sed -n 's/^__version__ = "\([^"]*\)".*$/\1/p' /usr/bin/aau-logs 2>/dev/null | head -n 1)
-                 echo "aau-logs ${v:-?}"
                  exit 0 ;;
   -c|--config|--defaults|-l|--list|--check|--undescribed|--get|--set|--diff)
                  [ -x "$CONFIG_BIN" ] || { echo "aau: $CONFIG_BIN is missing (reinstall: ./install.sh)" >&2; exit 1; }
@@ -1124,7 +1137,10 @@ export AAU_HOLD=""
 if [ "${AAU_AURCK:-1}" != 0 ] && [ "${AAU_PART:-all}" = all ] && aurck_wanted; then
   t=$(aurck_missing)
   if [ -n "$t" ]; then
-    echo "aau: AUR check skipped ('$t' missing; AAU_AURCK=0 silences this)" >&2
+    echo "aau: the AUR check could not run ('$t' missing)" >&2
+    st warn "AUR check could not run: '$t' is missing"
+    if [ "$(aurck_flag ck.chaotic)" = 1 ]; then export AAU_HOLD='*' AAU_HOLD_INFRA=1; fi
+    export AAU_SKIP_AUR=1
   else
     # the output is captured here, so aurck cannot see the terminal: ask it for colors when ours is one
     if [ -t 2 ] && [ "${TERM:-}" != dumb ]; then export AURCK_COLOR=1; fi

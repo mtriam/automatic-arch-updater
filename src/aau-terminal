@@ -8,6 +8,8 @@ import subprocess
 import sys
 from typing import Callable, List, Optional
 
+__version__ = "@VERSION@"   # stamped by build.sh
+
 
 # The update is not a full-screen program: when it ends the terminal would close at once and the result
 # would be lost, so the window waits for Enter. (config and logs are TUIs closed with q.)

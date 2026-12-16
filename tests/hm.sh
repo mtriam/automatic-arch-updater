@@ -48,6 +48,8 @@ eq "preflight: stale pacman lock = error" 1 "$(MOCK_PGREP=1 pf)"
 rm -f "$TMPD/pdb/db.lck"
 printf 'Discharging\n' > "$TMPD/pw/BAT0/status"; echo 10 > "$TMPD/pw/BAT0/capacity"
 eq "preflight: low battery, service = postpone" 2 "$(AAU_AUTO=1 pf)"
+AAU_AUTO=1 rc_is "update_preflight: low battery reports a postponed round" 4 update_preflight
+eq "update_preflight: records postponement" 1 "$(st_get postponed)"
 eq "preflight: low battery, manual run goes on" 0 "$(AAU_AUTO=0 pf)"
 echo 80 > "$TMPD/pw/BAT0/capacity"
 eq "preflight: battery fine" 0 "$(AAU_AUTO=1 pf)"

@@ -18,7 +18,7 @@ Keys  : Up/Down change the entry, Shift+Up/Down (or K/J) jump 10 entries,
         [ ] previous/next warning (wraps around, the current one is marked), f filter (all / changes / problems),
         m source (all / service / aau), c collapse repeated entries (xN),
         v versions, s scriptlets, / search (package, pacman notes, log text),
-        u undo the selected transaction (runs "aau --rollback N"); a ↺ in the list marks the transactions
+        u undo the selected transaction (runs "aau --rollback" with its start timestamp); a ↺ in the list marks the transactions
         that can be undone: the old versions are in the package cache (installs and removals always can);
         green = installs / removals, an exact restore, or a downgrade where nothing linked by
         dependencies changed later; yellow = a linked package changed later (partial upgrade risk),
@@ -218,6 +218,7 @@ def parse_pacman(path):
             if cur and not cur.done:
                 cur.failed = True
             cur = Tx(ts, cmd or "libalpm (no pacman command logged)")
+            cur.log_ts = line[1:line.index("]")]
             cmd = None
             txs.append(cur)
             continue
@@ -572,7 +573,7 @@ def run_sev(r):
         return 1
     if getattr(r, "unfinished", False):
         return 2
-    if r.rc not in (0, 2, 3):
+    if r.rc not in (0, 2, 3, 4):
         return 4
     if r.rc == 3:
         return 3
@@ -748,10 +749,12 @@ def run_info(runs):
         return "running...", "warn"
     if any(getattr(r, "unfinished", False) for r in runs):
         return "unfinished", "warn"
-    if any(r.rc not in (0, 2, 3) for r in runs):
+    if any(r.rc not in (0, 2, 3, 4) for r in runs):
         return "failed", "err"
     if any(r.rc == 3 for r in runs):
         return "needs you", "stop"
+    if any(r.rc == 4 for r in runs):
+        return "postponed", "dim"
     repo, aur, fp = (sum(getattr(r, k) for r in runs) for k in ("repo", "aur", "fp"))
     if repo or aur or fp:
         return " ".join("%s%d" % (k, v) for k, v in (("repo", repo), ("aur", aur), ("fp", fp)) if v), "add"
@@ -839,25 +842,24 @@ def build_doc(it, width, data, ver=True, script=False):
         add("transaction: =%d  +%d  -%d  · %s" % (u, a, d, state), "err" if tx.failed else "dim")
         if tx.rb is not None:
             if tx.rb[0] and tx.rbk == "partial":
-                add("undo: possible, but check first (u = aau --rollback %d): it puts older versions back while %d later "
+                add("undo: possible, but check first (press u): it puts older versions back while %d later "
                     "transaction(s) changed packages after it, so the result can be a partial upgrade: versions that "
-                    "never ran together" % (tx.rbn, tx.rbn - 1), "warn")
+                    "never ran together" % (tx.rbn - 1), "warn")
                 for why in tx.rbwhy[:8]:
                     add("  \u00b7 " + why, "warn")
                 if len(tx.rbwhy) > 8:
                     add("  \u00b7 \u2026 +%d more" % (len(tx.rbwhy) - 8), "warn")
             elif tx.rb[0] and tx.rbk == "clean":
-                add("undo: possible, press u (aau --rollback %d): later transactions changed other packages, but none "
+                add("undo: possible, press u: later transactions changed other packages, but none "
                     "of them is linked by dependencies to the packages this undo puts back (hidden couplings are "
-                    "not visible)" % tx.rbn, "add")
+                    "not visible)", "add")
             elif tx.rb[0] and tx.rbk == "exact":
-                add("undo: possible, press u (aau --rollback %d): nothing changed packages after this transaction, "
-                    "so the system returns to the state it had before" % tx.rbn, "add")
+                add("undo: possible, press u: nothing changed packages after this transaction, "
+                    "review the rollback plan before confirming", "add")
             elif tx.rb[0] and tx.rbk == "plain":
-                add("undo: possible, press u (aau --rollback %d): only installs / removals, no version goes back"
-                    % tx.rbn, "add")
+                add("undo: possible, press u: only installs / removals, no version goes back", "add")
             elif tx.rb[0]:
-                add("undo: possible, press u (aau --rollback %d)" % tx.rbn, "add")
+                add("undo: possible, press u", "add")
             else:
                 add("cannot be undone, not in the package cache: " + ", ".join(tx.rb[1][:6])
                     + (" …" if len(tx.rb[1]) > 6 else ""), "dim")
@@ -1054,14 +1056,14 @@ def legend_line2(win, y, w):
                          (UNDO, S["warn"]), (" downgrade, a linked package changed later: partial-upgrade risk", S["dim"])], w - 1)
 
 
-def run_rollback(stdscr, n):
-    """leave curses, run 'aau --rollback N' on the normal screen (it shows the plan and asks), come back"""
+def run_rollback(stdscr, timestamp):
+    """leave curses, run rollback by transaction start timestamp on the normal screen (it shows the plan and asks), come back"""
     exe = shutil.which("aau") or "/usr/bin/aau"
     curses.def_prog_mode()
     curses.endwin()
     try:
-        print("aau-logs: %s --rollback %d\n" % (exe, n))
-        subprocess.run([exe, "--rollback", str(n)])
+        print("aau-logs: %s --rollback %s\n" % (exe, timestamp))
+        subprocess.run([exe, "--rollback", timestamp])
         input("\nEnter = back to aau-logs ")
     except (OSError, EOFError, KeyboardInterrupt):
         pass
@@ -1423,7 +1425,7 @@ def ui(stdscr, data, filt, mouse=True, start_notifications=False):
             elif not tx_.rb[0]:
                 msg = "cannot be undone, not in the package cache: " + ", ".join(tx_.rb[1][:3])
             else:
-                run_rollback(stdscr, tx_.rbn)
+                run_rollback(stdscr, tx_.log_ts)
                 reload()
                 msg = "back from aau --rollback"
         elif k == ord("r"):

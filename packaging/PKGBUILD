@@ -1,11 +1,11 @@
-# Maintainer: TWOJE IMIĘ <twoj@email>
+# Maintainer: mtriam <265996944+mtriam@users.noreply.github.com>
 pkgname=aau
 pkgver=1.1
 pkgrel=1
 pkgdesc='Automatic Arch Updater: unattended pacman/AUR/Flatpak updates driven by one config'
 arch=(any)
-url='https://github.com/USER/aau'   # ZMIEŃ
-license=('MIT')                     # ZMIEŃ na właściwą (sprawdź też licencję wendorowanego hm)
+url='https://github.com/mtriam/aau'
+license=('GPL-3.0-only')
 depends=(bash expect pacman-contrib python python-gobject libayatana-appindicator systemd polkit sudo util-linux procps-ng curl jq)
 optdepends=('paru: AUR updates'
             'flatpak: Flatpak updates'

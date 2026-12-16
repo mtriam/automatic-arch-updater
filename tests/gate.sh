@@ -53,6 +53,7 @@ _mt() { # path sum-in-package sum-installed
 
 # --- base
 mkpkg; accept "clean package"
+mkpkg; addf .hidden/file; refuse "new hidden top-level path" "outside the allowed locations"
 mkpkg; rm -rf "$PK/files"; mkdir -p "$PK/files"; refuse "empty file list" "cannot list"
 
 # --- setuid / setgid

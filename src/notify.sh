@@ -430,13 +430,21 @@ service_failure_notify() {
 
 stale_watch() {
   local ok="$STATE_DIR/last-ok" nf="$STATE_DIR/stale.notified" last="" notified="" now lim=${NT_STALE_SECONDS:-259200} age
+  local baseline="$STATE_DIR/stale.since" reference="Last successful round" detail
   now=$(date +%s)
   case "$1" in
-    0|2) printf '%s\n' "$now" > "$ok"; rm -f "$nf"; return 0 ;;
+    0|2) printf '%s\n' "$now" > "$ok"; rm -f "$nf" "$baseline"; return 0 ;;
   esac
   [[ $lim =~ ^[0-9]+$ ]] && [ "$lim" -gt 0 ] || return 0
-  [ -f "$ok" ] || { printf '%s\n' "$now" > "$ok"; return 0; }
-  read -r last < "$ok"; [[ $last =~ ^[0-9]+$ ]] || return 0
+  if [ -f "$ok" ]; then
+    read -r last < "$ok"
+  else
+    [ -f "$baseline" ] || { printf '%s\n' "$now" > "$baseline"; return 0; }
+    read -r last < "$baseline"
+    reference="First observed round without success"
+  fi
+  [[ $last =~ ^[0-9]+$ ]] || return 0
+  detail="$reference: $(date -d "@$last" '+%F %T'). See: aau --history, aau --warnings"
   local since=$last pe
   pe=$(pause_end)   # time spent paused does not count as "no successful update"
   if [ -n "$pe" ] && [ "$pe" -le "$now" ] && [ "$pe" -gt "$since" ]; then since=$pe; fi
@@ -446,7 +454,7 @@ stale_watch() {
   if ! notify_class_visible stale; then
     printf '%s aau --agent: no successful update round for %s\n' "$(date '+%F %T')" "$age"
     notify_log critical "aau: no successful update for ${age}" \
-      "Last successful round: $(date -d "@$last" '+%F %T'). See: aau --history, aau --warnings" filtered
+      "$detail" filtered
     return 0
   fi
   [ -r "$nf" ] && read -r notified < "$nf"
@@ -455,11 +463,11 @@ stale_watch() {
   printf '%s aau --agent: no successful update round for %s\n' "$(date '+%F %T')" "$age"
   notify_icon_args dialog-warning
   if notify_send -u critical -a aau "${NOTIFY_ICON_ARGS[@]}" -- "aau: no successful update for ${age}" \
-    "Last successful round: $(date -d "@$last" '+%F %T'). See: aau --history, aau --warnings"; then
-    notify_log critical "aau: no successful update for ${age}" "Last successful round: $(date -d "@$last" '+%F %T'). See: aau --history, aau --warnings" sent
+    "$detail"; then
+    notify_log critical "aau: no successful update for ${age}" "$detail" sent
     printf '%s\n' "$now" > "$nf"
   else
-    notify_log critical "aau: no successful update for ${age}" "Last successful round: $(date -d "@$last" '+%F %T'). See: aau --history, aau --warnings" undelivered
+    notify_log critical "aau: no successful update for ${age}" "$detail" undelivered
   fi
   return 0
 }

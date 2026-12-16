@@ -794,10 +794,15 @@ ab_cache_keep() { # package files...
   return 0
 }
 
+ab_home_reset() {
+  ab_kill_all || return 1
+  find -P "${AB_DIR:?}" -mindepth 1 -xdev -delete || return 1
+  install -d -m 700 -o "$AB_USER" -g "$AB_USER" -- "$AB_DIR/src" "$AB_DIR/out"
+}
+
 ab_cleanup() {
   rm -f -- "${AB_PKGS:?}"/* 2>/dev/null
-  ab_run bash -c 'rm -rf -- "$1"/out/* "$1"/src/* "$1"/src/.[!.]*; find "$1" -mindepth 1 -maxdepth 1 ! -name src ! -name out -exec rm -rf -- {} +' _ "$AB_DIR" </dev/null >/dev/null 2>&1
-  return 0
+  ab_home_reset
 }
 
 # fresh shallow clone as aau-build; prints the commit
@@ -1122,7 +1127,7 @@ ab_mtree_cfg() {
 ab_pkg_gate() { # package-file name
   local f=$1 nm=$2 lst old p cur new fld a b t qo qn re='^[A-Za-z0-9@._+ -]+$' ni iv oi newf odirs ivv co cn
   local -a arr=()
-  lst=$(ab_run bsdtar -tf "$f" </dev/null 2>/dev/null | grep -v '^\.' | grep -v '/$')
+  lst=$(ab_run bsdtar -tf "$f" </dev/null 2>/dev/null | grep -vE '^\.(PKGINFO|BUILDINFO|MTREE|INSTALL|CHANGELOG)$' | grep -v '/$')
   [ -n "$lst" ] || { AB_WHY="cannot list the package files"; return 1; }
   old=$(pacman -Ql -- "$nm" 2>/dev/null | sed 's/^[^ ]* \///' | grep -v '/$')
   # setuid / setgid files must already be setuid / setgid on the system
@@ -1302,7 +1307,7 @@ ab_deps() { # base
 
 step_autobuild() {
   [ "${AAU_PART:-all}" = root ] && [ "${AAU_AB:-0}" = 1 ] && [ "${AAU_AUR_ON:-1}" = 1 ] || return 0
-  local bok t n base aver maint inst json rows rc=0 b before newer vs lbl
+  local bok t n base aver maint inst json rows rc=0 b before newer vs lbl pf
   local -a cand=() args=() okb=()
   local -A seen=() NB_COMMIT=() NB_MAINT=() NB_FACTS=() NB_UP=() ISVCS=()
   AB_NOTE=""; AB_FILES=(); AB_NAMES=()
@@ -1372,12 +1377,16 @@ step_autobuild() {
   fi
 
   for n in "${cand[@]}"; do args+=(--data-urlencode "arg[]=$n"); done
+  ab_cleanup || { cerr "could not reset the AUR build directory"; return 1; }
   json=$(ab_run curl -gfsS -m 30 -G "$AUR_URL/rpc" -d v=5 -d type=info "${args[@]}" </dev/null 2>/dev/null) \
     || { cinfo "-> AUR auto-build skipped: the AUR RPC did not answer"; return 0; }
   rows=$(jq -r 'if (.results|type)=="array" then .results[] | [.Name,.PackageBase,.Version,(.Maintainer // "-")] | @tsv else empty end' <<<"$json" 2>/dev/null) \
     || { cinfo "-> AUR auto-build skipped: unreadable RPC answer"; return 0; }
 
-  ab_cleanup
+  [ -n "$rows" ] || return 0
+  update_preflight; pf=$?
+  [ "$pf" = 0 ] || return "$pf"
+
   while IFS=$'\t' read -r -u 3 n base aver maint; do
     [[ $n =~ $AB_NAME_RE && $base =~ $AB_NAME_RE && $aver =~ $AB_VER_RE ]] || continue
     [[ $maint =~ ^[A-Za-z0-9._-]+$ ]] || maint="?"
@@ -1385,6 +1394,7 @@ step_autobuild() {
     seen[$base]=1
     inst=$(pacman -Q -- "$n" 2>/dev/null | awk '{print $2}')
     [ -n "$inst" ] || continue
+    ab_home_reset || { cerr "could not reset the AUR build directory"; return 1; }
     AB_ISVCS=0; AB_UPHEAD=""; [ -z "${ISVCS[$n]-}" ] || AB_ISVCS=1
     newer=$(vercmp "$aver" "$inst")
     if [ "$AB_ISVCS" = 1 ]; then
@@ -1406,6 +1416,11 @@ step_autobuild() {
       continue
     fi
     [ "$AB_ISVCS" = 1 ] && [ -n "$AB_UPHEAD" ] && lbl="upstream ${AB_UPHEAD:0:7}"
+    update_preflight; pf=$?
+    if [ "$pf" != 0 ]; then
+      ab_cleanup || { cerr "could not reset the AUR build directory"; return 1; }
+      return "$pf"
+    fi
     if ! ab_deps "$base"; then
       cinfo "-> AUR auto-build: $n $lbl not built now ($AB_WHY)"
       ab_note "$n: $AB_WHY"
@@ -1438,6 +1453,11 @@ step_autobuild() {
   done 3<<<"$rows"
 
   if [ "${#AB_FILES[@]}" -gt 0 ]; then
+    update_preflight; pf=$?
+    if [ "$pf" != 0 ]; then
+      ab_cleanup || { cerr "could not reset the AUR build directory"; return 1; }
+      return "$pf"
+    fi
     cinfo "AUR auto-build: installing ${#AB_FILES[@]} package file(s)"
     pm_run pacman -U -- "${AB_FILES[@]}"; rc=$?
     if [ "$rc" -eq 0 ]; then
@@ -1453,7 +1473,7 @@ step_autobuild() {
       for b in "${okb[@]}"; do date +%s > "$AB_STATE/.fail-$b"; done
     fi
   fi
-  ab_cleanup
+  ab_cleanup || { cerr "could not reset the AUR build directory"; return 1; }
   if [ -n "$AB_NOTE" ]; then st aur_note "AUR auto-build: ${AB_NOTE:0:300}"; fi
   [ "$rc" -eq 0 ]
 }
@@ -1677,6 +1697,30 @@ preflight() {
   return 0
 }
 
+update_preflight() {
+  local rc
+  preflight; rc=$?
+  if [ "$rc" = 2 ]; then
+    st postponed 1
+    return 4
+  fi
+  return "$rc"
+}
+
+# paru -Qua exits 1 with no output when no updates exist. Errors also use 1
+# but write diagnostics to stderr, so keep stderr separate from the package list.
+aur_update_list() (
+  local errors output rc
+  errors=$(mktemp) || exit 1
+  trap 'rm -f -- "$errors"' EXIT
+  output=$(as_user paru -Qua "$@" 2>"$errors"); rc=$?
+  case "$rc" in
+    0) printf '%s' "$output" ;;
+    1) [ -z "$output" ] && [ ! -s "$errors" ] ;;
+    *) return "$rc" ;;
+  esac
+)
+
 # failed systemd units (system), sorted, one per line
 failed_units() { systemctl --failed --plain --no-legend 2>/dev/null | awk 'NF { print $1 }' | tr -cd 'A-Za-z0-9@._:\n-' | sort -u; }
 
@@ -1737,7 +1781,7 @@ core_main() {
   local repo="" aur="" fp="" nrepo naur nfp rc=0 final=0 aur_ok=1 aur_why=""
   local -a devel=()
   [ "${AAU_DEVEL:-0}" = 1 ] && devel=(--devel)
-  local pf held hb repo_done ndone rb
+  local held hb repo_done ndone rb
 
   if [ "$do_root" = 1 ]; then
     command -v checkupdates >/dev/null 2>&1 || { cerr "checkupdates not found (package: pacman-contrib)"; return 127; }
@@ -1777,20 +1821,33 @@ core_main() {
   fi
   if [ "$do_user" = 1 ]; then
     if [ "$aur_ok" = 1 ]; then
-      aur=$(as_user paru -Qua "${devel[@]}" 2>/dev/null) || true
+      if ! aur=$(aur_update_list "${devel[@]}"); then
+        cinfo "Could not check for AUR updates (paru -Qua)"
+        st warn "Could not check for AUR updates (paru -Qua)"
+        final=1
+      fi
     else
       [ -z "$aur_why" ] || cinfo "-> AUR skipped: $aur_why"
     fi
     if [ "${AAU_FLATPAK:-1}" = 1 ] && have_user && command -v flatpak >/dev/null 2>&1; then
-      fp=$(as_user flatpak remote-ls --updates --columns=application 2>/dev/null) || true
+      if ! fp=$(as_user flatpak remote-ls --updates --columns=application 2>/dev/null); then
+        fp=""
+        cinfo "Could not check for Flatpak updates (flatpak remote-ls)"
+        st warn "Could not check for Flatpak updates (flatpak remote-ls)"
+        final=1
+      fi
     fi
   fi
   nrepo=$(count "$repo"); naur=$(count "$aur"); nfp=$(count "$fp")
 
   if [ $((nrepo + naur + nfp)) -eq 0 ]; then
-    cinfo "No update available"
+    [ "$final" = 0 ] && cinfo "No update available"
     if [ "${AAU_AUTO:-0}" = 1 ] && [ "${AAU_AUTO_HOUSEKEEPING:-0}" != 1 ]; then
-      if [ "$do_root" = 1 ]; then step_autobuild || final=1; fi
+      if [ "$do_root" = 1 ]; then
+        step_autobuild; rc=$?
+        [ "$rc" != 4 ] || return 4
+        [ "$rc" = 0 ] || final=1
+      fi
       if [ "$do_root" = 1 ]; then step_idle; fi
       if [ "$do_root" = 1 ] && reboot_pending; then step_reboot; fi
       return $final
@@ -1808,9 +1865,7 @@ core_main() {
     fi
 
     if [ "$nrepo" -gt 0 ]; then
-      preflight; pf=$?
-      [ "$pf" -eq 2 ] && return 0
-      [ "$pf" -eq 0 ] || return 1
+      update_preflight || return $?
       held=$(held_back "$repo")
       # the check itself failed (network, Atoll, aur-scan): no verdict about any package, so no partial upgrade either
       if [ -n "$held" ] && [ "${AAU_HOLD_INFRA:-0}" = 1 ]; then
@@ -1866,7 +1921,11 @@ core_main() {
     if [ "$do_root" = 1 ]; then reboot_pending || step_services; fi
   fi
 
-  if [ "$do_root" = 1 ]; then step_autobuild || final=1; fi
+  if [ "$do_root" = 1 ]; then
+    step_autobuild; rc=$?
+    [ "$rc" != 4 ] || return 4
+    [ "$rc" = 0 ] || final=1
+  fi
   if [ "$do_root" = 1 ]; then step_rebuild; step_failed; step_orphans; step_cache; step_pacnew; fi
   if [ "$do_user" = 1 ]; then step_flatpak_unused; fi
   if [ "$do_root" = 1 ]; then step_reboot; fi
@@ -2363,6 +2422,10 @@ expect {
             lassign $res wpid wsid oserr wval
             if {$oserr == 0} { set rc $wval }
         }
+        if {$rc == 4} {
+            send_user "Update postponed.\r\n"
+            exit 4
+        }
         if {$rc != 0} {
             send_user "❌ exit code $rc (see $env(AAU_LOG))\r\n"
             exit $rc
@@ -2379,7 +2442,7 @@ EOF
 
 # The N-th newest COMPLETED pacman transaction that changed packages; pacman.log on stdin. Output: the timestamp,
 # then "op<TAB>name<TAB>old<TAB>new" per package (new is empty for installed / removed). Used by aau --rollback.
-rollback_tx() { # N
+rollback_tx() { # N or exact transaction start timestamp
   LC_ALL=C awk -v want="$1" '
     /^\[[^]]*\] \[ALPM\] transaction started/ { buf = ""; ts = substr($0, 2, index($0, "]") - 2); inx = 1; next }
     /^\[[^]]*\] \[ALPM\] transaction (completed|interrupted|failed)/ {
@@ -2392,7 +2455,17 @@ rollback_tx() { # N
       if (k > 0) { o = substr(rest, 1, k - 1); nw = substr(rest, k + 4) }
       buf = buf p[1] "\t" p[2] "\t" o "\t" nw "\n"
     }
-    END { i = n - want + 1; if (i >= 1) printf "%s\n%s", TS[i], BUF[i] }'
+    END {
+      if (want ~ /^[0-9]+$/) i = n - want + 1
+      else {
+        for (j = 1; j <= n; j++) {
+          if (TS[j] != want) continue
+          if (i) exit 2
+          i = j
+        }
+      }
+      if (i >= 1 && i <= n) printf "%s\n%s", TS[i], BUF[i]
+    }'
 }
 
 # ============================================================ logs: history / warnings / viewer
@@ -2419,7 +2492,7 @@ record_history() {
         [ -n "$w" ] && printf '%s\t%s\t%s\t%s\t%s\n' "$d" "$mode" "$rc" "$lg" "${w//$'\t'/ }"
       done < <(st_all warn)
       [ "$stop" != - ] && printf '%s\t%s\t%s\t%s\tSTOP: %s\n' "$d" "$mode" "$rc" "$lg" "$stop"
-      [ "$rc" != 0 ] && [ "$nw" = 0 ] && [ "$stop" = - ] \
+      [ "$rc" != 0 ] && [ "$rc" != 4 ] && [ "$nw" = 0 ] && [ "$stop" = - ] \
         && printf '%s\t%s\t%s\t%s\texit code %s (see the log)\n' "$d" "$mode" "$rc" "$lg" "$rc"
     } >> "$STATE_DIR/warnings.log"
   )
@@ -2429,7 +2502,7 @@ record_history() {
     fi
   done
   # keep the log of an interesting run (a service stuck on the same question every hour is kept once)
-  if { [ "$rc" != 0 ] || [ "$nw" -gt 0 ]; } && ! { { [ "$rc" = 3 ] || [ "$rc" = 1 ]; } && [ "$stop" != - ] && [ "$stop" = "$prev" ]; }; then
+  if { { [ "$rc" != 0 ] && [ "$rc" != 4 ]; } || [ "$nw" -gt 0 ]; } && ! { { [ "$rc" = 3 ] || [ "$rc" = 1 ]; } && [ "$stop" != - ] && [ "$stop" = "$prev" ]; }; then
     ( umask "${HIST_UMASK:-077}"; mkdir -p -- "$STATE_DIR/keep"
       ln -f -- "$LOG" "$STATE_DIR/keep/$lg" 2>/dev/null || cp -p -- "$LOG" "$STATE_DIR/keep/$lg" )
     ls -1t "$STATE_DIR"/keep/aau-*.log 2>/dev/null | tail -n +31 | xargs -r rm -f --

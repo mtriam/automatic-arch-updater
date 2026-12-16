@@ -221,6 +221,7 @@ class TrayStateTests(unittest.TestCase):
         self.assertEqual(format_last_run((1, epoch)), "Last: failed · " + when)
         self.assertEqual(format_last_run((2, epoch)), "Last: warnings · " + when)
         self.assertEqual(format_last_run((3, epoch)), "Last: needs you · " + when)
+        self.assertEqual(format_last_run((4, epoch)), "Last: postponed · " + when)
         self.assertEqual(format_last_run((75, epoch)), "Last: exit 75 · " + when)
 
     def test_start_and_stop_use_a_graphical_polkit_prompt(self):

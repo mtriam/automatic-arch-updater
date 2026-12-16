@@ -120,12 +120,15 @@ do_build() {
   python3 -c 'import ast, sys; ast.parse(open(sys.argv[1], encoding="utf-8").read(), sys.argv[1])' src/aau-terminal
   cp -f src/aau-terminal build/aau-terminal
   chmod 755 build/aau-terminal
+  sed -i "s|@VERSION@|$VER|" build/aau-terminal
+  grep -qx "__version__ = \"$VER\"   # stamped by build.sh" build/aau-terminal || { echo "build: version stamp missing in build/aau-terminal" >&2; exit 1; }
   python3 -c 'import ast, sys; ast.parse(open(sys.argv[1], encoding="utf-8").read(), sys.argv[1])' build/aau-terminal
 
   # aau-hm (optional): a vendored copy of the hm script; root runs THIS copy, never your ~/bin/hm
   if [ -f src/aau-hm ]; then
     bash -n src/aau-hm
     cp -f src/aau-hm build/aau-hm
+    sed -i "1a AAU_VERSION=\"$VER\"   # stamped by build.sh" build/aau-hm
     if p=$(command -v hm 2>/dev/null) && [ -f "$p" ] && ! cmp -s "$p" src/aau-hm; then
       echo "build: note: src/aau-hm differs from $p (copy it again if you changed hm)" >&2
     fi

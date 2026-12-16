@@ -62,6 +62,8 @@ def run(rc=0, warn=0, repo=0, aur=0, fp=0, mode="service", start=None, ts=None):
 
 
 eq("run_sev failed", 4, m.run_sev(run(rc=1)))
+eq("run_sev postponed", 0, m.run_sev(run(rc=4)))
+eq("run_info postponed", ("postponed", "dim"), m.run_info([run(rc=4)]))
 eq("run_sev stopped", 3, m.run_sev(run(rc=3)))
 eq("run_sev rc 2", 2, m.run_sev(run(rc=2)))
 eq("run_sev warnings", 2, m.run_sev(run(warn=1)))
