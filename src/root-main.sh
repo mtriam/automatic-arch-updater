@@ -85,6 +85,8 @@ rc=$?
 record_history "$rc"
 # the agent reads these two files: status first, the run marker last
 cp -f -- "$AAU_STATUS" "$STATE_DIR/last.status.tmp" && mv -f -- "$STATE_DIR/last.status.tmp" "$STATE_DIR/last.status"
-printf '%s %s %s\n' "$(date +%s%N)" "$rc" "$(date +%s)" > "$STATE_DIR/last-run.tmp" \
+reason=""
+[ "$rc" != 4 ] || reason=$(st_get postpone_reason)
+printf '%s %s %s%s\n' "$(date +%s%N)" "$rc" "$(date +%s)" "${reason:+ $reason}" > "$STATE_DIR/last-run.tmp" \
   && mv -f -- "$STATE_DIR/last-run.tmp" "$STATE_DIR/last-run"
 exit "$rc"

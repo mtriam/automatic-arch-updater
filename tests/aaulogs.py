@@ -64,6 +64,10 @@ def run(rc=0, warn=0, repo=0, aur=0, fp=0, mode="service", start=None, ts=None):
 eq("run_sev failed", 4, m.run_sev(run(rc=1)))
 eq("run_sev postponed", 0, m.run_sev(run(rc=4)))
 eq("run_info postponed", ("postponed", "dim"), m.run_info([run(rc=4)]))
+postponed = run(rc=4)
+postponed.postpone_reason = "another package manager is running"
+eq("run_info postponed with reason", ("postponed: another package manager is running", "dim"),
+   m.run_info([postponed]))
 eq("run_sev stopped", 3, m.run_sev(run(rc=3)))
 eq("run_sev rc 2", 2, m.run_sev(run(rc=2)))
 eq("run_sev warnings", 2, m.run_sev(run(warn=1)))
@@ -195,30 +199,30 @@ eq("search: a query turns collapsing off", 4, len(m.visible(NS(items=ritems, col
 
 # ---- undo (aau --rollback): numbering, cache and repository checks, the mark in the list
 eq("parse_pacman: rollback numbers (the newest completed transaction is 1)", [2, 0, 1], [t.rbn for t in txs])
-eq("rollback_check: old version in the cache (the install needs nothing)", (True, []),
-   m.rollback_check(txs[0], {("foo", "1.0-1")}, set()))
-eq("rollback_check: old version missing", (False, ["foo 1.0-1"]), m.rollback_check(txs[0], set(), set()))
-eq("rollback_check: not completed", None, m.rollback_check(txs[1], set(), set()))
+foo = ("upgraded", "foo", "1.0-1", "1.1-1")
+bar = ("installed", "bar", "2.0-1", "")
+eq("rollback_check: old version is available", (True, []),
+   m.rollback_check(txs[0], {foo: (0, "1.1-1"), bar: (0, "2.0-1")}))
+eq("rollback_check: old version missing", (False, ["foo 1.0-1 has no package source available"]),
+   m.rollback_check(txs[0], {foo: (3, "1.1-1"), bar: (0, "2.0-1")}))
+eq("rollback_check: not completed", None, m.rollback_check(txs[1], {}))
 tx_i = m.Tx(t0, "pacman -S x")
 tx_i.pk, tx_i.done, tx_i.rbn = [("+", "x", "1-1")], True, 1
-eq("rollback_check: an install is always possible", (True, []), m.rollback_check(tx_i, set(), set()))
+entry = ("installed", "x", "1-1", "")
+eq("rollback_check: an unchanged install can be undone", (True, []), m.rollback_check(tx_i, {entry: (0, "1-1")}))
+eq("rollback_check: a later version blocks rollback", (False, ["x changed since the transaction (installed now: 2-1)"]),
+   m.rollback_check(tx_i, {entry: (1, "2-1")}))
+eq("rollback_check: an already absent install is a no-op", None,
+   m.rollback_check(tx_i, {entry: (2, "absent")}))
 tx_r = m.Tx(t0, "pacman -R baz")
 tx_r.pk, tx_r.done, tx_r.rbn = [("-", "baz", "1.0-1")], True, 1
-eq("rollback_check: a removal from the cache", (True, []), m.rollback_check(tx_r, {("baz", "1.0-1")}, set()))
-eq("rollback_check: a removal from the repositories", (True, []), m.rollback_check(tx_r, set(), {"baz"}))
-eq("rollback_check: a removal with neither", (False, ["baz 1.0-1"]), m.rollback_check(tx_r, set(), set()))
+entry = ("removed", "baz", "1.0-1", "")
+eq("rollback_check: a removal with a package source", (True, []), m.rollback_check(tx_r, {entry: (0, "absent")}))
+eq("rollback_check: a removal without a package source", (False, ["baz 1.0-1 has no package source available"]),
+   m.rollback_check(tx_r, {entry: (3, "absent")}))
 tx_n = m.Tx(t0, "pacman -S x")
 tx_n.pk, tx_n.done, tx_n.rbn = [("=", "x", "1-1")], True, 1
-eq("rollback_check: a plain reinstall has nothing to undo", None, m.rollback_check(tx_n, set(), set()))
-with tempfile.TemporaryDirectory() as d:
-    for n_ in ("foo-1.0-1-x86_64.pkg.tar.zst", "foo-1.0-1-x86_64.pkg.tar.zst.sig", "lib-foo-2-3-any.pkg.tar.xz",
-               "x-1:2-1-x86_64.pkg.tar.zst", "notes.txt"):
-        open(os.path.join(d, n_), "w").close()
-    os.mkdir(os.path.join(d, "download-AbC123"))
-    os.environ["AAU_LOGS_CACHE"] = d
-    eq("cache_index: name and version of every package file", {("foo", "1.0-1"), ("lib-foo", "2-3"), ("x", "1:2-1")},
-       m.cache_index())
-    del os.environ["AAU_LOGS_CACHE"]
+eq("rollback_check: a plain reinstall has nothing to undo", None, m.rollback_check(tx_n, {}))
 tx_i.rb = (True, [])
 it_u = NS(ts=t0, sev=1, tx=tx_i, runs=[])
 eq("undoable: yes", True, m.undoable(it_u))

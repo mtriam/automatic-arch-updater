@@ -397,15 +397,19 @@ show_history() {
   [ "$quiet" = 1 ] && data=$(printf '%s\n' "$data" | awk -F'\t' '!($3==0&&$4==0&&$5==0&&$6==0&&$7==0&&$8=="-")')
   [ -n "$data" ] || { echo "No history yet (it is written at the end of every run)."; return 0; }
   printf '%s%-19s  %-7s  %-4s  %4s %4s %4s  %4s  %s%s\n' "$DIM" DATE MODE EXIT REPO AUR FP WARN "STOPPED / NOTE" "$R"
-  while IFS=$'\t' read -r d m rc r au fp w s l; do
+  while IFS=$'\t' read -r d m rc r au fp w s l reason; do
     c=$GRN
     if [ "$rc" = 0 ] && [ "$r$au$fp$w" = 0000 ] && [ "$s" = - ]; then c=$DIM
-    elif [ "$rc" = 2 ]; then c=$YEL
+    elif [ "$rc" = 2 ] || [ "$rc" = 4 ]; then c=$YEL
     elif [ "$rc" != 0 ]; then c=$RED; fi
     [ "$s" = - ] && s=""
+    if [ "$rc" = 4 ]; then
+      s="Postponed"
+      [ -z "$reason" ] || [ "$reason" = - ] || s+=": $reason"
+    fi
     printf '%s%-19s  %-7s  %-4s  %4s %4s %4s  %4s  %s%s\n' "$c" "$d" "$m" "$rc" "$r" "$au" "$fp" "$w" "$s" "$R"
   done < <(printf '%s\n' "$data" | tail -n "$n")
-  echo "${DIM}exit: 0 ok · 1 a step failed · 2 finished with warnings · 3 stopped (needs you)   |   details: aau --log [-k]${R}"
+  echo "${DIM}exit: 0 ok · 1 a step failed · 2 finished with warnings · 3 stopped (needs you) · 4 postponed   |   details: aau --log [-k]${R}"
 }
 
 # does the text contain the translated "error:" marker of pacman, makepkg or paru in the active locale?
@@ -509,7 +513,7 @@ dr_ago() { # seconds -> "40s" / "5 min" / "3 h" / "2 d"
 }
 
 aau_doctor() {
-  local f v i k t cok=0 aur_on=0 ab=0 now rc ep secs ok_ep lim n cut
+  local f v i k t cok=0 aur_on=0 ab=0 now rc ep reason secs ok_ep lim n cut
   setup_colors
   DR_OK=0; DR_WARN=0; DR_BAD=0
   printf '%saau doctor%s   aau %s\n' "$B" "$R" "$AAU_VERSION"
@@ -627,13 +631,13 @@ aau_doctor() {
 
   dr_head "runs"
   now=$(date +%s)
-  if [ -r "$SVC_STATE/last-run" ] && read -r _ rc ep < "$SVC_STATE/last-run" && [[ $rc =~ ^[0-9]+$ && $ep =~ ^[0-9]+$ ]]; then
+  if [ -r "$SVC_STATE/last-run" ] && read -r _ rc ep reason < "$SVC_STATE/last-run" && [[ $rc =~ ^[0-9]+$ && $ep =~ ^[0-9]+$ ]]; then
     n="root run $(date -d "@$ep" '+%F %T') ($(dr_ago $((now - ep))) ago), exit $rc"
     case "$rc" in
       0) dr_ok "$n" ;;
       2) dr_warn "$n (warnings: aau --warnings)" ;;
       3) dr_warn "$n (stopped, needs you: run aau)" ;;
-      4) dr_warn "$n (update postponed)" ;;
+      4) dr_warn "$n (update postponed${reason:+: $reason})" ;;
       *) dr_bad "$n (failed: aau --log -s)" ;;
     esac
     if paused_until "$now"; then
@@ -838,8 +842,76 @@ aau_plan() {
 # package cache (pacman -U), a removed package from the cache or else from the repositories (pacman -S), and what the
 # transaction installed is removed (pacman -R, in the end; it refuses while something needs the package).
 # Check package availability before invoking pacman. Each pacman invocation commits separately.
+# 0 = safe to plan, 1 = package state changed, 2 = an install is already undone.
+rollback_package_state() {
+  local op=$1 cur=$2 old=$3 new=$4
+  case "$op" in
+    installed) [ -n "$cur" ] || return 2; [ "$cur" = "$old" ] ;;
+    removed)   [ -z "$cur" ] ;;
+    *)         [ -n "$new" ] && [ "$cur" = "$new" ] ;;
+  esac
+}
+
+# Return the exact archive or the repository fallback used by rollback.
+rollback_package_source() {
+  local op=$1 name=$2 version=$3 cd f
+  shift 3
+  for cd in "$@"; do
+    for f in "${cd%/}/$name-$version-"*.pkg.tar.*; do
+      [ -f "$f" ] || continue
+      case "$f" in *.sig) continue ;; esac
+      if [ "$(pacman -Qp -- "$f" 2>/dev/null)" = "$name $version" ]; then
+        printf '%s\n' "$f"
+        return 0
+      fi
+    done
+  done
+  if [ "$op" = removed ] && pacman -Si -- "$name" >/dev/null 2>&1; then
+    printf '%s\n' repository
+    return 0
+  fi
+  return 1
+}
+
+# Read package checks from aau-logs on stdin, using one pacman database snapshot.
+rollback_package_states() {
+  local packages key op name old new version state source_key
+  local -a cdirs=()
+  local -A installed=() availability=()
+  mapfile -t cdirs < <(pacman-conf CacheDir 2>/dev/null)
+  [ "${#cdirs[@]}" -gt 0 ] || cdirs=(/var/cache/pacman/pkg/)
+  packages=$(LC_ALL=C pacman -Q) || return 1
+  while read -r name version; do
+    [ -z "$name" ] || installed[$name]=$version
+  done <<<"$packages"
+  while IFS=$'\t' read -r key op name old new; do
+    [[ $key =~ ^[0-9]+$ ]] || return 1
+    if [[ ! $name =~ $AB_NAME_RE || ! $old =~ $AB_VER_RE ]]; then
+      printf '%s\t2\tabsent\n' "$key"
+      continue
+    fi
+    case "$op" in
+      installed|removed|upgraded|downgraded) ;;
+      *) return 1 ;;
+    esac
+    rollback_package_state "$op" "${installed[$name]-}" "$old" "$new"; state=$?
+    if [ "$state" = 0 ] && [ "$op" != installed ]; then
+      source_key="$op/$name/$old"
+      if [ -z "${availability[$source_key]-}" ]; then
+        if rollback_package_source "$op" "$name" "$old" "${cdirs[@]}" >/dev/null; then
+          availability[$source_key]=0
+        else
+          availability[$source_key]=3
+        fi
+      fi
+      state=${availability[$source_key]}
+    fi
+    printf '%s\t%s\t%s\n' "$key" "$state" "${installed[$name]:-absent}"
+  done
+}
+
 aau_rollback() {
-  local n=1 a data ts op name o nw cur f cd found miss=0 re='^[A-Za-z0-9@_+][A-Za-z0-9@._+-]*$' vre='^[A-Za-z0-9._+:~-]+$'
+  local n=1 a data ts op name o nw cur found state miss=0
   local -a cdirs=() files=() reinst=() gone=()
   local q="" drift=0
   local dry=0 selector_re='^([0-9]+|[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}(:[0-9]{2})?([+-][0-9]{4})?)$'
@@ -871,35 +943,28 @@ aau_rollback() {
       installed|upgraded|downgraded|removed) ;;
       *) continue ;;
     esac
-    [[ $name =~ $re && $o =~ $vre ]] || { printf '  %s? skipping an unusual entry: %s%s\n' "$YEL" "$name" "$R"; continue; }
+    [[ $name =~ $AB_NAME_RE && $o =~ $AB_VER_RE ]] || { printf '  %s? skipping an unusual entry: %s%s\n' "$YEL" "$name" "$R"; continue; }
     cur=$(pacman -Q -- "$name" 2>/dev/null | awk '{print $2}')
+    rollback_package_state "$op" "$cur" "$o" "$nw"; state=$?
+    case "$state" in
+      1) drift=1
+         printf '  %s! %s changed since that transaction (installed now: %s)%s\n' "$YEL" "$name" "${cur:-absent}" "$R"
+         continue ;;
+      2) printf '  %s· %s %s: installed by it, already gone%s\n' "$DIM" "$name" "$o" "$R"
+         continue ;;
+    esac
     if [ "$op" = installed ]; then
-      # what the transaction added goes away again (pacman -R refuses when something still needs the package)
-      if [ -z "$cur" ]; then printf '  %s· %s %s: installed by it, already gone%s\n' "$DIM" "$name" "$o" "$R"
-      elif [ "$cur" != "$o" ]; then drift=1; printf '  %s! %s: installed now: %s, that transaction installed %s%s\n' "$YEL" "$name" "$cur" "$o" "$R"
-      else gone+=("$name"); printf '  %s✔ %s %s: remove (it was installed by that transaction)%s\n' "$GRN" "$name" "$o" "$R"; fi
+      gone+=("$name")
+      printf '  %s✔ %s %s: remove (it was installed by that transaction)%s\n' "$GRN" "$name" "$o" "$R"
       continue
     fi
-    if { [ "$op" = removed ] && [ -n "$cur" ]; } ||
-       { [ "$op" != removed ] && { [ -z "$nw" ] || [ "$cur" != "$nw" ]; }; }; then
-      drift=1
-      printf '  %s! %s changed since that transaction (installed now: %s)%s\n' "$YEL" "$name" "${cur:-absent}" "$R"
-      continue
+    if ! found=$(rollback_package_source "$op" "$name" "$o" "${cdirs[@]}"); then
+      miss=1; printf '  %s✘ %s %s: no package source available%s\n' "$RED" "$name" "$o" "$R"; continue
     fi
-    found=""
-    for cd in "${cdirs[@]}"; do
-      for f in "${cd%/}/$name-$o-"*.pkg.tar.*; do
-        [ -f "$f" ] || continue
-        case "$f" in *.sig) continue ;; esac
-        if [ "$(pacman -Qp -- "$f" 2>/dev/null)" = "$name $o" ]; then found=$f; break 2; fi
-      done
-    done
-    if [ -z "$found" ]; then
-      # a removed package that is not in the cache can still come back from the repositories (their current version)
-      if [ "$op" = removed ] && pacman -Si -- "$name" >/dev/null 2>&1; then
-        reinst+=("$name"); printf '  %s✔ %s %s: not in the package cache, reinstall the repository version%s\n' "$GRN" "$name" "$o" "$R"; continue
-      fi
-      miss=1; printf '  %s✘ %s %s: not in the package cache%s\n' "$RED" "$name" "$o" "$R"; continue
+    if [ "$found" = repository ]; then
+      reinst+=("$name")
+      printf '  %s✔ %s %s: not in the package cache, reinstall the repository version%s\n' "$GRN" "$name" "$o" "$R"
+      continue
     fi
     files+=("$found")
     if [ "$op" = removed ]; then printf '  %s✔ %s %s: reinstall%s\n' "$GRN" "$name" "$o" "$R"
@@ -933,12 +998,12 @@ merge_rc() {
   echo "$1"
 }
 
-# the marker the root run leaves behind: "id rc epoch" (validated; sets LR_ID / LR_RC)
+# the marker the root run leaves behind: "id rc epoch [postpone reason]" (sets LR_ID / LR_RC)
 last_run_read() {
   LR_ID=""; LR_RC=""
   local a b c
   [ -r "$SVC_STATE/last-run" ] || return 1
-  read -r a b c < "$SVC_STATE/last-run" || return 1
+  read -r a b c _ < "$SVC_STATE/last-run" || return 1
   [[ $a =~ ^[0-9]{10,25}$ ]] && [[ $b =~ ^[0-9]{1,3}$ ]] || return 1
   LR_ID=$a; LR_RC=$b
 }
@@ -1046,15 +1111,21 @@ EVERY=""
 case "${1:-}" in
   --core)        STATE_DIR=$(state_dir); core_main; exit $? ;;
   -h|--help)     usage; exit 0 ;;
-  -V|--version)  echo "aau $AAU_VERSION"
+  -V|--version)  versions=("aau $AAU_VERSION")
+                 same_version=1
                  for f in "$ROOT_BIN" "$CONFIG_BIN" /usr/bin/aau-logs /usr/bin/aau-tray /usr/bin/aau-terminal "$HM_BIN"; do
                    if [ ! -f "$f" ]; then
-                     [ "$f" = "$HM_BIN" ] || printf '%s (missing)\n' "${f##*/}"
+                     [ "$f" != "$HM_BIN" ] || continue
+                     versions+=("${f##*/} (missing)")
+                     same_version=0
                      continue
                    fi
                    v=$(sed -nE 's/^(AAU_VERSION=|__version__ = )"([^"]*)".*$/\2/p' "$f" 2>/dev/null | head -n 1)
-                   printf '%s %s\n' "${f##*/}" "${v:-(version unavailable)}"
+                   versions+=("${f##*/} ${v:-(version unavailable)}")
+                   [ "$v" = "$AAU_VERSION" ] || same_version=0
                  done
+                 if [ "$same_version" = 1 ]; then printf '%s\n' "$AAU_VERSION"
+                 else printf '%s\n' "${versions[@]}"; fi
                  exit 0 ;;
   -c|--config|--defaults|-l|--list|--check|--undescribed|--get|--set|--diff)
                  [ -x "$CONFIG_BIN" ] || { echo "aau: $CONFIG_BIN is missing (reinstall: ./install.sh)" >&2; exit 1; }
@@ -1067,6 +1138,7 @@ case "${1:-}" in
   --notify-test) notify_test; exit $? ;;
   --doctor|--status) aau_doctor; exit $? ;;
   --plan)        shift; aau_plan "$@"; exit $? ;;
+  --rollback-package-states) rollback_package_states; exit $? ;;
   --rollback)    shift; aau_rollback "$@"; exit $? ;;
   --aurck)       shift; load_catalog; load_config; run_aurck "$@"; exit $? ;;
   --install)     EVERY=${2:-}; install_service; exit $? ;;

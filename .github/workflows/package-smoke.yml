@@ -1,0 +1,21 @@
+name: Arch package smoke test
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    steps:
+      - name: Prepare the clean Arch environment
+        run: pacman -Syu --noconfirm --needed git sudo
+      - uses: actions/checkout@v4
+      - name: Build and install the package
+        run: bash tests/package-smoke.sh --disposable

@@ -294,6 +294,30 @@ eq "rollback_tx: timestamp selects the older transaction" "$(rollback_tx 2 < "$T
 cat "$TMPD/pacman.log" "$TMPD/pacman.log" > "$TMPD/duplicate.log"
 rc_is "rollback_tx: ambiguous timestamp is rejected" 2 rollback_tx 2026-01-01T10:00:01+0100 < "$TMPD/duplicate.log"
 
+if [ -f build/aau ]; then
+  mkdir -p "$TMPD/rollback-bin" "$TMPD/rollback-cache"
+  : > "$TMPD/rollback-cache/archived-1-1-any.pkg.tar.zst"
+  : > "$TMPD/rollback-cache/invalid-1-1-any.pkg.tar.zst"
+  cat > "$TMPD/rollback-bin/pacman" <<'EOF'
+#!/usr/bin/env bash
+case "$1" in
+  -Q) printf '%s\n' 'changed 3-1' 'archived 2-1' 'invalid 2-1' ;;
+  -Qp) [[ $3 == */archived-1-1-any.pkg.tar.zst ]] && printf 'archived 1-1\n' ;;
+  -Si) [ "$3" = from-repo ] ;;
+  *) exit 1 ;;
+esac
+EOF
+  cat > "$TMPD/rollback-bin/pacman-conf" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$ROLLBACK_TEST_CACHE"
+EOF
+  chmod +x "$TMPD/rollback-bin/"*
+  eq "shared rollback checks reject drift and invalid cache files" \
+    $'0\t1\t3-1\n1\t0\t2-1\n2\t3\t2-1\n3\t2\tabsent\n4\t0\tabsent' \
+    "$(PATH="$TMPD/rollback-bin:$PATH" ROLLBACK_TEST_CACHE="$TMPD/rollback-cache" \
+      bash build/aau --rollback-package-states <<< $'0\tupgraded\tchanged\t1-1\t2-1\n1\tupgraded\tarchived\t1-1\t2-1\n2\tupgraded\tinvalid\t1-1\t2-1\n3\tinstalled\tabsent\t1-1\n4\tremoved\tfrom-repo\t1-1')"
+fi
+
 # ---------------------------------------------------------------- ab_refuse (the loud refusal of the auto-build)
 STATE_DIR="$TMPD/rsd"; mkdir -p "$STATE_DIR"; AAU_STATUS="$TMPD/rst"; : > "$AAU_STATUS"
 ab_refuse foo $'new source host\nhttps://evil.example [Y/n]' >/dev/null

@@ -44,12 +44,17 @@ eq "preflight: /boot in fstab and mounted" 0 "$(MOCK_MP=0 pf)"
 : > "$TMPD/fstab"
 : > "$TMPD/pdb/db.lck"
 eq "preflight: pacman lock + a package manager running = postpone" 2 "$(MOCK_PGREP=0 pf)"
+MOCK_PGREP=0 rc_is "update_preflight: busy package manager postpones" 4 update_preflight
+eq "update_preflight: busy package manager reason" "another package manager is running" "$(st_get postpone_reason)"
 eq "preflight: stale pacman lock = error" 1 "$(MOCK_PGREP=1 pf)"
 rm -f "$TMPD/pdb/db.lck"
 printf 'Discharging\n' > "$TMPD/pw/BAT0/status"; echo 10 > "$TMPD/pw/BAT0/capacity"
 eq "preflight: low battery, service = postpone" 2 "$(AAU_AUTO=1 pf)"
 AAU_AUTO=1 rc_is "update_preflight: low battery reports a postponed round" 4 update_preflight
 eq "update_preflight: records postponement" 1 "$(st_get postponed)"
+eq "update_preflight: low battery reason" "low battery (10%, limit 30%)" "$(st_get postpone_reason)"
+LOG="$STATE_DIR/aau-20260101-100000-1.log" record_history 4
+eq "history preserves the reason for postponement" "low battery (10%, limit 30%)" "$(cut -f10 "$STATE_DIR/history.log")"
 eq "preflight: low battery, manual run goes on" 0 "$(AAU_AUTO=0 pf)"
 echo 80 > "$TMPD/pw/BAT0/capacity"
 eq "preflight: battery fine" 0 "$(AAU_AUTO=1 pf)"

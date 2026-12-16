@@ -1677,6 +1677,7 @@ preflight() {
   db=$(pacman-conf DBPath 2>/dev/null); lk="${db:-/var/lib/pacman/}"; lk="${lk%/}/db.lck"
   if [ -e "$lk" ]; then
     if pgrep -x 'pacman|paru|yay|pamac|pamac-daemon|octopi|packagekitd' >/dev/null 2>&1; then
+      st postpone_reason "another package manager is running"
       cinfo "-> another package manager is running: the update is postponed"
       return 2
     fi
@@ -1689,6 +1690,7 @@ preflight() {
       [ -r "$bat/status" ] && [ -r "$bat/capacity" ] || continue
       bst=$(<"$bat/status"); cap=$(<"$bat/capacity")
       if [ "$bst" = Discharging ] && [[ $cap =~ ^[0-9]+$ ]] && [ "$cap" -lt "$minb" ]; then
+        st postpone_reason "low battery ($cap%, limit $minb%)"
         cinfo "-> update postponed: on battery ($cap%, limit $minb%, AAU_MIN_BATTERY)"
         return 2
       fi
@@ -2469,24 +2471,26 @@ rollback_tx() { # N or exact transaction start timestamp
 }
 
 # ============================================================ logs: history / warnings / viewer
-# history.log   one line per run: date mode exit repo aur flatpak warnings stop logfile (TAB, no empty fields)
+# history.log   one line per run: date mode exit repo aur flatpak warnings stop logfile postpone-reason (TAB, no empty fields)
 # warnings.log  one line per warning/error/stop: date mode exit logfile text
 # keep/         links to the logs of runs with a warning/error/exit != 0 (the 30 newest)
 # All written at the end of a run into the state dir (service: /var/lib/aau, manual: ~/.local/state/aau).
 
 record_history() {
-  local rc=$1 mode=manual d lg nw stop prev r a fp w f
+  local rc=$1 mode=manual d lg nw stop prev r a fp w f reason
   case "${AAU_PART:-all}" in root) mode=service ;; user) mode=agent ;; *) ;; esac
   [ -n "${STATE_DIR:-}" ] && [ -d "$STATE_DIR" ] || return 0
   d=$(date '+%F %T'); lg=${LOG##*/}
   r=$(st_get repo_updated); a=$(st_get aur_updated); fp=$(st_get flatpak_updated)
   nw=$(st_all warn | grep -c .)
   stop=$(st_get stop); stop=${stop//$'\t'/ }; stop=${stop:0:200}; stop=${stop:--}
+  reason=$(st_get postpone_reason)
+  [ "$rc" = 4 ] || reason=""
   prev=$(tail -n 1 -- "$STATE_DIR/history.log" 2>/dev/null | cut -f8)
   (
     umask "${HIST_UMASK:-077}"
-    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$d" "$mode" "$rc" "${r:-0}" "${a:-0}" "${fp:-0}" \
-      "$nw" "$stop" "$lg" >> "$STATE_DIR/history.log"
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$d" "$mode" "$rc" "${r:-0}" "${a:-0}" "${fp:-0}" \
+      "$nw" "$stop" "$lg" "${reason:--}" >> "$STATE_DIR/history.log"
     {
       while IFS= read -r w; do
         [ -n "$w" ] && printf '%s\t%s\t%s\t%s\t%s\n' "$d" "$mode" "$rc" "$lg" "${w//$'\t'/ }"

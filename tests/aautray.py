@@ -32,6 +32,10 @@ class TrayStateTests(unittest.TestCase):
             path = Path(directory) / "last-run"
             path.write_text("1761234567890 3 1761234567\n", encoding="ascii")
             self.assertEqual(TRAY["read_last_run"](path), (3, 1761234567))
+            path.write_text("1761234567890 4 1761234567 low battery (10%, limit 30%)\n", encoding="ascii")
+            result = TRAY["read_last_run"](path)
+            self.assertEqual(result, (4, 1761234567, "low battery (10%, limit 30%)"))
+            self.assertIn("postponed · low battery (10%, limit 30%)", TRAY["format_last_run"](result))
             path.write_text("bad 3 1761234567\n", encoding="ascii")
             self.assertEqual(TRAY["read_last_run"](path), (None, None))
             path.unlink()

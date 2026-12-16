@@ -37,6 +37,7 @@ Other : aau-logs --dump [N]  print the N newest entries as plain text (no TUI)
 """
 import copy
 import curses
+from collections import Counter
 import datetime as dt
 import gettext
 import locale
@@ -67,7 +68,6 @@ CTRL_RE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")   # also C1 controls (U+0
 SPAWN_RE = re.compile(r"^spawn \S+ --core\s*$")
 FILTERS = ["all", "changes", "problems"]
 UNDO = "↺"       # marks a transaction that aau --rollback can undo
-PKGFILE_RE = re.compile(r"\.pkg\.tar(\.[A-Za-z0-9]+)?$")
 
 
 # ------------------------------------------------------------------ helpers
@@ -254,68 +254,56 @@ def parse_pacman(path):
 
 
 # ------------------------------------------------------------------ undo (aau --rollback)
-def cache_index():
-    """{(name, version)} of the package files in pacman's cache (AAU_LOGS_CACHE = directories separated by ':', for tests)"""
-    env = os.environ.get("AAU_LOGS_CACHE")
-    if env is not None:
-        dirs = [d for d in env.split(":") if d]
-    else:
-        dirs = []
-        try:
-            r = subprocess.run(["pacman-conf", "CacheDir"], capture_output=True,
-                               stdin=subprocess.DEVNULL, timeout=10)
-            dirs = [d for d in r.stdout.decode("utf-8", "replace").split("\n") if d]
-        except (OSError, subprocess.SubprocessError):
-            pass
-        dirs = dirs or ["/var/cache/pacman/pkg/"]
-    idx = set()
-    for d in dirs:
-        try:
-            names = os.listdir(d)
-        except OSError:
-            continue
-        for fn in names:
-            if fn.endswith(".sig"):
-                continue
-            base = PKGFILE_RE.sub("", fn)
-            if base == fn:
-                continue
-            p = base.rsplit("-", 3)          # name-pkgver-pkgrel-arch
-            if len(p) == 4:
-                idx.add((p[0], p[1] + "-" + p[2]))
-    return idx
+def rollback_package_entries(tx):
+    for op, name, version in tx.pk:
+        if op == "=":
+            old, sep, new = version.partition(" -> ")
+            if sep:
+                yield "upgraded", name, old.strip(), new.strip()
+        else:
+            yield ("installed" if op == "+" else "removed"), name, version.strip(), ""
 
 
-def repo_names():
+def rollback_package_states(txs):
+    """Ask the same package-state check that the CLI uses, once per refresh."""
+    entries = [(tx, entry) for tx in txs if tx.rbn for entry in rollback_package_entries(tx)]
+    if not entries:
+        return {}
+    payload = "".join("\t".join((str(i), *entry)) + "\n" for i, (_, entry) in enumerate(entries))
+    exe = shutil.which("aau") or "/usr/bin/aau"
     try:
-        r = subprocess.run(["pacman", "-Slq"], capture_output=True, stdin=subprocess.DEVNULL, timeout=20)
-        return set(r.stdout.decode("utf-8", "replace").split())
-    except (OSError, subprocess.SubprocessError):
-        return set()
+        result = subprocess.run([exe, "--rollback-package-states"], input=payload, capture_output=True,
+                                text=True, timeout=15, check=True)
+        lines = result.stdout.splitlines()
+        if len(lines) != len(entries):
+            return None
+        states = {}
+        for i, ((tx, entry), line) in enumerate(zip(entries, lines)):
+            key, state, current = line.split("\t")
+            if key != str(i) or state not in ("0", "1", "2", "3"):
+                return None
+            states.setdefault(tx, {})[entry] = (int(state), current)
+        return states
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
 
 
-def rollback_check(tx, cache, repo):
-    """None = there is nothing to undo, else (possible, missing).
-    Same rules as aau --rollback: an install is undone by removing the package (always possible), a removal by the
-    cache or else the repositories, an upgrade / downgrade only from the package cache."""
+def rollback_check(tx, states):
+    """None if there is nothing to undo, otherwise (possible, reasons)."""
     if not (tx.done and tx.pk and tx.rbn):
         return None
-    miss, acts = [], 0
-    for op, name, v in tx.pk:
-        if op == "=":
-            if " -> " not in v:          # a reinstall: nothing to go back to
-                continue
-            old = v.split(" -> ", 1)[0].strip()
-            acts += 1
-            if (name, old) not in cache:
-                miss.append("%s %s" % (name, old))
-        elif op == "-":
-            acts += 1
-            if (name, v.strip()) not in cache and name not in repo:
-                miss.append("%s %s" % (name, v.strip()))
-        else:
-            acts += 1
-    return (not miss, miss) if acts else None
+    reasons, acts = [], 0
+    for entry in rollback_package_entries(tx):
+        _, name, old, _ = entry
+        state, current = states[entry]
+        if state == 2:
+            continue
+        acts += 1
+        if state == 1:
+            reasons.append("%s changed since the transaction (installed now: %s)" % (name, current))
+        elif state == 3:
+            reasons.append("%s %s has no package source available" % (name, old))
+    return (not reasons, reasons) if acts else None
 
 
 def rollback_kind(tx, drift=None, later=True):
@@ -550,6 +538,7 @@ def load_runs():
                 r.rc, r.repo, r.aur, r.fp, r.warn = (int(x) for x in p[2:7])
                 r.stop = "" if p[7] == "-" else p[7]
                 r.lg = p[8]
+                r.postpone_reason = p[9] if r.rc == 4 and len(p) > 9 and p[9] != "-" else ""
                 r.dir = d
                 if not LG_RE.match(r.lg):
                     continue
@@ -648,13 +637,20 @@ class Data:
             self.errs.append(e)
         runs, errs = load_runs()
         self.errs += errs
+        timestamps = Counter(t.log_ts for t in txs if t.rbn)
         txs = [t for t in txs if t.ts >= cutoff]
         runs = [r for r in runs if r.ts >= cutoff]
         if any(t.rbn for t in txs):
-            cache = cache_index()
-            repo = repo_names() if any(p[0] == "-" for t in txs for p in t.pk) else set()
+            states = rollback_package_states(txs)
             for t in txs:
-                t.rb = rollback_check(t, cache, repo)
+                if not t.rbn or not any(rollback_package_entries(t)):
+                    continue
+                if timestamps[t.log_ts] > 1:
+                    t.rb = False, ["more than one transaction started at this timestamp"]
+                elif states is None:
+                    t.rb = False, ["current package state unavailable"]
+                else:
+                    t.rb = rollback_check(t, states[t])
             classify_undo(txs)
         self.items = build_items(txs, runs)
         self.collapsed = collapse(self.items)
@@ -754,7 +750,8 @@ def run_info(runs):
     if any(r.rc == 3 for r in runs):
         return "needs you", "stop"
     if any(r.rc == 4 for r in runs):
-        return "postponed", "dim"
+        reason = next((r.postpone_reason for r in runs if r.rc == 4 and getattr(r, "postpone_reason", "")), "")
+        return ("postponed: " + reason if reason else "postponed"), "dim"
     repo, aur, fp = (sum(getattr(r, k) for r in runs) for k in ("repo", "aur", "fp"))
     if repo or aur or fp:
         return " ".join("%s%d" % (k, v) for k, v in (("repo", repo), ("aur", aur), ("fp", fp)) if v), "add"
@@ -861,7 +858,7 @@ def build_doc(it, width, data, ver=True, script=False):
             elif tx.rb[0]:
                 add("undo: possible, press u", "add")
             else:
-                add("cannot be undone, not in the package cache: " + ", ".join(tx.rb[1][:6])
+                add("cannot be undone: " + ", ".join(tx.rb[1][:6])
                     + (" …" if len(tx.rb[1]) > 6 else ""), "dim")
         out.append(("", "norm"))
         nw = min(max([len(p[1]) for p in tx.pk] + [8]), 34)
@@ -911,6 +908,8 @@ def build_doc(it, width, data, ver=True, script=False):
         add("log: " + os.path.join(r.dir, r.lg), "dim")
         if r.stop:
             add("stopped: " + r.stop, "stop")
+        if getattr(r, "postpone_reason", ""):
+            add("postponed: " + r.postpone_reason, "dim")
         kind, lines = data.run_log(r)
         if kind == "ok":
             for ln in lines:
@@ -1423,7 +1422,7 @@ def ui(stdscr, data, filt, mouse=True, start_notifications=False):
             if tx_ is None or tx_.rb is None:
                 msg = "nothing to undo in this entry (only completed pacman transactions)"
             elif not tx_.rb[0]:
-                msg = "cannot be undone, not in the package cache: " + ", ".join(tx_.rb[1][:3])
+                msg = "cannot be undone: " + ", ".join(tx_.rb[1][:3])
             else:
                 run_rollback(stdscr, tx_.log_ts)
                 reload()

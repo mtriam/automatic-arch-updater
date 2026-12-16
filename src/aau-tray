@@ -13,13 +13,14 @@ import time
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Callable, Dict, Optional, Tuple
+from typing import Callable, Dict, Optional, Tuple, Union
 
 
 __version__ = "@VERSION@"   # stamped by build.sh
 
 AGENT_UNIT = "aau-agent.service"
 RUN_UNIT = "aau-run.service"
+RunResult = Union[Tuple[Optional[int], Optional[int]], Tuple[int, int, str]]
 LAST_RUN = Path("/var/lib/aau/last-run")
 PACMAN_LOG = Path("/var/log/pacman.log")
 LOCK_FILE = Path("/run/aau.lock")   # held (flock) by every run: the service and a manual "aau"
@@ -116,7 +117,7 @@ class Snapshot:
     enabled: Optional[bool]
     agent_active: Optional[bool]
     update_active: Optional[bool]
-    last_run: Optional[Tuple[Optional[int], Optional[int]]]
+    last_run: Optional[RunResult]
     installed: Optional[bool] = True
     paused_until: Optional[int] = None
 
@@ -205,15 +206,15 @@ def unit_active(properties: Optional[Dict[str, str]]) -> Optional[bool]:
     return None
 
 
-def read_last_run(path: Path = LAST_RUN) -> Optional[Tuple[Optional[int], Optional[int]]]:
+def read_last_run(path: Path = LAST_RUN) -> Optional[RunResult]:
     try:
-        fields = path.read_text(encoding="ascii").split()
+        fields = path.read_text(encoding="ascii").strip().split(maxsplit=3)
     except FileNotFoundError:
         return None
     except (OSError, UnicodeError):
         return (None, None)
     if (
-        len(fields) != 3
+        len(fields) < 3
         or not fields[0].isdigit()
         or not 10 <= len(fields[0]) <= 25
         or not fields[1].isdigit()
@@ -221,9 +222,13 @@ def read_last_run(path: Path = LAST_RUN) -> Optional[Tuple[Optional[int], Option
         or not fields[2].isdigit()
         or len(fields[2]) > 12
         or int(fields[2]) > 253402300799
+        or (len(fields) == 4 and (fields[1] != "4" or not fields[3].isprintable()))
     ):
         return (None, None)
-    return int(fields[1]), int(fields[2])
+    result, epoch = int(fields[1]), int(fields[2])
+    if len(fields) == 4:
+        return result, epoch, fields[3]
+    return result, epoch
 
 
 _UNREADABLE = object()   # _scan_last_update: the log could not be read (not the same as "no update in it")
@@ -396,10 +401,10 @@ def icon_for(snapshot: Snapshot) -> str:
     return ICON_FOR_STATE["enabled"] if snapshot.enabled else ICON_FOR_STATE["disabled"]
 
 
-def format_last_run(last_run: Optional[Tuple[Optional[int], Optional[int]]]) -> str:
+def format_last_run(last_run: Optional[RunResult]) -> str:
     if last_run is None:
         return "Last: none"
-    result, epoch = last_run
+    result, epoch = last_run[:2]
     if result is None or epoch is None:
         return "Last: unavailable"
     descriptions = {
@@ -410,6 +415,8 @@ def format_last_run(last_run: Optional[Tuple[Optional[int], Optional[int]]]) -> 
         4: "postponed",
     }
     description = descriptions.get(result, "exit {}".format(result))
+    if result == 4 and len(last_run) == 3:
+        description += " · " + last_run[2]
     when = datetime.fromtimestamp(epoch).astimezone().strftime("%d %b %H:%M")
     return "Last: {} · {}".format(description, when)
 
@@ -527,6 +534,8 @@ def last_run_icon(last_run) -> Tuple[str, ...]:
         return ("dialog-warning", "aau-tray-attention")
     if result == 3:
         return ("aau-tray-attention",)
+    if result == 4:
+        return ("aau-tray-paused",)
     return ("aau-tray-failed",)
 
 
