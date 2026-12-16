@@ -142,7 +142,11 @@ class TrayStateTests(unittest.TestCase):
             "aau-tray-failed",
         )
         self.assertEqual(
-            icon(snapshot(True, False, False, (0, 1761234567))),
+            icon(snapshot(True, False, False, (1, 1761234567))),
+            "aau-tray-unknown",
+        )
+        self.assertEqual(
+            icon(snapshot(True, False, False, None, agent_failed=True)),
             "aau-tray-failed",
         )
         self.assertEqual(

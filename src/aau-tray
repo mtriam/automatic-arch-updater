@@ -35,7 +35,7 @@ PAUSE_CHOICES = (
     ("3 days", 3 * 86400),
     ("7 days", PAUSE_MAX),
 )
-POLL_SECONDS = 10
+POLL_SECONDS = 3
 ACTIVE_STATES = {"active", "activating", "reloading"}
 ENABLED_STATES = {"enabled", "enabled-runtime", "linked", "linked-runtime", "alias"}
 ICON_FOR_STATE = {
@@ -120,6 +120,7 @@ class Snapshot:
     last_run: Optional[RunResult]
     installed: Optional[bool] = True
     paused_until: Optional[int] = None
+    agent_failed: bool = False
 
 
 def read_pause(path: Path = PAUSE_FILE, now: Optional[float] = None) -> Optional[int]:
@@ -377,6 +378,7 @@ def read_snapshot(
             last_run=read_last_run(last_run_path),
             installed=None if agent is None else agent.get("LoadState") != "not-found",
             paused_until=pause_reader(),
+            agent_failed=bool(agent and agent.get("ActiveState") == "failed"),
         ),
         "; ".join(errors) if errors else None,
     )
@@ -390,7 +392,11 @@ def icon_for(snapshot: Snapshot) -> str:
         return ICON_FOR_STATE["running"]
     if snapshot.enabled and snapshot.agent_active and snapshot.paused_until:
         return ICON_FOR_STATE["paused"]
-    if result == 1 or (snapshot.enabled and snapshot.agent_active is False):
+    if snapshot.agent_failed:
+        return ICON_FOR_STATE["failed"]
+    if snapshot.enabled and snapshot.agent_active is False:
+        return ICON_FOR_STATE["unknown"]
+    if result == 1:
         return ICON_FOR_STATE["failed"]
     if (
         snapshot.enabled is None
