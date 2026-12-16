@@ -743,7 +743,9 @@ ab_run() {
   [ "${AB_LOW:-0}" = 1 ] && pri=(nice -n 19 ionice -c 3 chrt -i 0)
   if [ "${1:-}" = -n ]; then
     shift
-    [ "${AAU_AB_NET:-0}" = 1 ] || net=(unshare -n)
+    # a new network namespace starts with the loopback down: bring it up (as root, before runuser), or a check() that
+    # talks to 127.0.0.1 always fails. It is only the loopback of an empty namespace: there is still no way out.
+    [ "${AAU_AB_NET:-0}" = 1 ] || net=(unshare -n sh -c 'ip link set lo up >/dev/null 2>&1; exec "$@"' aau-netns)
   fi
   # in a subshell: the cwd of the root process itself must not stay in the (700, aau-build) build directory
   (
