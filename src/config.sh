@@ -391,7 +391,7 @@ section_title() {
     general.mirrors)   echo "mirrors" ;;
     general.aur)       echo "AUR   (master switch for both modes: no = no AUR at all, in the service and in manual runs)" ;;
     general.cache)     echo "package cache   (one value for both modes; counts while \"Clean old packages from the cache\" is on)" ;;
-    general.restart)   echo "smart restart   (names or wildcards, e.g. sshd  docker*  user@*)" ;;
+    general.restart)   echo "systemd services: restart after update   (used when set to smart)" ;;
     general.display)   echo "output   (how a run looks)" ;;
     general.desktop)   echo "desktop entries   (launchers in the application menu; tray starts at login)" ;;
     service.run)       echo "run   (how the background service works)" ;;
@@ -653,7 +653,7 @@ pane_lines() { # idx cols
   [ "$room" -lt 8 ] && room=8
   [ "${#first}" -gt "$room" ] && first="${first:0:$((room - 1))}…"
   PANE+=("${DIM}  Recommended: ${rd}${sg}   Question: \"${first}\"${R}")
-  case "${K[i]}" in au.keep|au.allow) PANE[-1]="${DIM}  * any text   ? one character   [0-9] one of these   .service is optional${R}" ;; esac
+  case "${K[i]}" in au.keep|au.allow) PANE[-1]="${DIM}  Service names, wildcards: docker*  user@*  ssh?  (\".service\" is optional)${R}" ;; esac
   if [[ ${K[i]} == hm.* ]]; then
     if on_service "$i"; then
       PANE+=("  ${GRN}${B}g${R} go on, note in the log   ${YEL}${B}W${R} go on + warning   ${RED}${B}S${R} stop: the service stops and notifies you")
@@ -787,6 +787,12 @@ render() {
           [ "$dm" = 0 ] || line="${DIM}${line}${R}"
           line="   ${pad}${pv} ${mk} ${RBAR}  ${line}"
         fi
+        case "${K[idx]}" in
+          au.keep|au.allow)
+            printf -v pad '%*s' $((26 - ${#TI[idx]})) ''
+            [ "$r" = "$crow" ] || pad=" $pad"
+            line+="${R}:${pad}${DIM}${V[idx]:-none (e.g. user@*.service)}${R}" ;;
+        esac
         fit "$line" "$maxw"; out+=$FIT$'\e[K\n'
         ;;
     esac
@@ -1118,8 +1124,8 @@ tui_edit_text() {
     nt.warnmax)  hint='Maximum warning lines in a notification (1-20).' ;;
     nt.stale)    hint='Time without a successful service run before warning: e.g. 12h, 3d (0 = never).' ;;
     nt.repeat)   hint='Repeat interval: e.g. 1h, 6h, 1d (at least 60s).' ;;
-    au.keep)     hint='Never restarted. Wildcards: * ? [0-9], e.g. docker* user@*' ;;
-    au.allow)    hint='Restarted even if protected. Wildcards: * ? [0-9]. Empty = none.' ;;
+    au.keep)     hint='Services NOT restarted. Wildcards: docker* user@* ssh?' ;;
+    au.allow)    hint='Restarted anyway. Wildcards: docker* user@*. Empty = none.' ;;
     *)           hint='Names separated by spaces, globs allowed (foo-git lib32-*). Empty = none.' ;;
   esac
   EB=${V[i]}; EP=${#EB}
