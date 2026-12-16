@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from dataclasses import dataclass
 from datetime import datetime
@@ -566,6 +567,7 @@ class TrayApp:
         self.GLib = glib
         self.last_status_error = None
         self.snapshot = None
+        self._refreshing = False
         self.busy = False
         self._icons = {}
         self.indicator = indicator_module.Indicator.new(
@@ -773,17 +775,37 @@ class TrayApp:
         dialog.show()
 
     def refresh(self):
-        snapshot, error = read_snapshot()
+        # Called by the GLib timer and after every action. The blocking reads (systemctl, pacman.log) run in a worker
+        # thread and the widgets are updated back in the main loop, so a slow systemctl cannot freeze the menu.
+        if not self._refreshing:
+            self._refreshing = True
+            threading.Thread(target=self._collect, daemon=True).start()
+        return True
+
+    def _collect(self):
+        result = None
+        try:
+            snapshot, error = read_snapshot()
+            result = (snapshot, error, read_interval(), read_last_update())
+        except Exception as exc:  # the worker must never die with _refreshing stuck at True
+            logging.error("Cannot read the service state: %s", exc)
+        self.GLib.idle_add(self._apply, result)
+
+    def _apply(self, result):
+        self._refreshing = False
+        if result is None:
+            return False
+        snapshot, error, interval, last_update = result
         if error and error != self.last_status_error:
             logging.warning("Service status unavailable: %s", error)
         self.last_status_error = error
         icon = icon_for(snapshot)
         service = auto_text(snapshot)
-        activity = activity_text(snapshot, next_check(snapshot, read_interval()))
+        activity = activity_text(snapshot, next_check(snapshot, interval))
         last_run = format_last_run(snapshot.last_run)
-        last_update = format_last_update(read_last_update())
+        last_update_text = format_last_update(last_update)
         self.indicator.set_icon_full(icon, service)
-        self.indicator.set_tooltip_full(icon, "Last update", last_update)
+        self.indicator.set_tooltip_full(icon, "Last update", last_update_text)
         self.service_item.set_label(service)
         self.update_item.set_label(activity)
         self.update_item.set_visible(bool(activity))
@@ -799,7 +821,7 @@ class TrayApp:
             ("aau-tray-running",) if snapshot.update_active else ("appointment-soon", "aau-tray-enabled"),
         )
         self._set_icon(self.last_run_item, last_run_icon(snapshot.last_run))
-        return True
+        return False
 
 
 def main() -> int:

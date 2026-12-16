@@ -2,6 +2,7 @@
 import fcntl
 import runpy
 import tempfile
+import types
 import unittest
 from datetime import datetime
 from pathlib import Path
@@ -341,6 +342,19 @@ class TrayStateTests(unittest.TestCase):
             self.assertFalse(TRAY["autostart_enabled"](path))
         desktop = (Path(__file__).resolve().parents[1] / "data" / "aau-tray.desktop").read_text(encoding="utf-8")
         self.assertIn("Exec=aau-tray --autostart\n", desktop)
+
+    def test_refresh_reads_in_a_worker_and_applies_in_the_main_loop(self):
+        app = TRAY["TrayApp"].__new__(TRAY["TrayApp"])
+        queued = []
+        app.GLib = types.SimpleNamespace(idle_add=lambda function, *args: queued.append((function, args)))
+        app._refreshing = False
+        app._collect()
+        self.assertEqual(len(queued), 1)
+        self.assertEqual(queued[0][0], app._apply)
+        app._refreshing = True
+        self.assertTrue(app.refresh())  # a read is already running: no second worker
+        self.assertFalse(app._apply(None))
+        self.assertFalse(app._refreshing)
 
     def test_current_user_comes_from_the_password_database(self):
         import os
