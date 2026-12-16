@@ -217,6 +217,13 @@ if grep -qP x <<<x 2>/dev/null; then
   sm "mid-line text is no marker"   'see warning: in the middle'                 1
   sm "ignored firmware warning"     'warning: Possibly missing firmware for x'   1
   sm "plain output"                 'upgrading foo...'                           1
+  sm "narrow table, with colors"    '\e[1;33mwarning: \e[0minsufficient columns available for table display' 1
+  gettext() { printf 'niewystarczająca szerokość okna, aby wyświetlić tabelę\n'; }
+  LOC["pacman|warning:"]='ostrzeżenie:'
+  swre=$(soft_warn_regex)
+  sm "narrow table, translated"     '\e[1;33mostrzeżenie: \e[0mniewystarczająca szerokość okna, aby wyświetlić tabelę' 1
+  sm "other translated warning"     '\e[1;33mostrzeżenie: \e[0mcoś innego' 0
+  unset -f gettext; unset 'LOC[pacman|warning:]'
   eq "build_rules: has the soft warning rule" 1 "$(build_rules | grep -c $'^soft\tsoftwarn\t')"
   eq "build_rules: nt.pacwarn=no (AAU_SOFTWARN=0) removes it" 0 "$(AAU_SOFTWARN=0 build_rules | grep -c $'^soft\tsoftwarn\t')"
 else

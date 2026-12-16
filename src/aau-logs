@@ -54,7 +54,7 @@ USER_STATE = os.environ.get("AAU_LOGS_USER_STATE") or os.path.join(
 SVC_STATE = os.environ.get("AAU_LOGS_SVC_STATE", "/var/lib/aau")
 
 # harmless "==> WARNING:" texts: shown dim, not counted as warnings (same idea as WARN_IGNORE in aau)
-WARN_IGNORE = ("Possibly missing firmware",)  # @WARN_IGNORE@ synced by deploy.sh from src/warn-ignore.txt
+WARN_IGNORE = ("Possibly missing firmware", "insufficient columns available for table display",)  # @WARN_IGNORE@ synced by deploy.sh from src/warn-ignore.txt
 
 OPS = {"installed": "+", "upgraded": "=", "downgraded": "=", "reinstalled": "=", "removed": "-"}
 TS_RE = re.compile(r"^\[(\d{4}-\d\d-\d\d)[T ](\d\d:\d\d(?::\d\d)?)(?:[+-]\d{4})?\] (.*)$")

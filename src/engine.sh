@@ -3,7 +3,7 @@
 
 # lines that mark a failed step: our ==> ERROR/WARNING and pacman's "error:"
 # harmless "==> WARNING:" texts (start of the text after the marker): not treated as a failure
-WARN_IGNORE=("Possibly missing firmware")   # @WARN_IGNORE@ synced by deploy.sh from src/warn-ignore.txt
+WARN_IGNORE=("Possibly missing firmware" "insufficient columns available for table display")   # @WARN_IGNORE@ synced by deploy.sh from src/warn-ignore.txt
 
 warn_regex() {
   local alt p ign=""
@@ -28,12 +28,17 @@ soft_warn_regex() {
   local p t ign="" part
   local -a parts=() alts=()
   for p in "${WARN_IGNORE[@]}"; do ign+="${ign:+|}$(to_re "$p")"; done
+  # pacman's own message from WARN_IGNORE, in the language pacman prints it
+  if command -v gettext >/dev/null 2>&1; then
+    t=$(gettext -e -d pacman 'insufficient columns available for table display\n')
+    [ -z "$t" ] || ign+="${ign:+|}$(to_re "$t")"
+  fi
   IFS=$SEP read -ra alts <<<"${LOC["pacman|warning:"]-}"
   for t in 'warning:' "${alts[@]}"; do
     [ -n "$t" ] || continue
     part=$(to_re "$t")
     part+='(?![^\r\n]*\.pac(?:new|save))'
-    [ -z "$ign" ] || part+="(?!\\s*(?:$ign))"
+    [ -z "$ign" ] || part+="(?!(?:\\s|\\x1b\\[[0-9;]*m)*(?:$ign))"
     parts+=("$part")
   done
   printf '(?:^|[\\r\\n])(?:\\x1b\\[[0-9;]*m)*(?:%s)[^\\r\\n]*' "$(IFS='|'; echo "${parts[*]}")"
@@ -2262,6 +2267,8 @@ proc secret {} {
 
 # ---- run ----
 log_user 0
+# the service has no real terminal: give its pty room for pacman's package table
+if {$auto} { set stty_init "columns 160" }
 spawn -noecho $env(AAU_BIN) --core
 set proc_id $spawn_id
 

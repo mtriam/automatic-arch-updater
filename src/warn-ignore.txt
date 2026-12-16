@@ -1,1 +1,2 @@
 Possibly missing firmware
+insufficient columns available for table display
