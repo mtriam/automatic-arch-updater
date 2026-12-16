@@ -522,6 +522,20 @@ def tail_text(output: str, limit: int = 500) -> str:
     return text if len(text) <= limit else "…" + text[-limit:]
 
 
+def autostart_enabled(path: Path = CONFIG_FILE) -> bool:
+    """desk.tray from the root-owned config (the last line wins); an unreadable file or no such line = enabled.
+    The packaged /etc/xdg/autostart entry belongs to pacman, so "no" is honoured here, not by deleting that file."""
+    enabled = True
+    try:
+        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+            fields = line.split("\t")
+            if len(fields) == 2 and fields[1] == "desk.tray":
+                enabled = fields[0].strip() != "no"
+    except OSError:
+        return True
+    return enabled
+
+
 def current_user() -> str:
     """login name of the real uid ($USER / $LOGNAME can be unset or wrong in a tray started by the session)"""
     try:
@@ -789,6 +803,8 @@ class TrayApp:
 
 
 def main() -> int:
+    if "--autostart" in sys.argv[1:] and not autostart_enabled():
+        return 0
     try:
         import gi
 

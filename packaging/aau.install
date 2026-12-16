@@ -20,6 +20,10 @@ post_upgrade() {
 
 pre_remove() {
   /usr/bin/aau --remove >/dev/null 2>&1 || true
+  # hidden-launcher overrides written by aau-config (desk.* = no)
+  for f in /usr/local/share/applications/aau*.desktop; do
+    if [ -f "$f" ] && grep -qx 'X-AAU-Override=true' "$f"; then rm -f -- "$f"; fi
+  done
 }
 
 post_remove() {

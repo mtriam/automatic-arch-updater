@@ -2,7 +2,7 @@
 Type=Application
 Name=AAU Tray
 Comment=Show Automatic Arch Updater service status
-Exec=aau-tray
+Exec=aau-tray --autostart
 TryExec=aau-tray
 Icon=aau-tray-disabled
 Terminal=false

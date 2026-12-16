@@ -412,10 +412,15 @@ section_title() {
 }
 sec_title() { [ -n "${STC[$1]+x}" ] || STC[$1]=$(section_title "$1"); ST=${STC[$1]}; }
 
-# Apply desktop choices from the installed, root-owned templates.
-sync_desktop_entries_at() {
-  local templates=$1 apps=$2 autostart=$3
-  local j i key file dest value
+# Desktop choices. The packaged launchers (/usr/share/applications, /etc/xdg/autostart) belong to pacman and are never
+# deleted or edited here: that shows up in pacman -Qk and is undone by the next upgrade. A launcher that is switched off
+# is hidden by a same-named override in /usr/local/share/applications (it comes first in XDG_DATA_DIRS, and
+# Hidden=true means "not there"). The tray cannot be overridden system-wide, so aau-tray --autostart reads desk.tray itself.
+DESK_OVERRIDE_MARK='X-AAU-Override=true'
+
+sync_desktop_entries_at() { # templates overrides packaged-apps autostart
+  local templates=$1 over=$2 apps=$3 autostart=$4
+  local j i key file value dest
   local -a keys=(desk.aau desk.config desk.logs desk.tray)
   local -a files=(aau.desktop aau-config.desktop aau-logs.desktop aau-tray.desktop)
   [ -d "$templates" ] || {
@@ -424,35 +429,39 @@ sync_desktop_entries_at() {
   }
   for ((j = 0; j < ${#keys[@]}; j++)); do
     key=${keys[j]}; file=${files[j]}
-    dest=$apps/$file; [ "$key" != desk.tray ] || dest=$autostart/$file
     i=$(idx_of "$key")
     [ "$i" -ge 0 ] || { echo "aau-config: missing desktop setting: $key" >&2; return 1; }
     value=${V[i]}
-    case "$value" in
-      yes)
-        if ! as_root install -Dm644 -- "$templates/$file" "$dest"; then
-          echo "aau-config: could not install desktop entry $dest" >&2
-          return 1
-        fi ;;
-      no)
-        if [ -e "$dest" ] || [ -L "$dest" ]; then
-          as_root rm -f -- "$dest" || { echo "aau-config: could not remove desktop entry $dest" >&2; return 1; }
-        fi ;;
-      *) echo "aau-config: invalid value for $key: $value" >&2; return 1 ;;
-    esac
-  done
-  # Tray actions use dedicated hidden entries that are independent of the public launchers above.
-  for file in aau-tray-config.desktop aau-tray-logs.desktop aau-tray-notifications.desktop aau-update.desktop; do
-    as_root install -Dm644 -- "$templates/$file" "$apps/$file" || {
-      echo "aau-config: could not install internal desktop entry $apps/$file" >&2
+    case "$value" in yes|no) ;; *) echo "aau-config: invalid value for $key: $value" >&2; return 1 ;; esac
+    # the packaged file always stays; one that an older aau deleted is put back
+    dest=$apps/$file; [ "$key" != desk.tray ] || dest=$autostart/$file
+    if [ ! -e "$dest" ] && ! as_root install -Dm644 -- "$templates/$file" "$dest"; then
+      echo "aau-config: could not restore $dest" >&2
       return 1
-    }
+    fi
+    [ "$key" != desk.tray ] || continue   # the tray reads desk.tray itself (aau-tray --autostart)
+    dest=$over/$file
+    if [ "$value" = no ]; then
+      if [ -e "$dest" ] && ! grep -qx -- "$DESK_OVERRIDE_MARK" "$dest" 2>/dev/null; then
+        echo "aau-config: $dest is not ours: left alone, $file stays visible" >&2
+        continue
+      fi
+      as_root install -d -m 755 -- "$over" || { echo "aau-config: could not create $over" >&2; return 1; }
+      { cat -- "$templates/$file"; printf '\nNoDisplay=true\nHidden=true\n%s\n' "$DESK_OVERRIDE_MARK"; } \
+        | as_root tee -- "$dest" >/dev/null && as_root chmod 644 -- "$dest" \
+        || { echo "aau-config: could not write $dest" >&2; return 1; }
+    elif [ -e "$dest" ] || [ -L "$dest" ]; then
+      # only an override of ours goes (never a launcher that merely has the same name)
+      if grep -qx -- "$DESK_OVERRIDE_MARK" "$dest" 2>/dev/null; then
+        as_root rm -f -- "$dest" || { echo "aau-config: could not remove $dest" >&2; return 1; }
+      fi
+    fi
   done
   return 0
 }
 
 sync_desktop_entries() {
-  sync_desktop_entries_at /usr/share/aau/desktop /usr/share/applications /etc/xdg/autostart
+  sync_desktop_entries_at /usr/share/aau/desktop /usr/local/share/applications /usr/share/applications /etc/xdg/autostart
 }
 
 declare -A KIDX=()

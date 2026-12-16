@@ -331,6 +331,17 @@ class TrayStateTests(unittest.TestCase):
                 TRAY["read_last_update"](only_old, tail_bytes=2000), (oldest, (("upgraded", "old"),))
             )
 
+    def test_autostart_follows_the_config(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "aau.conf"
+            self.assertTrue(TRAY["autostart_enabled"](path))
+            path.write_text("# c\nyes\tdesk.tray\nno\tdesk.aau\n", encoding="utf-8")
+            self.assertTrue(TRAY["autostart_enabled"](path))
+            path.write_text("yes\tdesk.tray\nno\tdesk.tray\n", encoding="utf-8")
+            self.assertFalse(TRAY["autostart_enabled"](path))
+        desktop = (Path(__file__).resolve().parents[1] / "data" / "aau-tray.desktop").read_text(encoding="utf-8")
+        self.assertIn("Exec=aau-tray --autostart\n", desktop)
+
     def test_current_user_comes_from_the_password_database(self):
         import os
         import pwd

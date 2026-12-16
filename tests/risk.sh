@@ -57,27 +57,30 @@ fresh; setv svc.enable no; set_flags; tabs_visible
 case " ${TABLIST[*]} " in *" notifications "*) bad "menu: Notifications tab hidden with service off" hidden "${TABLIST[*]}" ;; *) ok ;; esac
 fresh
 DESK_TEST="$TMPD/desktop"; mkdir -p "$DESK_TEST/templates"
-cp data/aau.desktop data/aau-config.desktop data/aau-logs.desktop data/aau-tray.desktop \
-  data/aau-update.desktop data/aau-tray-config.desktop data/aau-tray-logs.desktop \
-  data/aau-tray-notifications.desktop "$DESK_TEST/templates/"
+cp data/aau.desktop data/aau-config.desktop data/aau-logs.desktop data/aau-tray.desktop "$DESK_TEST/templates/"
 save_fn as_root
 as_root() { "$@"; }
-setv desk.aau yes; setv desk.config no; setv desk.logs yes; setv desk.tray yes
-sync_desktop_entries_at "$DESK_TEST/templates" "$DESK_TEST/apps" "$DESK_TEST/autostart"
-[ -f "$DESK_TEST/apps/aau.desktop" ] && ok || bad "desktop sync: installs enabled AAU launcher" present missing
-[ ! -e "$DESK_TEST/apps/aau-config.desktop" ] && ok || bad "desktop sync: omits disabled settings launcher" absent present
-[ -f "$DESK_TEST/apps/aau-logs.desktop" ] && ok || bad "desktop sync: installs enabled logs launcher" present missing
-[ -f "$DESK_TEST/autostart/aau-tray.desktop" ] && ok || bad "desktop sync: tray is the autostart entry" present missing
-[ ! -e "$DESK_TEST/apps/aau-tray.desktop" ] && ok || bad "desktop sync: tray has no app-menu entry" absent present
-[ -f "$DESK_TEST/apps/aau-update.desktop" ] && ok || bad "desktop sync: keeps hidden tray action launcher" present missing
-[ -f "$DESK_TEST/apps/aau-tray-config.desktop" ] && ok || bad "desktop sync: keeps tray settings action" present missing
-[ -f "$DESK_TEST/apps/aau-tray-logs.desktop" ] && ok || bad "desktop sync: keeps tray logs action" present missing
-[ -f "$DESK_TEST/apps/aau-tray-notifications.desktop" ] && ok || bad "desktop sync: keeps tray notifications action" present missing
-setv desk.aau no; setv desk.logs no; setv desk.tray no
-sync_desktop_entries_at "$DESK_TEST/templates" "$DESK_TEST/apps" "$DESK_TEST/autostart"
-[ ! -e "$DESK_TEST/apps/aau.desktop" ] && [ ! -e "$DESK_TEST/apps/aau-logs.desktop" ] \
-  && [ ! -e "$DESK_TEST/autostart/aau-tray.desktop" ] && ok \
-  || bad "desktop sync: removes entries switched off" all-absent present
+sdt() { sync_desktop_entries_at "$DESK_TEST/templates" "$DESK_TEST/over" "$DESK_TEST/apps" "$DESK_TEST/autostart" 2>/dev/null; }
+setv desk.aau yes; setv desk.config no; setv desk.logs yes; setv desk.tray no
+sdt
+[ -f "$DESK_TEST/apps/aau.desktop" ] && ok || bad "desktop sync: a missing packaged launcher is put back" present missing
+[ -f "$DESK_TEST/apps/aau-config.desktop" ] && ok || bad "desktop sync: the packaged launcher stays when switched off" present missing
+[ -f "$DESK_TEST/autostart/aau-tray.desktop" ] && ok || bad "desktop sync: the packaged tray entry stays when switched off" present missing
+[ ! -e "$DESK_TEST/over/aau.desktop" ] && ok || bad "desktop sync: no override for a launcher that is on" absent present
+if grep -qx 'Hidden=true' "$DESK_TEST/over/aau-config.desktop" 2>/dev/null \
+   && grep -qx 'X-AAU-Override=true' "$DESK_TEST/over/aau-config.desktop"; then ok
+else bad "desktop sync: a launcher that is off is hidden by an override" "Hidden=true + marker" missing; fi
+[ ! -e "$DESK_TEST/over/aau-tray.desktop" ] && ok || bad "desktop sync: the tray hides itself, no override for it" absent present
+printf '[Desktop Entry]\nName=mine\n' > "$DESK_TEST/over/aau-logs.desktop"
+setv desk.logs no
+sdt
+grep -qx 'Name=mine' "$DESK_TEST/over/aau-logs.desktop" && ok || bad "desktop sync: a file that is not ours is left alone" "Name=mine" overwritten
+setv desk.config yes
+sdt
+[ ! -e "$DESK_TEST/over/aau-config.desktop" ] && ok || bad "desktop sync: switching a launcher on removes our override" absent present
+setv desk.logs yes
+sdt
+grep -qx 'Name=mine' "$DESK_TEST/over/aau-logs.desktop" && ok || bad "desktop sync: switching on does not remove a file that is not ours" "Name=mine" removed
 restore_fn as_root
 eq "menu: versions to keep are on exactly one tab" 1 "$(tab_count "$(idx_of au.keepn)")"
 eq "menu: ... and it is General" "general" "$(TABID=general; build_rows; for r in "${ITEMROWS[@]}"; do [ "${RREF[r]}" = "$(idx_of au.keepn)" ] && echo general; done)"

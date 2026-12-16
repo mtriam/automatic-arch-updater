@@ -37,6 +37,8 @@ legacy_list() {
   done
   c+=(/usr/local/lib/aau /usr/local/share/aau)
   for f in "${c[@]}"; do
+    # a hidden launcher written by aau-config itself (desk.* = no) is not a leftover of the old install
+    if grep -qsx -- 'X-AAU-Override=true' "$f" 2>/dev/null; then continue; fi
     if [ -e "$f" ] || [ -L "$f" ]; then echo "$f"; fi
   done
   f=/etc/xdg/autostart/aau-tray.desktop
