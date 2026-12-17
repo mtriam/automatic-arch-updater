@@ -175,14 +175,14 @@ item_idle() {
   return 0
 }
 
-# 0 = aur-scanner is on and no entry of the auto-build lists is excluded from it (ck.ignore)
+# 0 = aur-scanner is on and no entry of the given auto-build lists is excluded from it (ck.ignore)
 ab_scan_on() {
   local s=${KIDX[ck.scan]-} g=${KIDX[ck.ignore]-} l i t p
   local -a pats=() names=()
   [ -n "$s" ] && [ "${V[s]}" = yes ] || return 1
   [ -n "$g" ] || return 0
   read -ra pats <<<"${V[g]}"
-  for l in ab.allow ab.vcs; do
+  for l; do
     i=${KIDX[$l]-}; [ -n "$i" ] || continue
     read -ra names <<<"${V[i]}"
     for t in "${names[@]}"; do
@@ -231,14 +231,18 @@ risk_of() {
         if [ "$v" -eq 0 ]; then RISK=2; elif [ "$v" -lt 3 ]; then RISK=1; fi
       fi ;;
     ab.enable:yes)
-      if ab_scan_on; then RISK=2; else RISK=3; fi ;;
+      # the switch itself: unreviewed builds; what makes a list worse is rated on that list
+      local a=${KIDX[ab.allow]-} g=${KIDX[ab.vcs]-}
+      if [ -n "${a:+${V[a]}}${g:+${V[g]}}" ]; then RISK=2; fi ;;
     ab.allow:?*)
-      RISK=2; case " $v " in *" * "*) RISK=3 ;; esac ;;
+      RISK=2
+      ab_scan_on ab.allow || RISK=3
+      case " $v " in *" * "*) RISK=3 ;; esac ;;
     ab.vcs:?*)
       # upstream code is never reviewed: medium at best, and only with the scan and a cooldown
       RISK=3; n=${KIDX[ab.cooldown]-}; cd=0
       [ -n "$n" ] && cd=${V[n]}
-      if ab_scan_on && [ "$cd" -ge 3 ]; then RISK=2; fi
+      if ab_scan_on ab.vcs && [ "$cd" -ge 3 ]; then RISK=2; fi
       case " $v " in *" * "*|*" *-git "*) RISK=3 ;; esac ;;
     pm.install:yes)
       # low while the news are read (stop / ask), medium when they are skipped
@@ -279,15 +283,24 @@ risk_set() {
 
 # counts of the shown options per level (RT[0..3]) and the highest level (RTMAX)
 risk_totals() {
-  local i
+  local i abmax=-1
   RT=(0 0 0 0); RTMAX=0
   for ((i = 0; i < ${#K[@]}; i++)); do
     item_shown "$i" || continue
     case "${K[i]}" in pr.*|x.paru.*) continue ;; esac   # paru questions: manual runs only, the service never asks them
     risk_of "$i"
+    # the auto-build options describe one thing: counted once, at the highest level among them
+    if [[ ${K[i]} == ab.* ]]; then
+      [ "$RISK" -le "$abmax" ] || abmax=$RISK
+      continue
+    fi
     RT[RISK]=$((RT[RISK] + 1))
-    [ "$RISK" -gt "$RTMAX" ] && RTMAX=$RISK
+    [ "$RISK" -le "$RTMAX" ] || RTMAX=$RISK
   done
+  if [ "$abmax" -ge 0 ]; then
+    RT[abmax]=$((RT[abmax] + 1))
+    [ "$abmax" -le "$RTMAX" ] || RTMAX=$abmax
+  fi
   return 0
 }
 
@@ -386,9 +399,6 @@ pane_risk() {
   risk_set "$lvl"
   if [ -z "${RWC[$i]+x}" ]; then RWC[$i]=$(risk_warning "$k"); fi
   w=${RWC[$i]}
-  if [ "$k" = ab.enable ] && [ "$lvl" = 2 ]; then
-    w="yes = the service builds and installs AUR updates as root WITHOUT your review (aur-scanner checks the commit)"
-  fi
   if [ "$lvl" -gt 0 ]; then
     RREASON="  ${RCOL}${B}RISK ${RLAB^^}:${R} ${RCOL}${w}${R}"
   else

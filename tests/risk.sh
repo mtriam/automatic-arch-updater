@@ -320,7 +320,7 @@ rk ab.vcs; eq "risk: -git without a cooldown is high" 3 "$RISK"
 rk ab.cooldown; eq "risk: cooldown 0 is medium" 2 "$RISK"
 setv ab.cooldown 3; setv ck.ignore "foo-*"
 rk ab.vcs; eq "risk: -git excluded from the scan is high" 3 "$RISK"
-rk ab.enable; eq "risk: auto-build with an unscanned entry is high" 3 "$RISK"
+rk ab.enable; eq "risk: the auto-build switch keeps its own level" 2 "$RISK"
 setv ck.ignore ""; setv ab.vcs "*"
 rk ab.vcs; eq "risk: every -git package is high" 3 "$RISK"
 setv ab.vcs foo-git; setv ck.scan no
@@ -332,4 +332,11 @@ rk pm.install yes; eq "risk: unattended install with news on stop is low" 1 "$RI
 VS[$(idx_of au.news)]=skip
 rk pm.install yes; eq "risk: unattended install with news skipped is medium" 2 "$RISK"
 COL=0; unset -f rk
+reset_catalog; set_flags; TABID=general
+
+# ---- the auto-build counts once in the header
+fresh; setv aur.master yes; setv ab.enable yes; setv ck.scan yes; setv ab.allow bar; setv ab.vcs "*"; set_flags
+risk_totals; eq "risk totals: a high -git list counts once" 1 "${RT[3]}"
+setv ab.vcs ""; risk_totals; eq "risk totals: no high left without -git" 0 "${RT[3]}"
+setv ck.scan no; risk_of "$(idx_of ab.allow)" bar; eq "risk: allowlist without the scan is high" 3 "$RISK"
 reset_catalog; set_flags; TABID=general
