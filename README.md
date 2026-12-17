@@ -1,0 +1,146 @@
+# Automatic Arch Updater (AAU)
+
+AAU automates Arch Linux system updates while keeping important decisions visible and configurable. It can update repository packages, optionally update AUR and Flatpak packages, check package and mirror health, notify you about results, and keep logs you can inspect or use to roll back a pacman transaction.
+
+AAU is designed for Arch Linux with systemd. Updates can be started manually or run on a schedule by the background service.
+
+## What it does
+
+- **Repository updates:** runs pacman updates and lets you choose how AAU answers pacman prompts. The default service configuration installs repository updates automatically.
+- **AUR updates:** manual runs use `paru` and let you review build files. A built-in check can hold back packages with problems.
+- **Optional AUR auto-builds:** allowlisted packages can be built by the service only when you explicitly enable the feature. This is less safe than reviewing builds yourself; several checks and safeguards apply, but they do not replace your review.
+- **Flatpak updates:** updates installed Flatpak applications when Flatpak is available.
+- **Service and mirror handling:** optionally checks mirror health and can smart-restart services still using old files, using protected and allowed lists.
+- **Notifications and logs:** reports results and action-needed events. Browse run history, warnings, and detailed logs in the terminal or desktop apps.
+- **Rollback:** inspect a rollback plan or undo a completed pacman transaction while the required package versions are available.
+- **Tray controls:** check status, pause or stop automatic updates, open logs and configuration, or start an update.
+
+The service stops and notifies you when a configured answer requires your attention, an unknown pacman question appears, or a critical check prevents it from proceeding. Some package-check failures hold back only the affected packages. AUR auto-build is off by default; normally, AUR updates wait for you to review them in a manual run.
+
+## Screenshots
+
+### Configuration menu
+
+![AAU configuration menu](images/config.png)
+
+### Update history and logs
+
+![AAU logs](images/logs.png)
+
+### Tray menu
+
+![AAU tray menu](images/tray.png)
+
+## Install
+
+### Build and install from this repository
+
+On Arch Linux, install the build tools, then run the installer as your normal user:
+
+```bash
+sudo pacman -S --needed git base-devel
+git clone https://github.com/mtriam/automatic-arch-updater.git
+cd automatic-arch-updater
+./install.sh
+```
+
+The installer builds a package from the checked-out source and installs it with pacman. It may ask for your sudo password. It does not enable scheduled updates automatically; configure AAU first.
+
+To also install and start the scheduled service immediately:
+
+```bash
+./install.sh --units
+```
+
+## First run
+
+Open the configuration menu:
+
+```bash
+aau --config
+```
+
+In **General**, set **Automatic updates** to `yes` if you want the background service. Save with `w`. Saving this setting installs and starts the service; it runs on the configured interval, one hour by default.
+
+To install or change the service interval directly, use:
+
+```bash
+aau --install          # default interval: 1 hour
+aau --install 30m      # examples: 90s, 30m, 2h, 1d (minimum 60 seconds)
+```
+
+You can run one update interactively at any time:
+
+```bash
+aau
+```
+
+The first `aau` run opens configuration if no configuration has been saved yet. To inspect what a run would do without installing or changing anything:
+
+```bash
+aau --plan
+aau --plan --manual
+```
+
+## Configure
+
+AAU has one root-owned configuration file at `/etc/aau/aau.conf`. The interactive menu is the recommended way to edit it:
+
+```bash
+aau --config
+```
+
+The menu separates **General**, **Automatic**, **Alerts**, **Manual**, and **Rare** settings. It lets you configure update behavior, package-manager answers, AUR and Flatpak, mirror checks, service restarts, cleanup, notifications, and desktop shortcuts. Values can differ between manual and automatic runs where that distinction matters. Saving asks for sudo because the service uses this configuration.
+
+You can also configure AAU without the menu:
+
+```bash
+aau --list                    # show current values
+aau --get pm.install         # read one value
+aau --set pm.install=yes     # change a value
+aau --diff                    # compare with recommended values
+aau --defaults                # write recommended defaults
+```
+
+See `aau-config --help` for advanced options, including setting values specific to the automatic service.
+
+## Logs and maintenance
+
+```bash
+aau --doctor          # check installation and service status
+aau --history         # recent update runs
+aau --log             # open the latest detailed log
+aau --warnings        # recent warnings, errors, and stops
+aau --refused         # AUR auto-build refusals and reasons
+aau --rollback -n     # preview a rollback
+aau --help            # all commands
+```
+
+The desktop applications **AAU Config** and **AAU Logs** are also available from your application menu. The tray icon provides quick access to status, pause/stop, logs, configuration, and **Run AAU Update**.
+
+## Remove
+
+Stop and remove the scheduled service while keeping the installed programs and configuration:
+
+```bash
+aau --remove
+```
+
+To remove the package as well:
+
+```bash
+sudo pacman -R aau
+```
+
+Or, if you installed from a local checkout:
+
+```bash
+./install.sh --uninstall
+```
+
+Uninstalling the package leaves configuration and state data in place, including `/etc/aau` and `/var/lib/aau`. Remove those separately only if you no longer need them.
+
+## Project
+
+- Repository: <https://github.com/mtriam/automatic-arch-updater>
+- License: GPL-3.0-only
