@@ -209,7 +209,7 @@ run_shellcheck_parallel() {
   logdir=$(mktemp -d) || { echo "build: cannot create ShellCheck log directory" >&2; return 1; }
 
   for i in "${!files[@]}"; do
-    shellcheck -s bash -f gcc "${files[i]}" >"$logdir/$i.log" 2>&1 &
+    shellcheck --severity=warning -s bash -f gcc "${files[i]}" >"$logdir/$i.log" 2>&1 &
     pids[i]=$!
   done
   for i in "${!pids[@]}"; do

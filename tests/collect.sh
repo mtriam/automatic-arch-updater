@@ -4,6 +4,14 @@ mkdir -p "$AB_DIR/out/pkg" "$AB_PKGS" "$STATE_DIR"
 
 save_fn ab_pkg_gate; save_fn ab_run
 ab_run() { [ "${1:-}" = -n ] && shift; "$@"; }
+vercmp() {
+  case "$1:$2" in
+    0.8-1:1.0-1|0.9-1:1.0-1) echo -1 ;;
+    1.0-1:0.8-1|1.0-1:0.9-1|2.0-1:1.0-1) echo 1 ;;
+    1.0-1:1.0-1) echo 0 ;;
+    *) echo "unexpected test version comparison: $1 vs $2" >&2; return 2 ;;
+  esac
+}
 pacman() {
   case "$1" in
     -Qp)  printf '%s\n' "$MOCK_PKGINFO" ;;
@@ -50,5 +58,5 @@ refused_with "package gate refuses" "new setuid/setgid file usr/bin/x"
 if grep -q 'new setuid/setgid file usr/bin/x' "$STATE_DIR/ab-refused.log" 2>/dev/null; then ok; else bad "ab_collect: refusal logged in ab-refused.log" "logged" "missing"; fi
 defaults; MOCK_CORRUPT=1; col "file changed while checked" 0 1; refused_with "file changed while checked" "changed while it was checked"
 
-unset -f pacman install
+unset -f pacman install vercmp
 restore_fn ab_pkg_gate; restore_fn ab_run
