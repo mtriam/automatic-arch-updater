@@ -33,14 +33,21 @@ list_match_count ab.vcs '*'
 eq "list count: wildcard VCS list counts all installed -git packages" 2 "$LM_COUNT"
 setv au.allow 'sshd docker*'
 i=$(idx_of au.allow); rowpill "$i"
-eq "rowpill: service list shows matched service count" '[ 2      ]' "$PV"
+eq "rowpill: service list shows matched/entry count" '[ 2/2    ]' "$PV"
 list_summary "$i"
-eq "list summary: service list reports active matches" '2 active services match: sshd docker*' "$LS"
+eq "list summary: service list reports active matches" '2/2 active services match: sshd docker*' "$LS"
+i=$(idx_of ab.vcs); setv ab.vcs 'foo* typo-git'
+list_match_count ab.vcs "${V[i]}"
+eq "list matches: AUR list exposes names of matching installed packages" foo-git "$LM_NAMES"
+rowpill "$i"
+eq "rowpill: AUR list shows matched/entry count" '‹ 1/2    ›' "$PV"
 i=$(idx_of ab.vcs); setv ab.vcs typo-git; list_summary "$i"
-eq "list summary: unmatched AUR pattern reports zero actual packages" '0 installed foreign packages match: typo-git' "$LS"
+eq "list summary: unmatched AUR pattern reports zero actual packages" '0/1 installed foreign packages match: typo-git' "$LS"
 fresh
 setv au.keep "$SERVICES_KEEP_DEFAULT"; i=$(idx_of au.keep); list_summary "$i"
-eq "list summary: built-in protected list reports active services" 'the built-in list (3 active services)' "$LS"
+default_keep_count=$(awk '{print NF}' <<<"$SERVICES_KEEP_DEFAULT")
+eq "list summary: built-in protected list reports active services and entries" \
+  "the built-in list (3/$default_keep_count active services)" "$LS"
 systemctl() { return 1; }
 list_match_cache_reset; list_match_count au.allow '*'
 eq "list count: failed live query is unknown, not zero" '?' "$LM_COUNT"

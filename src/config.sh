@@ -121,7 +121,11 @@ rowpill() {
     read -ra a <<<"${V[i]}"
     if [ "${#a[@]}" -eq 0 ]; then l=none; else l=${#a[@]}; fi
     case "${K[i]}" in svc.every|ab.cooldown|au.keepn|nt.warnmax|nt.stale|nt.repeat) l=${V[i]} ;; esac
-    case "${K[i]}" in au.keep|au.allow|ab.allow|ab.vcs) list_match_count "${K[i]}" "${V[i]}"; l=$LM_COUNT ;; esac
+    case "${K[i]}" in
+      au.keep|au.allow|ab.allow|ab.vcs)
+        list_match_count "${K[i]}" "${V[i]}"
+        l="$LM_COUNT/${#a[@]}" ;;
+    esac
     case "${K[i]}" in au.keep|au.allow) printf -v PV '%s[ %-6s ]%s' "$CYN$B" "$l" "$R"; return 0 ;; esac
     printf -v PV '%s‹ %-6s ›%s' "$CYN$B" "$l" "$R"
   else
@@ -131,11 +135,13 @@ rowpill() {
 
 # Keep a single live inventory snapshot while the config menu is open.
 declare -A LIST_MATCH_CACHE=()
+declare -A LIST_MATCH_NAMES_CACHE=()
 declare -a ACTIVE_SERVICE_NAMES=() FOREIGN_PACKAGE_NAMES=()
 ACTIVE_SERVICE_QUERY=unknown; FOREIGN_PACKAGE_QUERY=unknown
 
 list_match_cache_reset() {
   LIST_MATCH_CACHE=()
+  LIST_MATCH_NAMES_CACHE=()
   ACTIVE_SERVICE_NAMES=(); FOREIGN_PACKAGE_NAMES=()
   ACTIVE_SERVICE_QUERY=unknown; FOREIGN_PACKAGE_QUERY=unknown
 }
@@ -169,24 +175,34 @@ load_foreign_package_names() {
 # list_match_count KEY PATTERNS -> LM_COUNT ("?" if the live inventory is unavailable)
 list_match_count() {
   local key=$1 patterns=$2 cache_key matched_total=0 name
-  local -a names=()
+  local -a names=() matched_names=()
   cache_key="$key|$patterns"
   if [ -n "${LIST_MATCH_CACHE[$cache_key]+x}" ]; then
     LM_COUNT=${LIST_MATCH_CACHE[$cache_key]}
+    LM_NAMES=${LIST_MATCH_NAMES_CACHE[$cache_key]}
     return 0
   fi
-  if [ -z "$patterns" ]; then LM_COUNT=0; LIST_MATCH_CACHE[$cache_key]=0; return 0; fi
+  if [ -z "$patterns" ]; then
+    LM_COUNT=0; LM_NAMES=""
+    LIST_MATCH_CACHE[$cache_key]=0; LIST_MATCH_NAMES_CACHE[$cache_key]=""
+    return 0
+  fi
   case "$key" in
     au.keep|au.allow)
       load_active_service_names
-      if [ "$ACTIVE_SERVICE_QUERY" != ok ]; then LM_COUNT='?'; else
+      if [ "$ACTIVE_SERVICE_QUERY" != ok ]; then LM_COUNT='?'; LM_NAMES=""; else
         names=("${ACTIVE_SERVICE_NAMES[@]}")
-        for name in "${names[@]}"; do svc_matches "$name" "$patterns" && matched_total=$((matched_total + 1)); done
+        for name in "${names[@]}"; do
+          if svc_matches "$name" "$patterns"; then
+            matched_total=$((matched_total + 1)); matched_names+=("$name")
+          fi
+        done
         LM_COUNT=$matched_total
+        LM_NAMES="${matched_names[*]}"
       fi ;;
     ab.allow|ab.vcs)
       load_foreign_package_names
-      if [ "$FOREIGN_PACKAGE_QUERY" != ok ]; then LM_COUNT='?'; else
+      if [ "$FOREIGN_PACKAGE_QUERY" != ok ]; then LM_COUNT='?'; LM_NAMES=""; else
         names=("${FOREIGN_PACKAGE_NAMES[@]}")
         for name in "${names[@]}"; do
           if [ "$key" = ab.allow ]; then
@@ -194,13 +210,17 @@ list_match_count() {
           elif [[ $name != *-git ]]; then
             continue
           fi
-          list_matches_name "$name" "$patterns" && matched_total=$((matched_total + 1))
+          if list_matches_name "$name" "$patterns"; then
+            matched_total=$((matched_total + 1)); matched_names+=("$name")
+          fi
         done
         LM_COUNT=$matched_total
+        LM_NAMES="${matched_names[*]}"
       fi ;;
-    *) LM_COUNT=0 ;;
+    *) LM_COUNT=0; LM_NAMES="" ;;
   esac
   LIST_MATCH_CACHE[$cache_key]=$LM_COUNT
+  LIST_MATCH_NAMES_CACHE[$cache_key]=$LM_NAMES
 }
 
 # opts_arr IDX -> OPT: allowed values in the current column (cached)
@@ -756,17 +776,17 @@ list_summary() {
     au.keep|au.allow)
       list_match_count "${K[i]}" "${V[i]}"; matched=$LM_COUNT; noun="active services"
       if [ "${K[i]}" = au.keep ] && [ "${V[i]}" = "$SERVICES_KEEP_DEFAULT" ]; then
-        LS="the built-in list ($matched active services)"; return 0
+        LS="the built-in list ($matched/${#a[@]} active services)"; return 0
       fi ;;
     ab.allow|ab.vcs)
       list_match_count "${K[i]}" "${V[i]}"; matched=$LM_COUNT; noun="installed foreign packages" ;;
     ck.ignore) noun=entries ;;
   esac
   if [ "$noun" != entries ]; then
-    if [ "$matched" = "?" ]; then LS="$noun: count unavailable"
-    elif [ "$n" -eq 0 ]; then LS="0 $noun match: (none)"
-    elif [ "$n" -gt "$max" ]; then LS="$matched $noun match: ${a[*]:0:max} … (+$((n - max)) more, Enter = edit)"
-    else LS="$matched $noun match: ${a[*]}"
+    if [ "$matched" = "?" ]; then LS="?/$n $noun: count unavailable"
+    elif [ "$n" -eq 0 ]; then LS="0/0 $noun match: (none)"
+    elif [ "$n" -gt "$max" ]; then LS="$matched/$n $noun match: ${a[*]:0:max} … (+$((n - max)) more, Enter = edit)"
+    else LS="$matched/$n $noun match: ${a[*]}"
     fi
     return 0
   fi
@@ -945,6 +965,14 @@ render() {
             printf -v pad '%*s' $((26 - ${#TI[idx]})) ''
             [ "$r" = "$crow" ] || pad=" $pad"
             line+="${R}:${pad}${DIM}${V[idx]:-none (e.g. user@*.service)}${R}" ;;
+          ab.allow|ab.vcs)
+            list_match_count "${K[idx]}" "${V[idx]}"
+            if [ "$LM_COUNT" = "?" ]; then LM_NAMES="unavailable"
+            elif [ -z "$LM_NAMES" ]; then LM_NAMES="none"
+            fi
+            printf -v pad '%*s' $((26 - ${#TI[idx]})) ''
+            [ "$r" = "$crow" ] || pad=" $pad"
+            line+="${R}:${pad}${DIM}${LM_NAMES}${R}" ;;
         esac
         fit "$line" "$maxw"; out+=$FIT$'\e[K\n'
         ;;
