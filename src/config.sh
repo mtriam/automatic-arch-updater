@@ -679,7 +679,7 @@ pane_lines() { # idx cols
     PANE+=("  ${B}deny${R} Deny wins   ${B}allow${R} Allow wins (when both match)")
     PANE+=("")
   elif [ "${T[i]}" = opt ]; then
-    PANE+=("  ${GRN}${B}yes${R} on   ${RED}${B}no${R} off   (an option of aau, not a question)")
+    PANE+=("  ${GRN}${B}yes${R} on   ${RED}${B}no${R} off")
     PANE+=("")
   elif [ "${T[i]}" = text ]; then
     list_summary "$i"; PANE+=("  Current: $LS")
