@@ -212,9 +212,9 @@ risk_of() {
       if [ -n "$sci" ] && [ "${V[sci]}" = yes ]; then RISK=2; fi ;;
     ab.vcs:?*|ck.scan:no|pm.pgp:yes|pm.hold:yes|pm.conflict:yes)
       RISK=3 ;;
-    ab.allow:?*|ab.deps:yes|au.news:skip|pm.install:yes|pm.replace:yes|pm.remove:yes|au.orphans:yes|pm.delete:yes|pm.ignore:yes|ck.atoll:no|ck.chaotic:no|pr.review:yy|au.reboot:yes|x.*:yes|x.*:no|hm.none:go)
+    ab.allow:?*|ab.deps:yes|au.news:skip|pm.install:yes|pm.replace:yes|pm.remove:yes|au.orphans:yes|pm.delete:yes|pm.ignore:yes|ck.atoll:no|ck.chaotic:no|pr.review:yy|x.*:yes|x.*:no|hm.none:go)
       RISK=2 ;;
-    fp.update:yes|au.services:all|au.services:smart|pm.skip:yes|ck.ignore:?*|hm.partial:go|hm.api:go|hm.none:warn)
+    fp.update:yes|au.services:smart|pm.skip:yes|ck.ignore:?*|hm.partial:go|hm.api:go|hm.none:warn)
       RISK=1 ;;
   esac
   return 0
@@ -677,9 +677,6 @@ pane_lines() { # idx cols
     else
       PANE+=("  ${YEL}${B}ask${R} (a) decide   ${RED}${B}stop${R} (S) do not start (any hm report, not per repo)")
     fi
-  elif [ "${K[i]}" = au.restart-order ]; then
-    PANE+=("  ${B}deny${R} Deny wins   ${B}allow${R} Allow wins (when both match)")
-    PANE+=("")
   elif [ "${T[i]}" = opt ]; then
     PANE+=("  ${GRN}${B}yes${R} on   ${RED}${B}no${R} off")
     PANE+=("")

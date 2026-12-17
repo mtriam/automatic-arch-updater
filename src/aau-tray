@@ -267,7 +267,7 @@ def _scan_last_update(path: Path, start: int = 0):
                         except ValueError:
                             epoch = None
                         if epoch is not None and (latest is None or epoch > latest):
-                            latest = epoch if latest is None else max(latest, epoch)
+                            latest = epoch
                             latest_packages = tuple(transaction_packages)
                     in_transaction = False
                     transaction_packages = []

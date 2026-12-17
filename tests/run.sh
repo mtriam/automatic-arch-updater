@@ -17,8 +17,8 @@ source src/engine.sh
 # shellcheck disable=SC1091
 source src/conflib.sh
 
-PASS=0; FAIL=0; TOTAL=904   # Update when adding or removing assertions.
-progress() { [ -t 3 ] || return 0; printf '\rTests: %d/%d' "$((PASS + FAIL))" "$TOTAL" >&3; }
+PASS=0; FAIL=0
+progress() { [ -t 3 ] || return 0; printf '\rTests: %d' "$((PASS + FAIL))" >&3; }
 ok()  { PASS=$((PASS + 1)); progress; }
 bad() { FAIL=$((FAIL + 1)); printf 'FAIL: %s\n  expected: [%s]\n  actual:   [%s]\n' "$1" "$2" "$3"; progress; }
 eq()  { if [ "$2" = "$3" ]; then ok; else bad "$1" "$2" "$3"; fi; }
@@ -395,6 +395,8 @@ source tests/deps.sh
 source tests/tclrules.sh
 source tests/core.sh
 source tests/gaps.sh
+# a syntax error would silently drop the rest of a sourced suite
+for f in tests/*.sh; do rc_is "syntax $f" 0 bash -n "$f"; done
 
 # ---------------------------------------------------------------- ab_seen (the cooldown counts from the first sighting)
 AB_STATE="$TMPD/state"
@@ -460,7 +462,7 @@ echo
 if [ -t 3 ]; then printf '\r\033[K' >&3; fi
 [ "$FAIL" -eq 0 ] || cat "$TEST_LOG" >&3
 if [ -n "${AAU_TEST_SUMMARY_FILE:-}" ]; then
-  printf '%s %s %s\n' "$PASS" "$FAIL" "$TOTAL" > "$AAU_TEST_SUMMARY_FILE" || {
+  printf '%s %s %s\n' "$PASS" "$FAIL" "$((PASS + FAIL))" > "$AAU_TEST_SUMMARY_FILE" || {
     echo "tests: cannot write summary to $AAU_TEST_SUMMARY_FILE" >&2
     exit 2
   }

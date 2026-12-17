@@ -405,7 +405,7 @@ run_aurck() {
     chown -- "$RUSER:" "$home" && chmod 700 -- "$home" || { rm -rf -- "$home"; return 2; }
     runuser -u "$RUSER" -- setsid -w env -i PATH="$PATH" HOME="$home" USER="$RUSER" LOGNAME="$RUSER" \
       AAU_AURCK_IGNORE="$ig" ATOLL_IGNORE=/dev/null AURCK_SCAN="$sc" AURCK_ATOLL="$at" ATOLL_CHAOTIC="$ch" AURCK_AUR="$au" \
-      AURCK_COLOR="${AURCK_COLOR:-}" bash -c "$AURCK_SH" aurck "$@"
+      AURCK_COLOR="${AURCK_COLOR:-}" ATOLL_CHAOTIC_REPO="${ATOLL_CHAOTIC_REPO:-chaotic-aur}" bash -c "$AURCK_SH" aurck "$@"
     rc=$?
     rm -rf -- "$home"
     return $rc

@@ -70,7 +70,7 @@ setup_colors() {
 # is [chaotic-aur] configured in pacman.conf? (cached; tests set HAS_CHAOTIC or AAU_PACMAN_CONF)
 has_chaotic() {
   if [ -z "${HAS_CHAOTIC:-}" ]; then
-    if grep -qs '^\[chaotic-aur\]' "${AAU_PACMAN_CONF:-/etc/pacman.conf}"; then HAS_CHAOTIC=1; else HAS_CHAOTIC=0; fi
+    if grep -qs "^\[${ATOLL_CHAOTIC_REPO:-chaotic-aur}\]" "${AAU_PACMAN_CONF:-/etc/pacman.conf}"; then HAS_CHAOTIC=1; else HAS_CHAOTIC=0; fi
   fi
   [ "$HAS_CHAOTIC" = 1 ]
 }

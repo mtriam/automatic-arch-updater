@@ -243,7 +243,7 @@ held_back() {
     [[ $n =~ $re ]] || continue
     if [ "$all" = 1 ] || [ -n "${want[$n]-}" ]; then
       r=$(LC_ALL=C pacman -Si -- "$n" 2>/dev/null | awk '/^Repository/ { print $3; exit }')
-      [ "$r" = chaotic-aur ] && out+="${out:+ }$n"
+      [ "$r" = "${ATOLL_CHAOTIC_REPO:-chaotic-aur}" ] && out+="${out:+ }$n"
     fi
   done <<<"$1"
   printf '%s' "$out"

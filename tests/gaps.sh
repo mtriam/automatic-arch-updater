@@ -20,3 +20,11 @@ AB_STATE="$TMPD/state"
 
 eq "root AUR check has no controlling terminal" 1 "$(grep -c -- '-- setsid -w env -i ' src/aurck.sh)"
 eq "both units carry the template version" 2 "$(grep -cx 'X-AAU-Template=$UNIT_TEMPLATE' src/client.sh)"
+
+# held_back follows ATOLL_CHAOTIC_REPO
+pacman() { printf 'Repository      : my-repo\n'; }
+AAU_HOLD=foo
+eq "held_back: custom chaotic repo" "foo" "$(ATOLL_CHAOTIC_REPO=my-repo held_back 'foo 1 -> 2')"
+eq "held_back: other repo without the override" "" "$(held_back 'foo 1 -> 2')"
+AAU_HOLD=''
+unset -f pacman
