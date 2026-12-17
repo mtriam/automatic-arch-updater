@@ -893,7 +893,7 @@ rollback_archive_batch() {
     index=$((start + offset))
     output=${rows[offset]}
     if [ "$output" = "${expected[index]}" ]; then
-      found_archives[$output]=${candidates[index]}
+      found_archives["$output"]=${candidates[index]}
     fi
   done
 }

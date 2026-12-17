@@ -1292,7 +1292,7 @@ ab_missing_deps() { # base
 # are the dependencies of the build there? 0 = ready to build, 1 = not now (AB_WHY set).
 # The missing ones are installed only with "Install what a build needs" = yes (AAU_AB_DEPS=1).
 ab_deps() { # base
-  local miss
+  local miss pending
   local -a arr=() inst=()
   miss=$(ab_missing_deps "$1") || { AB_WHY="could not read the dependencies of the PKGBUILD"; return 1; }
   [ -n "$miss" ] || return 0
@@ -1314,7 +1314,8 @@ ab_deps() { # base
     fi
     if ! pm_run pacman -Sy; then AB_WHY="could not refresh the package database"; return 1; fi
   fi
-  if [ -n "$(pacman -Qu 2>/dev/null | grep -v '\[ignored\]')" ]; then
+  pending=$(pacman -Qu 2>/dev/null) || :
+  if [ -n "$pending" ] && grep -qv '\[ignored\]' <<<"$pending"; then
     AB_WHY="the system is not fully upgraded (held back or new updates): the dependencies are installed when it is"
     return 1
   fi
