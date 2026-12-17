@@ -6,6 +6,9 @@ export LC_ALL=C
 TMPD=$(mktemp -d) || exit 2
 export AAU_PAUSE_FILE="$TMPD/pause-until"
 trap 'rm -rf "$TMPD"' EXIT
+TEST_LOG=$TMPD/test-output
+exec 3>&1
+exec >"$TEST_LOG" 2>&1
 
 # shellcheck disable=SC1091
 source src/common.sh
@@ -15,8 +18,9 @@ source src/engine.sh
 source src/conflib.sh
 
 PASS=0; FAIL=0
-ok()  { PASS=$((PASS + 1)); }
-bad() { FAIL=$((FAIL + 1)); printf 'FAIL: %s\n  expected: [%s]\n  actual:   [%s]\n' "$1" "$2" "$3"; }
+progress() { [ -t 3 ] || return 0; printf '\rtests: %d' "$((PASS + FAIL))" >&3; }
+ok()  { PASS=$((PASS + 1)); progress; }
+bad() { FAIL=$((FAIL + 1)); printf 'FAIL: %s\n  expected: [%s]\n  actual:   [%s]\n' "$1" "$2" "$3"; progress; }
 eq()  { if [ "$2" = "$3" ]; then ok; else bad "$1" "$2" "$3"; fi; }
 j()   { tr '\n' ' ' | sed 's/ $//'; }
 rc_is() { local name=$1 want=$2 got; shift 2; "$@" >/dev/null 2>&1; got=$?; eq "$name (rc)" "$want" "$got"; }
@@ -451,5 +455,7 @@ else
 fi
 
 echo
-echo "result: $PASS ok, $FAIL failures"
+if [ -t 3 ]; then printf '\r\033[K' >&3; fi
+[ "$FAIL" -eq 0 ] || cat "$TEST_LOG" >&3
+printf 'result: %s ok, %s failures\n' "$PASS" "$FAIL" >&3
 [ "$FAIL" -eq 0 ]

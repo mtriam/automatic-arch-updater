@@ -42,7 +42,7 @@ source_key() {
 }
 
 do_build() {
-  local key g h VER bad f rc out
+  local key g h VER bad f rc
   key=$(source_key)
   rm -rf build; mkdir -m 700 build   # always a clean build (no stale aau-hm from an earlier run)
 
@@ -136,8 +136,7 @@ do_build() {
 
   # tests (pure functions, no root): a broken regex or catalog must not end up in a package
   if [ -f tests/run.sh ]; then
-    if ! out=$(bash tests/run.sh 2>&1); then
-      printf '%s\n' "$out" >&2
+    if ! bash tests/run.sh; then
       echo "build: tests failed" >&2
       exit 1
     fi
