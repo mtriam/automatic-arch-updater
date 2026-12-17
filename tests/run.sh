@@ -17,8 +17,13 @@ source src/engine.sh
 # shellcheck disable=SC1091
 source src/conflib.sh
 
-PASS=0; FAIL=0
-progress() { [ -t 3 ] || return 0; printf '\rtests: %d' "$((PASS + FAIL))" >&3; }
+PASS=0; FAIL=0; TOTAL=882   # Update when adding or removing assertions.
+progress() {
+  [ -t 3 ] || return 0
+  local n=$((PASS + FAIL))
+  [ "$n" -le "$TOTAL" ] || n=$TOTAL
+  printf '\rTests: %d/%d' "$n" "$TOTAL" >&3
+}
 ok()  { PASS=$((PASS + 1)); progress; }
 bad() { FAIL=$((FAIL + 1)); printf 'FAIL: %s\n  expected: [%s]\n  actual:   [%s]\n' "$1" "$2" "$3"; progress; }
 eq()  { if [ "$2" = "$3" ]; then ok; else bad "$1" "$2" "$3"; fi; }
