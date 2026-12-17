@@ -82,6 +82,8 @@ apply_opts() {
       au.keep)     AAU_SERVICES_PROT=${V[i]}; export AAU_SERVICES_PROT ;;
       au.allow)    AAU_SERVICES_ALLOW=${V[i]}; export AAU_SERVICES_ALLOW ;;
       au.keepn)    AAU_CACHE_KEEP=${V[i]}; export AAU_CACHE_KEEP ;;
+      au.news)     mode_val "$i"; AAU_NEWS_MODE=$MV; export AAU_NEWS_MODE ;;
+      au.newsfail) AAU_NEWS_FAIL=${V[i]}; export AAU_NEWS_FAIL ;;
       au.orphans)  mode_val "$i"; AAU_ORPHANS=$MV; export AAU_ORPHANS ;;
       au.pacnew)   mode_val "$i"; AAU_PACNEW=$MV; export AAU_PACNEW ;;
       au.reboot)   mode_val "$i"; AAU_REBOOT=$MV; export AAU_REBOOT ;;
@@ -302,12 +304,26 @@ news_clean() {
   LC_ALL=C tr -d '\000-\010\013-\037\177' | sed -E 's/\[([A-Za-z](\/[A-Za-z])+)\]/(\1)/g'
 }
 
+# the Arch news could not be checked. $1 = how a manual run reports it (cinfo/cwarn), $2 = reason.
+# Service: au.newsfail = warn records a warning and goes on, stop ends the run (needs you).
+news_failed() {
+  local how=$1 why=$2
+  if [ "${AAU_AUTO:-0}" != 1 ]; then "$how" "$why"; return 0; fi
+  cinfo "-> Arch news not checked: $why"
+  if [ "${AAU_NEWS_FAIL:-warn}" = stop ] && [ "${AAU_NEWS_MODE:-ask}" != skip ]; then
+    ask_yn "Arch news could not be checked. Continue with the update anyway?"
+    return 1
+  fi
+  st warn "Arch news could not be checked: $why"
+  return 0
+}
+
 step_news() {
-  command -v python3 >/dev/null 2>&1 || { cinfo "-> Arch news skipped (python3 missing)"; return 0; }
-  have_user || { cinfo "-> Arch news skipped (no normal user to fetch them as)"; return 0; }
+  command -v python3 >/dev/null 2>&1 || { news_failed cinfo "-> Arch news skipped (python3 missing)"; return; }
+  have_user || { news_failed cinfo "-> Arch news skipped (no normal user to fetch them as)"; return; }
   local last=0 num=${AAU_NEWS_NUM:-5} out rc n sel ids tmp tdir cache ts
   # fetching and parsing happen as the normal user, in its own temp dir; root only gets a number back
-  tdir=$(as_user mktemp -d 2>/dev/null) || { cwarn "could not create a temp directory for the Arch news"; return 0; }
+  tdir=$(as_user mktemp -d 2>/dev/null) || { news_failed cwarn "could not create a temp directory for the Arch news"; return; }
   cache="$tdir/news.json"
   [ -r "$NEWS_LAST" ] && last=$(<"$NEWS_LAST")
   case "$last" in ''|*[!0-9]*) last=0 ;; esac
@@ -316,7 +332,7 @@ step_news() {
   case "$rc" in
     0) ;;
     10) as_user rm -rf -- "$tdir"; return 0 ;;
-    *) cwarn "could not read the Arch Linux news: ${out##*$'\n'}"; as_user rm -rf -- "$tdir"; return 0 ;;
+    *) as_user rm -rf -- "$tdir"; news_failed cwarn "could not read the Arch Linux news: ${out##*$'\n'}"; return ;;
   esac
   # text from the network goes between \002 and \003: the expect part shows and logs it but matches NO rule
   # against it (see raw_block), so it can neither answer a question nor stop the run. news_clean removes
@@ -1911,7 +1927,7 @@ core_main() {
     [ "$naur" -gt 0 ] && { cinfo "AUR ($naur):"; sed 's/^/  /' <<<"$aur"; }
     [ "$nfp" -gt 0 ] && { cinfo "Flatpak ($nfp):"; sed 's/^/  /' <<<"$fp"; }
     if [ "$do_root" = 1 ]; then
-      step_news
+      step_news || return 1
       # manual runs only: the service never asks (au.update has no effect there)
       if [ "${AAU_AUTO:-0}" != 1 ]; then
         ask_yn "Proceed with update?" || { cinfo "Update cancelled"; return 0; }

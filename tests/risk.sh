@@ -303,3 +303,10 @@ PL=(); popup_wrap 10 "  aaa bbb ccc ddd"
 eq "popup_wrap: keeps the indent" "  aaa bbb|  ccc ddd" "$(printf '%s|' "${PL[@]}" | sed 's/|$//')"
 PL=(); popup_wrap 4 "abcdefghij"
 eq "popup_wrap: cuts a long word" "abcd|efgh|ij" "$(printf '%s|' "${PL[@]}" | sed 's/|$//')"
+
+# ---- "If news check fails" is idle while the service skips the news
+fresh; VS[$(idx_of au.news)]=skip
+item_idle "$(idx_of au.newsfail)"; eq "idle: newsfail while news is skip" 1 "${IDLE:+1}"
+VS[$(idx_of au.news)]=stop
+item_idle "$(idx_of au.newsfail)"; eq "idle: newsfail while news stops" "" "${IDLE:+1}"
+reset_catalog; set_flags; TABID=general

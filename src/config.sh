@@ -64,7 +64,7 @@ declare -A SECKEYS=(
   [general.restart]="au.keep au.allow"
   [general.desktop]="desk.aau desk.config desk.logs desk.tray"
   [service.run]="svc.every aur.enable fp.update"
-  [service.update]="au.news pm.install au.services au.reboot"
+  [service.update]="au.news au.newsfail pm.install au.services au.reboot"
   [service.questions]="pm.pgp pm.replace pm.remove pm.delete pm.provider"
   [service.cleanup]="au.orphans au.cache au.dl au.pacnew au.flatpak"
   [service.autobuild]="ab.enable ab.allow ab.vcs ab.cooldown ab.deps"
@@ -157,6 +157,9 @@ item_idle() {
   local aur=0 cha=0
   IDLE=""
   case "${K[$1]}" in
+    au.newsfail)
+      local n=${KIDX[au.news]-}
+      if [ -n "$n" ] && [ "${VS[n]:-${V[n]}}" = skip ]; then IDLE="Arch Linux news is set to skip"; fi ;;
     aur.enable)
       has_aur_pkgs || IDLE="no AUR package is installed here" ;;
     ck.chaotic)
@@ -313,6 +316,7 @@ risk_warning() {
     au.orphans)  echo "yes = orphans and their dependencies are removed unattended" ;;
     au.reboot)   echo "yes = the computer reboots after a kernel update (service: 60 s countdown, can be cancelled)" ;;
     au.news)     echo "skip = news are not read: updates go on even if a news item needs manual steps first" ;;
+    au.newsfail) echo "warn = the update goes on although unread Arch news could not be checked" ;;
     au.services) echo "all = every service on old code is restarted, also display manager and network (can log you out)" ;;
     au.allow)    echo "exceptions override the protected list; * restarts everything (can log you out)" ;;
     au.keep)     echo "a name removed from this list may be restarted by smart: display manager, login, network, ssh" ;;
@@ -677,6 +681,9 @@ pane_lines() { # idx cols
     else
       PANE+=("  ${YEL}${B}ask${R} (a) decide   ${RED}${B}stop${R} (S) do not start (any hm report, not per repo)")
     fi
+  elif [ "${K[i]}" = au.newsfail ]; then
+    PANE+=("  ${YEL}${B}warn${R} (W) continue + warning")
+    PANE+=("  ${RED}${B}stop${R} (S) pause before the update + notify")
   elif [ "${T[i]}" = opt ]; then
     PANE+=("  ${GRN}${B}yes${R} on   ${RED}${B}no${R} off")
     PANE+=("")
