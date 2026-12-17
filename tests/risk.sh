@@ -37,6 +37,18 @@ else
 fi
 i=$(idx_of pm.install); pane_lines "$i" 80
 case "$(printf '%s\n' "${PANE[@]}")" in *'Question: "Proceed with installation?"'*) ok ;; *) bad "description pane: keep real prompt" 'Question: "Proceed with installation?"' "$(printf '%s\n' "${PANE[@]}")" ;; esac
+plain_pane() { printf '%s\n' "${PANE[@]}" | sed -E $'s/\033\\[[0-9;]*m//g'; }
+for key in hm.partial hm.none hm.api; do
+  i=$(idx_of "$key"); COL=0; pane_lines "$i" 80; pane_text=$(plain_pane)
+  [[ $pane_text == *"go (g) continue"* && $pane_text == *"warn (W) continue + warning"* &&
+     $pane_text == *"ask (a) decide"* && $pane_text == *"stop (S) do not start (any hm report, not per repo)"* ]] ||
+    bad "description pane: full manual mirror outcomes ($key)" "go/warn/ask/stop and shortcuts" "$pane_text"
+  COL=1; pane_lines "$i" 80; pane_text=$(plain_pane)
+  [[ $pane_text == *"go (g) continue"* && $pane_text == *"warn (W) continue + warning"* &&
+     $pane_text == *"stop (S) pause + notify (any hm report, not per repo)"* ]] ||
+    bad "description pane: full automatic mirror outcomes ($key)" "go/warn/stop and shortcuts" "$pane_text"
+done
+COL=0
 
 # ---- what the menu shows
 fresh

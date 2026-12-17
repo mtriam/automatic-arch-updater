@@ -669,12 +669,12 @@ pane_lines() { # idx cols
   PANE+=("${DIM}  Recommended: ${rd}${sg}${qhint}${R}")
   case "${K[i]}" in au.keep|au.allow) PANE[-1]="${DIM}  Service names, wildcards: docker*  user@*  ssh?  (\".service\" is optional)${R}" ;; esac
   if [[ ${K[i]} == hm.* ]]; then
+    PANE+=("  ${GRN}${B}go${R} (g) continue   ${YEL}${B}warn${R} (W) continue + warning")
     if on_service "$i"; then
-      PANE+=("  ${GRN}${B}g${R} go on, note in the log   ${YEL}${B}W${R} go on + warning   ${RED}${B}S${R} stop: the service stops and notifies you")
+      PANE+=("  ${RED}${B}stop${R} (S) pause + notify (any hm report, not per repo)")
     else
-      PANE+=("  ${GRN}${B}g${R} go on, note in the log   ${YEL}${B}W${R} go on + warning   ${YEL}${B}a${R} you decide   ${RED}${B}S${R} do not start")
+      PANE+=("  ${YEL}${B}ask${R} (a) decide   ${RED}${B}stop${R} (S) do not start (any hm report, not per repo)")
     fi
-    PANE+=("  Applies whenever hm reports this outcome (original hm: no per-repository check)")
   elif [ "${K[i]}" = au.restart-order ]; then
     PANE+=("  ${B}deny${R} Deny wins   ${B}allow${R} Allow wins (when both match)")
     PANE+=("")
