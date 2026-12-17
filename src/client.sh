@@ -1,4 +1,7 @@
 
+# bump when install_service writes different units, polkit rule or tmpfiles entry
+UNIT_TEMPLATE=1
+
 usage() {
   cat <<'EOT'
 aau                  run the update yourself (first run: opens the setup menu)
@@ -202,6 +205,7 @@ install_service() {
   as_root tee "$RUN_UNIT" >/dev/null <<EOT || return 1
 [Unit]
 Description=aau root part (one update run, started by aau-agent.service)
+X-AAU-Template=$UNIT_TEMPLATE
 Wants=network-online.target
 After=network-online.target
 
@@ -240,6 +244,7 @@ EOT
   as_root tee "$AGENT_UNIT" >/dev/null <<EOT || return 1
 [Unit]
 Description=aau agent (AUR/Flatpak, notifications; starts aau-run.service)
+X-AAU-Template=$UNIT_TEMPLATE
 Wants=network-online.target
 After=network-online.target user@$uid.service
 
@@ -612,9 +617,11 @@ aau_doctor() {
         dr_warn "$f: ${f%/*} is not readable for you, cannot check (check: sudo ls -l $f)"
       else dr_bad "$f is missing (run: aau --install)"; fi
     done
-    if [ -r "$RUN_UNIT" ] && ! grep -q '^Environment=LC_MESSAGES=C$' "$RUN_UNIT"; then
-      dr_warn "$RUN_UNIT is from an older aau (pacman / paru output is not forced to English for the rules): run aau --install"
-    fi
+    for f in "$RUN_UNIT" "$AGENT_UNIT"; do
+      if [ -r "$f" ] && ! grep -qx "X-AAU-Template=$UNIT_TEMPLATE" "$f"; then
+        dr_warn "$f was written by another version of aau: run aau --install"
+      fi
+    done
     if command -v systemctl >/dev/null 2>&1; then
       if systemctl is-enabled --quiet aau-agent.service 2>/dev/null; then dr_ok "aau-agent.service is enabled"
       else dr_warn "aau-agent.service is not enabled"; fi

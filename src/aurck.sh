@@ -403,7 +403,7 @@ run_aurck() {
   if [ "$(id -u)" = 0 ] && [ -n "$RUSER" ]; then
     home=$(mktemp -d) || return 2
     chown -- "$RUSER:" "$home" && chmod 700 -- "$home" || { rm -rf -- "$home"; return 2; }
-    runuser -u "$RUSER" -- env -i PATH="$PATH" HOME="$home" USER="$RUSER" LOGNAME="$RUSER" \
+    runuser -u "$RUSER" -- setsid -w env -i PATH="$PATH" HOME="$home" USER="$RUSER" LOGNAME="$RUSER" \
       AAU_AURCK_IGNORE="$ig" ATOLL_IGNORE=/dev/null AURCK_SCAN="$sc" AURCK_ATOLL="$at" ATOLL_CHAOTIC="$ch" AURCK_AUR="$au" \
       AURCK_COLOR="${AURCK_COLOR:-}" bash -c "$AURCK_SH" aurck "$@"
     rc=$?

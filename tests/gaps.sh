@@ -1,0 +1,22 @@
+# tests/gaps.sh - sourced by tests/run.sh: sources without checksum, root AUR check, unit template
+gap_facts() ( # srcinfo
+  mock_src=$1
+  ab_run() { case "$*" in *printsrcinfo*) printf '%s\n' "$mock_src" ;; esac; }
+  AB_DIR="$TMPD/gap"
+  ab_facts pkg | grep '^s:' | j
+)
+eq "facts: unsigned signature file" "s:foo-%V.tar.gz.sig" "$(gap_facts $'pkgver = 1.2.3\nsource = https://x.org/foo-1.2.3.tar.gz\nsource = https://x.org/foo-1.2.3.tar.gz.sig\nsha256sums = abc\nsha256sums = SKIP')"
+eq "facts: a VCS source is not listed" "" "$(gap_facts $'source = git+https://x.org/foo.git\nsha256sums = SKIP')"
+eq "facts: one real checksum is enough" "" "$(gap_facts $'source = https://x.org/a.tar.gz\nsha256sums = SKIP\nb2sums = abc')"
+eq "facts: per-architecture source" "s:bar" "$(gap_facts $'source_x86_64 = bar::https://x.org/y\nsha256sums_x86_64 = SKIP')"
+
+AB_STATE="$TMPD/gap-state"; mkdir -p "$AB_STATE"
+printf 'c:abc\nm:alice\ns:foo.sig\nv:3\n' > "$AB_STATE/v3"
+printf 'c:abc\nm:alice\ns:SKIP\nv:2\n' > "$AB_STATE/v2"
+rc_is "gate: known source without checksum" 0 ab_gate v3 alice 's:foo.sig'
+eq "gate: another source without checksum" "source without checksum (SKIP) appeared: evil.sh" "$(ab_gate v3 alice $'s:evil.sh\ns:foo.sig')"
+rc_is "gate: a v:2 baseline with SKIP accepts the new format" 0 ab_gate v2 alice $'s:foo.sig\nv:3'
+AB_STATE="$TMPD/state"
+
+eq "root AUR check has no controlling terminal" 1 "$(grep -c -- '-- setsid -w env -i ' src/aurck.sh)"
+eq "both units carry the template version" 2 "$(grep -cx 'X-AAU-Template=$UNIT_TEMPLATE' src/client.sh)"

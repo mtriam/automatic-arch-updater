@@ -17,7 +17,7 @@ source src/engine.sh
 # shellcheck disable=SC1091
 source src/conflib.sh
 
-PASS=0; FAIL=0; TOTAL=895   # Update when adding or removing assertions.
+PASS=0; FAIL=0; TOTAL=904   # Update when adding or removing assertions.
 progress() { [ -t 3 ] || return 0; printf '\rTests: %d/%d' "$((PASS + FAIL))" "$TOTAL" >&3; }
 ok()  { PASS=$((PASS + 1)); progress; }
 bad() { FAIL=$((FAIL + 1)); printf 'FAIL: %s\n  expected: [%s]\n  actual:   [%s]\n' "$1" "$2" "$3"; progress; }
@@ -394,6 +394,7 @@ source tests/pending.sh
 source tests/deps.sh
 source tests/tclrules.sh
 source tests/core.sh
+source tests/gaps.sh
 
 # ---------------------------------------------------------------- ab_seen (the cooldown counts from the first sighting)
 AB_STATE="$TMPD/state"

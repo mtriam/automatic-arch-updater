@@ -6,6 +6,12 @@ post_install() {
 }
 
 post_upgrade() {
+  local t
+  t=$(sed -n 's/^UNIT_TEMPLATE=//p' /usr/bin/aau 2>/dev/null)
+  if [ -n "$t" ] && [ -f /etc/systemd/system/aau-run.service ] \
+     && ! grep -qx "X-AAU-Template=$t" /etc/systemd/system/aau-run.service; then
+    echo "aau: the service files have changed: run  aau --install"
+  fi
   # the package overwrites the .desktop files: apply the desk.* choices from the config again
   /usr/bin/aau-config --apply-desktop >/dev/null 2>&1 || true
   if systemctl is-active --quiet aau-agent.service 2>/dev/null; then

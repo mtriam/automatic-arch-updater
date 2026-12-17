@@ -830,12 +830,32 @@ ab_facts() {
   [ -n "$info" ] || return 1
   info=$(printf '%s\n' "$info" | LC_ALL=C tr -cd '[:alnum:]:/._+@=~ \n-')
   printf '%s\n' "$info" | sed -nE 's/^[[:space:]]*source(_[A-Za-z0-9_]+)? = (.*::)?([A-Za-z+]+:\/\/[^\/ ]+).*$/h:\3/p' | sort -u
-  # a non-VCS source without a checksum (SKIP): its content can change after the cooldown has passed
+  # non-VCS sources without any checksum (SKIP): their content can change after the cooldown has passed.
+  # One "s:<file name>" line each, with pkgver replaced by %V so that a version bump changes nothing.
   printf '%s\n' "$info" | awk '
-    /^[[:space:]]*source(_[A-Za-z0-9_]+)? = / { if ($0 ~ /(git|svn|hg|bzr)\+/) vcs++ }
-    /^[[:space:]]*(md5|sha1|sha224|sha256|sha384|sha512|b2|cksum)sums(_[A-Za-z0-9_]+)? = SKIP$/ { skip++ }
-    END { if (skip > vcs) print "s:SKIP" }'
-  echo "v:2"
+    { sub(/^[[:space:]]+/, "") }
+    $2 != "=" { next }
+    { key = $1; val = substr($0, index($0, " = ") + 3); sfx = "" }
+    key == "pkgver" { ver = val; next }
+    match(key, /_.*/) { sfx = substr(key, RSTART); key = substr(key, 1, RSTART - 1) }
+    key == "source" { src[sfx, ++n[sfx]] = val; next }
+    key ~ /^(md5|sha1|sha224|sha256|sha384|sha512|b2|ck)sums$/ {
+      i = ++c[sfx, key]
+      if (val == "SKIP") skipped[sfx, i] = 1; else summed[sfx, i] = 1
+    }
+    END {
+      for (k in src) {
+        if (!(k in skipped) || (k in summed)) continue
+        name = url = src[k]
+        if ((p = index(url, "::")) > 0) { name = substr(url, 1, p - 1); url = substr(url, p + 2) }
+        else { sub(/\/+$/, "", name); sub(/.*\//, "", name) }
+        if (url ~ /^(git|svn|hg|bzr)(\+|:\/\/)/) continue
+        if (length(ver) >= 3)
+          while ((p = index(name, ver)) > 0) name = substr(name, 1, p - 1) "%V" substr(name, p + length(ver))
+        print "s:" name
+      }
+    }' | sort -u
+  echo "v:3"
   for f in $(printf '%s\n' "$info" | sed -nE 's/^[[:space:]]*install = ([A-Za-z0-9._+-]+)$/\1/p' | sort -u); do
     printf 'i:%s:%s\n' "$f" "$(ab_run cat -- "$d/$f" </dev/null 2>/dev/null | sha256sum | cut -d' ' -f1)"
   done
@@ -861,8 +881,10 @@ ab_gate() { # base maintainer facts
     grep -qxF -- "$l" <<<"$rec" && continue
     case "$l" in
       h:*) echo "new source host ${l#h:}" ;;
-      s:*) grep -qxF -- 'v:2' <<<"$rec" || continue   # a baseline from before this check: nothing to compare with
-           echo "source without checksum (SKIP) appeared" ;;
+      s:*) # v:3 knows the names; v:2 only knows "there was one"; older baselines know nothing
+           if grep -qxF -- 'v:3' <<<"$rec"; then echo "source without checksum (SKIP) appeared: ${l#s:}"
+           elif grep -qxF -- 'v:2' <<<"$rec" && ! grep -qxF -- 's:SKIP' <<<"$rec"; then echo "source without checksum (SKIP) appeared"
+           else continue; fi ;;
       *)   l=${l#i:}; echo "new or changed install script ${l%%:*}" ;;
     esac
     return 1
