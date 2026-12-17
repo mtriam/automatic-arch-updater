@@ -195,9 +195,9 @@ pr.removemake|paru (AUR)|a|ask|yn|paru|Remove make dependencies after install?|A
 pr.diffs|paru (AUR)|a|ask|yn|paru|Do you want to remove all saved diffs?|AUR: delete review history|From paru -Sc/-Scc. Deletes saved PKGBUILD review history; future reviews show the full file instead of just changes. aau does not run this itself. Recommended: ask.
 pr.removal|paru (AUR)|a|ask|yn|paru|Proceed with removal?|AUR: confirm package removal|paru asks before uninstalling packages, such as build dependencies. Check the names listed. Manual mode only. Recommended: ask.
 pr.buildanyway|paru (AUR)|a|ask|yn|paru|Would you like to try build them anyway?|AUR: build despite errors|paru asks after a package could not be prepared or built. yes may waste time or leave AUR packages partly updated; read the error first. Manual mode only. Recommended: ask.
-desk.aau|desktop|b|yes|opt|aau|aau setting|Menu shortcut: run update|Shows a launcher for starting an update. no hides the shortcut only; aau remains installed.
-desk.config|desktop|b|yes|opt|aau|aau setting|Menu shortcut: settings|Shows AAU Config in the application menu. no hides the shortcut only.
-desk.logs|desktop|b|yes|opt|aau|aau setting|Menu shortcut: update history|Shows AAU Logs in the application menu. no hides the shortcut only.
+desk.aau|desktop|b|yes|opt|aau|aau setting|Menu shortcut: Run AAU Update|Shows the “Run AAU Update” launcher in the application menu. no hides the shortcut only; aau remains installed.
+desk.config|desktop|b|yes|opt|aau|aau setting|Menu shortcut: AAU Config|Shows “AAU Config” in the application menu. no hides the shortcut only.
+desk.logs|desktop|b|yes|opt|aau|aau setting|Menu shortcut: AAU Logs|Shows “AAU Logs” in the application menu. no hides the shortcut only.
 desk.tray|desktop|b|yes|opt|aau|aau setting|Tray icon at login|Starts aau-tray when you sign in. no disables tray autostart.
 nt.enable|notify|b|yes|opt|aau|aau setting|Show notifications|Master switch for service notifications. no silences reports, errors, stale-run alerts and AUR build refusals. The automatic-reboot prompt has its own setting.
 nt.level|notify|b|on|opt|aau|aau setting|How much to notify|alert shows problems only. on also shows results and reminders. all also reports when there is nothing to do. Individual message groups below can still be disabled. AAU_NOTIFY=all or =0 overrides service notifications.

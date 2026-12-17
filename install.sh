@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # install.sh - build the aau package from the CURRENT working tree (uncommitted changes included) and install
 # it with pacman. This is the only way aau is installed: the programs live in /usr and belong to pacman.
-# packaging/PKGBUILD runs ./build.sh (assemble, check, test) in build().
+# install.sh asks the package build to run ./build.sh too, including optional ShellCheck.
 #   ./install.sh              build (with tests) + pacman -U
 #   ./install.sh --units      the same, then "aau --install" (reloads the systemd units and the polkit rule)
 #   ./install.sh --uninstall  pacman -R aau: stops and removes the service and the programs;
@@ -76,7 +76,7 @@ git ls-files -z --cached --others --exclude-standard \
 cp packaging/PKGBUILD packaging/aau.install "$work/"
 sed -i "s|^pkgrel=.*|pkgrel=$pkgrel.$stamp|" "$work/PKGBUILD"
 
-( cd "$work" && makepkg -sf --skipchecksums --noprogressbar )
+( cd "$work" && AAU_INSTALL_SHELLCHECK=1 makepkg -sf --skipchecksums --noprogressbar )
 
 pkgfile=$(find "$work" -maxdepth 1 -name '*.pkg.tar.*' ! -name '*.sig' | head -n 1)
 [ -n "$pkgfile" ] || { echo "install.sh: makepkg left no package" >&2; exit 1; }

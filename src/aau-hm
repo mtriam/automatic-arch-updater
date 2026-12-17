@@ -89,6 +89,7 @@ new_temp() {
     TEMPFILES+=("$NEW_TEMP_PATH")
 }
 
+# shellcheck disable=SC2329 # Called by the EXIT trap.
 cleanup_temp() {
     local path
     for path in "${TEMPFILES[@]}"; do
@@ -269,6 +270,7 @@ assert_invariant() {
         return 1
     }
 
+# shellcheck disable=SC1003 # The sed append command requires this trailing backslash.
     if ! sed -e 's/^#UH#Server = /Server = /' -e '$a\' "$original" > "$original_normalized" ||
        ! sed -e 's/^#UH#Server = /Server = /' -e '$a\' "$candidate" > "$candidate_normalized" ||
        ! cmp -s -- "$original_normalized" "$candidate_normalized"; then
@@ -324,6 +326,8 @@ while IFS=$'\t' read -r include section; do
     fi
 
     shopt -s nullglob
+    # Intentional word splitting and glob expansion of pacman Include paths.
+    # shellcheck disable=SC2206
     matches=( $include )
     shopt -u nullglob
 
@@ -531,14 +535,14 @@ transactional_commit() {
 
         # The staging file and the backup must stay regular files: if either became a
         # symlink, writing the candidate would go through it, outside of the transaction.
-        run_priv cp -a -- "$target" "$stage" &&
-            run_priv cp -a -- "$target" "$backup" &&
-            [[ ! -L "$stage" && ! -L "$backup" ]] &&
-            run_priv bash -c 'cat -- "$1" > "$2"' _ "$candidate" "$stage" || {
-                printf 'hm: cannot prepare replacement for %s\n' "$target" >&2
-                rollback_failed=1
-                break
-            }
+        if ! run_priv cp -a -- "$target" "$stage" ||
+           ! run_priv cp -a -- "$target" "$backup" ||
+           [[ -L "$stage" || -L "$backup" ]] ||
+           ! run_priv bash -c 'cat -- "$1" > "$2"' _ "$candidate" "$stage"; then
+            printf 'hm: cannot prepare replacement for %s\n' "$target" >&2
+            rollback_failed=1
+            break
+        fi
     done
 
     if [[ "$rollback_failed" -ne 0 ]]; then
@@ -827,7 +831,7 @@ validate_urls() {
 
         [[ "$url" == https://* ]] || return 1
         [[ "$url" != *[[:space:]]* ]] || return 1
-        [[ "$url" != *'|'* && "$url" != *'\'* ]] || return 1
+        [[ "$url" != *'|'* && "$url" != *\\* ]] || return 1
         [[ "$url" != *$'\r'* && "$url" != *$'\n'* ]] || return 1
     done < "$file"
 

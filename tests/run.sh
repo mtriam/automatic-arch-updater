@@ -457,5 +457,12 @@ fi
 echo
 if [ -t 3 ]; then printf '\r\033[K' >&3; fi
 [ "$FAIL" -eq 0 ] || cat "$TEST_LOG" >&3
-printf 'result: %s ok, %s failures\n' "$PASS" "$FAIL" >&3
+if [ -n "${AAU_TEST_SUMMARY_FILE:-}" ]; then
+  printf '%s %s %s\n' "$PASS" "$FAIL" "$TOTAL" > "$AAU_TEST_SUMMARY_FILE" || {
+    echo "tests: cannot write summary to $AAU_TEST_SUMMARY_FILE" >&2
+    exit 2
+  }
+else
+  printf 'result: %s ok, %s failures\n' "$PASS" "$FAIL" >&3
+fi
 [ "$FAIL" -eq 0 ]

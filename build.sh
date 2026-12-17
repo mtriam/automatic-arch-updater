@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# build.sh              assemble, check and run the tests into build/ (no shellcheck); nothing is installed
+# build.sh              assemble, check and test; optionally shellcheck in parallel; nothing is installed
+# build.sh package      assemble, check and test without shellcheck (for package builds)
 # build.sh lint         shellcheck of the assembled files (builds first if needed); exit 1 on findings
 #
-# Installing is done by install.sh (package from this tree + pacman -U); packaging/PKGBUILD runs this script
-# from build().
+# Installing is done by install.sh (package from this tree + pacman -U); package builds do not require shellcheck.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -42,7 +42,9 @@ source_key() {
 }
 
 do_build() {
-  local key g h VER bad f rc
+  local key g h VER bad f rc tests_rc=0 lint_rc=0 lint_pid=
+  local lint_log= test_summary= lint_status='not run' tests_pass tests_fail tests_total
+  local run_lint=${1:-optional}
   key=$(source_key)
   rm -rf build; mkdir -m 700 build   # always a clean build (no stale aau-hm from an earlier run)
 
@@ -128,19 +130,54 @@ do_build() {
   if [ -f src/aau-hm ]; then
     bash -n src/aau-hm
     cp -f src/aau-hm build/aau-hm
-    sed -i "1a AAU_VERSION=\"$VER\"   # stamped by build.sh" build/aau-hm
+    sed -i "1a # shellcheck disable=SC2034" build/aau-hm
+    sed -i "2a AAU_VERSION=\"$VER\"   # stamped by build.sh" build/aau-hm
     if p=$(command -v hm 2>/dev/null) && [ -f "$p" ] && ! cmp -s "$p" src/aau-hm; then
       echo "build: note: src/aau-hm differs from $p (copy it again if you changed hm)" >&2
     fi
   fi
 
-  # tests (pure functions, no root): a broken regex or catalog must not end up in a package
-  if [ -f tests/run.sh ]; then
-    if ! bash tests/run.sh; then
-      echo "build: tests failed" >&2
-      exit 1
+  # Tests and optional lint share the build output, so start lint before running tests.
+  if [ "$run_lint" = optional ]; then
+    test_summary=$(mktemp)
+    if command -v shellcheck >/dev/null 2>&1; then
+      lint_log=$(mktemp)
+      run_shellcheck_parallel >"$lint_log" 2>&1 &
+      lint_pid=$!
+      lint_status=running
+    else
+      lint_status='skipped (not installed)'
     fi
   fi
+
+  # tests (pure functions, no root): a broken regex or catalog must not end up in a package
+  if [ -f tests/run.sh ]; then
+    if [ -n "$test_summary" ]; then
+      AAU_TEST_SUMMARY_FILE=$test_summary bash tests/run.sh || tests_rc=$?
+    else
+      bash tests/run.sh || tests_rc=$?
+    fi
+  fi
+
+  if [ -n "$lint_pid" ]; then
+    if wait "$lint_pid"; then
+      lint_status=clean
+    else
+      lint_rc=$?
+      lint_status=failed
+      cat "$lint_log" >&2
+    fi
+  fi
+
+  if [ -n "$test_summary" ] && [ -s "$test_summary" ]; then
+    read -r tests_pass tests_fail tests_total < "$test_summary"
+    printf 'Tests: %s/%s | ShellCheck: %s\n' "$((tests_pass + tests_fail))" "$tests_total" "$lint_status"
+  fi
+  [ -n "$test_summary" ] && rm -f -- "$test_summary"
+  [ -n "$lint_log" ] && rm -f -- "$lint_log"
+
+  [ "$tests_rc" = 0 ] || { echo "build: tests failed" >&2; exit 1; }
+  [ "$lint_rc" = 0 ] || { echo "build: shellcheck reports problems" >&2; exit 1; }
 
   printf '%s\n%s\n' "$key" "$VER" > build/.ok   # proof that THIS state of the sources passed
   echo "built and tested: build/ (nothing installed), version: $VER"
@@ -158,21 +195,45 @@ ensure_built() {
   fi
 }
 
-do_lint() {
-  local rc=0 f
-  command -v shellcheck >/dev/null 2>&1 || { echo "build: shellcheck is not installed" >&2; return 1; }
-  ensure_built
-  # line numbers are those of the assembled file
-  for f in build/aau build/aau-root build/aau-config; do
-    shellcheck -s bash -f gcc "$f" >&2 || rc=1
+run_shellcheck_parallel() {
+  local f i rc=0 logdir
+  local -a files=() pids=()
+
+  command -v shellcheck >/dev/null 2>&1 || {
+    echo "build: shellcheck is not installed" >&2
+    return 1
+  }
+  for f in build/aau build/aau-root build/aau-config build/aau-hm; do
+    [ -f "$f" ] && files+=("$f")
   done
-  if [ "$rc" = 0 ]; then echo "shellcheck: clean"; else echo "build: shellcheck reports problems" >&2; fi
+  logdir=$(mktemp -d) || { echo "build: cannot create ShellCheck log directory" >&2; return 1; }
+
+  for i in "${!files[@]}"; do
+    shellcheck -s bash -f gcc "${files[i]}" >"$logdir/$i.log" 2>&1 &
+    pids[i]=$!
+  done
+  for i in "${!pids[@]}"; do
+    if ! wait "${pids[i]}"; then
+      cat "$logdir/$i.log" >&2
+      rc=1
+    fi
+  done
+  rm -rf -- "$logdir"
+
+  if [ "$rc" != 0 ]; then echo "build: shellcheck reports problems" >&2; fi
   return "$rc"
 }
 
+do_lint() {
+  ensure_built
+  run_shellcheck_parallel
+  echo "shellcheck: clean"
+}
+
 case "${1:-build}" in
-  build) do_build ;;
+  build)   do_build ;;
+  package) do_build package ;;
   lint)  do_lint ;;
-  *) echo "usage: build.sh [build|lint]" >&2; exit 1 ;;
+  *) echo "usage: build.sh [build|package|lint]" >&2; exit 1 ;;
 esac
 exit 0

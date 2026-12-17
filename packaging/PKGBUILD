@@ -21,7 +21,11 @@ sha256sums=('SKIP')                 # after a release: updpkgsums
 
 build() {
   cd "$pkgname-$pkgver"
-  bash ./build.sh                  # assemble, check and test; installs nothing
+  if [[ "${AAU_INSTALL_SHELLCHECK:-0}" == 1 ]]; then
+    bash ./build.sh                # install.sh: tests plus optional ShellCheck
+  else
+    bash ./build.sh package        # package builds do not require ShellCheck
+  fi
   # stamp the package version into the built files
   local -a files=(build/aau build/aau-root build/aau-config build/aau-logs build/aau-tray build/aau-terminal)
   # aau-hm is optional: without src/aau-hm there is no build/aau-hm
