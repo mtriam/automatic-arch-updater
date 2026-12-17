@@ -1813,7 +1813,7 @@ core_main() {
   local repo="" aur="" fp="" nrepo naur nfp rc=0 final=0 aur_ok=1 aur_why=""
   local -a devel=()
   [ "${AAU_DEVEL:-0}" = 1 ] && devel=(--devel)
-  local held hb repo_done ndone rb
+  local held hb repo_done ndone rb busy=0
 
   if [ "$do_root" = 1 ]; then
     command -v checkupdates >/dev/null 2>&1 || { cerr "checkupdates not found (package: pacman-contrib)"; return 127; }
@@ -1956,12 +1956,24 @@ core_main() {
 
   if [ "$do_root" = 1 ]; then
     step_autobuild; rc=$?
-    [ "$rc" != 4 ] || return 4
-    [ "$rc" = 0 ] || final=1
+    case "$rc" in
+      0) ;;
+      4) # after pacman -Syu the run is not "postponed": only the auto-build is
+         [ "${AB_DB_FRESH:-0}" = 1 ] || return 4
+         st aur_note "AUR auto-build postponed: $(st_get postpone_reason)"
+         if pm_busy; then busy=1; fi ;;
+      *) final=1 ;;
+    esac
   fi
-  if [ "$do_root" = 1 ]; then step_rebuild; step_failed; step_orphans; step_cache; step_pacnew; fi
+  if [ "$do_root" = 1 ]; then
+    step_rebuild; step_failed
+    # another package manager is running: no removals, no merges, no reboot
+    if [ "$busy" = 0 ]; then step_orphans; step_cache; step_pacnew; fi
+  fi
   if [ "$do_user" = 1 ]; then step_flatpak_unused; fi
-  if [ "$do_root" = 1 ]; then step_reboot; fi
+  if [ "$do_root" = 1 ]; then
+    if [ "$busy" = 0 ]; then step_reboot; elif reboot_pending; then st reboot 1; fi
+  fi
   return $final
 }
 

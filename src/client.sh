@@ -1058,12 +1058,14 @@ aau_rollback() {
 
 # ============================================================ agent (aau-agent.service, normal user)
 # worst exit code wins: 3 needs you > 1 failed > 2 warnings > 0
+# any other code (127, 143, 255, ...) is a failure
 merge_rc() {
-  local c
+  local a=$1 b=$2 c
+  case "$a" in 0|1|2|3) ;; *) a=1 ;; esac
+  case "$b" in 0|1|2|3) ;; *) b=1 ;; esac
   for c in 3 1 2 0; do
-    if [ "$1" = "$c" ] || [ "$2" = "$c" ]; then echo "$c"; return; fi
+    if [ "$a" = "$c" ] || [ "$b" = "$c" ]; then echo "$c"; return; fi
   done
-  echo "$1"
 }
 
 # the marker the root run leaves behind: "id rc epoch [postpone reason]" (sets LR_ID / LR_RC)
@@ -1116,6 +1118,11 @@ agent_cycle() {
   case "$rc_root" in
     0|2) "$BIN" --agent-run; rc_user=$? ;;
   esac
+  # 75 = a manual run held the lock: the user part is skipped, the next round does it
+  if [ "$rc_user" = 75 ]; then
+    printf '%s aau --agent: another aau run holds the lock, AUR/Flatpak skipped this round\n' "$(date '+%F %T')"
+    rc_user=0
+  fi
 
   rc=$(merge_rc "$rc_root" "$rc_user")
   tmp=$(mktemp) || return 1
