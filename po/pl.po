@@ -1,0 +1,255 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: aau\n"
+"Report-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater/issues\n"
+"POT-Creation-Date: 2026-12-17 18:10+0100\n"
+"PO-Revision-Date: 2026-12-17 18:00+0100\n"
+"Last-Translator: AAU contributors\n"
+"Language-Team: Polish\n"
+"Language: pl\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n==1 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+#: src/aau-tray:82
+msgid "1 hour"
+msgstr "1 godzinę"
+
+#: src/aau-tray:83
+msgid "8 hours"
+msgstr "8 godzin"
+
+#: src/aau-tray:84
+msgid "1 day"
+msgstr "1 dzień"
+
+#: src/aau-tray:85
+msgid "3 days"
+msgstr "3 dni"
+
+#: src/aau-tray:86
+msgid "7 days"
+msgstr "7 dni"
+
+#: src/aau-tray:101
+msgid "Logs"
+msgstr "Logi"
+
+#: src/aau-tray:102
+msgid "Notifications"
+msgstr "Powiadomienia"
+
+#: src/aau-tray:103
+msgid "Config"
+msgstr "Konfiguracja"
+
+#: src/aau-tray:104
+msgid "Update now"
+msgstr "Aktualizuj teraz"
+
+#: src/aau-tray:365
+msgid "No completed package-changing transaction found"
+msgstr "Nie znaleziono zakończonej transakcji zmieniającej pakiety"
+
+#: src/aau-tray:365
+msgid "Unavailable"
+msgstr "Niedostępne"
+
+#: src/aau-tray:370
+#, python-brace-format
+msgid "Installed: {names}"
+msgstr "Zainstalowano: {names}"
+
+#: src/aau-tray:371
+#, python-brace-format
+msgid "Upgraded: {names}"
+msgstr "Zaktualizowano: {names}"
+
+#: src/aau-tray:372
+#, python-brace-format
+msgid "Downgraded: {names}"
+msgstr "Cofnięto wersję: {names}"
+
+#: src/aau-tray:373
+#, python-brace-format
+msgid "Reinstalled: {names}"
+msgstr "Zainstalowano ponownie: {names}"
+
+#: src/aau-tray:374
+#, python-brace-format
+msgid "Removed: {names}"
+msgstr "Usunięto: {names}"
+
+#: src/aau-tray:381
+msgid "No packages changed"
+msgstr "Żadne pakiety nie zostały zmienione"
+
+#: src/aau-tray:465
+msgid "another package manager is running"
+msgstr "Działa inny menedżer pakietów"
+
+#: src/aau-tray:468
+#, python-brace-format
+msgid "low battery ({percent}%, limit {limit}%)"
+msgstr "Niski poziom baterii ({percent}%, limit {limit}%)"
+
+#: src/aau-tray:476
+msgid "Last: none"
+msgstr "Ostatnio: brak"
+
+#: src/aau-tray:479
+msgid "Last: unavailable"
+msgstr "Ostatnio: niedostępne"
+
+#: src/aau-tray:481
+msgid "OK"
+msgstr "OK"
+
+#: src/aau-tray:482
+msgid "failed"
+msgstr "błąd"
+
+#: src/aau-tray:483
+msgid "warnings"
+msgstr "ostrzeżenia"
+
+#: src/aau-tray:484
+msgid "needs you"
+msgstr "wymaga Twojej uwagi"
+
+#: src/aau-tray:485
+msgid "postponed"
+msgstr "odłożona"
+
+#: src/aau-tray:487
+#, python-brace-format
+msgid "exit {code}"
+msgstr "kod wyjścia {code}"
+
+#: src/aau-tray:491
+#, python-brace-format
+msgid "Last: {status} · {when}"
+msgstr "Ostatnio: {status} · {when}"
+
+#: src/aau-tray:502
+msgid "Auto updates: not set up"
+msgstr "Aktualizacje automatyczne: nie skonfigurowano"
+
+#: src/aau-tray:504
+msgid "Auto updates: unknown"
+msgstr "Aktualizacje automatyczne: stan nieznany"
+
+#: src/aau-tray:506
+msgid "Auto updates: off"
+msgstr "Aktualizacje automatyczne: wyłączone"
+
+#: src/aau-tray:508
+msgid "Auto updates: on · agent stopped"
+msgstr "Aktualizacje automatyczne: włączone · agent zatrzymany"
+
+#: src/aau-tray:510
+#, python-brace-format
+msgid "Auto updates: paused until {when}"
+msgstr "Aktualizacje automatyczne: wstrzymane do {when}"
+
+#: src/aau-tray:511
+msgid "Auto updates: on"
+msgstr "Aktualizacje automatyczne: włączone"
+
+#: src/aau-tray:544
+msgid "Update running…"
+msgstr "Aktualizacja w toku…"
+
+#: src/aau-tray:546
+msgid "Update: unknown"
+msgstr "Aktualizacja: stan nieznany"
+
+#: src/aau-tray:547
+#, python-brace-format
+msgid "Next check: ~{when}"
+msgstr "Następne sprawdzenie: ~{when}"
+
+#: src/aau-tray:605
+#, python-brace-format
+msgid "Cannot start auto updates: {detail}"
+msgstr "Nie można włączyć automatycznych aktualizacji: {detail}"
+
+#: src/aau-tray:606
+#, python-brace-format
+msgid "Cannot stop auto updates: {detail}"
+msgstr "Nie można wyłączyć automatycznych aktualizacji: {detail}"
+
+#: src/aau-tray:661
+msgid "Start auto updates"
+msgstr "Włącz automatyczne aktualizacje"
+
+#: src/aau-tray:664
+msgid "Resume auto updates"
+msgstr "Wznów automatyczne aktualizacje"
+
+#: src/aau-tray:666
+msgid "Pause for"
+msgstr "Wstrzymaj na"
+
+#: src/aau-tray:677
+msgid "Stop auto updates"
+msgstr "Wyłącz automatyczne aktualizacje"
+
+#: src/aau-tray:700
+msgid "application"
+msgstr "aplikacja"
+
+#: src/aau-tray:704
+#, python-brace-format
+msgid "Cannot find {name}"
+msgstr "Nie znaleziono: {name}"
+
+#: src/aau-tray:708
+#, python-brace-format
+msgid "Cannot open {name}"
+msgstr "Nie można otworzyć: {name}"
+
+#: src/aau-tray:711
+#, python-brace-format
+msgid "Cannot open {name}: {detail}"
+msgstr "Nie można otworzyć: {name} ({detail})"
+
+#: src/aau-tray:724
+#, python-brace-format
+msgid "Cannot change the pause: {detail}"
+msgstr "Nie można zmienić wstrzymania: {detail}"
+
+#: src/aau-tray:731
+#, python-brace-format
+msgid "Cannot open a terminal: {detail}"
+msgstr "Nie można otworzyć terminala: {detail}"
+
+#: src/aau-tray:739
+msgid "Cannot open a terminal (set AAU_TERMINAL)"
+msgstr "Nie można otworzyć terminala (ustaw AAU_TERMINAL)"
+
+#: src/aau-tray:768
+msgid "Install and start the background service?"
+msgstr "Zainstalować i uruchomić usługę w tle?"
+
+#: src/aau-tray:771
+msgid "The auto-update service is not installed yet: aau --install creates and starts it."
+msgstr "Usługa automatycznych aktualizacji nie jest jeszcze zainstalowana: aau --install tworzy ją i uruchamia."
+
+#: src/aau-tray:773
+msgid "Unless your config says otherwise, it installs updates on its own (check: aau --config)."
+msgstr "O ile konfiguracja nie stanowi inaczej, instaluje aktualizacje samodzielnie (sprawdź: aau --config)."
+
+#: src/aau-tray:831
+#, python-brace-format
+msgid "exit code {code}"
+msgstr "kod wyjścia {code}"
+
+#: src/aau-tray:840
+msgid "AAU Tray"
+msgstr "AAU Tray"
+
+#: src/aau-tray:877
+msgid "Last update"
+msgstr "Ostatnia aktualizacja"

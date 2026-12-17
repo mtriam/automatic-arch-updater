@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """AAU status tray applet."""
 
+import gettext
 import logging
 import os
 import pwd
+import re
 import shlex
 import shutil
 import subprocess
@@ -19,6 +21,53 @@ from typing import Callable, Dict, Optional, Tuple, Union
 
 __version__ = "@VERSION@"   # stamped by build.sh
 
+# ---- translations ---------------------------------------------------------------------------------------------
+APP_DOMAIN = "aau"
+LOCALE_DIR = os.environ.get("AAU_LOCALE_DIR", "/usr/share/locale")
+
+
+def ui_languages(env=None):
+    """Return locale candidates in preference order; AAU_LANG explicitly overrides the session."""
+    env = os.environ if env is None else env
+    forced = env.get("AAU_LANG", "").strip()
+    if forced:
+        names = [forced]
+    else:
+        locale_name = next((env[key] for key in ("LC_ALL", "LC_MESSAGES", "LANG") if env.get(key)), "")
+        if locale_name in ("", "C", "POSIX") or locale_name.startswith("C."):
+            return []
+        names = [name for name in env.get("LANGUAGE", "").split(":") if name] + [locale_name]
+    result = []
+    for name in names:
+        name = name.split(".")[0].split("@")[0]
+        for candidate in (name, name.split("_")[0]):
+            if candidate and candidate not in ("C", "POSIX") and candidate not in result:
+                result.append(candidate)
+    return result
+
+
+def load_translation(languages=None, localedir=None):
+    if languages is None:
+        languages = ui_languages()
+    try:
+        return gettext.translation(
+            APP_DOMAIN, localedir or LOCALE_DIR, languages=list(languages), fallback=True
+        )
+    except (OSError, ValueError):
+        return gettext.NullTranslations()
+
+
+_TRANSLATION = load_translation()
+
+
+def _(message):
+    return _TRANSLATION.gettext(message)
+
+
+def N_(message):
+    return message
+
+
 AGENT_UNIT = "aau-agent.service"
 RUN_UNIT = "aau-run.service"
 RunResult = Union[Tuple[Optional[int], Optional[int]], Tuple[int, int, str]]
@@ -30,11 +79,11 @@ CONFIG_FILE = Path("/etc/aau/aau.conf")
 PAUSE_FILE = Path.home() / ".local/state/aau/pause-until"   # same path as pause_end() in common.sh
 PAUSE_MAX = 7 * 86400
 PAUSE_CHOICES = (
-    ("1 hour", 3600),
-    ("8 hours", 8 * 3600),
-    ("1 day", 86400),
-    ("3 days", 3 * 86400),
-    ("7 days", PAUSE_MAX),
+    (N_("1 hour"), 3600),
+    (N_("8 hours"), 8 * 3600),
+    (N_("1 day"), 86400),
+    (N_("3 days"), 3 * 86400),
+    (N_("7 days"), PAUSE_MAX),
 )
 POLL_SECONDS = 3
 ACTIVE_STATES = {"active", "activating", "reloading"}
@@ -49,10 +98,10 @@ ICON_FOR_STATE = {
     "unknown": "aau-tray-unknown",
 }
 TRAY_ACTIONS = (
-    ("Logs", "aau-tray-logs.desktop"),
-    ("Notifications", "aau-tray-notifications.desktop"),
-    ("Config", "aau-tray-config.desktop"),
-    ("Update now", "aau-update.desktop"),
+    (N_("Logs"), "aau-tray-logs.desktop"),
+    (N_("Notifications"), "aau-tray-notifications.desktop"),
+    (N_("Config"), "aau-tray-config.desktop"),
+    (N_("Update now"), "aau-update.desktop"),
 )
 SYSTEMCTL = "/usr/bin/systemctl"
 ENV_BIN = "/usr/bin/env"
@@ -313,23 +362,23 @@ def format_last_update(
     last_update: Optional[Tuple[int, Tuple[Tuple[str, str], ...]]]
 ) -> str:
     if last_update is None:
-        return "Unavailable\nNo completed package-changing transaction found"
+        return _("Unavailable") + "\n" + _("No completed package-changing transaction found")
     epoch, packages = last_update
     when = datetime.fromtimestamp(epoch).astimezone().strftime("%d %b %Y %H:%M")
     lines = [when]
     labels = {
-        "installed": "Installed",
-        "upgraded": "Upgraded",
-        "downgraded": "Downgraded",
-        "reinstalled": "Reinstalled",
-        "removed": "Removed",
+        "installed": N_("Installed: {names}"),
+        "upgraded": N_("Upgraded: {names}"),
+        "downgraded": N_("Downgraded: {names}"),
+        "reinstalled": N_("Reinstalled: {names}"),
+        "removed": N_("Removed: {names}"),
     }
     for operation, label in labels.items():
         names = [name for op, name in packages if op == operation]
         if names:
-            lines.append("{}: {}".format(label, ", ".join(names)))
+            lines.append(_(label).format(names=", ".join(names)))
     if len(lines) == 1:
-        lines.append("No packages changed")
+        lines.append(_("No packages changed"))
     return "\n".join(lines)
 
 
@@ -408,24 +457,38 @@ def icon_for(snapshot: Snapshot) -> str:
     return ICON_FOR_STATE["enabled"] if snapshot.enabled else ICON_FOR_STATE["disabled"]
 
 
+REASON_BATTERY = re.compile(r"low battery \((\d+)%, limit (\d+)%\)")
+
+
+def translate_reason(reason: str) -> str:
+    if reason == "another package manager is running":
+        return _("another package manager is running")
+    match = REASON_BATTERY.fullmatch(reason)
+    if match:
+        return _("low battery ({percent}%, limit {limit}%)").format(
+            percent=match.group(1), limit=match.group(2)
+        )
+    return reason
+
+
 def format_last_run(last_run: Optional[RunResult]) -> str:
     if last_run is None:
-        return "Last: none"
+        return _("Last: none")
     result, epoch = last_run[:2]
     if result is None or epoch is None:
-        return "Last: unavailable"
+        return _("Last: unavailable")
     descriptions = {
-        0: "OK",
-        1: "failed",
-        2: "warnings",
-        3: "needs you",
-        4: "postponed",
+        0: N_("OK"),
+        1: N_("failed"),
+        2: N_("warnings"),
+        3: N_("needs you"),
+        4: N_("postponed"),
     }
-    description = descriptions.get(result, "exit {}".format(result))
+    description = _(descriptions[result]) if result in descriptions else _("exit {code}").format(code=result)
     if result == 4 and len(last_run) == 3:
-        description += " · " + last_run[2]
+        description += " · " + translate_reason(last_run[2])
     when = datetime.fromtimestamp(epoch).astimezone().strftime("%d %b %H:%M")
-    return "Last: {} · {}".format(description, when)
+    return _("Last: {status} · {when}").format(status=description, when=when)
 
 
 def format_when(epoch: int, now: Optional[float] = None) -> str:
@@ -436,16 +499,16 @@ def format_when(epoch: int, now: Optional[float] = None) -> str:
 
 def auto_text(snapshot: Snapshot) -> str:
     if snapshot.installed is False:
-        return "Auto updates: not set up"
+        return _("Auto updates: not set up")
     if snapshot.enabled is None or snapshot.agent_active is None:
-        return "Auto updates: unknown"
+        return _("Auto updates: unknown")
     if not snapshot.enabled:
-        return "Auto updates: off"
+        return _("Auto updates: off")
     if not snapshot.agent_active:
-        return "Auto updates: on · agent stopped"
+        return _("Auto updates: on · agent stopped")
     if snapshot.paused_until:
-        return "Auto updates: paused until {}".format(format_when(snapshot.paused_until))
-    return "Auto updates: on"
+        return _("Auto updates: paused until {when}").format(when=format_when(snapshot.paused_until))
+    return _("Auto updates: on")
 
 
 def read_interval(path: Path = CONFIG_FILE) -> int:
@@ -478,10 +541,10 @@ def next_check(snapshot: Snapshot, interval: int, now: Optional[float] = None) -
 def activity_text(snapshot: Snapshot, due: Optional[int]) -> str:
     """'' = hide the line"""
     if snapshot.update_active:
-        return "Update running…"
+        return _("Update running…")
     if snapshot.update_active is None:
-        return "Update: unknown"
-    return "Next check: ~{}".format(format_when(due)) if due else ""
+        return _("Update: unknown")
+    return _("Next check: ~{when}").format(when=format_when(due)) if due else ""
 
 
 def menu_controls(snapshot: Snapshot) -> Tuple[str, ...]:
@@ -537,6 +600,12 @@ def autostart_enabled(path: Path = CONFIG_FILE) -> bool:
     return enabled
 
 
+def failure_text(action: str, detail) -> str:
+    if action == "start":
+        return _("Cannot start auto updates: {detail}").format(detail=detail)
+    return _("Cannot stop auto updates: {detail}").format(detail=detail)
+
+
 def current_user() -> str:
     """login name of the real uid ($USER / $LOGNAME can be unset or wrong in a tray started by the session)"""
     try:
@@ -589,23 +658,23 @@ class TrayApp:
         self.menu.append(gtk.SeparatorMenuItem())
         self.controls = {}
         self.controls["start"] = self._control_item(
-            "Start auto updates", self._privileged, "start", "start"
+            _("Start auto updates"), self._privileged, "start", "start"
         )
         self.controls["resume"] = self._control_item(
-            "Resume auto updates", self._pause, 0, "resume"
+            _("Resume auto updates"), self._pause, 0, "resume"
         )
-        pause_item = gtk.ImageMenuItem.new_with_label("Pause for")
+        pause_item = gtk.ImageMenuItem.new_with_label(_("Pause for"))
         self._set_icon(pause_item, CONTROL_ICONS["pause"])
         pause_menu = gtk.Menu()
         for label, seconds in PAUSE_CHOICES:
-            choice = gtk.MenuItem.new_with_label(label)
+            choice = gtk.MenuItem.new_with_label(_(label))
             choice.connect("activate", self._pause, seconds)
             pause_menu.append(choice)
         pause_item.set_submenu(pause_menu)
         self.menu.append(pause_item)
         self.controls["pause"] = pause_item
         self.controls["stop"] = self._control_item(
-            "Stop auto updates", self._privileged, "stop", "stop"
+            _("Stop auto updates"), self._privileged, "stop", "stop"
         )
         self.controls_separator = gtk.SeparatorMenuItem()
         self.menu.append(self.controls_separator)
@@ -622,23 +691,24 @@ class TrayApp:
         return item
 
     def _action_item(self, label, desktop_file):
-        item = self.Gtk.ImageMenuItem.new_with_label(label)
+        item = self.Gtk.ImageMenuItem.new_with_label(_(label))
         self._set_icon(item, ACTION_ICONS.get(desktop_file, ()))
         item.connect("activate", self._launch, desktop_file)
         self.menu.append(item)
 
     def _launch(self, _item, desktop_file):
-        label = dict((desktop, label) for label, desktop in TRAY_ACTIONS).get(desktop_file, "application")
+        name = dict((desktop, label) for label, desktop in TRAY_ACTIONS).get(desktop_file, N_("application"))
+        label = _(name)
         app = self.GioUnix.DesktopAppInfo.new(desktop_file)
         if app is None:
-            self._show_error("Cannot find {}".format(label))
+            self._show_error(_("Cannot find {name}").format(name=label))
             return
         try:
             if not app.launch([], None):
-                self._show_error("Cannot open {}".format(label))
+                self._show_error(_("Cannot open {name}").format(name=label))
         except (self.GLib.Error, OSError) as exc:
-            logging.error("Cannot open %s: %s", label, exc)
-            self._show_error("Cannot open {}: {}".format(label, exc))
+            logging.error("Cannot open %s: %s", name, exc)
+            self._show_error(_("Cannot open {name}: {detail}").format(name=label, detail=exc))
 
     def _control_item(self, label, handler, argument, icon):
         item = self.Gtk.ImageMenuItem.new_with_label(label)
@@ -651,14 +721,14 @@ class TrayApp:
         try:
             write_pause(seconds)
         except OSError as exc:
-            self._show_error("Cannot change the pause: {}".format(exc))
+            self._show_error(_("Cannot change the pause: {detail}").format(detail=exc))
         self.refresh()
 
     def _terminal(self, _item, action):
         try:
             process = subprocess.Popen(["aau-terminal", action])
         except OSError as exc:
-            self._show_error("Cannot open a terminal: {}".format(exc))
+            self._show_error(_("Cannot open a terminal: {detail}").format(detail=exc))
             return
 
         def check():
@@ -666,7 +736,7 @@ class TrayApp:
             if code is None:
                 return True
             if code:
-                self._show_error("Cannot open a terminal (set AAU_TERMINAL)")
+                self._show_error(_("Cannot open a terminal (set AAU_TERMINAL)"))
             return False
 
         self.GLib.timeout_add_seconds(1, check)
@@ -695,11 +765,12 @@ class TrayApp:
             modal=False,
             message_type=self.Gtk.MessageType.QUESTION,
             buttons=self.Gtk.ButtonsType.YES_NO,
-            text="Install and start the background service?",
+            text=_("Install and start the background service?"),
         )
         dialog.format_secondary_text(
-            "The auto-update service is not installed yet: aau --install creates and starts it.\n"
-            "Unless your config says otherwise, it installs updates on its own (check: aau --config)."
+            _("The auto-update service is not installed yet: aau --install creates and starts it.")
+            + "\n"
+            + _("Unless your config says otherwise, it installs updates on its own (check: aau --config).")
         )
 
         def answered(window, response):
@@ -725,7 +796,7 @@ class TrayApp:
         except OSError as exc:
             if output is not None:
                 output.close()
-            self._show_error("Cannot {} auto updates: {}".format(action, exc))
+            self._show_error(failure_text(action, exc))
             return
         self.busy = True
 
@@ -757,9 +828,7 @@ class TrayApp:
             self._terminal(None, action)
             return
         self._show_error(
-            "Cannot {} auto updates: {}".format(
-                action, tail_text(text) or "exit code {}".format(code)
-            )
+            failure_text(action, tail_text(text) or _("exit code {code}").format(code=code))
         )
 
     def _show_error(self, message):
@@ -768,7 +837,7 @@ class TrayApp:
             modal=False,
             message_type=self.Gtk.MessageType.ERROR,
             buttons=self.Gtk.ButtonsType.CLOSE,
-            text="AAU Tray",
+            text=_("AAU Tray"),
         )
         dialog.format_secondary_text(message)
         dialog.connect("response", lambda window, _response: window.destroy())
@@ -805,7 +874,7 @@ class TrayApp:
         last_run = format_last_run(snapshot.last_run)
         last_update_text = format_last_update(last_update)
         self.indicator.set_icon_full(icon, service)
-        self.indicator.set_tooltip_full(icon, "Last update", last_update_text)
+        self.indicator.set_tooltip_full(icon, _("Last update"), last_update_text)
         self.service_item.set_label(service)
         self.update_item.set_label(activity)
         self.update_item.set_visible(bool(activity))

@@ -421,6 +421,8 @@ python3 tests/aautray.py
 eq "aau-tray (python)" 0 "$?"
 python3 tests/aaterminal.py
 eq "aau-terminal (python)" 0 "$?"
+python3 tests/i18n.py
+eq "i18n (python)" 0 "$?"
 
 # ---------------------------------------------------------------- version stamps in the assembled files
 if [ -f build/aau-logs ]; then

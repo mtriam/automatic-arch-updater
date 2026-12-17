@@ -33,12 +33,32 @@ open(path, "w", encoding="utf-8").write(t)
 PY
 }
 
-# what build/ was made from: git state + hash of every source, test, data file (tests read data/) and this script
+# what build/ was made from: git state + hash of every source, test, data and translation file, and this script
 source_key() {
   local g h
   g=$(git describe --tags --always --dirty 2>/dev/null || echo nogit)
-  h=$(find src tests data build.sh -type f -not -path '*/__pycache__/*' -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -c1-16)
+  h=$(find src tests data po build.sh -type f -not -path '*/__pycache__/*' -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -c1-16)
   printf '%s %s' "$g" "$h"
+}
+
+# Compile all gettext catalogs; adding a language only requires adding po/<language>.po.
+build_locale() {
+  local po lang
+  mkdir -p build/locale
+  for po in po/*.po; do
+    [ -f "$po" ] || continue
+    lang=${po##*/}; lang=${lang%.po}
+    [[ $lang =~ ^[a-z]{2,3}(_[A-Z]{2})?(@[a-z]+)?$ ]] || {
+      echo "build: invalid language code in $po" >&2; return 1;
+    }
+    command -v msgfmt >/dev/null 2>&1 || {
+      echo "build: msgfmt is missing (install gettext to build translations)" >&2; return 1;
+    }
+    mkdir -p "build/locale/$lang/LC_MESSAGES"
+    msgfmt -c -o "build/locale/$lang/LC_MESSAGES/aau.mo" "$po" || {
+      echo "build: invalid gettext catalog: $po" >&2; return 1;
+    }
+  done
 }
 
 do_build() {
@@ -137,6 +157,8 @@ do_build() {
     fi
   fi
 
+  build_locale
+
   # Tests and optional lint share the build output, so start lint before running tests.
   if [ "$run_lint" = optional ]; then
     test_summary=$(mktemp)
@@ -188,6 +210,7 @@ ensure_built() {
   local key f ok=1
   key=$(source_key)
   for f in aau aau-root aau-config aau-logs aau-tray aau-terminal; do [ -f "build/$f" ] || ok=0; done
+  [ -d build/locale ] || ok=0
   if [ "$ok" = 1 ] && [ -f build/.ok ] && [ "$(sed -n 1p build/.ok)" = "$key" ]; then
     echo "build/ is current ($(sed -n 2p build/.ok)): checks and tests skipped"
   else

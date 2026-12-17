@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import fcntl
+import os
 import runpy
 import tempfile
 import types
@@ -8,6 +9,9 @@ from datetime import datetime
 from pathlib import Path
 
 
+for _name in ("AAU_LANG", "LANGUAGE"):
+    os.environ.pop(_name, None)
+os.environ["LC_ALL"] = "C"
 TRAY = runpy.run_path(str(Path(__file__).resolve().parents[1] / "src" / "aau-tray"))
 
 

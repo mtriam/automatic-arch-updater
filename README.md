@@ -118,6 +118,12 @@ aau --help            # all commands
 
 The desktop applications **AAU Config** and **AAU Logs** are also available from your application menu. The tray icon provides quick access to status, pause/stop, logs, configuration, and **Run AAU Update**.
 
+## Language
+
+The tray applet includes Polish, German, and French translations. It follows the desktop language (`LC_ALL`, `LC_MESSAGES`, `LANG`, and `LANGUAGE`) and falls back to English when a translation is unavailable. Set `AAU_LANG=de` to choose a language explicitly, or `AAU_LANG=C` to use English. The configuration menu and logs viewer are currently English-only.
+
+Translation catalogs are installed with the package under `/usr/share/locale`.
+
 ## Remove
 
 Stop and remove the scheduled service while keeping the installed programs and configuration:

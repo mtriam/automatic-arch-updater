@@ -7,6 +7,7 @@ arch=(any)
 url='https://github.com/mtriam/automatic-arch-updater'
 license=('GPL-3.0-only')
 depends=(bash expect pacman-contrib python pyalpm python-gobject libayatana-appindicator systemd polkit sudo util-linux procps-ng curl jq)
+makedepends=(gettext)
 optdepends=('paru: AUR updates'
             'flatpak: Flatpak updates'
             'libnotify: desktop notifications'
@@ -55,4 +56,10 @@ package() {
   install -Dm644 data/icons/aau-config.svg data/icons/aau-logs.svg data/icons/aau-tray-*.svg \
     -t "$pkgdir/usr/share/icons/hicolor/scalable/apps"
   install -Dm644 LICENSE -t "$pkgdir/usr/share/licenses/$pkgname"
+  local mo lang
+  for mo in build/locale/*/LC_MESSAGES/aau.mo; do
+    [ -f "$mo" ] || continue
+    lang=${mo#build/locale/}; lang=${lang%%/*}
+    install -Dm644 "$mo" "$pkgdir/usr/share/locale/$lang/LC_MESSAGES/aau.mo"
+  done
 }

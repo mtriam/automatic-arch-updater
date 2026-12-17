@@ -15,6 +15,6 @@ jobs:
       - name: Install check tools
         run: |
           sudo apt-get update
-          sudo apt-get install --no-install-recommends -y expect shellcheck
+          sudo apt-get install --no-install-recommends -y expect gettext shellcheck
       - name: Build, test, and lint
         run: ./build.sh
