@@ -1015,9 +1015,10 @@ read_key() {
   local k r r2 rc cur idle=0 c
   KEY=""
   while :; do
-    IFS= read -rsn1 -t 1 k; rc=$?
+    IFS= read -rsn1 -t "${1:-1}" k; rc=$?
     [ "$rc" -eq 0 ] && break
     [ "$rc" -gt 128 ] || return 1
+    [ -z "${1:-}" ] || { KEY=__idle; return 0; }
     # idle or interrupted: the window size is read only after SIGWINCH, and now and then as a fallback
     idle=$((idle + 1))
     if [ "$WINCHED" = 1 ] || [ $((idle % 5)) -eq 0 ]; then
@@ -1242,7 +1243,7 @@ edit_draw() {
   local bw=$((COLS - 4)) iw nh fh nl h top row r ln seg t fill d out="" cl cc kc="" kl=0 pair k dsc pad msg
   local -a hl=() ea=()
   [ "$COLS" -ge 50 ] && [ "$ROWS" -ge 24 ] || return 0
-  iw=$((bw - 4))
+  iw=$((bw - 4)); EDIT_W=$iw
   wrap_to "$iw" "$hint"; hl=("${WL[@]:0:4}"); nh=${#hl[@]}
   nl=$((${#EB} / iw + 1))
   if [ "$single" = 1 ]; then fh=1
@@ -1293,6 +1294,145 @@ edit_draw() {
   printf '%s' "$out"
 }
 
+# ---- list items: wide editor with a live preview of what the patterns match
+PV_FOR=""; PV_TOP=0; PV_PAGE=1; PV_COUNT=0; PV_TOTAL=0; PV_NOHIT=""; EDIT_W=40
+declare -a PV_NAMES=() PVL=()
+
+preview_key() { case "$1" in au.keep|au.allow|ab.allow|ab.vcs) return 0 ;; esac; return 1; }
+
+# preview_update KEY TEXT: matched names, their number, and the entries that match nothing
+preview_update() {
+  local key=$1 clean tok name hit
+  local -a toks=() miss=()
+  PV_FOR=$2; PV_TOP=0; PV_NAMES=(); PV_NOHIT=""
+  clean=$(clean_list "$2")
+  list_match_count "$key" '*'; PV_TOTAL=$LM_COUNT
+  list_match_count "$key" "$clean"; PV_COUNT=$LM_COUNT
+  [ "$PV_COUNT" != '?' ] || return 0
+  read -ra PV_NAMES <<<"$LM_NAMES"
+  read -ra toks <<<"$clean"
+  for tok in "${toks[@]}"; do
+    hit=0
+    for name in "${PV_NAMES[@]}"; do
+      case "$key" in
+        au.*) svc_matches "$name" "$tok" && hit=1 ;;
+        *)    list_matches_name "$name" "$tok" && hit=1 ;;
+      esac
+      [ "$hit" = 0 ] || break
+    done
+    [ "$hit" = 1 ] || miss+=("$tok")
+  done
+  PV_NOHIT="${miss[*]}"
+}
+
+# preview_lines KEY WIDTH HEIGHT STALE(0/1) -> PVL (plain text, at most HEIGHT lines)
+preview_lines() {
+  local key=$1 w=$2 h=$3 stale=$4 noun head n cw=1 cols rows avail r c line cell name
+  case "$key" in
+    au.*)     noun="active services" ;;
+    ab.allow) noun="AUR packages (non-VCS)" ;;
+    *)        noun="-git packages" ;;
+  esac
+  PVL=()
+  if [ "$PV_TOTAL" = '?' ]; then PVL=("Preview unavailable: cannot list $noun"); return 0; fi
+  head="Matched: $PV_COUNT of $PV_TOTAL $noun"
+  [ "$stale" = 0 ] || head+=" …"
+  PVL+=("$head")
+  if [ -n "$PV_NOHIT" ]; then
+    wrap_to "$w" "No match: $PV_NOHIT"
+    PVL+=("${WL[@]:0:3}")
+    [ "${#WL[@]}" -le 3 ] || PVL[${#PVL[@]} - 1]="…"
+  fi
+  PVL+=("")
+  n=${#PV_NAMES[@]}
+  [ "$n" -gt 0 ] || return 0
+  for name in "${PV_NAMES[@]}"; do [ "${#name}" -lt "$cw" ] || cw=${#name}; done
+  cw=$((cw + 2))
+  cols=$(((w + 2) / cw)); [ "$cols" -ge 1 ] || cols=1
+  rows=$(((n + cols - 1) / cols))
+  avail=$((h - ${#PVL[@]}))
+  [ "$rows" -le "$avail" ] || avail=$((avail - 1))
+  [ "$avail" -ge 1 ] || return 0
+  PV_PAGE=$avail
+  [ "$PV_TOP" -le $((rows - avail)) ] || PV_TOP=$((rows - avail))
+  [ "$PV_TOP" -ge 0 ] || PV_TOP=0
+  for ((r = PV_TOP; r < rows && r < PV_TOP + avail; r++)); do
+    line=""
+    for ((c = 0; c < cols; c++)); do
+      name=${PV_NAMES[r * cols + c]-}
+      printf -v cell '%-*s' "$cw" "$name"
+      line+=$cell
+    done
+    PVL+=("$line")
+  done
+  [ "$rows" -le "$avail" ] || PVL+=("PgUp/PgDn: rows $((PV_TOP + 1))-$((PV_TOP + avail)) of $rows")
+  return 0
+}
+
+# like edit_draw, but with the preview beside the field (below it on narrow terminals).
+# Uses the variables of tui_edit_text (dynamic scope): i, hint, err, voff.
+edit_draw_list() {
+  local bw=$((COLS - 4)) iw lw rw side=0 nh body fh nl cl cc top row r ln t d out="" msg pad stale=0 kc="" kl=0 pair k dsc
+  local -a hl=() ea=() left=()
+  [ "$COLS" -ge 50 ] && [ "$ROWS" -ge 24 ] || return 0
+  iw=$((bw - 4))
+  if [ "$COLS" -ge 80 ]; then side=1; lw=$((iw * 2 / 5)); rw=$((iw - lw - 3)); else lw=$iw; rw=$iw; fi
+  EDIT_W=$lw
+  wrap_to "$iw" "$hint"; hl=("${WL[@]:0:3}"); nh=${#hl[@]}
+  body=$((ROWS - nh - 5)); [ "$body" -le 26 ] || body=26
+  nl=$((${#EB} / lw + 1))
+  fh=$nl; [ "$fh" -ge 3 ] || fh=3
+  if [ "$side" = 1 ]; then [ "$fh" -lt "$body" ] || fh=$((body - 1))
+  else [ "$fh" -le 5 ] || fh=5; fi
+  cl=$((EP / lw)); cc=$((EP % lw))
+  [ "$cl" -ge "$voff" ] || voff=$cl
+  [ "$cl" -lt $((voff + fh)) ] || voff=$((cl - fh + 1))
+  [ "$voff" -le $((nl - fh)) ] || voff=$((nl - fh))
+  [ "$voff" -ge 0 ] || voff=0
+  for ((r = 0; r < fh; r++)); do
+    edit_pad "${EB:$(((voff + r) * lw)):lw}" "$lw"; left+=("${REV}${EPD}${R}")
+  done
+  if [ -n "$err" ]; then edit_pad "$err" "$lw"; left+=("${RED}${B}${EPD}${R}")
+  else read -ra ea <<<"$EB"; edit_pad "${#ea[@]} entries · line $((cl + 1))/$nl" "$lw"; left+=("${DIM}${EPD}${R}"); fi
+  [ "$EB" = "$PV_FOR" ] || stale=1
+  if [ "$side" = 1 ]; then preview_lines "${K[i]}" "$rw" "$body" "$stale"
+  else preview_lines "${K[i]}" "$rw" $((body - fh - 1)) "$stale"; fi
+
+  top=$((ROWS - nh - body - 3))
+  t=${TI[i]:0:$((bw - 6))}
+  printf -v d '%*s' $((bw - 5 - ${#t})) ''; d=${d// /─}
+  row=$top
+  out+=$'\e['"$row"$';1H\e[2K  '"${CYN}┌─ ${B}${t}${R}${CYN} ${d}┐${R}"
+  for ((r = 0; r < nh; r++)); do
+    row=$((row + 1)); edit_pad "${hl[r]}" "$iw"
+    out+=$'\e['"$row"$';1H\e[2K  '"${CYN}│${R} ${DIM}${EPD}${R} ${CYN}│${R}"
+  done
+  for ((r = 0; r < body; r++)); do
+    row=$((row + 1))
+    if [ "$side" = 1 ]; then
+      ln=${left[r]-}
+      [ -n "$ln" ] || printf -v ln '%*s' "$lw" ''
+      edit_pad "${PVL[r]-}" "$rw"
+      ln+=" ${CYN}│${R} $EPD"
+    elif [ "$r" -le "$fh" ]; then ln=${left[r]}
+    else edit_pad "${PVL[r - fh - 1]-}" "$iw"; ln=$EPD; fi
+    out+=$'\e['"$row"$';1H\e[2K  '"${CYN}│${R} ${ln} ${CYN}│${R}"
+  done
+  for pair in "Enter|save" "Esc|cancel" "Ctrl-U|clear" "Ctrl-W|del word" "PgUp PgDn|preview" "←→ Home End|move"; do
+    k=${pair%%|*}; dsc=${pair#*|}
+    [ $((kl + ${#k} + 1 + ${#dsc} + 2)) -le "$iw" ] || break
+    kc+="${YEL}${B}${k}${R} ${DIM}${dsc}${R}  "; kl=$((kl + ${#k} + 1 + ${#dsc} + 2))
+  done
+  printf -v pad '%*s' $((iw - kl)) ""
+  row=$((row + 1))
+  out+=$'\e['"$row"$';1H\e[2K  '"${CYN}│${R} ${kc}${pad} ${CYN}│${R}"
+  printf -v d '%*s' $((bw - 2)) ""; d=${d// /─}
+  row=$((row + 1))
+  out+=$'\e['"$row"$';1H\e[2K  '"${CYN}└${d}┘${R}"
+  out+=$'\e['"$((top + 1 + nh + cl - voff))"';'"$((cc + 5))"'H'
+  printf '%s' "$out"
+}
+
 # edit a text item in a framed box (own mini editor; no readline, no history, no scrollback of the terminal)
 tui_edit_text() {
   local i=$1 EB EP err="" hint new norm single=0 voff=0
@@ -1310,12 +1450,24 @@ tui_edit_text() {
     *)           hint='Names separated by spaces, globs allowed (foo-git lib32-*). Empty = none.' ;;
   esac
   EB=${V[i]}; EP=${#EB}
+  local draw=edit_draw
+  if preview_key "${K[i]}"; then
+    draw=edit_draw_list
+    list_match_cache_reset   # services / packages may have changed since the menu was opened
+    preview_update "${K[i]}" "$EB"
+  fi
   printf '\e[?25h'
   SKIP=0
   while :; do
     # more keys waiting (a paste): do not draw this frame (at most 50 in a row)
-    if [ "$SKIP" -lt 50 ] && key_pending; then SKIP=$((SKIP + 1)); else SKIP=0; edit_draw; fi
-    read_key || { MSG="${DIM}cancelled${R}"; break; }
+    if [ "$SKIP" -lt 50 ] && key_pending; then SKIP=$((SKIP + 1)); else SKIP=0; "$draw"; fi
+    # the preview is recomputed after a short pause in typing, so that typing stays smooth
+    if [ "$draw" = edit_draw_list ] && [ "$EB" != "$PV_FOR" ]; then
+      read_key 0.4 || { MSG="${DIM}cancelled${R}"; break; }
+      if [ "$KEY" = __idle ]; then preview_update "${K[i]}" "$EB"; SKIP=0; continue; fi
+    else
+      read_key || { MSG="${DIM}cancelled${R}"; break; }
+    fi
     err=""
     case "$KEY" in
       "")
@@ -1336,8 +1488,10 @@ tui_edit_text() {
       $'\e[C') [ "$EP" -ge "${#EB}" ] || EP=$((EP + 1)) ;;
       $'\e[H'|$'\e[1~'|$'\x01') EP=0 ;;
       $'\e[F'|$'\e[4~'|$'\x05') EP=${#EB} ;;
-      $'\e[A') EP=$((EP > 40 ? EP - 40 : 0)) ;;
-      $'\e[B') EP=$((EP + 40 < ${#EB} ? EP + 40 : ${#EB})) ;;
+      $'\e[A') EP=$((EP > EDIT_W ? EP - EDIT_W : 0)) ;;
+      $'\e[B') EP=$((EP + EDIT_W < ${#EB} ? EP + EDIT_W : ${#EB})) ;;
+      $'\e[5~') PV_TOP=$((PV_TOP - PV_PAGE)) ;;
+      $'\e[6~') PV_TOP=$((PV_TOP + PV_PAGE)) ;;
       $'\e[3~') edit_delete ;;
       $'\x7f'|$'\b') edit_backspace ;;
       $'\x15') EB=""; EP=0 ;;

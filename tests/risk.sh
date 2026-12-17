@@ -53,6 +53,23 @@ list_match_cache_reset; list_match_count au.allow '*'
 eq "list count: failed live query is unknown, not zero" '?' "$LM_COUNT"
 unset -f systemctl pacman
 
+# ---- live preview of the list editor
+systemctl() { printf '%s\n' 'sshd.service x' 'docker.service x' 'user@1000.service x'; }
+pacman() { printf '%s\n' plain-bin foo-git bar-git; }
+list_match_cache_reset
+preview_update au.keep 'sshd docker* typo'
+eq "preview: matched services of all" "2 of 3" "$PV_COUNT of $PV_TOTAL"
+eq "preview: names" "sshd.service docker.service" "${PV_NAMES[*]}"
+eq "preview: entry without a match" "typo" "$PV_NOHIT"
+preview_update ab.vcs '*'
+eq "preview: wildcard over -git packages" "2 of 2: foo-git bar-git" "$PV_COUNT of $PV_TOTAL: ${PV_NAMES[*]}"
+preview_update ab.allow ''
+eq "preview: empty list" "0 of 1" "$PV_COUNT of $PV_TOTAL"
+preview_update au.allow '*'; preview_lines au.allow 20 4 0
+eq "preview: fits the height" 4 "${#PVL[@]}"
+unset -f systemctl pacman
+list_match_cache_reset
+
 # ---- a default config has nothing of high risk
 reset_catalog; init_svc_item; setv svc.enable yes; set_flags; RONLY=0; HAS_CHAOTIC=0
 risk_totals
