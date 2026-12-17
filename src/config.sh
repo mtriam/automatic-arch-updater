@@ -1497,7 +1497,9 @@ tui_edit_text() {
       $'\x15') EB=""; EP=0 ;;
       $'\x17') edit_delword ;;
       $'\e['*|$'\eO'*) ;;   # other escape sequences, also the mouse (the menu has it on)
-      *) if [ "${#KEY}" -eq 1 ] && [[ $KEY != [[:cntrl:]] ]] && [ "${#EB}" -lt 500 ]; then edit_insert "$KEY"; fi ;;
+      *) if [ "${#KEY}" -eq 1 ] && [[ $KEY != [[:cntrl:]] ]]; then
+           if [ "${#EB}" -lt 4000 ]; then edit_insert "$KEY"; else err="limit of 4000 characters reached"; fi
+         fi ;;
     esac
   done
   printf '\e[?25l'
