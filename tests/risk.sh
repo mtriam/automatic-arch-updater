@@ -18,6 +18,15 @@ HAS_CHAOTIC=0; risk_of "$i"; eq "risk: ck.chaotic=no is harmless without chaotic
 i=$(idx_of ck.scan); risk_of "$i"; eq "risk: ck.scan=no is harmless while AUR is off" 0 "$RISK"
 setv aur.master yes; set_flags; risk_of "$i"; eq "risk: ck.scan=no is high once AUR is on" 3 "$RISK"
 i=$(idx_of ck.atoll); risk_of "$i"; eq "risk: ck.atoll=no is medium once AUR is on" 2 "$RISK"
+i=$(idx_of opt.hm); risk_of "$i" yes; eq "risk: enabling the mirror health check is safe" 0 "$RISK"
+i=$(idx_of ck.scan)
+if [[ ${DE[i]} == *aur-scanner* && ${DE[i]} == *"paru -S aur-scanner"* && ${DE[i]} == *"https://github.com/KiefStudioMA/ks-aur-scanner"* && ${DE[i]} == *aur-scan* ]]; then
+  ok
+else
+  bad "catalog: scanner install and project details" "package, command, install command and project URL" "${DE[i]}"
+fi
+wrap_to 30 "First sentence. Second sentence."
+eq "description wrapping: start a new line after a complete sentence" "First sentence.|Second sentence." "$(printf '%s\n' "${WL[@]}" | paste -sd '|')"
 
 # ---- what the menu shows
 fresh

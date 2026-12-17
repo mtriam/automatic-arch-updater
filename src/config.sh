@@ -166,7 +166,7 @@ item_idle() {
       if [ "$aur" = 0 ] && [ "$cha" = 0 ]; then IDLE="no checked AUR / chaotic-aur package is installed here"; fi ;;
   esac
   if [ -z "$IDLE" ] && [ "${K[$1]}" = ck.scan ] && ! command -v "${AURCK_SCAN_BIN:-aur-scan}" >/dev/null 2>&1; then
-    IDLE="the AUR scanner (aur-scan) is not installed"
+    IDLE="aur-scanner is not installed (its command is aur-scan)"
   fi
   return 0
 }
@@ -206,14 +206,14 @@ risk_of() {
     ab.cooldown:*)
       if [[ $v =~ ^[0-9]+$ ]] && [ "$v" -lt 3 ]; then RISK=1; fi ;;
     ab.enable:yes)
-      # aur-scan checks the exact commit before it is built: one level lower while the scan is on
+      # aur-scanner checks the exact commit before it is built: one level lower while the scan is on
       RISK=3; sci=${KIDX[ck.scan]-}
       if [ -n "$sci" ] && [ "${V[sci]}" = yes ]; then RISK=2; fi ;;
     ab.vcs:?*|ck.scan:no|pm.pgp:yes|pm.hold:yes|pm.conflict:yes)
       RISK=3 ;;
     ab.allow:?*|ab.deps:yes|au.news:skip|pm.install:yes|pm.replace:yes|pm.remove:yes|au.orphans:yes|pm.delete:yes|pm.ignore:yes|ck.atoll:no|ck.chaotic:no|pr.review:yy|au.reboot:yes|x.*:yes|x.*:no|hm.none:go)
       RISK=2 ;;
-    fp.update:yes|au.services:all|au.services:smart|opt.hm:yes|pm.skip:yes|ck.ignore:?*|hm.partial:go|hm.api:go|hm.none:warn)
+    fp.update:yes|au.services:all|au.services:smart|pm.skip:yes|ck.ignore:?*|hm.partial:go|hm.api:go|hm.none:warn)
       RISK=1 ;;
   esac
   return 0
@@ -320,7 +320,7 @@ risk_warning() {
     ck.scan)     echo "no = AUR / chaotic-aur packages are NOT security-scanned before the update" ;;
     ck.atoll)    echo "no = the Atoll mirror check is skipped: nobody checks the package still exists there" ;;
     ck.chaotic)  echo "no = chaotic-aur packages are NOT checked and never held back by the AUR check" ;;
-    ck.ignore)   echo "listed packages are neither checked against Atoll nor scanned with aur-scan" ;;
+    ck.ignore)   echo "listed packages are neither checked against Atoll nor scanned with aur-scanner" ;;
     pr.review)   echo "yy = the review is printed without the pager and accepted automatically: you do not read it" ;;
     ab.enable)   echo "yes = the service builds and installs AUR updates as root WITHOUT your review of the build files" ;;
     ab.allow)    echo "every listed package may be built and installed unattended: list only what you trust" ;;
@@ -348,7 +348,7 @@ pane_risk() {
   if [ -z "${RWC[$i]+x}" ]; then RWC[$i]=$(risk_warning "$k"); fi
   w=${RWC[$i]}
   if [ "$k" = ab.enable ] && [ "$lvl" = 2 ]; then
-    w="yes = the service builds and installs AUR updates as root WITHOUT your review (aur-scan checks the commit)"
+    w="yes = the service builds and installs AUR updates as root WITHOUT your review (aur-scanner checks the commit)"
   fi
   if [ "$lvl" -gt 0 ]; then
     RREASON="  ${RCOL}${B}RISK ${RLAB^^}:${R} ${RCOL}${w}${R}"
@@ -364,9 +364,9 @@ pane_risk() {
   if [ -z "$note" ]; then
     case "$k" in
       ab.deps)   note="Only repo packages (pacman -S --asdeps, your Install-updates rule applies); make dependencies stay installed and show up as orphans" ;;
-      ab.enable) note="Mitigation: refused on new maintainer, new source host, new or changed .install, cooldown, aur-scan finding; no network while compiling. Only the host of a source is compared, not its path: a new repository on the same host passes (cooldown and aur-scan are the other gates)" ;;
+      ab.enable) note="Mitigation: refused on new maintainer, new source host, new or changed .install, cooldown, aur-scanner finding; no network while compiling. Only the host of a source is compared, not its path: a new repository on the same host passes (cooldown and aur-scanner are the other gates)" ;;
       ab.allow)  note="Mitigation: only updates of installed packages, never new ones; same gates as auto-build" ;;
-      ab.vcs)    note="Mitigation: https git sources only, cooldown from the newest upstream commit; scan and baseline cover only the PKGBUILD" ;;
+      ab.vcs)    note="Mitigation: https git sources only, cooldown from the newest upstream commit; aur-scanner and the baseline cover only the PKGBUILD" ;;
       ck.ignore) note="Mitigation: the baseline, maintainer, source-host, .install and cooldown gates of auto-build still apply" ;;
       au.pacnew)  note="Service: notify (recommended) skips the files and the run goes on, you are reminded; no skips them silently; stop ends the run (exit 3) every round until you merge them with aau" ;;
       pm.install) note="Service: stop ends the run before the install and notifies you; yes installs unattended" ;;
@@ -613,6 +613,8 @@ wrap_to() {
   read -ra words <<<"$2"
   for word in "${words[@]}"; do
     if [ -z "$line" ]; then line=$word
+    elif [ "${line: -1}" = . ] && [ "${#line}" -ge $((w / 3)) ]; then
+      WL+=("$line"); line=$word
     elif [ $((${#line} + 1 + ${#word})) -le "$w" ]; then line+=" $word"
     else WL+=("$line"); line=$word; fi
   done
@@ -1815,7 +1817,7 @@ item_warn() {
       ck.scan|ck.atoll|ck.chaotic|aur.master|aur.enable)
         kget ck.scan; a1=$KG; kget ck.atoll; a2=$KG
         if [ "$a1" = no ] && [ "$a2" = no ] && ck_relevant; then
-          m="Both checks (aur-scan and Atoll) are off: the package check does nothing"
+          m="Both checks (aur-scanner and Atoll) are off: the package check does nothing"
         fi ;;
     esac
   fi
