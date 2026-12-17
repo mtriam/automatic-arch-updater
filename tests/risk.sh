@@ -49,6 +49,16 @@ for key in hm.partial hm.none hm.api; do
     bad "description pane: full automatic mirror outcomes ($key)" "go/warn/stop and shortcuts" "$pane_text"
 done
 COL=0
+tput() { :; }
+i=$(idx_of opt.mouse); unset AAU_CONFIG_MOUSE
+V[i]=yes; pane_mouse=$(scr_enter)
+[[ $pane_mouse == *$'\e[?1000h\e[?1006h'* ]] && ok || bad "config mouse: enabled by default" "mouse reporting enabled" "not enabled"
+V[i]=no; pane_mouse=$(scr_enter)
+[[ $pane_mouse != *$'\e[?1000h\e[?1006h'* ]] && ok || bad "config mouse: can be disabled" "mouse reporting disabled" "still enabled"
+V[i]=yes; AAU_CONFIG_MOUSE=0; pane_mouse=$(scr_enter)
+[[ $pane_mouse != *$'\e[?1000h\e[?1006h'* ]] && ok || bad "config mouse: environment override can disable it" "mouse reporting disabled" "still enabled"
+unset AAU_CONFIG_MOUSE
+unset -f tput
 
 # ---- what the menu shows
 fresh

@@ -46,7 +46,7 @@ declare -A TAB_HINT=(
   [manual]="when you run aau yourself"
   [advanced]="questions you will seldom see"
 )
-TAB_SECS_general="service mirrors aur check cache restart display desktop"
+TAB_SECS_general="service mirrors aur check cache restart display config desktop"
 TAB_SECS_service="run mirrors update questions cleanup autobuild"
 TAB_SECS_notifications="notify"
 TAB_SECS_manual="update mirrors questions cleanup aur"
@@ -59,6 +59,7 @@ declare -A SECKEYS=(
   [service.mirrors]="hm.partial hm.none hm.api"
   [manual.mirrors]="hm.partial hm.none hm.api"
   [general.display]="opt.squeeze opt.summary"
+  [general.config]="opt.mouse"
   [general.cache]="au.keepn"
   [general.restart]="au.keep au.allow"
   [general.desktop]="desk.aau desk.config desk.logs desk.tray"
@@ -393,6 +394,7 @@ section_title() {
     general.cache)     echo "downloaded packages   (one value for both modes; counts while \"Delete old downloaded packages\" is on)" ;;
     general.restart)   echo "services to restart   (used when set to smart)" ;;
     general.display)   echo "screen output   (how a run looks)" ;;
+    general.config)    echo "configuration menu" ;;
     general.desktop)   echo "menu shortcuts and tray   (application menu; tray icon at login)" ;;
     service.run)       echo "schedule and sources   (when it runs and what it updates)" ;;
     service.update)    echo "update   (what the service answers during an update)" ;;
@@ -1489,8 +1491,10 @@ restart_after_config() {
 
 # ====================================================================== screen, pager, info, diff
 scr_enter() {
+  local mi=${KIDX[opt.mouse]-} mouse=1
+  [ -z "$mi" ] || [ "${V[mi]:-yes}" = yes ] || mouse=0
   tput smcup 2>/dev/null; tput civis 2>/dev/null
-  [ "${AAU_CONFIG_MOUSE:-1}" = 0 ] || printf '\e[?1000h\e[?1006h'   # wheel = move the cursor (AAU_CONFIG_MOUSE=0: leave the mouse to the terminal)
+  [ "${AAU_CONFIG_MOUSE:-$mouse}" = 0 ] || printf '\e[?1000h\e[?1006h'   # wheel = move the cursor (AAU_CONFIG_MOUSE=0: leave the mouse to the terminal)
 }
 scr_leave() {
   printf '\e[?1000l\e[?1006l'
