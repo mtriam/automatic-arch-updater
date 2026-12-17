@@ -27,6 +27,10 @@ else
 fi
 wrap_to 30 "First sentence. Second sentence."
 eq "description wrapping: start a new line after a complete sentence" "First sentence.|Second sentence." "$(printf '%s\n' "${WL[@]}" | paste -sd '|')"
+i=$(idx_of svc.enable); pane_lines "$i" 80
+case "$(printf '%s\n' "${PANE[@]}")" in *'Question: "aau setting"'*) bad "description pane: hide generic setting prompt" "no generic prompt" "generic prompt shown" ;; *) ok ;; esac
+i=$(idx_of pm.install); pane_lines "$i" 80
+case "$(printf '%s\n' "${PANE[@]}")" in *'Question: "Proceed with installation?"'*) ok ;; *) bad "description pane: keep real prompt" 'Question: "Proceed with installation?"' "$(printf '%s\n' "${PANE[@]}")" ;; esac
 
 # ---- what the menu shows
 fresh

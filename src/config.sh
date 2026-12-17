@@ -640,7 +640,7 @@ list_summary() {
 }
 
 pane_lines() { # idx cols
-  local i=$1 w=$(($2 - 4)) txt l n=0 first rd sg="" room
+  local i=$1 w=$(($2 - 4)) txt l n=0 first rd sg="" qhint="" room
   local maxd=5; [[ "${K[$1]}" = pr.review || "${K[$1]}" = au.pacnew ]] && maxd=4
   PANE=("${B}${TI[i]}${R}")
   if is_split "$i"; then
@@ -660,10 +660,13 @@ pane_lines() { # idx cols
   recv "$i"; rd=$RV
   [ "${K[i]}" != au.keep ] || rd="the built-in list"
   on_service "$i" && sg="   Automatic: suggested ${SSUG[${K[i]}]-}"
-  room=$((w - 22 - ${#rd} - ${#sg}))
-  [ "$room" -lt 8 ] && room=8
-  [ "${#first}" -gt "$room" ] && first="${first:0:$((room - 1))}…"
-  PANE+=("${DIM}  Recommended: ${rd}${sg}   Question: \"${first}\"${R}")
+  if [ "$first" != "aau setting" ]; then
+    room=$((w - 22 - ${#rd} - ${#sg}))
+    [ "$room" -lt 8 ] && room=8
+    [ "${#first}" -gt "$room" ] && first="${first:0:$((room - 1))}…"
+    qhint="   Question: \"$first\""
+  fi
+  PANE+=("${DIM}  Recommended: ${rd}${sg}${qhint}${R}")
   case "${K[i]}" in au.keep|au.allow) PANE[-1]="${DIM}  Service names, wildcards: docker*  user@*  ssh?  (\".service\" is optional)${R}" ;; esac
   if [[ ${K[i]} == hm.* ]]; then
     if on_service "$i"; then
