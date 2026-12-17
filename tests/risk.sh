@@ -6,6 +6,46 @@ HAS_CHAOTIC=0
 fresh() { reset_catalog; set_flags; RONLY=0; HAS_CHAOTIC=0; TABID=general; }
 warn_has() { item_warn "$(idx_of "$2")"; case "$IW" in *"$3"*) ok ;; *) bad "item_warn: $1" "contains [$3]" "$IW" ;; esac; }
 
+# ---- live match counts for smart-restart and AUR auto-build lists
+systemctl() {
+  [ "$*" = "list-units --type=service --state=active --no-legend --plain" ] || return 2
+  printf '%s\n' 'sshd.service loaded active running SSH' 'docker.service loaded active running Docker' \
+    'user@1000.service loaded active running User'
+}
+pacman() {
+  [ "$*" = "-Qmq" ] || return 2
+  printf '%s\n' regular-pkg foo-git other-git build-svn
+}
+list_match_cache_reset
+list_match_count au.keep 'sshd docker* user@* no-such-service'
+eq "list count: active services match exact names and globs" 3 "$LM_COUNT"
+list_match_count au.allow 'not-active'
+eq "list count: unmatched service name is zero" 0 "$LM_COUNT"
+list_match_count ab.allow '*'
+eq "list count: normal allowlist excludes VCS package names" 1 "$LM_COUNT"
+list_match_count ab.allow foo-git
+eq "list count: a -git package is not covered by the normal list" 0 "$LM_COUNT"
+list_match_count ab.vcs 'foo*'
+eq "list count: VCS list matches installed -git packages by glob" 1 "$LM_COUNT"
+list_match_count ab.vcs typo-git
+eq "list count: invalid -git name matches no installed foreign package" 0 "$LM_COUNT"
+list_match_count ab.vcs '*'
+eq "list count: wildcard VCS list counts all installed -git packages" 2 "$LM_COUNT"
+setv au.allow 'sshd docker*'
+i=$(idx_of au.allow); rowpill "$i"
+eq "rowpill: service list shows matched service count" '[ 2      ]' "$PV"
+list_summary "$i"
+eq "list summary: service list reports active matches" '2 active services match: sshd docker*' "$LS"
+i=$(idx_of ab.vcs); setv ab.vcs typo-git; list_summary "$i"
+eq "list summary: unmatched AUR pattern reports zero actual packages" '0 installed foreign packages match: typo-git' "$LS"
+fresh
+setv au.keep "$SERVICES_KEEP_DEFAULT"; i=$(idx_of au.keep); list_summary "$i"
+eq "list summary: built-in protected list reports active services" 'the built-in list (3 active services)' "$LS"
+systemctl() { return 1; }
+list_match_cache_reset; list_match_count au.allow '*'
+eq "list count: failed live query is unknown, not zero" '?' "$LM_COUNT"
+unset -f systemctl pacman
+
 # ---- a default config has nothing of high risk
 reset_catalog; init_svc_item; setv svc.enable yes; set_flags; RONLY=0; HAS_CHAOTIC=0
 risk_totals

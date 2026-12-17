@@ -359,17 +359,6 @@ step_news() {
   return 0
 }
 
-# Match unit names with or without the .service suffix, including glob patterns.
-svc_matches() {
-  local unit=$1 pattern
-  local -a patterns=()
-  read -ra patterns <<<"$2"
-  for pattern in "${patterns[@]}"; do
-    [[ $unit == $pattern || ${unit%.service} == $pattern ]] && return 0
-  done
-  return 1
-}
-
 svc_keep() { # 0 = leave this unit alone; an exception (au.allow) wins over the protected list
   svc_matches "$1" "${AAU_SERVICES_ALLOW:-}" && return 1
   svc_matches "$1" "${AAU_SERVICES_PROT:-$SERVICES_KEEP_DEFAULT} ${AAU_SERVICES_KEEP:-}"

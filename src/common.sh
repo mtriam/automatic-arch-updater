@@ -264,6 +264,20 @@ svc_norm() { # key value
   esac
 }
 
+# Match a name against a whitespace-separated list of shell patterns.
+list_matches_name() {
+  local name=$1 pattern
+  local -a patterns=()
+  read -ra patterns <<<"${2:-}"
+  for pattern in "${patterns[@]}"; do [[ $name == $pattern ]] && return 0; done
+  return 1
+}
+
+# Match service names with or without the .service suffix.
+svc_matches() {
+  list_matches_name "$1" "${2:-}" || list_matches_name "${1%.service}" "${2:-}"
+}
+
 # the service value of a split question that has no line of its own: what a fresh config should get
 # (au.pacnew: the service cannot merge files, so the recommended value is notify, not stop)
 svc_default() { # key manual-value

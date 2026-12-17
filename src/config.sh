@@ -114,18 +114,93 @@ recv() {
   if on_service "$1"; then RV=${SD[$1]:-${D[$1]}}; else RV=${D[$1]}; fi
 }
 
-# rowpill IDX [dim] -> PV: the label of the row: pill of the value, or the number of entries of a text item
+# rowpill IDX [dim] -> PV: the label of the row: pill of the value, or the number of matched items
 rowpill() {
   local i=$1 a=() l
   if [ "${T[i]}" = text ]; then
     read -ra a <<<"${V[i]}"
     if [ "${#a[@]}" -eq 0 ]; then l=none; else l=${#a[@]}; fi
     case "${K[i]}" in svc.every|ab.cooldown|au.keepn|nt.warnmax|nt.stale|nt.repeat) l=${V[i]} ;; esac
+    case "${K[i]}" in au.keep|au.allow|ab.allow|ab.vcs) list_match_count "${K[i]}" "${V[i]}"; l=$LM_COUNT ;; esac
     case "${K[i]}" in au.keep|au.allow) printf -v PV '%s[ %-6s ]%s' "$CYN$B" "$l" "$R"; return 0 ;; esac
     printf -v PV '%s‹ %-6s ›%s' "$CYN$B" "$l" "$R"
   else
     colv "$i"; pill_v "$CV" "${2:-0}"
   fi
+}
+
+# Keep a single live inventory snapshot while the config menu is open.
+declare -A LIST_MATCH_CACHE=()
+declare -a ACTIVE_SERVICE_NAMES=() FOREIGN_PACKAGE_NAMES=()
+ACTIVE_SERVICE_QUERY=unknown; FOREIGN_PACKAGE_QUERY=unknown
+
+list_match_cache_reset() {
+  LIST_MATCH_CACHE=()
+  ACTIVE_SERVICE_NAMES=(); FOREIGN_PACKAGE_NAMES=()
+  ACTIVE_SERVICE_QUERY=unknown; FOREIGN_PACKAGE_QUERY=unknown
+}
+
+load_active_service_names() {
+  local out unit _
+  [ "$ACTIVE_SERVICE_QUERY" = unknown ] || return 0
+  ACTIVE_SERVICE_QUERY=failed
+  command -v systemctl >/dev/null 2>&1 || return 0
+  out=$(systemctl list-units --type=service --state=active --no-legend --plain 2>/dev/null) || return 0
+  ACTIVE_SERVICE_NAMES=()
+  while read -r unit _; do
+    [[ $unit == *.service ]] && ACTIVE_SERVICE_NAMES+=("$unit")
+  done <<<"$out"
+  ACTIVE_SERVICE_QUERY=ok
+}
+
+load_foreign_package_names() {
+  local out name
+  [ "$FOREIGN_PACKAGE_QUERY" = unknown ] || return 0
+  FOREIGN_PACKAGE_QUERY=failed
+  command -v pacman >/dev/null 2>&1 || return 0
+  out=$(pacman -Qmq 2>/dev/null) || return 0
+  FOREIGN_PACKAGE_NAMES=()
+  while IFS= read -r name; do
+    [[ -n $name ]] && FOREIGN_PACKAGE_NAMES+=("$name")
+  done <<<"$out"
+  FOREIGN_PACKAGE_QUERY=ok
+}
+
+# list_match_count KEY PATTERNS -> LM_COUNT ("?" if the live inventory is unavailable)
+list_match_count() {
+  local key=$1 patterns=$2 cache_key matched_total=0 name
+  local -a names=()
+  cache_key="$key|$patterns"
+  if [ -n "${LIST_MATCH_CACHE[$cache_key]+x}" ]; then
+    LM_COUNT=${LIST_MATCH_CACHE[$cache_key]}
+    return 0
+  fi
+  if [ -z "$patterns" ]; then LM_COUNT=0; LIST_MATCH_CACHE[$cache_key]=0; return 0; fi
+  case "$key" in
+    au.keep|au.allow)
+      load_active_service_names
+      if [ "$ACTIVE_SERVICE_QUERY" != ok ]; then LM_COUNT='?'; else
+        names=("${ACTIVE_SERVICE_NAMES[@]}")
+        for name in "${names[@]}"; do svc_matches "$name" "$patterns" && matched_total=$((matched_total + 1)); done
+        LM_COUNT=$matched_total
+      fi ;;
+    ab.allow|ab.vcs)
+      load_foreign_package_names
+      if [ "$FOREIGN_PACKAGE_QUERY" != ok ]; then LM_COUNT='?'; else
+        names=("${FOREIGN_PACKAGE_NAMES[@]}")
+        for name in "${names[@]}"; do
+          if [ "$key" = ab.allow ]; then
+            case "$name" in *-git|*-svn|*-hg|*-bzr|*-darcs|*-nightly) continue ;; esac
+          elif [[ $name != *-git ]]; then
+            continue
+          fi
+          list_matches_name "$name" "$patterns" && matched_total=$((matched_total + 1))
+        done
+        LM_COUNT=$matched_total
+      fi ;;
+    *) LM_COUNT=0 ;;
+  esac
+  LIST_MATCH_CACHE[$cache_key]=$LM_COUNT
 }
 
 # opts_arr IDX -> OPT: allowed values in the current column (cached)
@@ -674,14 +749,28 @@ wrap_to() {
 
 # list_summary IDX -> LS: short form of a text item (first entries, then "+N more")
 list_summary() {
-  local i=$1 a=() n max=4 noun=entries
+  local i=$1 a=() n max=4 noun=entries matched
   case "${K[i]}" in svc.every|ab.cooldown|au.keepn|nt.warnmax|nt.stale|nt.repeat) LS=${V[i]:-(none)}; return 0 ;; esac
   read -ra a <<<"${V[i]}"; n=${#a[@]}
-  if [ "$n" -eq 0 ]; then LS="(none)"; return 0; fi
-  case "${K[i]}" in au.keep) noun=services ;; ab.allow|ab.vcs|ck.ignore) noun=entries ;; esac
-  if [ "${K[i]}" = au.keep ] && [ "${V[i]}" = "$SERVICES_KEEP_DEFAULT" ]; then
-    LS="the built-in list ($n services)"; return 0
+  case "${K[i]}" in
+    au.keep|au.allow)
+      list_match_count "${K[i]}" "${V[i]}"; matched=$LM_COUNT; noun="active services"
+      if [ "${K[i]}" = au.keep ] && [ "${V[i]}" = "$SERVICES_KEEP_DEFAULT" ]; then
+        LS="the built-in list ($matched active services)"; return 0
+      fi ;;
+    ab.allow|ab.vcs)
+      list_match_count "${K[i]}" "${V[i]}"; matched=$LM_COUNT; noun="installed foreign packages" ;;
+    ck.ignore) noun=entries ;;
+  esac
+  if [ "$noun" != entries ]; then
+    if [ "$matched" = "?" ]; then LS="$noun: count unavailable"
+    elif [ "$n" -eq 0 ]; then LS="0 $noun match: (none)"
+    elif [ "$n" -gt "$max" ]; then LS="$matched $noun match: ${a[*]:0:max} … (+$((n - max)) more, Enter = edit)"
+    else LS="$matched $noun match: ${a[*]}"
+    fi
+    return 0
   fi
+  if [ "$n" -eq 0 ]; then LS="(none)"; return 0; fi
   if [ "$n" -gt "$max" ]; then
     LS="$n $noun: ${a[*]:0:max} … (+$((n - max)) more, Enter = edit)"
   else
