@@ -17,7 +17,7 @@ HAS_CHAOTIC=1; risk_of "$i"; eq "risk: ck.chaotic=no is medium when chaotic-aur 
 HAS_CHAOTIC=0; risk_of "$i"; eq "risk: ck.chaotic=no is harmless without chaotic-aur" 0 "$RISK"
 i=$(idx_of ck.scan); risk_of "$i"; eq "risk: ck.scan=no is harmless while AUR is off" 0 "$RISK"
 setv aur.master yes; set_flags; risk_of "$i"; eq "risk: ck.scan=no is high once AUR is on" 3 "$RISK"
-i=$(idx_of ck.atoll); risk_of "$i"; eq "risk: ck.atoll=no is medium once AUR is on" 2 "$RISK"
+i=$(idx_of ck.atoll); risk_of "$i"; eq "risk: ck.atoll=no is low once AUR is on" 1 "$RISK"
 i=$(idx_of opt.hm); risk_of "$i" yes; eq "risk: enabling the mirror health check is safe" 0 "$RISK"
 i=$(idx_of ck.scan)
 if [[ ${DE[i]} == *aur-scanner* && ${DE[i]} == *"paru -S aur-scanner"* && ${DE[i]} == *"https://github.com/KiefStudioMA/ks-aur-scanner"* && ${DE[i]} == *aur-scan* ]]; then
@@ -309,4 +309,27 @@ fresh; VS[$(idx_of au.news)]=skip
 item_idle "$(idx_of au.newsfail)"; eq "idle: newsfail while news is skip" 1 "${IDLE:+1}"
 VS[$(idx_of au.news)]=stop
 item_idle "$(idx_of au.newsfail)"; eq "idle: newsfail while news stops" "" "${IDLE:+1}"
+reset_catalog; set_flags; TABID=general
+
+# ---- risk follows the safeguards that are active
+rk() { risk_of "$(idx_of "$1")" "${2-$(getv "$1" | cut -d'|' -f1)}"; }
+fresh; setv aur.master yes; setv ab.enable yes; setv ck.scan yes; setv ab.vcs foo-git; set_flags
+rk ab.vcs; eq "risk: -git with scan and cooldown is medium" 2 "$RISK"
+setv ab.cooldown 0
+rk ab.vcs; eq "risk: -git without a cooldown is high" 3 "$RISK"
+rk ab.cooldown; eq "risk: cooldown 0 is medium" 2 "$RISK"
+setv ab.cooldown 3; setv ck.ignore "foo-*"
+rk ab.vcs; eq "risk: -git excluded from the scan is high" 3 "$RISK"
+rk ab.enable; eq "risk: auto-build with an unscanned entry is high" 3 "$RISK"
+setv ck.ignore ""; setv ab.vcs "*"
+rk ab.vcs; eq "risk: every -git package is high" 3 "$RISK"
+setv ab.vcs foo-git; setv ck.scan no
+rk ab.vcs; eq "risk: -git without the scan is high" 3 "$RISK"
+setv ab.allow "*"
+rk ab.allow; eq "risk: every package on the allowlist is high" 3 "$RISK"
+fresh; init_svc_item; COL=1; VS[$(idx_of au.news)]=stop
+rk pm.install yes; eq "risk: unattended install with news on stop is low" 1 "$RISK"
+VS[$(idx_of au.news)]=skip
+rk pm.install yes; eq "risk: unattended install with news skipped is medium" 2 "$RISK"
+COL=0; unset -f rk
 reset_catalog; set_flags; TABID=general

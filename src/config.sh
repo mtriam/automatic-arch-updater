@@ -175,9 +175,28 @@ item_idle() {
   return 0
 }
 
+# 0 = aur-scanner is on and no entry of the auto-build lists is excluded from it (ck.ignore)
+ab_scan_on() {
+  local s=${KIDX[ck.scan]-} g=${KIDX[ck.ignore]-} l i t p
+  local -a pats=() names=()
+  [ -n "$s" ] && [ "${V[s]}" = yes ] || return 1
+  [ -n "$g" ] || return 0
+  read -ra pats <<<"${V[g]}"
+  for l in ab.allow ab.vcs; do
+    i=${KIDX[$l]-}; [ -n "$i" ] || continue
+    read -ra names <<<"${V[i]}"
+    for t in "${names[@]}"; do
+      for p in "${pats[@]}"; do
+        if [[ $t == $p || $p == $t ]]; then return 1; fi
+      done
+    done
+  done
+  return 0
+}
+
 # risk_of IDX [VALUE] -> RISK (VALUE defaults to the service value of a split item, else the normal one)
 risk_of() {
-  local i=$1 v k abi ab=yes svc=0 sci
+  local i=$1 v k abi ab=yes svc=0 n cd nv
   if [ $# -ge 2 ]; then v=$2; [ "${COL:-0}" = 1 ] && svc=1
   elif [ -n "${VS[i]-}" ]; then v=${VS[i]}; svc=1
   else v=${V[i]}; fi
@@ -208,16 +227,31 @@ risk_of() {
   esac
   case "$k:$v" in
     ab.cooldown:*)
-      if [[ $v =~ ^[0-9]+$ ]] && [ "$v" -lt 3 ]; then RISK=1; fi ;;
+      if [[ $v =~ ^[0-9]+$ ]]; then
+        if [ "$v" -eq 0 ]; then RISK=2; elif [ "$v" -lt 3 ]; then RISK=1; fi
+      fi ;;
     ab.enable:yes)
-      # aur-scanner checks the exact commit before it is built: one level lower while the scan is on
-      RISK=3; sci=${KIDX[ck.scan]-}
-      if [ -n "$sci" ] && [ "${V[sci]}" = yes ]; then RISK=2; fi ;;
-    ab.vcs:?*|ck.scan:no|pm.pgp:yes|pm.hold:yes|pm.conflict:yes)
+      if ab_scan_on; then RISK=2; else RISK=3; fi ;;
+    ab.allow:?*)
+      RISK=2; case " $v " in *" * "*) RISK=3 ;; esac ;;
+    ab.vcs:?*)
+      # upstream code is never reviewed: medium at best, and only with the scan and a cooldown
+      RISK=3; n=${KIDX[ab.cooldown]-}; cd=0
+      [ -n "$n" ] && cd=${V[n]}
+      if ab_scan_on && [ "$cd" -ge 3 ]; then RISK=2; fi
+      case " $v " in *" * "*|*" *-git "*) RISK=3 ;; esac ;;
+    pm.install:yes)
+      # low while the news are read (stop / ask), medium when they are skipped
+      RISK=1; n=${KIDX[au.news]-}; nv=""
+      if [ -n "$n" ]; then
+        if [ "$svc" = 1 ]; then nv=${VS[n]:-${V[n]}}; else nv=${V[n]}; fi
+      fi
+      [ "$nv" != skip ] || RISK=2 ;;
+    ck.scan:no|pm.pgp:yes|pm.hold:yes|pm.conflict:yes)
       RISK=3 ;;
-    ab.allow:?*|ab.deps:yes|au.news:skip|pm.install:yes|pm.replace:yes|pm.remove:yes|au.orphans:yes|pm.delete:yes|pm.ignore:yes|ck.atoll:no|ck.chaotic:no|pr.review:yy|x.*:yes|x.*:no|hm.none:go)
+    ab.deps:yes|au.news:skip|pm.replace:yes|pm.remove:yes|au.orphans:yes|pm.ignore:yes|ck.chaotic:no|pr.review:yy|x.*:yes|x.*:no|hm.none:go)
       RISK=2 ;;
-    fp.update:yes|au.services:smart|pm.skip:yes|ck.ignore:?*|hm.partial:go|hm.api:go|hm.none:warn)
+    pm.delete:yes|ck.atoll:no|fp.update:yes|au.services:smart|pm.skip:yes|ck.ignore:?*|hm.partial:go|hm.api:go|hm.none:warn)
       RISK=1 ;;
   esac
   return 0
@@ -329,7 +363,7 @@ risk_warning() {
     pr.review)   echo "yy = the review is printed without the pager and accepted automatically: you do not read it" ;;
     ab.enable)   echo "yes = the service builds and installs AUR updates as root WITHOUT your review of the build files" ;;
     ab.allow)    echo "every listed package may be built and installed unattended: list only what you trust" ;;
-    ab.vcs)      echo "-git packages are built from the upstream HEAD with no review at all: list only projects you trust" ;;
+    ab.vcs)      echo "nobody reviews the upstream code of -git packages (the scan reads only the PKGBUILD): list only projects you trust" ;;
     ab.deps)     echo "yes = the service installs repo packages a build file asks for, as root, unreviewed" ;;
     ab.cooldown) echo "a short cooldown leaves little time for others to notice a bad AUR update" ;;
     nt.pacwarn)  echo "no = pacman's plain warning: lines are not reported (only ==> WARNING/ERROR and error: count)" ;;
