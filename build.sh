@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # build.sh              assemble, check and test; optionally shellcheck in parallel; nothing is installed
 # build.sh package      assemble, check and test without shellcheck (for package builds)
+# build.sh install       build if needed; otherwise run only ShellCheck when available
 # build.sh lint         shellcheck of the assembled files (builds first if needed); exit 1 on findings
 #
 # Installing is done by install.sh (package from this tree + pacman -U); package builds do not require shellcheck.
@@ -33,12 +34,11 @@ open(path, "w", encoding="utf-8").write(t)
 PY
 }
 
-# what build/ was made from: git state + hash of every source, test, data and translation file, and this script
+# what build/ was made from: hash of every source, test, data and translation file, and this script.
+# Keep this independent of Git metadata so install.sh can verify the marker in its source archive.
 source_key() {
-  local g h
-  g=$(git describe --tags --always --dirty 2>/dev/null || echo nogit)
-  h=$(find src tests data po build.sh -type f -not -path '*/__pycache__/*' -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -c1-16)
-  printf '%s %s' "$g" "$h"
+  find src tests data po build.sh -type f -not -path '*/__pycache__/*' -print0 \
+    | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -c1-16
 }
 
 # Compile all gettext catalogs: po/<language>.po (domain aau: the tray) and po/notify/<language>.po
@@ -204,20 +204,29 @@ do_build() {
   [ "$tests_rc" = 0 ] || { echo "build: tests failed" >&2; exit 1; }
   [ "$lint_rc" = 0 ] || { echo "build: shellcheck reports problems" >&2; exit 1; }
 
-  printf '%s\n%s\n' "$key" "$VER" > build/.ok   # proof that THIS state of the sources passed
+  printf '%s\n%s\n%s\n' "$key" "$VER" "$lint_status" > build/.ok
   echo "built and tested: build/ (nothing installed), version: $VER"
 }
 
 # build only when the sources changed since the last successful build
+BUILD_REBUILT=0
 ensure_built() {
-  local key f ok=1
+  local key f po lang domain ok=1
   key=$(source_key)
   for f in aau aau-root aau-config aau-logs aau-tray aau-terminal; do [ -f "build/$f" ] || ok=0; done
   [ -d build/locale ] || ok=0
+  for po in po/*.po po/notify/*.po; do
+    [ -f "$po" ] || continue
+    domain=aau
+    case "$po" in po/notify/*) domain=aau-notify ;; esac
+    lang=${po##*/}; lang=${lang%.po}
+    [ -f "build/locale/$lang/LC_MESSAGES/$domain.mo" ] || ok=0
+  done
   if [ "$ok" = 1 ] && [ -f build/.ok ] && [ "$(sed -n 1p build/.ok)" = "$key" ]; then
     echo "build/ is current ($(sed -n 2p build/.ok)): checks and tests skipped"
   else
-    do_build
+    BUILD_REBUILT=1
+    do_build "${1:-optional}"
   fi
 }
 
@@ -256,10 +265,23 @@ do_lint() {
   echo "shellcheck: clean"
 }
 
+do_install() {
+  ensure_built optional
+  if [ "$BUILD_REBUILT" = 0 ] && [ "$(sed -n 3p build/.ok)" = clean ]; then
+    echo "ShellCheck already passed for this build"
+  elif [ "$BUILD_REBUILT" = 0 ] && command -v shellcheck >/dev/null 2>&1; then
+    run_shellcheck_parallel
+    { sed -n '1,2p' build/.ok; printf '%s\n' clean; } > build/.ok.tmp
+    mv -f build/.ok.tmp build/.ok
+    echo "shellcheck: clean"
+  fi
+}
+
 case "${1:-build}" in
   build)   do_build ;;
-  package) do_build package ;;
+  package) ensure_built package ;;
+  install) do_install ;;
   lint)  do_lint ;;
-  *) echo "usage: build.sh [build|package|lint]" >&2; exit 1 ;;
+  *) echo "usage: build.sh [build|package|install|lint]" >&2; exit 1 ;;
 esac
 exit 0

@@ -44,7 +44,7 @@ cd automatic-arch-updater
 ./install.sh
 ```
 
-The installer builds a package from the checked-out source and installs it with pacman. It may ask for your sudo password. It does not enable scheduled updates automatically; configure AAU first.
+The installer builds a package from the checked-out source and installs it with pacman. If `./build.sh` has already passed for the same source, the installer reuses that tested build; otherwise, it builds and tests it. It may ask for your sudo password. It does not enable scheduled updates automatically; configure AAU first.
 
 To also install and start the scheduled service immediately:
 

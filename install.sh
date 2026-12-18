@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # install.sh - build the aau package from the CURRENT working tree (uncommitted changes included) and install
 # it with pacman. This is the only way aau is installed: the programs live in /usr and belong to pacman.
-# install.sh asks the package build to run ./build.sh too, including optional ShellCheck.
-#   ./install.sh              build (with tests) + pacman -U
+# install.sh runs ./build.sh if this exact source tree has not already passed; then pacman -U.
+#   ./install.sh              build (with tests) if needed + pacman -U
 #   ./install.sh --units      the same, then "aau --install" (reloads the systemd units and the polkit rule)
 #   ./install.sh --uninstall  pacman -R aau: stops and removes the service and the programs;
 #                             the config (/etc/aau) and the state (/var/lib/aau, your logs) stay
@@ -67,8 +67,11 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/aau-local.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 
 # tarball of the working tree: tracked + new unignored files (deleted but still tracked ones are skipped)
-git ls-files -z --cached --others --exclude-standard \
-  | tar --null --no-recursion --ignore-failed-read \
+{
+  git ls-files -z --cached --others --exclude-standard
+  # Include build outputs and their success marker; build.sh verifies the marker against source content.
+  if [ -d build ]; then find build -type f -print0; fi
+} | tar --null --no-recursion --ignore-failed-read \
         --transform "s|^|$pkgname-$pkgver/|" -czf "$work/$pkgname-$pkgver.tar.gz" -T -
 
 # local pkgrel with a timestamp: every build is newer than the previous one, so pacman upgrades,
