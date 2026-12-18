@@ -54,8 +54,8 @@ soft_warn_regex() {
 
 # action<TAB>kind<TAB>regex, one rule per line
 build_rules() {
-  local i dom
-  for dom in Arch-Update pacman pacman-scripts paru; do load_loc "$dom"; done
+  local i dom key alt retry
+  for dom in Arch-Update pacman pacman-scripts paru libalpm; do load_loc "$dom"; done
   for ((i = 0; i < ${#K[@]}; i++)); do
     case "${T[i]}" in opt|text) continue ;; esac
     act_=${V[i]}
@@ -65,6 +65,14 @@ build_rules() {
     printf '%s\t%s\t%s\n' "$act_" "${T[i]}" "$(item_regex "$i")"
   done
   printf 'error\twarn\t%s\n' "$(warn_regex)"
+  retry=$(to_re "failed retrieving file '%s' from %s : %s")
+  for key in "${!LOC[@]}"; do
+    [[ $key == "libalpm|failed retrieving file "* ]] || continue
+    local -a translations
+    IFS=$SEP read -ra translations <<<"${LOC[$key]}"
+    for alt in "${translations[@]}"; do retry+="|$(to_re "$alt")"; done
+  done
+  printf 'retry\tdownload_error\t%s\n' "^[^:]+:\s*(?:$retry)$"
   if [ "${AAU_SOFTWARN:-1}" = 1 ]; then printf 'soft\tsoftwarn\t%s\n' "$(soft_warn_regex)"; fi
 }
 
@@ -1933,6 +1941,7 @@ core_main() {
       fi
       hm_before; hb=$?
       [ "$hb" -eq 0 ] || { [ "$hb" -eq 2 ] && return 0; return 1; }
+      [ -z "${AAU_RULES:-}" ] || printf '\004begin\004\n'
       if [ -n "$held" ]; then
         cinfo "Held back (the AUR check found a problem with them): $held"
         cinfo "-> partial upgrade: packages that depend on the held ones may break until those are updated"
@@ -1940,6 +1949,10 @@ core_main() {
         pm_run pacman -Syu --ignore "${held// /,}"; rc=$?
       else
         pm_run pacman -Syu; rc=$?
+      fi
+      if [ -n "${AAU_RULES:-}" ]; then
+        if [ "$rc" -eq 0 ]; then printf '\004ok\004\n'
+        else printf '\004failed\004\n'; fi
       fi
       hm_clean
       if [ "$rc" -ne 0 ]; then cinfo "-> pacman stopped (code $rc), nothing else was done"; return 1; fi
@@ -2022,6 +2035,9 @@ set next_kind yn
 set warn_re {(?:^|[\r\n])(?:\x1b\[[0-9;]*m)*==> (?:ERROR|WARNING):[^\r\n]*}
 # soft warnings (pacman's "warning:"): reported, but they never set auto_warned (see scan_warn)
 set soft_re "\u0001never\u0001"
+set download_error_re "\u0001never\u0001"
+set repo_upgrade 0
+set download_errors {}
 # the first HARD warning of the run (named in abort_auto)
 set auto_why ""
 set squeeze $env(AAU_SQUEEZE)
@@ -2046,6 +2062,7 @@ foreach row [split [read $fh] "\n"] {
     if {$row eq ""} continue
     lassign [split $row "\t"] action kind re
     if {$kind eq "warn"} { set warn_re $re; continue }
+    if {$kind eq "download_error"} { set download_error_re $re; continue }
     if {$kind eq "softwarn"} { set soft_re $re; continue }
     if {$kind eq "list"} {
         lappend list_rules [list $action $re]
@@ -2149,6 +2166,7 @@ proc status {k v} {
 # question, so nothing is half-done); if it is still alive after 10 s it gets SIGTERM.
 proc abort_auto {why} {
     global env proc_id
+    finish_repo_upgrade failed
     tlog "abort_auto: $why"
     status stop $why
     flush_buf
@@ -2166,7 +2184,11 @@ proc abort_auto {why} {
 
 # --auto: called before every automatic answer; refuses once a warning/error was seen
 proc auto_gate {line} {
-    if {!$::auto || !$::auto_warned} return
+    if {!$::auto} return
+    if {!$::auto_warned && [llength $::download_errors]} {
+        abort_auto "unresolved download error ([lindex $::download_errors 0]) - not answering: $line"
+    }
+    if {!$::auto_warned} return
     abort_auto "earlier warning/error ($::auto_why) - not answering: $line"
 }
 
@@ -2359,17 +2381,32 @@ proc hold {} { return [proxy hold] }
 
 # ---- summary of warnings/errors ----
 set warn_lines {}
+proc record_error {line} {
+    if {$::auto} {
+        set ::auto_warned 1
+        if {$::auto_why eq ""} { set ::auto_why $line }
+    }
+    if {[lsearch -exact $::warn_lines $line] < 0} { lappend ::warn_lines $line }
+}
+
+proc finish_repo_upgrade {result} {
+    if {$result ne "ok"} {
+        foreach line $::download_errors { record_error $line }
+    }
+    set ::download_errors {}
+    set ::repo_upgrade 0
+}
+
 proc scan_warn {s} {
     global warn_re soft_re warn_lines
     if {![catch {regexp -all -inline -- $warn_re $s} found]} {
         foreach m $found {
             set t [clean $m]
-            if {$t ne ""} {
-                if {$::auto} {
-                    set ::auto_warned 1
-                    if {$::auto_why eq ""} { set ::auto_why $t }
-                }
-                if {[lsearch -exact $warn_lines $t] < 0} { lappend warn_lines $t }
+            if {$t eq ""} continue
+            if {$::repo_upgrade && [regexp -- $::download_error_re $t]} {
+                lappend ::download_errors $t
+            } else {
+                record_error $t
             }
         }
     }
@@ -2416,6 +2453,14 @@ expect {
     -re {\x02} {
         show [string range $expect_out(buffer) 0 end-1]
         raw_block
+        exp_continue
+    }
+    # Core reports the result of pacman itself before restoring mirrors.
+    -re {\x04(begin|ok|failed)\x04\r?\n} {
+        set result $expect_out(1,string)
+        set prefix [string range $expect_out(buffer) 0 [expr {[string length $expect_out(buffer)] - [string length $expect_out(0,string)] - 1}]]
+        show $prefix
+        if {$result eq "begin"} { set repo_upgrade 1 } else { finish_repo_upgrade $result }
         exp_continue
     }
     # plain "Press "enter" to quit/continue" (capital P; list prompts use lowercase)
@@ -2486,6 +2531,7 @@ expect {
     }
     eof {
         show $expect_out(buffer)
+        finish_repo_upgrade failed
         tlog "eof"
         foreach l $warn_lines { status warn $l }
         print_summary

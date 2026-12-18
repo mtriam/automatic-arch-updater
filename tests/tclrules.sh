@@ -45,3 +45,40 @@ TCL
 else
   echo "skipping the Tcl regex tests (no expect)"
 fi
+
+if command -v expect >/dev/null 2>&1; then
+  printf '%s\n' "$EXPECT_SCRIPT" > "$TMPD/download-retry.exp"
+  build_rules > "$TMPD/download-retry.rules"
+  cat > "$TMPD/download-retry-core" <<'CORE'
+#!/usr/bin/env bash
+printf '\004begin\004\n'
+printf "error: failed retrieving file 'linux.pkg.tar.zst' from mirror.test : Recv failure: Connection timed out\n"
+case "$RETRY_RESULT" in
+  failed) printf '\004failed\004\n'; exit 1 ;;
+  other-error) printf 'error: unrelated transaction error\n' ;;
+esac
+printf '\004ok\004\n'
+printf ':: Would you like to remove these stale download directories now? [Y/n] '
+read -r answer
+[[ $answer == y ]]
+CORE
+  chmod +x "$TMPD/download-retry-core"
+  for retry_case in ok failed other-error; do
+    out=$(AAU_AUTO=1 AAU_SQUEEZE=0 AAU_SUMMARY=1 AAU_LOG="$TMPD/download-retry.log" \
+      AAU_STATUS="$TMPD/download-retry.status" AAU_RULES="$TMPD/download-retry.rules" \
+      AAU_BIN="$TMPD/download-retry-core" RETRY_RESULT="$retry_case" \
+      expect "$TMPD/download-retry.exp" 2>&1)
+    rc=$?
+    case "$retry_case" in
+      ok) eq "recovered download allows automatic answer" 0 "$rc" ;;
+      failed)
+        eq "failed download preserves pacman exit code" 1 "$rc"
+        [[ $out == *"1 warning(s)/error(s)"* ]] && ok || bad "failed download stays in summary" "one error" "$out"
+        ;;
+      other-error)
+        eq "recovered download does not clear unrelated error" 3 "$rc"
+        [[ $out == *"earlier warning/error (error: unrelated transaction error)"* ]] && ok || bad "stop names unrelated error" "unrelated transaction error" "$out"
+        ;;
+    esac
+  done
+fi
