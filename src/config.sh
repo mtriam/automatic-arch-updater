@@ -30,10 +30,11 @@ fit() {
 pill_v() {
   local c='' label=$1
   case "$1" in
-    yes|go|on) c=$GRN ;; no) c=$RED ;; ask|stop|warn|alert) c=$YEL ;; hold|yy|yh|smart|notify) c=$CYN ;; skip|all) c=$BLU ;;
+    yes|go|on|normal) c=$GRN ;; no|relaxed) c=$RED ;; ask|stop|warn|alert) c=$YEL ;; hold|yy|yh|smart|notify) c=$CYN ;; skip|all) c=$BLU ;;
   esac
-  if [ "${2:-0}" = 1 ]; then printf -v PV '%s‹ %-6s ›%s' "$DIM" "$label" "$R"; return 0; fi
-  printf -v PV '%s‹ %-6s ›%s' "$c$B" "$label" "$R"
+  if [ "${2:-0}" = 1 ]; then c=$DIM; else c=$c$B; fi
+  # a 7-letter value (relaxed) keeps the pill 10 columns wide
+  if [ "${#label}" -gt 6 ]; then printf -v PV '%s‹ %s›%s' "$c" "$label" "$R"; else printf -v PV '%s‹ %-6s ›%s' "$c" "$label" "$R"; fi
 }
 
 # ====================================================================== tabs
@@ -67,7 +68,7 @@ declare -A SECKEYS=(
   [service.update]="au.news au.newsfail pm.install au.services au.reboot"
   [service.questions]="pm.pgp pm.replace pm.remove pm.delete pm.provider"
   [service.cleanup]="au.orphans au.cache au.dl au.pacnew au.flatpak"
-  [service.autobuild]="ab.enable ab.allow ab.vcs ab.cooldown ab.deps"
+  [service.autobuild]="ab.enable ab.mode ab.allow ab.vcs ab.cooldown ab.deps"
   [notifications.notify]="nt.enable nt.level nt.success nt.updated nt.waiting nt.reboot nt.restart nt.aur nt.warn nt.pacwarn nt.warnmax nt.needs nt.failed nt.refused nt.stale nt.buttons nt.icons nt.repeat"
   [manual.update]="au.update au.news pm.install au.services au.reboot fp.update"
   [manual.questions]="pm.pgp pm.replace pm.remove pm.delete pm.provider"
@@ -302,7 +303,7 @@ risk_of() {
   fi
   if [ "$k" = au.keep ]; then if keep_missing "$v"; then RISK=1; fi; return 0; fi
   case "$k" in
-    ab.allow|ab.vcs|ab.cooldown|ab.deps)   # without auto-build these lists do nothing
+    ab.allow|ab.vcs|ab.cooldown|ab.deps|ab.mode)   # without auto-build these lists do nothing
       abi=${KIDX[ab.enable]-}
       [ -n "$abi" ] && ab=${V[abi]}
       [ "$ab" = yes ] || return 0 ;;
@@ -346,7 +347,7 @@ risk_of() {
         if [ "$svc" = 1 ]; then nv=${VS[n]:-${V[n]}}; else nv=${V[n]}; fi
       fi
       [ "$nv" != skip ] || RISK=2 ;;
-    ck.scan:no|pm.pgp:yes|pm.hold:yes|pm.conflict:yes)
+    ck.scan:no|pm.pgp:yes|pm.hold:yes|pm.conflict:yes|ab.mode:relaxed)
       RISK=3 ;;
     ab.deps:yes|au.news:skip|pm.replace:yes|pm.remove:yes|au.orphans:yes|pm.ignore:yes|ck.chaotic:no|pr.review:yy|x.*:yes|x.*:no|hm.none:go)
       RISK=2 ;;
@@ -478,6 +479,7 @@ risk_warning() {
     nt.level)    echo "alert hides routine update results and reminders; needs-you and failure alerts stay visible" ;;
     nt.enable|nt.needs|nt.failed|nt.refused) echo "no can hide an update that stopped, failed or was refused by the AUR safety checks" ;;
     nt.stale)    echo "0 disables the warning when no service run has succeeded for a long time" ;;
+    ab.mode)     echo "relaxed = no baseline comparison (maintainer, source host, .install, SKIP) and no check of the built package: a hijacked AUR package is installed as root without that review" ;;
     hm.partial)  echo "go/warn = update goes on although some mirror lists could not be made safe" ;;
     hm.none)     echo "go/warn = update goes on with no verified mirror for the affected repositories" ;;
     hm.api)      echo "go/warn = the update goes on without a mirror check because the status could not be downloaded" ;;
@@ -500,7 +502,7 @@ pane_risk() {
     RREASON="  ${DIM}Risk: none with this value${w:+  ·  watch out: $w}${R}"
   fi
   case "$k" in
-    ab.allow|ab.vcs|ab.cooldown)
+    ab.allow|ab.vcs|ab.cooldown|ab.mode)
       abi=${KIDX[ab.enable]-}
       [ -n "$abi" ] && ab=${V[abi]}
       [ "$ab" = yes ] || note="Note: no effect while \"Build AUR updates automatically\" is no" ;;
@@ -508,6 +510,7 @@ pane_risk() {
   if [ -z "$note" ]; then
     case "$k" in
       ab.deps)   note="Only repo packages (pacman -S --asdeps, your Install-updates rule applies); make dependencies stay installed and show up as orphans" ;;
+      ab.mode)   note="relaxed skips only the baseline gates and the check of the built package. It keeps aur-scanner (own setting: Security scan), the cooldown, version and integrity checks and the build isolation. Baselines are not updated in relaxed: back in normal, a package may be refused until you review it and remove its baseline" ;;
       ab.enable) note="Mitigation: refused on new maintainer, new source host, new or changed .install, cooldown, aur-scanner finding; no network while compiling. Only the host of a source is compared, not its path: a new repository on the same host passes (cooldown and aur-scanner are the other gates)" ;;
       ab.allow)  note="Mitigation: only updates of installed packages, never new ones; same gates as auto-build" ;;
       ab.vcs)    note="Mitigation: https git sources only, cooldown from the newest upstream commit; aur-scanner and the baseline cover only the PKGBUILD" ;;

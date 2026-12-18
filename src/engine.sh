@@ -98,6 +98,7 @@ apply_opts() {
       fp.update)   mode_val "$i"; if [ "$MV" = yes ]; then AAU_FLATPAK=1; else AAU_FLATPAK=0; fi; export AAU_FLATPAK ;;
       aur.enable)  mode_val "$i"; if [ "$MV" = yes ] && [ "$(aur_master)" = yes ]; then AAU_AUR_ON=1; else AAU_AUR_ON=0; fi; export AAU_AUR_ON ;;
       ab.enable)   if [ "${V[i]}" = yes ]; then AAU_AB=1; else AAU_AB=0; fi; export AAU_AB ;;
+      ab.mode)     AAU_AB_MODE=${V[i]}; export AAU_AB_MODE ;;
       ab.allow)    AAU_AB_ALLOW=${V[i]}; export AAU_AB_ALLOW ;;
       ab.vcs)      AAU_AB_VCS=${V[i]}; export AAU_AB_VCS ;;
       ab.cooldown) AAU_AB_DAYS=$((10#${V[i]})); export AAU_AB_DAYS ;;
@@ -909,6 +910,8 @@ ab_gate() { # base maintainer facts
 # installed == AUR: keep the baseline current (a changed maintainer or new facts are NOT accepted silently)
 ab_refresh() { # base maintainer
   local rec="" c f why
+  # relaxed: baselines are neither compared nor updated (back in normal they still describe the last reviewed state)
+  [ "${AAU_AB_MODE:-normal}" != relaxed ] || return 0
   rec=$(ab_rec_get "$1") || rec=""
   if [ -n "$rec" ]; then
     c=$(ab_run timeout 60 git ls-remote "$AUR_URL/$1.git" HEAD </dev/null 2>/dev/null | awk '$2 == "HEAD" { print $1; exit }')
@@ -1046,9 +1049,10 @@ ab_seen() { # key commit ctime
 
 # 0 = may be built now (sets AB_COMMIT, AB_FACTS); 1 = not now (sets AB_WHY)
 ab_prepare() { # base maintainer pkgname
-  local c c2 ct f why ff sc miss
+  local c c2 ct f why ff sc miss relaxed=0
   AB_WHY=""; AB_REFUSE=0
-  [ -f "$AB_STATE/$1" ] || { AB_WHY="no baseline: update $3 once by hand (aau, or: paru -S $3 if aau does not list it)"; return 1; }
+  [ "${AAU_AB_MODE:-normal}" != relaxed ] || relaxed=1
+  [ "$relaxed" = 1 ] || [ -f "$AB_STATE/$1" ] || { AB_WHY="no baseline: update $3 once by hand (aau, or: paru -S $3 if aau does not list it)"; return 1; }
   ff=$(cat -- "$AB_STATE/.fail-$1" 2>/dev/null); [[ $ff =~ ^[0-9]{1,12}$ ]] || ff=0
   [ $(( $(date +%s) - ff )) -ge 21600 ] || { AB_WHY="the last build failed less than 6 h ago"; return 1; }
   c=$(ab_sync "$1") && [[ $c =~ ^[0-9a-f]{40,64}$ ]] || { AB_WHY="could not fetch the repository"; return 1; }
@@ -1057,8 +1061,12 @@ ab_prepare() { # base maintainer pkgname
   ct=$(ab_seen "$1" "$c" "$ct")
   if [ $(( $(date +%s) - ct )) -lt $(( 10#${AAU_AB_DAYS:-3} * 86400 )) ]; then AB_WHY="cooling down"; return 1; fi
   if [ "$AB_ISVCS" = 1 ] && [ -n "$AB_UPHEAD" ]; then ab_vcs_age "$1" || return 1; fi
-  f=$(ab_facts "$1") || { AB_WHY="could not read the PKGBUILD"; return 1; }
-  why=$(ab_gate "$1" "$2" "$f") || { AB_WHY=$why; AB_REFUSE=1; return 1; }
+  if [ "$relaxed" = 1 ]; then
+    f=""   # relaxed: no baseline comparison (aur-scan, cooldown and the technical checks below still apply)
+  else
+    f=$(ab_facts "$1") || { AB_WHY="could not read the PKGBUILD"; return 1; }
+    why=$(ab_gate "$1" "$2" "$f") || { AB_WHY=$why; AB_REFUSE=1; return 1; }
+  fi
   # Missing repository dependencies and no permission to install them: not now, and no point in running the
   # (slow) aur-scan every round for a package that cannot be built anyway. This only LOOKS; with
   # "Install what a build needs" = yes the install happens later (ab_deps), after the scan has passed.
@@ -1127,7 +1135,7 @@ ab_build() { # base -> 0 = built
   AB_LOW=1
   ab_run bash -c 'cd "$1" && exec timeout 900 makepkg --nobuild -f --noconfirm --noprogressbar' _ "$d" \
     </dev/null >"$lg" 2>&1 || rc=1
-  if [ "$rc" = 0 ]; then
+  if [ "$rc" = 0 ] && [ "${AAU_AB_MODE:-normal}" != relaxed ]; then
     # the same facts again, now WITH network and after the download and prepare() phase: a PKGBUILD that shows
     # something else without network, or changes its own files while preparing, is refused
     f2=$(AB_FACTS_NET=1 ab_facts "$1") || f2="?"
@@ -1276,7 +1284,7 @@ ab_collect() { # base version
         ab_skip "$nm" "the build produced version $ver (expected at least $2, installed ${inst:-none})"; continue
       fi
     fi
-    ab_pkg_gate "$f" "$nm" || {
+    [ "${AAU_AB_MODE:-normal}" = relaxed ] || ab_pkg_gate "$f" "$nm" || {
       # AB_WHY holds file names and fields of the untrusted package: cleaned, and shown in a raw block (\002..\003)
       # so that the expect part applies no rule to it and it cannot inject lines into the status file
       ab_refuse "$nm" "$AB_WHY"; AB_REFUSED=1; continue
@@ -1422,6 +1430,11 @@ step_autobuild() {
   done < <(pacman -Qm 2>/dev/null)
   [ "${#cand[@]}" -gt 0 ] || { [ -z "$AB_NOTE" ] || st aur_note "AUR auto-build: ${AB_NOTE:0:300}"; return 0; }
   [ "${#cand[@]}" -le 100 ] || cand=("${cand[@]:0:100}")
+  if [ "${AAU_AB_MODE:-normal}" = relaxed ]; then
+    cinfo "-> AUR auto-build mode: relaxed (no baseline comparison, no check of the built package; aur-scan if enabled, cooldown, version and integrity checks stay)"
+  else
+    cinfo "-> AUR auto-build mode: normal"
+  fi
   local free mem
   free=$(df -Pm -- "$AB_DIR" 2>/dev/null | awk 'NR==2 {print $4}')
   mem=$(awk '/^MemAvailable:/ { print int($2 / 1024) }' /proc/meminfo 2>/dev/null)
@@ -1534,7 +1547,7 @@ step_autobuild() {
     if [ "$rc" -eq 0 ]; then
       ab_cache_keep "${AB_FILES[@]}"
       for b in "${okb[@]}"; do
-        ab_rec_put "$b" "${NB_COMMIT[$b]}" "${NB_MAINT[$b]}" <<<"${NB_FACTS[$b]}"; rm -f -- "$AB_STATE/.fail-$b"
+        [ "${AAU_AB_MODE:-normal}" = relaxed ] || ab_rec_put "$b" "${NB_COMMIT[$b]}" "${NB_MAINT[$b]}" <<<"${NB_FACTS[$b]}"; rm -f -- "$AB_STATE/.fail-$b"
         if [ -n "${NB_UP[$b]-}" ]; then st vcs_done "$b ${NB_UP[$b]}"; vcs_log_add "$b ${NB_UP[$b]}"; fi
       done
       st aur_updated "${#AB_NAMES[@]}"

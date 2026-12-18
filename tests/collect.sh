@@ -58,5 +58,9 @@ refused_with "package gate refuses" "new setuid/setgid file usr/bin/x"
 if grep -q 'new setuid/setgid file usr/bin/x' "$STATE_DIR/ab-refused.log" 2>/dev/null; then ok; else bad "ab_collect: refusal logged in ab-refused.log" "logged" "missing"; fi
 defaults; MOCK_CORRUPT=1; col "file changed while checked" 0 1; refused_with "file changed while checked" "changed while it was checked"
 
+defaults; MOCK_GATE_WHY="new setuid/setgid file usr/bin/x"; AAU_AB_MODE=relaxed; col "relaxed skips the package gate" 1 0; unset AAU_AB_MODE
+defaults; MOCK_FOREIGN=""; AAU_AB_MODE=relaxed; col "relaxed still refuses a non-foreign package" 0 1; unset AAU_AB_MODE
+defaults; MOCK_CORRUPT=1; AAU_AB_MODE=relaxed; col "relaxed still checks integrity" 0 1; unset AAU_AB_MODE
+
 unset -f pacman install vercmp
 restore_fn ab_pkg_gate; restore_fn ab_run

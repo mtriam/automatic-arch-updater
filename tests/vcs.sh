@@ -75,6 +75,23 @@ AAU_AB_DEPS=0; MOCK_MISS=""; MOCK_SCAN_CALLS=0
 ab_prepare pkg maint pkg >/dev/null 2>&1; rc=$?
 eq "ab_prepare no missing deps: goes on" 0 "$rc"
 eq "ab_prepare no missing deps: aur-scan runs" 1 "$MOCK_SCAN_CALLS"
+# relaxed: no baseline needed and none compared; aur-scan still runs
+AB_STATE="$TMPD/state-empty"; MOCK_GATE_CALLS=0
+ab_gate() { MOCK_GATE_CALLS=$((MOCK_GATE_CALLS + 1)); echo "maintainer changed"; return 1; }
+MOCK_SCAN_RC=0; MOCK_SCAN_OUT=""; MOCK_SCAN_CALLS=0; MOCK_MISS=""; AAU_AB_DEPS=0
+AAU_AB_MODE=normal
+ab_prepare pkg maint pkg >/dev/null 2>&1; rc=$?
+eq "ab_prepare normal without a baseline: not built" 1 "$rc"
+AAU_AB_MODE=relaxed
+ab_prepare pkg maint pkg >/dev/null 2>&1; rc=$?
+eq "ab_prepare relaxed without a baseline: goes on" 0 "$rc"
+eq "ab_prepare relaxed: the baseline comparison is not run" 0 "$MOCK_GATE_CALLS"
+eq "ab_prepare relaxed: aur-scan still runs" 1 "$MOCK_SCAN_CALLS"
+MOCK_SCAN_RC=1; MOCK_SCAN_OUT="HIGH finding"
+ab_prepare pkg maint pkg >/dev/null 2>&1; rc=$?
+eq "ab_prepare relaxed: an aur-scan finding still refuses" "1 1" "$rc $AB_REFUSE"
+unset AAU_AB_MODE
+AB_STATE="$TMPD/state"
 restore_fn ab_missing_deps
 unset MOCK_MISS MOCK_SCAN_CALLS AAU_AB_DEPS
 restore_fn ab_sync; restore_fn ab_run; restore_fn ab_facts; restore_fn ab_gate
