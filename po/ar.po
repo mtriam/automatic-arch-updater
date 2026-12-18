@@ -1,0 +1,170 @@
+msgid ""
+msgstr "Project-Id-Version: aau\nReport-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater\nPO-Revision-Date: 2026-12-18 12:00+0000\nLast-Translator: mtriam\nLanguage-Team: Arabic\nLanguage: ar\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 ? 4 : 5);\n"
+
+msgid "1 hour"
+msgstr "ساعة واحدة"
+
+msgid "8 hours"
+msgstr "8 ساعات"
+
+msgid "1 day"
+msgstr "يوم واحد"
+
+msgid "3 days"
+msgstr "3 أيام"
+
+msgid "7 days"
+msgstr "7 أيام"
+
+msgid "Logs"
+msgstr "السجلات"
+
+msgid "Notifications"
+msgstr "الإشعارات"
+
+msgid "Config"
+msgstr "الإعدادات"
+
+msgid "Update now"
+msgstr "حدّث الآن"
+
+msgid "No completed package-changing transaction found"
+msgstr "لم يُعثر على أي معاملة مكتملة تغيّر الحزم"
+
+msgid "Unavailable"
+msgstr "غير متاح"
+
+msgid "Installed: {names}"
+msgstr "المثبَّتة: {names}"
+
+msgid "Upgraded: {names}"
+msgstr "المحدَّثة: {names}"
+
+msgid "Downgraded: {names}"
+msgstr "المُرجَعة إلى إصدار أقدم: {names}"
+
+msgid "Reinstalled: {names}"
+msgstr "المُعاد تثبيتها: {names}"
+
+msgid "Removed: {names}"
+msgstr "المُزالة: {names}"
+
+msgid "No packages changed"
+msgstr "لم تتغير أي حزمة"
+
+msgid "another package manager is running"
+msgstr "مدير حزم آخر قيد التشغيل"
+
+msgid "low battery ({percent}%, limit {limit}%)"
+msgstr "البطارية منخفضة ({percent}%، الحد {limit}%)"
+
+msgid "Last: none"
+msgstr "الأخير: لا شيء"
+
+msgid "Last: unavailable"
+msgstr "الأخير: غير متاح"
+
+msgid "OK"
+msgstr "نجح"
+
+msgid "failed"
+msgstr "فشل"
+
+msgid "warnings"
+msgstr "تحذيرات"
+
+msgid "needs you"
+msgstr "يحتاج إلى تدخلك"
+
+msgid "postponed"
+msgstr "مؤجَّل"
+
+msgid "exit {code}"
+msgstr "رمز الخروج {code}"
+
+msgid "Last: {status} · {when}"
+msgstr "الأخير: {status} · {when}"
+
+msgid "Auto updates: not set up"
+msgstr "التحديثات التلقائية: غير مهيأة"
+
+msgid "Auto updates: unknown"
+msgstr "التحديثات التلقائية: غير معروف"
+
+msgid "Auto updates: off"
+msgstr "التحديثات التلقائية: متوقفة"
+
+msgid "Auto updates: on · agent stopped"
+msgstr "التحديثات التلقائية: مفعّلة · الوكيل متوقف"
+
+msgid "Auto updates: paused until {when}"
+msgstr "التحديثات التلقائية: متوقفة مؤقتًا حتى {when}"
+
+msgid "Auto updates: on"
+msgstr "التحديثات التلقائية: مفعّلة"
+
+msgid "Update running…"
+msgstr "التحديث قيد التشغيل…"
+
+msgid "Update: unknown"
+msgstr "التحديث: غير معروف"
+
+msgid "Next check: ~{when}"
+msgstr "الفحص التالي: ~{when}"
+
+msgid "Cannot start auto updates: {detail}"
+msgstr "تعذّر بدء التحديثات التلقائية: {detail}"
+
+msgid "Cannot stop auto updates: {detail}"
+msgstr "تعذّر إيقاف التحديثات التلقائية: {detail}"
+
+msgid "Start auto updates"
+msgstr "بدء التحديثات التلقائية"
+
+msgid "Resume auto updates"
+msgstr "استئناف التحديثات التلقائية"
+
+msgid "Pause for"
+msgstr "إيقاف مؤقت لمدة"
+
+msgid "Stop auto updates"
+msgstr "إيقاف التحديثات التلقائية"
+
+msgid "application"
+msgstr "التطبيق"
+
+msgid "Cannot find {name}"
+msgstr "تعذّر العثور على {name}"
+
+msgid "Cannot open {name}"
+msgstr "تعذّر فتح {name}"
+
+msgid "Cannot open {name}: {detail}"
+msgstr "تعذّر فتح {name}: {detail}"
+
+msgid "Cannot change the pause: {detail}"
+msgstr "تعذّر تغيير الإيقاف المؤقت: {detail}"
+
+msgid "Cannot open a terminal: {detail}"
+msgstr "تعذّر فتح الطرفية: {detail}"
+
+msgid "Cannot open a terminal (set AAU_TERMINAL)"
+msgstr "تعذّر فتح الطرفية (عيّن AAU_TERMINAL)"
+
+msgid "Install and start the background service?"
+msgstr "تثبيت خدمة الخلفية وبدء تشغيلها؟"
+
+msgid "The auto-update service is not installed yet: aau --install creates and starts it."
+msgstr "خدمة التحديث التلقائي غير مثبّتة بعد: الأمر aau --install ينشئها ويشغّلها."
+
+msgid "Unless your config says otherwise, it installs updates on its own (check: aau --config)."
+msgstr "ما لم تحدد إعداداتك خلاف ذلك، فإنها تثبّت التحديثات تلقائيًا (تحقّق: aau --config)."
+
+msgid "exit code {code}"
+msgstr "رمز الخروج {code}"
+
+msgid "AAU Tray"
+msgstr "AAU Tray"
+
+msgid "Last update"
+msgstr "آخر تحديث"
