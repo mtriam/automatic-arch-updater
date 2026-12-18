@@ -8,7 +8,7 @@ AAU is designed for Arch Linux with systemd. Updates can be started manually or 
 
 - **Repository updates:** runs pacman updates and lets you choose how AAU answers pacman prompts. The default service configuration installs repository updates automatically.
 - **AUR updates:** manual runs use `paru` and let you review build files. A built-in check can hold back packages with problems.
-- **Optional AUR auto-builds:** allowlisted packages can be built by the service only when you explicitly enable the feature. This is less safe than reviewing builds yourself; several checks and safeguards apply, but they do not replace your review.
+- **Optional AUR auto-builds:** allowlisted packages can be built by the service only when explicitly enabled. Supported checks include [aur-scanner](https://github.com/KiefStudioMA), verification that packages have passed [Atoll's security checks](https://atoll.seafoam-labs.org/), and AAU's own tests after building. These safeguards reduce risk but do not replace manual review.
 - **Flatpak updates:** updates installed Flatpak applications when Flatpak is available.
 - **Service and mirror handling:** optionally checks mirror health and can smart-restart services still using old files, using protected and allowed lists.
 - **Notifications and logs:** reports results and action-needed events. Browse run history, warnings, and detailed logs in the terminal or desktop apps.
