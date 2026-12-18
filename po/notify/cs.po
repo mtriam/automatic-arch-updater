@@ -1,0 +1,137 @@
+msgid ""
+msgstr "Project-Id-Version: aau\nReport-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater\nPO-Revision-Date: 2026-12-18 12:00+0000\nLast-Translator: mtriam\nLanguage-Team: Czech\nLanguage: cs\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=3; plural=(n==1) ? 0 : (n>=2 && n<=4) ? 1 : 2;\n"
+
+msgid "Updated %s AUR package(s): %s"
+msgstr "Aktualizované balíčky AUR (%s): %s"
+
+msgid "Updated %s Flatpak package(s): %s"
+msgstr "Aktualizované balíčky Flatpak (%s): %s"
+
+msgid "Updated %s repo package(s): %s"
+msgstr "Aktualizované balíčky z repozitářů (%s): %s"
+
+msgid "Updated %s AUR package(s)"
+msgstr "Aktualizované balíčky AUR: %s"
+
+msgid "Updated %s Flatpak package(s)"
+msgstr "Aktualizované balíčky Flatpak: %s"
+
+msgid "Updated %s repo package(s)"
+msgstr "Aktualizované balíčky z repozitářů: %s"
+
+msgid "Show logs"
+msgstr "Zobrazit protokoly"
+
+msgid "Run update"
+msgstr "Spustit aktualizaci"
+
+msgid "aau: test"
+msgstr "aau: test"
+
+msgid "A plain notification: no buttons available."
+msgstr "Jednoduché oznámení: nejsou k dispozici žádná tlačítka."
+
+msgid "Buttons: Show logs, Run update"
+msgstr "Tlačítka: Zobrazit protokoly, Spustit aktualizaci"
+
+msgid "%s AUR update(s) waiting (%s): run 'aau' to review and build them"
+msgstr "Čekající aktualizace AUR: %s (%s); spusťte 'aau' pro kontrolu a sestavení"
+
+msgid "%s AUR update(s) waiting: run 'aau' to review and build them"
+msgstr "Čekající aktualizace AUR: %s; spusťte 'aau' pro kontrolu a sestavení"
+
+msgid "Held back, not verified by the AUR check: %s"
+msgstr "Zadrženo, neověřeno kontrolou AUR: %s"
+
+msgid "Reboot needed: a newer kernel is installed"
+msgstr "Je nutný restart: je nainstalováno novější jádro"
+
+msgid "Reboot recommended: updated %s"
+msgstr "Doporučen restart: aktualizováno %s"
+
+msgid "Restarted service(s): %s"
+msgstr "Restartované služby: %s"
+
+msgid "Service(s) still running old code: %s"
+msgstr "Služby stále běžící na starém kódu: %s"
+
+msgid "%s orphan package(s) left: run 'aau' to remove them"
+msgstr "Zbylé osiřelé balíčky: %s; odstraňte je příkazem 'aau'"
+
+msgid "%s .pacnew/.pacsave file(s) to review: run 'aau'"
+msgstr "Soubory .pacnew/.pacsave ke kontrole: %s; spusťte 'aau'"
+
+msgid "%s AUR package(s) linked against changed libraries, rebuild: %s"
+msgstr "Balíčky AUR propojené se změněnými knihovnami: %s, přestavte je: %s"
+
+msgid "Service(s) failed during the update: %s"
+msgstr "Služby, které selhaly během aktualizace: %s"
+
+msgid "… and %s more warning(s): aau --warnings"
+msgstr "… a dalších varování: %s (aau --warnings)"
+
+msgid "aau: system updated"
+msgstr "aau: systém aktualizován"
+
+msgid "Stopped: %s - run 'aau'"
+msgstr "Zastaveno: %s - spusťte 'aau'"
+
+msgid "aau: needs you"
+msgstr "aau: vyžaduje vás"
+
+msgid "New Arch Linux news: read them with 'aau' (updates wait until then)"
+msgstr "Nové zprávy Arch Linuxu: přečtěte si je pomocí 'aau' (aktualizace do té doby čekají)"
+
+msgid "aau: failed (exit %s)"
+msgstr "aau: selhalo (kód %s)"
+
+msgid "Details: aau --log"
+msgstr "Podrobnosti: aau --log"
+
+msgid "Stopped: %s"
+msgstr "Zastaveno: %s"
+
+msgid "Update completed with warnings"
+msgstr "Aktualizace dokončena s varováními"
+
+msgid "aau: up to date"
+msgstr "aau: vše aktuální"
+
+msgid "No updates available"
+msgstr "Žádné aktualizace nejsou k dispozici"
+
+msgid "aau: notice"
+msgstr "aau: oznámení"
+
+msgid "aau: updated, with warnings"
+msgstr "aau: aktualizováno, s varováními"
+
+msgid "… and %s more: aau --refused"
+msgstr "… a dalších: %s (aau --refused)"
+
+msgid "NOT installed. Review the package, then update it with 'aau' or take it off the allowlist. Details: aau --refused"
+msgstr "NENAINSTALOVÁNO. Zkontrolujte balíček, poté jej aktualizujte pomocí 'aau' nebo jej odeberte ze seznamu povolených. Podrobnosti: aau --refused"
+
+msgid "aau: ⛔ AUR auto-build REFUSED (%s)"
+msgstr "aau: ⛔ automatické sestavení z AUR ZAMÍTNUTO (%s)"
+
+msgid "aau: failed"
+msgstr "aau: selhalo"
+
+msgid "aau-run.service left no result (polkit rule, or another aau run held the lock). Check: journalctl -u aau-run.service"
+msgstr "aau-run.service nezanechala žádný výsledek (pravidlo polkit, nebo zámek držel jiný běh aau). Zkontrolujte: journalctl -u aau-run.service"
+
+msgid "%s min"
+msgstr "%s min"
+
+msgid "%s h"
+msgstr "%s h"
+
+msgid "aau: no successful update for %s"
+msgstr "aau: žádná úspěšná aktualizace po dobu %s"
+
+msgid "First observed round without success: %s. See: aau --history, aau --warnings"
+msgstr "První zaznamenané kolo bez úspěchu: %s. Viz: aau --history, aau --warnings"
+
+msgid "Last successful round: %s. See: aau --history, aau --warnings"
+msgstr "Poslední úspěšné kolo: %s. Viz: aau --history, aau --warnings"

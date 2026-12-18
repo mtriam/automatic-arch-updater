@@ -1,0 +1,137 @@
+msgid ""
+msgstr "Project-Id-Version: aau\nReport-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater\nPO-Revision-Date: 2026-12-18 12:00+0000\nLast-Translator: mtriam\nLanguage-Team: Turkish\nLanguage: tr\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Updated %s AUR package(s): %s"
+msgstr "Güncellenen AUR paketleri (%s): %s"
+
+msgid "Updated %s Flatpak package(s): %s"
+msgstr "Güncellenen Flatpak paketleri (%s): %s"
+
+msgid "Updated %s repo package(s): %s"
+msgstr "Güncellenen depo paketleri (%s): %s"
+
+msgid "Updated %s AUR package(s)"
+msgstr "Güncellenen AUR paketleri: %s"
+
+msgid "Updated %s Flatpak package(s)"
+msgstr "Güncellenen Flatpak paketleri: %s"
+
+msgid "Updated %s repo package(s)"
+msgstr "Güncellenen depo paketleri: %s"
+
+msgid "Show logs"
+msgstr "Günlükleri göster"
+
+msgid "Run update"
+msgstr "Güncellemeyi çalıştır"
+
+msgid "aau: test"
+msgstr "aau: test"
+
+msgid "A plain notification: no buttons available."
+msgstr "Düz bir bildirim: kullanılabilir düğme yok."
+
+msgid "Buttons: Show logs, Run update"
+msgstr "Düğmeler: Günlükleri göster, Güncellemeyi çalıştır"
+
+msgid "%s AUR update(s) waiting (%s): run 'aau' to review and build them"
+msgstr "%s AUR güncellemesi bekliyor (%s): incelemek ve derlemek için 'aau' çalıştırın"
+
+msgid "%s AUR update(s) waiting: run 'aau' to review and build them"
+msgstr "%s AUR güncellemesi bekliyor: incelemek ve derlemek için 'aau' çalıştırın"
+
+msgid "Held back, not verified by the AUR check: %s"
+msgstr "Geri tutulanlar, AUR denetimiyle doğrulanmadı: %s"
+
+msgid "Reboot needed: a newer kernel is installed"
+msgstr "Yeniden başlatma gerekli: daha yeni bir çekirdek kurulu"
+
+msgid "Reboot recommended: updated %s"
+msgstr "Yeniden başlatma önerilir: %s güncellendi"
+
+msgid "Restarted service(s): %s"
+msgstr "Yeniden başlatılan hizmetler: %s"
+
+msgid "Service(s) still running old code: %s"
+msgstr "Hâlâ eski kodu çalıştıran hizmetler: %s"
+
+msgid "%s orphan package(s) left: run 'aau' to remove them"
+msgstr "%s yetim paket kaldı: kaldırmak için 'aau' çalıştırın"
+
+msgid "%s .pacnew/.pacsave file(s) to review: run 'aau'"
+msgstr "%s .pacnew/.pacsave dosyası incelenmeyi bekliyor: 'aau' çalıştırın"
+
+msgid "%s AUR package(s) linked against changed libraries, rebuild: %s"
+msgstr "%s AUR paketi değişen kitaplıklara bağlı, yeniden derleyin: %s"
+
+msgid "Service(s) failed during the update: %s"
+msgstr "Güncelleme sırasında başarısız olan hizmetler: %s"
+
+msgid "… and %s more warning(s): aau --warnings"
+msgstr "… ve %s uyarı daha: aau --warnings"
+
+msgid "aau: system updated"
+msgstr "aau: sistem güncellendi"
+
+msgid "Stopped: %s - run 'aau'"
+msgstr "Durduruldu: %s - 'aau' çalıştırın"
+
+msgid "aau: needs you"
+msgstr "aau: sizi bekliyor"
+
+msgid "New Arch Linux news: read them with 'aau' (updates wait until then)"
+msgstr "Yeni Arch Linux haberleri: 'aau' ile okuyun (güncellemeler o zamana kadar bekler)"
+
+msgid "aau: failed (exit %s)"
+msgstr "aau: başarısız (çıkış %s)"
+
+msgid "Details: aau --log"
+msgstr "Ayrıntılar: aau --log"
+
+msgid "Stopped: %s"
+msgstr "Durduruldu: %s"
+
+msgid "Update completed with warnings"
+msgstr "Güncelleme uyarılarla tamamlandı"
+
+msgid "aau: up to date"
+msgstr "aau: güncel"
+
+msgid "No updates available"
+msgstr "Kullanılabilir güncelleme yok"
+
+msgid "aau: notice"
+msgstr "aau: bilgi"
+
+msgid "aau: updated, with warnings"
+msgstr "aau: güncellendi, uyarılarla"
+
+msgid "… and %s more: aau --refused"
+msgstr "… ve %s tane daha: aau --refused"
+
+msgid "NOT installed. Review the package, then update it with 'aau' or take it off the allowlist. Details: aau --refused"
+msgstr "KURULMADI. Paketi inceleyin, ardından 'aau' ile güncelleyin veya izin listesinden çıkarın. Ayrıntılar: aau --refused"
+
+msgid "aau: ⛔ AUR auto-build REFUSED (%s)"
+msgstr "aau: ⛔ AUR otomatik derlemesi REDDEDİLDİ (%s)"
+
+msgid "aau: failed"
+msgstr "aau: başarısız"
+
+msgid "aau-run.service left no result (polkit rule, or another aau run held the lock). Check: journalctl -u aau-run.service"
+msgstr "aau-run.service sonuç bırakmadı (polkit kuralı veya kilidi tutan başka bir aau çalıştırması). Denetleyin: journalctl -u aau-run.service"
+
+msgid "%s min"
+msgstr "%s dk"
+
+msgid "%s h"
+msgstr "%s sa"
+
+msgid "aau: no successful update for %s"
+msgstr "aau: %s süredir başarılı güncelleme yok"
+
+msgid "First observed round without success: %s. See: aau --history, aau --warnings"
+msgstr "Başarısız olarak gözlemlenen ilk tur: %s. Bkz: aau --history, aau --warnings"
+
+msgid "Last successful round: %s. See: aau --history, aau --warnings"
+msgstr "Son başarılı tur: %s. Bkz: aau --history, aau --warnings"
