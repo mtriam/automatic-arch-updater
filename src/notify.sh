@@ -62,6 +62,72 @@ notify_load_config() {
     fi
   fi
   notify_apply_config
+  notify_detect_langs
+}
+
+# ---- translations of the notifications (gettext domain aau-notify, catalogs: po/notify/*.po)
+# The agent runs with LC_MESSAGES=C (paru and flatpak output is parsed), so the language is not taken from its own
+# environment: AAU_LANG, else the user's session (systemctl --user show-environment), else /etc/locale.conf.
+# Catalogs are read by python's gettext (no generated system locale needed; the same .mo mechanism as the tray).
+# A language without a catalog, or a missing python3, simply leaves the English text.
+read -r -d '' NT_I18N_PY <<'PYEOF'
+import gettext, sys
+d, langs, msgid = sys.argv[1], [x for x in sys.argv[2].split(":") if x], sys.argv[3]
+try:
+    t = gettext.translation("aau-notify", d, languages=langs, fallback=True)
+except (OSError, ValueError):
+    t = gettext.NullTranslations()
+sys.stdout.buffer.write(t.gettext(msgid).encode("utf-8"))
+PYEOF
+
+# T MSGID [ARGS...]: MSGID translated (it is a printf format), then filled with ARGS
+T() {
+  local fmt=$1 out
+  shift
+  if [ -n "${NT_LANGS:-}" ] && command -v python3 >/dev/null 2>&1; then
+    out=$(python3 -I -X utf8 -c "$NT_I18N_PY" "$LOCALE_DIR" "$NT_LANGS" "$fmt" 2>/dev/null) && [ -n "$out" ] && fmt=$out
+  fi
+  # shellcheck disable=SC2059
+  printf -- "$fmt" "$@"
+}
+
+notify_env_value() { # NAME text-with-NAME=value-lines: the value of the first match (quotes removed)
+  local line v
+  while IFS= read -r line; do
+    case "$line" in
+      "$1="*) v=${line#*=}; v=${v#[\"\']}; v=${v%[\"\']}; printf '%s' "$v"; return 0 ;;
+    esac
+  done <<<"$2"
+  return 0
+}
+
+# NT_LANGS = colon-separated candidates, like ui_languages() of aau-tray ("" = English)
+notify_detect_langs() {
+  local src loc="" lv="" k name c
+  local -a names=()
+  NT_LANGS=""
+  if [ -n "${AAU_LANG:-}" ]; then
+    loc=$AAU_LANG
+  else
+    src=$(systemctl --user show-environment 2>/dev/null; cat -- "${AAU_LOCALE_CONF:-/etc/locale.conf}" 2>/dev/null)
+    for k in LC_ALL LC_MESSAGES LANG; do
+      loc=$(notify_env_value "$k" "$src")
+      [ -z "$loc" ] || break
+    done
+    lv=$(notify_env_value LANGUAGE "$src")
+  fi
+  case "$loc" in ''|C|POSIX|C.*) return 0 ;; esac
+  IFS=: read -ra names <<<"$lv"
+  names+=("$loc")
+  for name in "${names[@]}"; do
+    name=${name%%.*}; name=${name%%@*}
+    for c in "$name" "${name%%_*}"; do
+      case "$c" in ''|C|POSIX) continue ;; esac
+      case ":$NT_LANGS:" in *":$c:"*) continue ;; esac
+      NT_LANGS+="${NT_LANGS:+:}$c"
+    done
+  done
+  return 0
 }
 
 notify_enabled() { [ "${NT_ENABLED:-yes}" = yes ]; }
@@ -161,12 +227,20 @@ notify_send() {
   return "$rc"
 }
 
-# "Updated N <what> package(s)" plus names when they fit in the notification.
+# "Updated N <what> package(s)" plus names when they fit in the notification. $3 = repo | AUR | Flatpak.
 aau_line() {
   if [ -n "$2" ] && [ "${#2}" -le "${AAU_NOTIFY_LIST_MAX:-160}" ]; then
-    printf 'Updated %s %s package(s): %s' "$1" "$3" "$2"
+    case "$3" in
+      AUR)     T "Updated %s AUR package(s): %s" "$1" "$2" ;;
+      Flatpak) T "Updated %s Flatpak package(s): %s" "$1" "$2" ;;
+      *)       T "Updated %s repo package(s): %s" "$1" "$2" ;;
+    esac
   else
-    printf 'Updated %s %s package(s)' "$1" "$3"
+    case "$3" in
+      AUR)     T "Updated %s AUR package(s)" "$1" ;;
+      Flatpak) T "Updated %s Flatpak package(s)" "$1" ;;
+      *)       T "Updated %s repo package(s)" "$1" ;;
+    esac
   fi
 }
 
@@ -228,19 +302,19 @@ notify_test() {
   notify_load_config || return 1
   printf 'Service notifications: %s; level %s; routine successes %s; buttons %s; icons %s; repeat %ss; stale alert %s\n' \
     "$NT_ENABLED" "$NT_LEVEL" "$NT_SUCCESS" "$NT_BUTTONS" "$NT_ICONS" "$NT_REPEAT_SECONDS" "$NT_STALE"
-  local -a nargs=(-u normal -a aau) aa=(-A "logs=Show logs" -A "update=Run update")
+  local -a nargs=(-u normal -a aau) aa=(-A "logs=$(T "Show logs")" -A "update=$(T "Run update")")
   notify_icon_args dialog-information; nargs+=("${NOTIFY_ICON_ARGS[@]}")
   if ! notify_has_actions; then
     echo "aau: no buttons here (daemon without actions, no gdbus, old libnotify, or notification buttons disabled): notifications stay plain"
-    notify_send "${nargs[@]}" -- "aau: test" "A plain notification: no buttons available."
+    notify_send "${nargs[@]}" -- "$(T "aau: test")" "$(T "A plain notification: no buttons available.")"
     return 0
   fi
   echo "aau: test notification sent: press a button (waits up to 5 min)"
-  AAU_NOTIFY_WAIT=300 notify_wait_action "${nargs[@]}" "${aa[@]}" -- "aau: test" "Buttons: Show logs, Run update"
+  AAU_NOTIFY_WAIT=300 notify_wait_action "${nargs[@]}" "${aa[@]}" -- "$(T "aau: test")" "$(T "Buttons: Show logs, Run update")"
 }
 
 auto_notify() {
-  local rc=$1 urgency=normal title body="" v w stop updated=0 now key f ico sent=0 has_warn=0 NL_OTHER=0 NL_CANDIDATE=0
+  local rc=$1 urgency=normal title body="" v w stop updated=0 now key f ico sent=0 has_warn=0 NL_OTHER=0 NL_CANDIDATE=0 uptodate=0
   local -a NL=()
   refusal_notify
   v=$(st_get repo_updated);    [ -n "$v" ] && { notify_add updated "$(aau_line "$v" "$(st_get repo_names)" repo)"; notify_class_visible updated && updated=1; }
@@ -250,21 +324,21 @@ auto_notify() {
   if [ -n "$v" ]; then
     w=$(st_get aur_pending_names)
     if [ -n "$w" ] && [ "${#w}" -le "${AAU_NOTIFY_LIST_MAX:-160}" ]; then
-      notify_add waiting "$v AUR update(s) waiting ($w): run 'aau' to review and build them"
+      notify_add waiting "$(T "%s AUR update(s) waiting (%s): run 'aau' to review and build them" "$v" "$w")"
     else
-      notify_add waiting "$v AUR update(s) waiting: run 'aau' to review and build them"
+      notify_add waiting "$(T "%s AUR update(s) waiting: run 'aau' to review and build them" "$v")"
     fi
   fi
   v=$(st_get aur_note);        [ -n "$v" ] && notify_add aur "$v"
-  v=$(st_get held);            [ -n "$v" ] && { notify_add warn "Held back, not verified by the AUR check: $v"; notify_class_visible warn && has_warn=1; }
-  [ "$(st_get reboot)" = 1 ] && notify_add reboot "Reboot needed: a newer kernel is installed"
-  v=$(st_get reboot_hint); [ -n "$v" ] && [ "$(st_get reboot)" != 1 ] && notify_add reboot "Reboot recommended: updated $v"
-  v=$(st_get restarted);       [ -n "$v" ] && notify_add restart "Restarted service(s): $v"
-  v=$(st_get stale);           [ -n "$v" ] && notify_add restart "Service(s) still running old code: $v"
-  v=$(st_get orphans);         [ -n "$v" ] && notify_add waiting "$v orphan package(s) left: run 'aau' to remove them"
-  v=$(st_get pacnew);          [ -n "$v" ] && notify_add waiting "$v .pacnew/.pacsave file(s) to review: run 'aau'"
-  v=$(st_get rebuild); [ -n "$v" ] && notify_add waiting "$v AUR package(s) linked against changed libraries, rebuild: $(st_get rebuild_names | cut -c1-120)"
-  v=$(st_get failed_units); [ -n "$v" ] && { notify_add warn "Service(s) failed during the update: ${v:0:150}"; notify_class_visible warn && has_warn=1; }
+  v=$(st_get held);            [ -n "$v" ] && { notify_add warn "$(T "Held back, not verified by the AUR check: %s" "$v")"; notify_class_visible warn && has_warn=1; }
+  [ "$(st_get reboot)" = 1 ] && notify_add reboot "$(T "Reboot needed: a newer kernel is installed")"
+  v=$(st_get reboot_hint); [ -n "$v" ] && [ "$(st_get reboot)" != 1 ] && notify_add reboot "$(T "Reboot recommended: updated %s" "$v")"
+  v=$(st_get restarted);       [ -n "$v" ] && notify_add restart "$(T "Restarted service(s): %s" "$v")"
+  v=$(st_get stale);           [ -n "$v" ] && notify_add restart "$(T "Service(s) still running old code: %s" "$v")"
+  v=$(st_get orphans);         [ -n "$v" ] && notify_add waiting "$(T "%s orphan package(s) left: run 'aau' to remove them" "$v")"
+  v=$(st_get pacnew);          [ -n "$v" ] && notify_add waiting "$(T "%s .pacnew/.pacsave file(s) to review: run 'aau'" "$v")"
+  v=$(st_get rebuild); [ -n "$v" ] && notify_add waiting "$(T "%s AUR package(s) linked against changed libraries, rebuild: %s" "$v" "$(st_get rebuild_names | cut -c1-120)")"
+  v=$(st_get failed_units); [ -n "$v" ] && { notify_add warn "$(T "Service(s) failed during the update: %s" "${v:0:150}")"; notify_class_visible warn && has_warn=1; }
   local nw=0 maxw=${NT_WARNMAX:-4}
   while IFS= read -r w; do
     [ -n "$w" ] || continue
@@ -273,14 +347,14 @@ auto_notify() {
     notify_class_visible warn && has_warn=1
     [ "$nw" -le "$maxw" ] && notify_add warn "⚠ ${w:0:200}"
   done < <(st_all warn | awk '!seen[$0]++')
-  [ "$nw" -gt "$maxw" ] && notify_add warn "… and $((nw - maxw)) more warning(s): aau --warnings"
+  [ "$nw" -gt "$maxw" ] && notify_add warn "$(T "… and %s more warning(s): aau --warnings" "$((nw - maxw))")"
 
   # "After a trouble-free update" = no: drop the report of an update that ran and has nothing else to say. Decided on
   # what is actually shown (NL_OTHER), so a message class you switched off cannot make a clean update look special.
   if [ "$rc" = 0 ] && [ "${NT_SUCCESS:-yes}" = no ] && [ "$NL_OTHER" = 0 ] && notify_update_ran; then
     if [ "${#NL[@]}" -gt 0 ]; then
       body=$(printf '%s\n' "${NL[@]}")
-      notify_log normal "aau: system updated" "$body" filtered
+      notify_log normal "$(T "aau: system updated")" "$body" filtered
     fi
     return 0
   fi
@@ -289,48 +363,48 @@ auto_notify() {
   case "$rc" in
     3)
       if ! notify_class_visible needs; then
-        body="Stopped: ${stop:0:200} - run 'aau'"
+        body="$(T "Stopped: %s - run 'aau'" "${stop:0:200}")"
         for w in "${NL[@]}"; do body+=$'\n'"$w"; done
-        notify_log critical "aau: needs you" "$body" filtered
+        notify_log critical "$(T "aau: needs you")" "$body" filtered
         return 0
       fi
-      urgency=critical; title="aau: needs you"
+      urgency=critical; title=$(T "aau: needs you")
       case "$stop" in
-        *"Select the news"*) NL=("New Arch Linux news: read them with 'aau' (updates wait until then)" "${NL[@]}") ;;
-        *) NL=("Stopped: ${stop:0:200} - run 'aau'" "${NL[@]}") ;;
+        *"Select the news"*) NL=("$(T "New Arch Linux news: read them with 'aau' (updates wait until then)")" "${NL[@]}") ;;
+        *) NL=("$(T "Stopped: %s - run 'aau'" "${stop:0:200}")" "${NL[@]}") ;;
       esac ;;
     1|*)
       if [ "$rc" != 0 ] && [ "$rc" != 2 ]; then
         if ! notify_class_visible failed; then
-          body="Details: aau --log"
-          [ -z "$stop" ] || body="Stopped: ${stop:0:200}"$'\n'"$body"
+          body=$(T "Details: aau --log")
+          [ -z "$stop" ] || body="$(T "Stopped: %s" "${stop:0:200}")"$'\n'"$body"
           for w in "${NL[@]}"; do body+=$'\n'"$w"; done
-          notify_log critical "aau: failed (exit $rc)" "$body" filtered
+          notify_log critical "$(T "aau: failed (exit %s)" "$rc")" "$body" filtered
           return 0
         fi
-        urgency=critical; title="aau: failed (exit $rc)"
-        [ -n "$stop" ] && NL=("Stopped: ${stop:0:200}" "${NL[@]}")
+        urgency=critical; title=$(T "aau: failed (exit %s)" "$rc")
+        [ -n "$stop" ] && NL=("$(T "Stopped: %s" "${stop:0:200}")" "${NL[@]}")
       fi ;;
   esac
   if [ "$rc" = 2 ]; then
-    notify_add warn "Update completed with warnings"
+    notify_add warn "$(T "Update completed with warnings")"
     notify_class_visible warn && has_warn=1
   fi
-  [ "$rc" = 0 ] || [ "$rc" = 2 ] || NL+=("Details: aau --log")
+  [ "$rc" = 0 ] || [ "$rc" = 2 ] || NL+=("$(T "Details: aau --log")")
   if [ "${#NL[@]}" -eq 0 ]; then
     [ "$NL_CANDIDATE" = 0 ] || return 0
     if [ "$NT_LEVEL" != all ] || ! notify_enabled; then
-      [ "$rc" = 0 ] && notify_log normal "aau: up to date" "No updates available" filtered
+      [ "$rc" = 0 ] && notify_log normal "$(T "aau: up to date")" "$(T "No updates available")" filtered
       return 0
     fi
-    title="aau: up to date"; NL=("No updates available")
+    uptodate=1; title=$(T "aau: up to date"); NL=("$(T "No updates available")")
   elif [ "$rc" = 0 ]; then
-    title="aau: system updated"; [ "$updated" = 1 ] || title="aau: notice"
-    [ "$has_warn" = 0 ] || title="aau: updated, with warnings"
+    title=$(T "aau: system updated"); [ "$updated" = 1 ] || title=$(T "aau: notice")
+    [ "$has_warn" = 0 ] || title=$(T "aau: updated, with warnings")
   elif [ "$rc" = 2 ]; then
-    title="aau: updated, with warnings"
+    title=$(T "aau: updated, with warnings")
     if [ "$has_warn" = 0 ]; then
-      title="aau: system updated"; [ "$updated" = 1 ] || title="aau: notice"
+      title=$(T "aau: system updated"); [ "$updated" = 1 ] || title=$(T "aau: notice")
     fi
     urgency=normal
   fi
@@ -349,7 +423,7 @@ auto_notify() {
   case "$rc" in
     0) ico=software-update-available; [ "$updated" = 1 ] || ico=dialog-information
        [ "$(st_get reboot)" = 1 ] && ico=system-reboot
-       [ "$title" = "aau: up to date" ] && ico=emblem-default ;;
+       [ "$uptodate" = 1 ] && ico=emblem-default ;;
     2) ico=dialog-warning ;;
     3) ico=dialog-question ;;
     *) ico=dialog-error ;;
@@ -363,8 +437,8 @@ auto_notify() {
   for k in aur_pending orphans pacnew rebuild; do
     [ -n "$(st_get "$k")" ] && notify_class_visible waiting && need=1
   done
-  [ "$title" = "aau: up to date" ] || acts+=("logs=Show logs")
-  [ "$need" = 0 ] || acts+=("update=Run update")
+  [ "$uptodate" = 1 ] || acts+=("logs=$(T "Show logs")")
+  [ "$need" = 0 ] || acts+=("update=$(T "Run update")")
   if [ "${#acts[@]}" -gt 0 ] && notify_has_actions; then
     for a in "${acts[@]}"; do aa+=(-A "$a"); done
     notify_wait_action "${nargs[@]}" "${aa[@]}" -- "$etitle" "$ebody" &
@@ -379,7 +453,7 @@ auto_notify() {
 }
 
 refusal_notify() {
-  local f="$STATE_DIR/notify.refused" now key old_key="" old_time="" body="" n=0 l
+  local f="$STATE_DIR/notify.refused" now key old_key="" old_time="" body="" n=0 l title
   local -a RL=()
   mapfile -t RL < <(st_all ab_refused | awk '!seen[$0]++')
   [ "${#RL[@]}" -gt 0 ] || return 0
@@ -387,50 +461,52 @@ refusal_notify() {
     n=$((n + 1))
     [ "$n" -le "${NT_WARNMAX:-4}" ] && body+="${body:+$'\n'}⛔ ${l:0:300}"
   done
-  [ "$n" -gt "${NT_WARNMAX:-4}" ] && body+="${body:+$'\n'}… and $((n - NT_WARNMAX)) more: aau --refused"
-  body+="${body:+$'\n'}NOT installed. Review the package, then update it with 'aau' or take it off the allowlist. Details: aau --refused"
+  [ "$n" -gt "${NT_WARNMAX:-4}" ] && body+="${body:+$'\n'}$(T "… and %s more: aau --refused" "$((n - NT_WARNMAX))")"
+  body+="${body:+$'\n'}$(T "NOT installed. Review the package, then update it with 'aau' or take it off the allowlist. Details: aau --refused")"
+  title=$(T "aau: ⛔ AUR auto-build REFUSED (%s)" "$n")
   if ! notify_class_visible refused; then
-    notify_log critical "aau: ⛔ AUR auto-build REFUSED ($n)" "$body" filtered
+    notify_log critical "$title" "$body" filtered
     return 0
   fi
   printf '%s [critical] aau: AUR auto-build REFUSED (%s)\n%s\n' "$(date '+%F %T')" "$n" "$body"
   now=$(date +%s)
   key=$(printf '%s' "${RL[*]}" | sha1sum | cut -d' ' -f1)
-  notify_repeat_due "$f" "$key" "$now" || { notify_log critical "aau: ⛔ AUR auto-build REFUSED ($n)" "$body" throttled; return 0; }
+  notify_repeat_due "$f" "$key" "$now" || { notify_log critical "$title" "$body" throttled; return 0; }
   notify_icon_args dialog-warning
   if notify_send -u critical -t 0 -a aau "${NOTIFY_ICON_ARGS[@]}" -- \
-    "$(esc_markup "aau: ⛔ AUR auto-build REFUSED ($n)")" "$(esc_markup "$body")"; then
-    notify_log critical "aau: ⛔ AUR auto-build REFUSED ($n)" "$body" sent
+    "$(esc_markup "$title")" "$(esc_markup "$body")"; then
+    notify_log critical "$title" "$body" sent
     notify_record_repeat "$f" "$key" "$now"
   else
-    notify_log critical "aau: ⛔ AUR auto-build REFUSED ($n)" "$body" undelivered
+    notify_log critical "$title" "$body" undelivered
     printf '%s aau: refusal notification not delivered (no notify-send, or no session bus yet?)\n' "$(date '+%F %T')"
   fi
   return 0
 }
 
 service_failure_notify() {
-  local f="$STATE_DIR/notify.agent-failure" now
+  local f="$STATE_DIR/notify.agent-failure" now title body
+  title=$(T "aau: failed")
+  body=$(T "aau-run.service left no result (polkit rule, or another aau run held the lock). Check: journalctl -u aau-run.service")
   if ! notify_class_visible failed; then
-    notify_log critical "aau: failed" "aau-run.service left no result (polkit rule, or another aau run held the lock). Check: journalctl -u aau-run.service" filtered
+    notify_log critical "$title" "$body" filtered
     return 0
   fi
   now=$(date +%s)
   notify_repeat_due "$f" aau-run-no-result "$now" || return 0
   notify_icon_args dialog-error
-  if notify_send -u critical -a aau "${NOTIFY_ICON_ARGS[@]}" -- "aau: failed" \
-    "aau-run.service left no result (polkit rule, or another aau run held the lock). Check: journalctl -u aau-run.service"; then
-    notify_log critical "aau: failed" "aau-run.service left no result (polkit rule, or another aau run held the lock). Check: journalctl -u aau-run.service" sent
+  if notify_send -u critical -a aau "${NOTIFY_ICON_ARGS[@]}" -- "$title" "$body"; then
+    notify_log critical "$title" "$body" sent
     notify_record_repeat "$f" aau-run-no-result "$now"
   else
-    notify_log critical "aau: failed" "aau-run.service left no result (polkit rule, or another aau run held the lock). Check: journalctl -u aau-run.service" undelivered
+    notify_log critical "$title" "$body" undelivered
   fi
   return 0
 }
 
 stale_watch() {
   local ok="$STATE_DIR/last-ok" nf="$STATE_DIR/stale.notified" last="" notified="" now lim=${NT_STALE_SECONDS:-259200} age
-  local baseline="$STATE_DIR/stale.since" reference="Last successful round" detail
+  local baseline="$STATE_DIR/stale.since" first=0 detail tage title
   now=$(date +%s)
   case "$1" in
     0|2) printf '%s\n' "$now" > "$ok"; rm -f "$nf" "$baseline"; return 0 ;;
@@ -441,20 +517,28 @@ stale_watch() {
   else
     [ -f "$baseline" ] || { printf '%s\n' "$now" > "$baseline"; return 0; }
     read -r last < "$baseline"
-    reference="First observed round without success"
+    first=1
   fi
   [[ $last =~ ^[0-9]+$ ]] || return 0
-  detail="$reference: $(date -d "@$last" '+%F %T'). See: aau --history, aau --warnings"
   local since=$last pe
   pe=$(pause_end)   # time spent paused does not count as "no successful update"
   if [ -n "$pe" ] && [ "$pe" -le "$now" ] && [ "$pe" -gt "$since" ]; then since=$pe; fi
   [ $((now - since)) -ge "$lim" ] || return 0
   age=$((now - last))
-  if [ "$age" -lt 7200 ]; then age="$((age / 60)) min"; else age="$((age / 3600)) h"; fi
+  if [ "$age" -lt 7200 ]; then
+    tage=$(T "%s min" "$((age / 60))"); age="$((age / 60)) min"
+  else
+    tage=$(T "%s h" "$((age / 3600))"); age="$((age / 3600)) h"
+  fi
+  title=$(T "aau: no successful update for %s" "$tage")
+  if [ "$first" = 1 ]; then
+    detail=$(T "First observed round without success: %s. See: aau --history, aau --warnings" "$(date -d "@$last" '+%F %T')")
+  else
+    detail=$(T "Last successful round: %s. See: aau --history, aau --warnings" "$(date -d "@$last" '+%F %T')")
+  fi
   if ! notify_class_visible stale; then
     printf '%s aau --agent: no successful update round for %s\n' "$(date '+%F %T')" "$age"
-    notify_log critical "aau: no successful update for ${age}" \
-      "$detail" filtered
+    notify_log critical "$title" "$detail" filtered
     return 0
   fi
   [ -r "$nf" ] && read -r notified < "$nf"
@@ -462,12 +546,12 @@ stale_watch() {
   [ $((now - notified)) -ge "${NT_REPEAT_SECONDS:-86400}" ] || return 0
   printf '%s aau --agent: no successful update round for %s\n' "$(date '+%F %T')" "$age"
   notify_icon_args dialog-warning
-  if notify_send -u critical -a aau "${NOTIFY_ICON_ARGS[@]}" -- "aau: no successful update for ${age}" \
+  if notify_send -u critical -a aau "${NOTIFY_ICON_ARGS[@]}" -- "$title" \
     "$detail"; then
-    notify_log critical "aau: no successful update for ${age}" "$detail" sent
+    notify_log critical "$title" "$detail" sent
     printf '%s\n' "$now" > "$nf"
   else
-    notify_log critical "aau: no successful update for ${age}" "$detail" undelivered
+    notify_log critical "$title" "$detail" undelivered
   fi
   return 0
 }

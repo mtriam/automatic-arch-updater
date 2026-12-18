@@ -2,6 +2,7 @@
 """Checks the tray gettext catalogs and their runtime lookup."""
 
 import ast
+import gettext
 import os
 import re
 import runpy
@@ -50,6 +51,48 @@ def source_messages():
 
 def placeholders(text):
     return set(PLACEHOLDER.findall(text))
+
+
+NOTIFY_DIR = PO_DIR / "notify"
+NOTIFY_SOURCE = ROOT / "src" / "notify.sh"
+NOTIFY_CALL = re.compile(r'\bT "((?:[^"\\]|\\.)*)"')
+FORMAT = re.compile(r"%[sd]")
+
+
+def check_notify_catalogs():
+    """Notification texts of the service: T "msgid" calls in src/notify.sh <-> po/notify/*.po (domain aau-notify)."""
+    template = catalog_entries(NOTIFY_DIR / "aau-notify.pot")
+    expected = set(NOTIFY_CALL.findall(NOTIFY_SOURCE.read_text(encoding="utf-8")))
+    assert set(template) - {""} == expected, "notify POT does not match the T calls in src/notify.sh"
+    languages = []
+    for path in sorted(NOTIFY_DIR.glob("*.po")):
+        entries = catalog_entries(path)
+        assert set(entries) == set(template), f"notify/{path.name}: entries differ from the POT"
+        assert entries[""], f"notify/{path.name}: missing gettext header"
+        for msgid, translation in entries.items():
+            if not msgid:
+                continue
+            assert translation, f"notify/{path.name}: untranslated string: {msgid}"
+            # T() hands the translation to printf: same conversions in the same order, nothing else special
+            assert FORMAT.findall(msgid) == FORMAT.findall(translation), (
+                f"notify/{path.name}: placeholder mismatch for {msgid}"
+            )
+            assert "\\" not in translation and "%%" not in translation, (
+                f"notify/{path.name}: backslash or %% in {msgid}"
+            )
+        languages.append(path.stem)
+    assert {"pl", "de", "fr", "es"} <= set(languages), "missing notification catalogs"
+    with tempfile.TemporaryDirectory(prefix="aau-notify-i18n-") as temp:
+        for lang in languages:
+            output = Path(temp) / lang / "LC_MESSAGES" / "aau-notify.mo"
+            output.parent.mkdir(parents=True)
+            subprocess.run(
+                ["msgfmt", "-c", "-o", str(output), str(NOTIFY_DIR / f"{lang}.po")],
+                check=True,
+            )
+        german = gettext.translation("aau-notify", temp, languages=["de"])
+        assert german.gettext("aau: notice") == "aau: Hinweis"
+    print(f"i18n: {len(expected)} notification strings, {len(languages)} catalogs")
 
 
 def main():
@@ -129,6 +172,7 @@ def main():
     ]
     assert choose({"AAU_LANG": "fr_CA.UTF-8", "LANG": "de"}) == ["fr_CA", "fr"]
     assert choose({"AAU_LANG": "C"}) == []
+    check_notify_catalogs()
     print(f"i18n: {len(expected)} strings, {len(catalogs)} catalogs")
 
 

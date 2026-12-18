@@ -41,12 +41,15 @@ source_key() {
   printf '%s %s' "$g" "$h"
 }
 
-# Compile all gettext catalogs; adding a language only requires adding po/<language>.po.
+# Compile all gettext catalogs: po/<language>.po (domain aau: the tray) and po/notify/<language>.po
+# (domain aau-notify: notifications of the service). Adding a language only requires adding the file.
 build_locale() {
-  local po lang
+  local po lang domain
   mkdir -p build/locale
-  for po in po/*.po; do
+  for po in po/*.po po/notify/*.po; do
     [ -f "$po" ] || continue
+    domain=aau
+    case "$po" in po/notify/*) domain=aau-notify ;; esac
     lang=${po##*/}; lang=${lang%.po}
     [[ $lang =~ ^[a-z]{2,3}(_[A-Z]{2})?(@[a-z]+)?$ ]] || {
       echo "build: invalid language code in $po" >&2; return 1;
@@ -55,7 +58,7 @@ build_locale() {
       echo "build: msgfmt is missing (install gettext to build translations)" >&2; return 1;
     }
     mkdir -p "build/locale/$lang/LC_MESSAGES"
-    msgfmt -c -o "build/locale/$lang/LC_MESSAGES/aau.mo" "$po" || {
+    msgfmt -c -o "build/locale/$lang/LC_MESSAGES/$domain.mo" "$po" || {
       echo "build: invalid gettext catalog: $po" >&2; return 1;
     }
   done

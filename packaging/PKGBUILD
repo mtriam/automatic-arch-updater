@@ -57,9 +57,9 @@ package() {
     -t "$pkgdir/usr/share/icons/hicolor/scalable/apps"
   install -Dm644 LICENSE -t "$pkgdir/usr/share/licenses/$pkgname"
   local mo lang
-  for mo in build/locale/*/LC_MESSAGES/aau.mo; do
+  for mo in build/locale/*/LC_MESSAGES/*.mo; do
     [ -f "$mo" ] || continue
     lang=${mo#build/locale/}; lang=${lang%%/*}
-    install -Dm644 "$mo" "$pkgdir/usr/share/locale/$lang/LC_MESSAGES/aau.mo"
+    install -Dm644 "$mo" "$pkgdir/usr/share/locale/$lang/LC_MESSAGES/${mo##*/}"
   done
 }

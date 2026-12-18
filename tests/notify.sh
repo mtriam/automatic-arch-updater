@@ -201,3 +201,36 @@ auto_notify 2 >/dev/null
 grep -qF 'aau: updated, with warnings' "$TMPD/notify-sent" &&
   ok || bad "auto_notify: exit 2 is reported although failure alerts are off" "warnings report" "$(tr '\n' ' ' < "$TMPD/notify-sent")"
 NT_FAILED=yes
+
+# ---- translated notifications (po/notify, gettext domain aau-notify)
+eq "T: English when no language is set" "Updated 3 repo package(s): a b" "$(NT_LANGS="" T "Updated %s repo package(s): %s" 3 "a b")"
+eq "notify_detect_langs: AAU_LANG with an encoding" "de_DE:de" "$(AAU_LANG=de_DE.UTF-8; notify_detect_langs; printf '%s' "$NT_LANGS")"
+eq "notify_detect_langs: AAU_LANG=C is English" "" "$(AAU_LANG=C; notify_detect_langs; printf '%s' "$NT_LANGS")"
+eq "notify_detect_langs: the user session, LANGUAGE first" "fr:en:fr_FR" "$(
+  unset AAU_LANG; AAU_LOCALE_CONF=/nonexistent
+  systemctl() { printf 'LANG=fr_FR.UTF-8\nLANGUAGE=fr:en\n'; }
+  notify_detect_langs; printf '%s' "$NT_LANGS")"
+printf 'LANG="pl_PL.UTF-8"\n' > "$TMPD/locale.conf"
+eq "notify_detect_langs: /etc/locale.conf when the session has nothing" "pl_PL:pl" "$(
+  unset AAU_LANG; AAU_LOCALE_CONF="$TMPD/locale.conf"
+  systemctl() { :; }
+  notify_detect_langs; printf '%s' "$NT_LANGS")"
+if command -v msgfmt >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1; then
+  mkdir -p "$TMPD/ntloc/de/LC_MESSAGES"
+  msgfmt -o "$TMPD/ntloc/de/LC_MESSAGES/aau-notify.mo" po/notify/de.po
+  old_locale_dir=$LOCALE_DIR; LOCALE_DIR="$TMPD/ntloc"
+  eq "T: German" "Neustart nötig: Ein neuerer Kernel ist installiert" "$(NT_LANGS=de T "Reboot needed: a newer kernel is installed")"
+  eq "T: German, with a placeholder" "Neu gestartete Dienste: sshd.service" "$(NT_LANGS=de T "Restarted service(s): %s" sshd.service)"
+  eq "T: a language without a catalog stays English" "Restarted service(s): x" "$(NT_LANGS=xx:yy T "Restarted service(s): %s" x)"
+  NT_ENABLED=yes; NT_LEVEL=on; NT_SUCCESS=yes; NT_UPDATED=yes; NT_RESTART=yes; NT_LANGS=de
+  rm -f "$STATE_DIR/notify.last"; : > "$TMPD/notify-sent"
+  printf 'repo_updated=2\nrepo_names=foo bar\nrestarted=sshd.service\n' > "$AAU_STATUS"
+  auto_notify 0 >/dev/null
+  grep -qF 'aau: System aktualisiert' "$TMPD/notify-sent" &&
+    grep -qF 'Aktualisierte Repository-Pakete (2): foo bar' "$TMPD/notify-sent" &&
+    grep -qF 'Neu gestartete Dienste: sshd.service' "$TMPD/notify-sent" &&
+    ok || bad "auto_notify: the whole report is translated" "German title and lines" "$(tr '\n' ' ' < "$TMPD/notify-sent")"
+  NT_LANGS=""; LOCALE_DIR=$old_locale_dir
+else
+  echo "skipping the notification translation tests (no msgfmt or python3)"
+fi

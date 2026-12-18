@@ -59,7 +59,7 @@ diff -u <(printf '%s\n' "$version") <(/usr/bin/aau --version)
 
 for artifact in /etc/xdg/autostart/aau-tray.desktop /usr/share/applications/aau-logs.desktop \
                 /usr/share/icons/hicolor/scalable/apps/aau-tray-paused.svg /usr/share/licenses/aau/LICENSE \
-                /usr/share/locale/pl/LC_MESSAGES/aau.mo; do
+                /usr/share/locale/pl/LC_MESSAGES/aau.mo /usr/share/locale/pl/LC_MESSAGES/aau-notify.mo; do
   [ -f "$artifact" ]
   [ "$(pacman -Qqo -- "$artifact")" = aau ]
 done
