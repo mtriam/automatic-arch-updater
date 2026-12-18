@@ -1,0 +1,147 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: aau\n"
+"Report-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater/issues\n"
+"PO-Revision-Date: 2026-12-18 12:00+0000\n"
+"Last-Translator: AAU contributors\n"
+"Language-Team: Vietnamese\n"
+"Language: vi\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Updated %s AUR package(s): %s"
+msgstr "Đã cập nhật %s gói AUR: %s"
+
+msgid "Updated %s Flatpak package(s): %s"
+msgstr "Đã cập nhật %s gói Flatpak: %s"
+
+msgid "Updated %s repo package(s): %s"
+msgstr "Đã cập nhật %s gói kho lưu trữ: %s"
+
+msgid "Updated %s AUR package(s)"
+msgstr "Đã cập nhật %s gói AUR"
+
+msgid "Updated %s Flatpak package(s)"
+msgstr "Đã cập nhật %s gói Flatpak"
+
+msgid "Updated %s repo package(s)"
+msgstr "Đã cập nhật %s gói kho lưu trữ"
+
+msgid "Show logs"
+msgstr "Xem nhật ký"
+
+msgid "Run update"
+msgstr "Chạy cập nhật"
+
+msgid "aau: test"
+msgstr "aau: thử nghiệm"
+
+msgid "A plain notification: no buttons available."
+msgstr "Thông báo thường: không có nút nào khả dụng."
+
+msgid "Buttons: Show logs, Run update"
+msgstr "Nút: Xem nhật ký, Chạy cập nhật"
+
+msgid "%s AUR update(s) waiting (%s): run 'aau' to review and build them"
+msgstr "%s bản cập nhật AUR đang chờ (%s): chạy 'aau' để xem xét và biên dịch"
+
+msgid "%s AUR update(s) waiting: run 'aau' to review and build them"
+msgstr "%s bản cập nhật AUR đang chờ: chạy 'aau' để xem xét và biên dịch"
+
+msgid "Held back, not verified by the AUR check: %s"
+msgstr "Bị giữ lại, chưa được kiểm tra AUR xác minh: %s"
+
+msgid "Reboot needed: a newer kernel is installed"
+msgstr "Cần khởi động lại: đã cài đặt kernel mới hơn"
+
+msgid "Reboot recommended: updated %s"
+msgstr "Nên khởi động lại: đã cập nhật %s"
+
+msgid "Restarted service(s): %s"
+msgstr "Dịch vụ đã khởi động lại: %s"
+
+msgid "Service(s) still running old code: %s"
+msgstr "Dịch vụ vẫn đang chạy mã cũ: %s"
+
+msgid "%s orphan package(s) left: run 'aau' to remove them"
+msgstr "Còn %s gói mồ côi: chạy 'aau' để gỡ bỏ"
+
+msgid "%s .pacnew/.pacsave file(s) to review: run 'aau'"
+msgstr "%s tệp .pacnew/.pacsave cần xem xét: chạy 'aau'"
+
+msgid "%s AUR package(s) linked against changed libraries, rebuild: %s"
+msgstr "%s gói AUR liên kết với thư viện đã thay đổi, hãy biên dịch lại: %s"
+
+msgid "Service(s) failed during the update: %s"
+msgstr "Dịch vụ bị lỗi trong khi cập nhật: %s"
+
+msgid "… and %s more warning(s): aau --warnings"
+msgstr "… và %s cảnh báo khác: aau --warnings"
+
+msgid "aau: system updated"
+msgstr "aau: hệ thống đã được cập nhật"
+
+msgid "Stopped: %s - run 'aau'"
+msgstr "Đã dừng: %s - chạy 'aau'"
+
+msgid "aau: needs you"
+msgstr "aau: cần bạn xử lý"
+
+msgid "New Arch Linux news: read them with 'aau' (updates wait until then)"
+msgstr "Có tin tức Arch Linux mới: hãy đọc bằng 'aau' (các bản cập nhật sẽ chờ đến lúc đó)"
+
+msgid "Details: aau --log"
+msgstr "Chi tiết: aau --log"
+
+msgid "Stopped: %s"
+msgstr "Đã dừng: %s"
+
+msgid "aau: failed (exit %s)"
+msgstr "aau: thất bại (mã thoát %s)"
+
+msgid "Update completed with warnings"
+msgstr "Cập nhật hoàn tất kèm cảnh báo"
+
+msgid "aau: up to date"
+msgstr "aau: đã cập nhật mới nhất"
+
+msgid "No updates available"
+msgstr "Không có bản cập nhật nào"
+
+msgid "aau: notice"
+msgstr "aau: lưu ý"
+
+msgid "aau: updated, with warnings"
+msgstr "aau: đã cập nhật, có cảnh báo"
+
+msgid "… and %s more: aau --refused"
+msgstr "… và %s mục khác: aau --refused"
+
+msgid "NOT installed. Review the package, then update it with 'aau' or take it off the allowlist. Details: aau --refused"
+msgstr "CHƯA được cài đặt. Hãy xem xét gói, rồi cập nhật bằng 'aau' hoặc gỡ khỏi danh sách cho phép. Chi tiết: aau --refused"
+
+msgid "aau: ⛔ AUR auto-build REFUSED (%s)"
+msgstr "aau: ⛔ Tự động biên dịch AUR bị TỪ CHỐI (%s)"
+
+msgid "aau: failed"
+msgstr "aau: thất bại"
+
+msgid "aau-run.service left no result (polkit rule, or another aau run held the lock). Check: journalctl -u aau-run.service"
+msgstr "aau-run.service không để lại kết quả (quy tắc polkit, hoặc một lần chạy aau khác đang giữ khóa). Kiểm tra: journalctl -u aau-run.service"
+
+msgid "%s min"
+msgstr "%s phút"
+
+msgid "%s h"
+msgstr "%s giờ"
+
+msgid "aau: no successful update for %s"
+msgstr "aau: không có bản cập nhật thành công trong %s"
+
+msgid "First observed round without success: %s. See: aau --history, aau --warnings"
+msgstr "Lượt đầu tiên không thành công: %s. Xem: aau --history, aau --warnings"
+
+msgid "Last successful round: %s. See: aau --history, aau --warnings"
+msgstr "Lượt thành công gần nhất: %s. Xem: aau --history, aau --warnings"

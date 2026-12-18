@@ -1,0 +1,147 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: aau\n"
+"Report-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater/issues\n"
+"PO-Revision-Date: 2026-12-18 12:00+0000\n"
+"Last-Translator: AAU contributors\n"
+"Language-Team: Catalan\n"
+"Language: ca\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Updated %s AUR package(s): %s"
+msgstr "S'han actualitzat %s paquet(s) d'AUR: %s"
+
+msgid "Updated %s Flatpak package(s): %s"
+msgstr "S'han actualitzat %s paquet(s) de Flatpak: %s"
+
+msgid "Updated %s repo package(s): %s"
+msgstr "S'han actualitzat %s paquet(s) del repositori: %s"
+
+msgid "Updated %s AUR package(s)"
+msgstr "S'han actualitzat %s paquet(s) d'AUR"
+
+msgid "Updated %s Flatpak package(s)"
+msgstr "S'han actualitzat %s paquet(s) de Flatpak"
+
+msgid "Updated %s repo package(s)"
+msgstr "S'han actualitzat %s paquet(s) del repositori"
+
+msgid "Show logs"
+msgstr "Mostra els registres"
+
+msgid "Run update"
+msgstr "Executa l'actualització"
+
+msgid "aau: test"
+msgstr "aau: prova"
+
+msgid "A plain notification: no buttons available."
+msgstr "Una notificació simple: no hi ha botons disponibles."
+
+msgid "Buttons: Show logs, Run update"
+msgstr "Botons: Mostra els registres, Executa l'actualització"
+
+msgid "%s AUR update(s) waiting (%s): run 'aau' to review and build them"
+msgstr "%s actualització(ns) d'AUR en espera (%s): executa 'aau' per revisar-les i compilar-les"
+
+msgid "%s AUR update(s) waiting: run 'aau' to review and build them"
+msgstr "%s actualització(ns) d'AUR en espera: executa 'aau' per revisar-les i compilar-les"
+
+msgid "Held back, not verified by the AUR check: %s"
+msgstr "Retinguts, no verificats per la comprovació d'AUR: %s"
+
+msgid "Reboot needed: a newer kernel is installed"
+msgstr "Cal reiniciar: hi ha instal·lat un nucli més nou"
+
+msgid "Reboot recommended: updated %s"
+msgstr "Es recomana reiniciar: s'ha actualitzat %s"
+
+msgid "Restarted service(s): %s"
+msgstr "Serveis reiniciats: %s"
+
+msgid "Service(s) still running old code: %s"
+msgstr "Serveis que encara executen codi antic: %s"
+
+msgid "%s orphan package(s) left: run 'aau' to remove them"
+msgstr "Queden %s paquet(s) orfes: executa 'aau' per eliminar-los"
+
+msgid "%s .pacnew/.pacsave file(s) to review: run 'aau'"
+msgstr "%s fitxer(s) .pacnew/.pacsave per revisar: executa 'aau'"
+
+msgid "%s AUR package(s) linked against changed libraries, rebuild: %s"
+msgstr "%s paquet(s) d'AUR enllaçats amb biblioteques canviades, recompileu: %s"
+
+msgid "Service(s) failed during the update: %s"
+msgstr "Serveis que han fallat durant l'actualització: %s"
+
+msgid "… and %s more warning(s): aau --warnings"
+msgstr "… i %s avís(os) més: aau --warnings"
+
+msgid "aau: system updated"
+msgstr "aau: sistema actualitzat"
+
+msgid "Stopped: %s - run 'aau'"
+msgstr "Aturat: %s - executa 'aau'"
+
+msgid "aau: needs you"
+msgstr "aau: et necessita"
+
+msgid "New Arch Linux news: read them with 'aau' (updates wait until then)"
+msgstr "Notícies noves d'Arch Linux: llegeix-les amb 'aau' (les actualitzacions esperen fins aleshores)"
+
+msgid "Details: aau --log"
+msgstr "Detalls: aau --log"
+
+msgid "Stopped: %s"
+msgstr "Aturat: %s"
+
+msgid "aau: failed (exit %s)"
+msgstr "aau: ha fallat (codi de sortida %s)"
+
+msgid "Update completed with warnings"
+msgstr "Actualització completada amb avisos"
+
+msgid "aau: up to date"
+msgstr "aau: tot al dia"
+
+msgid "No updates available"
+msgstr "No hi ha actualitzacions disponibles"
+
+msgid "aau: notice"
+msgstr "aau: avís"
+
+msgid "aau: updated, with warnings"
+msgstr "aau: actualitzat, amb avisos"
+
+msgid "… and %s more: aau --refused"
+msgstr "… i %s més: aau --refused"
+
+msgid "NOT installed. Review the package, then update it with 'aau' or take it off the allowlist. Details: aau --refused"
+msgstr "NO instal·lat. Reviseu el paquet i després actualitzeu-lo amb 'aau' o lleveu-lo de la llista de permesos. Detalls: aau --refused"
+
+msgid "aau: ⛔ AUR auto-build REFUSED (%s)"
+msgstr "aau: ⛔ Compilació automàtica d'AUR REBUTJADA (%s)"
+
+msgid "aau: failed"
+msgstr "aau: ha fallat"
+
+msgid "aau-run.service left no result (polkit rule, or another aau run held the lock). Check: journalctl -u aau-run.service"
+msgstr "aau-run.service no ha deixat cap resultat (regla de polkit, o una altra execució d'aau tenia el bloqueig). Comproveu: journalctl -u aau-run.service"
+
+msgid "%s min"
+msgstr "%s min"
+
+msgid "%s h"
+msgstr "%s h"
+
+msgid "aau: no successful update for %s"
+msgstr "aau: cap actualització correcta des de fa %s"
+
+msgid "First observed round without success: %s. See: aau --history, aau --warnings"
+msgstr "Primera ronda observada sense èxit: %s. Vegeu: aau --history, aau --warnings"
+
+msgid "Last successful round: %s. See: aau --history, aau --warnings"
+msgstr "Última ronda correcta: %s. Vegeu: aau --history, aau --warnings"

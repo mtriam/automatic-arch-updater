@@ -1,0 +1,147 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: aau\n"
+"Report-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater/issues\n"
+"PO-Revision-Date: 2026-12-18 12:00+0000\n"
+"Last-Translator: AAU contributors\n"
+"Language-Team: Indonesian\n"
+"Language: id\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Updated %s AUR package(s): %s"
+msgstr "%s paket AUR diperbarui: %s"
+
+msgid "Updated %s Flatpak package(s): %s"
+msgstr "%s paket Flatpak diperbarui: %s"
+
+msgid "Updated %s repo package(s): %s"
+msgstr "%s paket repositori diperbarui: %s"
+
+msgid "Updated %s AUR package(s)"
+msgstr "%s paket AUR diperbarui"
+
+msgid "Updated %s Flatpak package(s)"
+msgstr "%s paket Flatpak diperbarui"
+
+msgid "Updated %s repo package(s)"
+msgstr "%s paket repositori diperbarui"
+
+msgid "Show logs"
+msgstr "Tampilkan log"
+
+msgid "Run update"
+msgstr "Jalankan pembaruan"
+
+msgid "aau: test"
+msgstr "aau: uji"
+
+msgid "A plain notification: no buttons available."
+msgstr "Notifikasi biasa: tombol tidak tersedia."
+
+msgid "Buttons: Show logs, Run update"
+msgstr "Tombol: Tampilkan log, Jalankan pembaruan"
+
+msgid "%s AUR update(s) waiting (%s): run 'aau' to review and build them"
+msgstr "%s pembaruan AUR menunggu (%s): jalankan 'aau' untuk meninjau dan membangunnya"
+
+msgid "%s AUR update(s) waiting: run 'aau' to review and build them"
+msgstr "%s pembaruan AUR menunggu: jalankan 'aau' untuk meninjau dan membangunnya"
+
+msgid "Held back, not verified by the AUR check: %s"
+msgstr "Ditahan, tidak terverifikasi oleh pemeriksaan AUR: %s"
+
+msgid "Reboot needed: a newer kernel is installed"
+msgstr "Perlu memulai ulang: kernel yang lebih baru telah terpasang"
+
+msgid "Reboot recommended: updated %s"
+msgstr "Disarankan memulai ulang: %s diperbarui"
+
+msgid "Restarted service(s): %s"
+msgstr "Layanan dimulai ulang: %s"
+
+msgid "Service(s) still running old code: %s"
+msgstr "Layanan yang masih menjalankan kode lama: %s"
+
+msgid "%s orphan package(s) left: run 'aau' to remove them"
+msgstr "%s paket yatim tersisa: jalankan 'aau' untuk menghapusnya"
+
+msgid "%s .pacnew/.pacsave file(s) to review: run 'aau'"
+msgstr "%s berkas .pacnew/.pacsave perlu ditinjau: jalankan 'aau'"
+
+msgid "%s AUR package(s) linked against changed libraries, rebuild: %s"
+msgstr "%s paket AUR ditautkan ke pustaka yang berubah, bangun ulang: %s"
+
+msgid "Service(s) failed during the update: %s"
+msgstr "Layanan gagal selama pembaruan: %s"
+
+msgid "… and %s more warning(s): aau --warnings"
+msgstr "… dan %s peringatan lainnya: aau --warnings"
+
+msgid "aau: system updated"
+msgstr "aau: sistem diperbarui"
+
+msgid "Stopped: %s - run 'aau'"
+msgstr "Dihentikan: %s - jalankan 'aau'"
+
+msgid "aau: needs you"
+msgstr "aau: perlu tindakan Anda"
+
+msgid "New Arch Linux news: read them with 'aau' (updates wait until then)"
+msgstr "Berita Arch Linux baru: bacalah dengan 'aau' (pembaruan menunggu sampai saat itu)"
+
+msgid "Details: aau --log"
+msgstr "Detail: aau --log"
+
+msgid "Stopped: %s"
+msgstr "Dihentikan: %s"
+
+msgid "aau: failed (exit %s)"
+msgstr "aau: gagal (kode keluar %s)"
+
+msgid "Update completed with warnings"
+msgstr "Pembaruan selesai dengan peringatan"
+
+msgid "aau: up to date"
+msgstr "aau: sudah mutakhir"
+
+msgid "No updates available"
+msgstr "Tidak ada pembaruan"
+
+msgid "aau: notice"
+msgstr "aau: pemberitahuan"
+
+msgid "aau: updated, with warnings"
+msgstr "aau: diperbarui, dengan peringatan"
+
+msgid "… and %s more: aau --refused"
+msgstr "… dan %s lainnya: aau --refused"
+
+msgid "NOT installed. Review the package, then update it with 'aau' or take it off the allowlist. Details: aau --refused"
+msgstr "TIDAK dipasang. Tinjau paketnya, lalu perbarui dengan 'aau' atau keluarkan dari daftar izin. Detail: aau --refused"
+
+msgid "aau: ⛔ AUR auto-build REFUSED (%s)"
+msgstr "aau: ⛔ Pembangunan otomatis AUR DITOLAK (%s)"
+
+msgid "aau: failed"
+msgstr "aau: gagal"
+
+msgid "aau-run.service left no result (polkit rule, or another aau run held the lock). Check: journalctl -u aau-run.service"
+msgstr "aau-run.service tidak menghasilkan hasil (aturan polkit, atau proses aau lain memegang kunci). Periksa: journalctl -u aau-run.service"
+
+msgid "%s min"
+msgstr "%s mnt"
+
+msgid "%s h"
+msgstr "%s jam"
+
+msgid "aau: no successful update for %s"
+msgstr "aau: tidak ada pembaruan berhasil selama %s"
+
+msgid "First observed round without success: %s. See: aau --history, aau --warnings"
+msgstr "Putaran pertama tanpa keberhasilan: %s. Lihat: aau --history, aau --warnings"
+
+msgid "Last successful round: %s. See: aau --history, aau --warnings"
+msgstr "Putaran berhasil terakhir: %s. Lihat: aau --history, aau --warnings"

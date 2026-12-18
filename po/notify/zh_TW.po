@@ -1,0 +1,147 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: aau\n"
+"Report-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater/issues\n"
+"PO-Revision-Date: 2026-12-18 12:00+0000\n"
+"Last-Translator: AAU contributors\n"
+"Language-Team: Chinese (Traditional)\n"
+"Language: zh_TW\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Updated %s AUR package(s): %s"
+msgstr "已更新 %s 個 AUR 套件：%s"
+
+msgid "Updated %s Flatpak package(s): %s"
+msgstr "已更新 %s 個 Flatpak 套件：%s"
+
+msgid "Updated %s repo package(s): %s"
+msgstr "已更新 %s 個軟體庫套件：%s"
+
+msgid "Updated %s AUR package(s)"
+msgstr "已更新 %s 個 AUR 套件"
+
+msgid "Updated %s Flatpak package(s)"
+msgstr "已更新 %s 個 Flatpak 套件"
+
+msgid "Updated %s repo package(s)"
+msgstr "已更新 %s 個軟體庫套件"
+
+msgid "Show logs"
+msgstr "顯示記錄檔"
+
+msgid "Run update"
+msgstr "執行更新"
+
+msgid "aau: test"
+msgstr "aau：測試"
+
+msgid "A plain notification: no buttons available."
+msgstr "一般通知：沒有可用的按鈕。"
+
+msgid "Buttons: Show logs, Run update"
+msgstr "按鈕：顯示記錄檔、執行更新"
+
+msgid "%s AUR update(s) waiting (%s): run 'aau' to review and build them"
+msgstr "有 %s 個 AUR 更新等待處理（%s）：請執行 'aau' 來檢視並建置"
+
+msgid "%s AUR update(s) waiting: run 'aau' to review and build them"
+msgstr "有 %s 個 AUR 更新等待處理：請執行 'aau' 來檢視並建置"
+
+msgid "Held back, not verified by the AUR check: %s"
+msgstr "已保留，未通過 AUR 檢查驗證：%s"
+
+msgid "Reboot needed: a newer kernel is installed"
+msgstr "需要重新開機：已安裝較新的核心"
+
+msgid "Reboot recommended: updated %s"
+msgstr "建議重新開機：已更新 %s"
+
+msgid "Restarted service(s): %s"
+msgstr "已重新啟動的服務：%s"
+
+msgid "Service(s) still running old code: %s"
+msgstr "仍在執行舊程式碼的服務：%s"
+
+msgid "%s orphan package(s) left: run 'aau' to remove them"
+msgstr "剩餘 %s 個孤立套件：請執行 'aau' 來移除"
+
+msgid "%s .pacnew/.pacsave file(s) to review: run 'aau'"
+msgstr "有 %s 個 .pacnew/.pacsave 檔案待檢視：請執行 'aau'"
+
+msgid "%s AUR package(s) linked against changed libraries, rebuild: %s"
+msgstr "%s 個 AUR 套件連結到已變更的函式庫，請重新建置：%s"
+
+msgid "Service(s) failed during the update: %s"
+msgstr "更新期間失敗的服務：%s"
+
+msgid "… and %s more warning(s): aau --warnings"
+msgstr "…還有 %s 則警告：aau --warnings"
+
+msgid "aau: system updated"
+msgstr "aau：系統已更新"
+
+msgid "Stopped: %s - run 'aau'"
+msgstr "已停止：%s - 請執行 'aau'"
+
+msgid "aau: needs you"
+msgstr "aau：需要您處理"
+
+msgid "New Arch Linux news: read them with 'aau' (updates wait until then)"
+msgstr "有新的 Arch Linux 新聞：請用 'aau' 閱讀（在此之前更新會等待）"
+
+msgid "Details: aau --log"
+msgstr "詳細資訊：aau --log"
+
+msgid "Stopped: %s"
+msgstr "已停止：%s"
+
+msgid "aau: failed (exit %s)"
+msgstr "aau：失敗（結束碼 %s）"
+
+msgid "Update completed with warnings"
+msgstr "更新已完成，但有警告"
+
+msgid "aau: up to date"
+msgstr "aau：已是最新"
+
+msgid "No updates available"
+msgstr "沒有可用的更新"
+
+msgid "aau: notice"
+msgstr "aau：通知"
+
+msgid "aau: updated, with warnings"
+msgstr "aau：已更新，但有警告"
+
+msgid "… and %s more: aau --refused"
+msgstr "…還有 %s 項：aau --refused"
+
+msgid "NOT installed. Review the package, then update it with 'aau' or take it off the allowlist. Details: aau --refused"
+msgstr "未安裝。請檢視該套件，然後用 'aau' 更新，或將其從允許清單中移除。詳細資訊：aau --refused"
+
+msgid "aau: ⛔ AUR auto-build REFUSED (%s)"
+msgstr "aau：⛔ AUR 自動建置遭拒絕（%s）"
+
+msgid "aau: failed"
+msgstr "aau：失敗"
+
+msgid "aau-run.service left no result (polkit rule, or another aau run held the lock). Check: journalctl -u aau-run.service"
+msgstr "aau-run.service 沒有留下結果（polkit 規則問題，或另一個 aau 執行程序持有鎖定）。請檢查：journalctl -u aau-run.service"
+
+msgid "%s min"
+msgstr "%s 分鐘"
+
+msgid "%s h"
+msgstr "%s 小時"
+
+msgid "aau: no successful update for %s"
+msgstr "aau：已有 %s 沒有成功更新"
+
+msgid "First observed round without success: %s. See: aau --history, aau --warnings"
+msgstr "首次觀察到未成功的輪次：%s。請參閱：aau --history、aau --warnings"
+
+msgid "Last successful round: %s. See: aau --history, aau --warnings"
+msgstr "上次成功的輪次：%s。請參閱：aau --history、aau --warnings"
