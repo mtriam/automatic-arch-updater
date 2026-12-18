@@ -1,0 +1,147 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: aau\n"
+"Report-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater/issues\n"
+"PO-Revision-Date: 2026-12-18 12:00+0000\n"
+"Last-Translator: AAU contributors\n"
+"Language-Team: Greek\n"
+"Language: el\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Updated %s AUR package(s): %s"
+msgstr "Ενημερώθηκαν %s πακέτα AUR: %s"
+
+msgid "Updated %s Flatpak package(s): %s"
+msgstr "Ενημερώθηκαν %s πακέτα Flatpak: %s"
+
+msgid "Updated %s repo package(s): %s"
+msgstr "Ενημερώθηκαν %s πακέτα αποθετηρίου: %s"
+
+msgid "Updated %s AUR package(s)"
+msgstr "Ενημερώθηκαν %s πακέτα AUR"
+
+msgid "Updated %s Flatpak package(s)"
+msgstr "Ενημερώθηκαν %s πακέτα Flatpak"
+
+msgid "Updated %s repo package(s)"
+msgstr "Ενημερώθηκαν %s πακέτα αποθετηρίου"
+
+msgid "Show logs"
+msgstr "Εμφάνιση αρχείων καταγραφής"
+
+msgid "Run update"
+msgstr "Εκτέλεση ενημέρωσης"
+
+msgid "aau: test"
+msgstr "aau: δοκιμή"
+
+msgid "A plain notification: no buttons available."
+msgstr "Μια απλή ειδοποίηση: δεν υπάρχουν διαθέσιμα κουμπιά."
+
+msgid "Buttons: Show logs, Run update"
+msgstr "Κουμπιά: Εμφάνιση αρχείων καταγραφής, Εκτέλεση ενημέρωσης"
+
+msgid "%s AUR update(s) waiting (%s): run 'aau' to review and build them"
+msgstr "%s ενημερώσεις AUR σε αναμονή (%s): εκτελέστε 'aau' για να τις ελέγξετε και να τις μεταγλωττίσετε"
+
+msgid "%s AUR update(s) waiting: run 'aau' to review and build them"
+msgstr "%s ενημερώσεις AUR σε αναμονή: εκτελέστε 'aau' για να τις ελέγξετε και να τις μεταγλωττίσετε"
+
+msgid "Held back, not verified by the AUR check: %s"
+msgstr "Αναβλήθηκαν, δεν επαληθεύτηκαν από τον έλεγχο AUR: %s"
+
+msgid "Reboot needed: a newer kernel is installed"
+msgstr "Απαιτείται επανεκκίνηση: έχει εγκατασταθεί νεότερος πυρήνας"
+
+msgid "Reboot recommended: updated %s"
+msgstr "Συνιστάται επανεκκίνηση: ενημερώθηκε το %s"
+
+msgid "Restarted service(s): %s"
+msgstr "Υπηρεσίες που επανεκκινήθηκαν: %s"
+
+msgid "Service(s) still running old code: %s"
+msgstr "Υπηρεσίες που εκτελούν ακόμη παλιό κώδικα: %s"
+
+msgid "%s orphan package(s) left: run 'aau' to remove them"
+msgstr "Απομένουν %s ορφανά πακέτα: εκτελέστε 'aau' για να τα αφαιρέσετε"
+
+msgid "%s .pacnew/.pacsave file(s) to review: run 'aau'"
+msgstr "%s αρχεία .pacnew/.pacsave προς έλεγχο: εκτελέστε 'aau'"
+
+msgid "%s AUR package(s) linked against changed libraries, rebuild: %s"
+msgstr "%s πακέτα AUR συνδεδεμένα με αλλαγμένες βιβλιοθήκες, μεταγλωττίστε ξανά: %s"
+
+msgid "Service(s) failed during the update: %s"
+msgstr "Υπηρεσίες που απέτυχαν κατά την ενημέρωση: %s"
+
+msgid "… and %s more warning(s): aau --warnings"
+msgstr "… και %s ακόμη προειδοποιήσεις: aau --warnings"
+
+msgid "aau: system updated"
+msgstr "aau: το σύστημα ενημερώθηκε"
+
+msgid "Stopped: %s - run 'aau'"
+msgstr "Διακόπηκε: %s - εκτελέστε 'aau'"
+
+msgid "aau: needs you"
+msgstr "aau: χρειάζεται εσάς"
+
+msgid "New Arch Linux news: read them with 'aau' (updates wait until then)"
+msgstr "Νέες ειδήσεις του Arch Linux: διαβάστε τις με 'aau' (οι ενημερώσεις περιμένουν μέχρι τότε)"
+
+msgid "Details: aau --log"
+msgstr "Λεπτομέρειες: aau --log"
+
+msgid "Stopped: %s"
+msgstr "Διακόπηκε: %s"
+
+msgid "aau: failed (exit %s)"
+msgstr "aau: απέτυχε (κωδικός εξόδου %s)"
+
+msgid "Update completed with warnings"
+msgstr "Η ενημέρωση ολοκληρώθηκε με προειδοποιήσεις"
+
+msgid "aau: up to date"
+msgstr "aau: ενημερωμένο"
+
+msgid "No updates available"
+msgstr "Δεν υπάρχουν διαθέσιμες ενημερώσεις"
+
+msgid "aau: notice"
+msgstr "aau: ειδοποίηση"
+
+msgid "aau: updated, with warnings"
+msgstr "aau: ενημερώθηκε, με προειδοποιήσεις"
+
+msgid "… and %s more: aau --refused"
+msgstr "… και %s ακόμη: aau --refused"
+
+msgid "NOT installed. Review the package, then update it with 'aau' or take it off the allowlist. Details: aau --refused"
+msgstr "ΔΕΝ εγκαταστάθηκε. Ελέγξτε το πακέτο και μετά ενημερώστε το με 'aau' ή αφαιρέστε το από τη λίστα επιτρεπόμενων. Λεπτομέρειες: aau --refused"
+
+msgid "aau: ⛔ AUR auto-build REFUSED (%s)"
+msgstr "aau: ⛔ Η αυτόματη μεταγλώττιση AUR ΑΠΟΡΡΙΦΘΗΚΕ (%s)"
+
+msgid "aau: failed"
+msgstr "aau: απέτυχε"
+
+msgid "aau-run.service left no result (polkit rule, or another aau run held the lock). Check: journalctl -u aau-run.service"
+msgstr "Το aau-run.service δεν άφησε αποτέλεσμα (κανόνας polkit ή άλλη εκτέλεση του aau κρατούσε το κλείδωμα). Ελέγξτε: journalctl -u aau-run.service"
+
+msgid "%s min"
+msgstr "%s λεπτά"
+
+msgid "%s h"
+msgstr "%s ώρες"
+
+msgid "aau: no successful update for %s"
+msgstr "aau: καμία επιτυχής ενημέρωση εδώ και %s"
+
+msgid "First observed round without success: %s. See: aau --history, aau --warnings"
+msgstr "Πρώτος γύρος χωρίς επιτυχία που παρατηρήθηκε: %s. Δείτε: aau --history, aau --warnings"
+
+msgid "Last successful round: %s. See: aau --history, aau --warnings"
+msgstr "Τελευταίος επιτυχής γύρος: %s. Δείτε: aau --history, aau --warnings"

@@ -1,0 +1,180 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: aau\n"
+"Report-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater/issues\n"
+"PO-Revision-Date: 2026-12-18 12:00+0000\n"
+"Last-Translator: AAU contributors\n"
+"Language-Team: Finnish\n"
+"Language: fi\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "1 hour"
+msgstr "1 tunti"
+
+msgid "8 hours"
+msgstr "8 tuntia"
+
+msgid "1 day"
+msgstr "1 päivä"
+
+msgid "3 days"
+msgstr "3 päivää"
+
+msgid "7 days"
+msgstr "7 päivää"
+
+msgid "Logs"
+msgstr "Lokit"
+
+msgid "Notifications"
+msgstr "Ilmoitukset"
+
+msgid "Config"
+msgstr "Asetukset"
+
+msgid "Update now"
+msgstr "Päivitä nyt"
+
+msgid "No completed package-changing transaction found"
+msgstr "Pakettejä muuttanutta valmistunutta tapahtumaa ei löytynyt"
+
+msgid "Unavailable"
+msgstr "Ei saatavilla"
+
+msgid "Installed: {names}"
+msgstr "Asennettu: {names}"
+
+msgid "Upgraded: {names}"
+msgstr "Päivitetty: {names}"
+
+msgid "Downgraded: {names}"
+msgstr "Palautettu vanhempaan versioon: {names}"
+
+msgid "Reinstalled: {names}"
+msgstr "Asennettu uudelleen: {names}"
+
+msgid "Removed: {names}"
+msgstr "Poistettu: {names}"
+
+msgid "No packages changed"
+msgstr "Ei muuttuneita paketteja"
+
+msgid "another package manager is running"
+msgstr "toinen paketinhallinta on käynnissä"
+
+msgid "low battery ({percent}%, limit {limit}%)"
+msgstr "akku vähissä ({percent} %, raja {limit} %)"
+
+msgid "Last: none"
+msgstr "Viimeisin: ei mitään"
+
+msgid "Last: unavailable"
+msgstr "Viimeisin: ei saatavilla"
+
+msgid "OK"
+msgstr "OK"
+
+msgid "failed"
+msgstr "epäonnistui"
+
+msgid "warnings"
+msgstr "varoituksia"
+
+msgid "needs you"
+msgstr "tarvitsee sinua"
+
+msgid "postponed"
+msgstr "lykätty"
+
+msgid "exit {code}"
+msgstr "poistumiskoodi {code}"
+
+msgid "Last: {status} · {when}"
+msgstr "Viimeisin: {status} · {when}"
+
+msgid "Auto updates: not set up"
+msgstr "Automaattiset päivitykset: ei määritetty"
+
+msgid "Auto updates: unknown"
+msgstr "Automaattiset päivitykset: tuntematon"
+
+msgid "Auto updates: off"
+msgstr "Automaattiset päivitykset: pois päältä"
+
+msgid "Auto updates: on · agent stopped"
+msgstr "Automaattiset päivitykset: päällä · agentti pysäytetty"
+
+msgid "Auto updates: paused until {when}"
+msgstr "Automaattiset päivitykset: keskeytetty {when} asti"
+
+msgid "Auto updates: on"
+msgstr "Automaattiset päivitykset: päällä"
+
+msgid "Update running…"
+msgstr "Päivitys käynnissä…"
+
+msgid "Update: unknown"
+msgstr "Päivitys: tuntematon"
+
+msgid "Next check: ~{when}"
+msgstr "Seuraava tarkistus: ~{when}"
+
+msgid "Cannot start auto updates: {detail}"
+msgstr "Automaattisia päivityksiä ei voi käynnistää: {detail}"
+
+msgid "Cannot stop auto updates: {detail}"
+msgstr "Automaattisia päivityksiä ei voi pysäyttää: {detail}"
+
+msgid "Start auto updates"
+msgstr "Käynnistä automaattiset päivitykset"
+
+msgid "Resume auto updates"
+msgstr "Jatka automaattisia päivityksiä"
+
+msgid "Pause for"
+msgstr "Keskeytä"
+
+msgid "Stop auto updates"
+msgstr "Pysäytä automaattiset päivitykset"
+
+msgid "application"
+msgstr "sovellus"
+
+msgid "Cannot find {name}"
+msgstr "Kohdetta {name} ei löydy"
+
+msgid "Cannot open {name}"
+msgstr "Kohdetta {name} ei voi avata"
+
+msgid "Cannot open {name}: {detail}"
+msgstr "Kohdetta {name} ei voi avata: {detail}"
+
+msgid "Cannot change the pause: {detail}"
+msgstr "Keskeytystä ei voi muuttaa: {detail}"
+
+msgid "Cannot open a terminal: {detail}"
+msgstr "Päätettä ei voi avata: {detail}"
+
+msgid "Cannot open a terminal (set AAU_TERMINAL)"
+msgstr "Päätettä ei voi avata (aseta AAU_TERMINAL)"
+
+msgid "Install and start the background service?"
+msgstr "Asennetaanko ja käynnistetäänkö taustapalvelu?"
+
+msgid "The auto-update service is not installed yet: aau --install creates and starts it."
+msgstr "Automaattisten päivitysten palvelua ei ole vielä asennettu: aau --install luo ja käynnistää sen."
+
+msgid "Unless your config says otherwise, it installs updates on its own (check: aau --config)."
+msgstr "Ellei asetuksissasi toisin määritetä, se asentaa päivitykset itse (tarkista: aau --config)."
+
+msgid "exit code {code}"
+msgstr "poistumiskoodi {code}"
+
+msgid "AAU Tray"
+msgstr "AAU Tray"
+
+msgid "Last update"
+msgstr "Viimeisin päivitys"

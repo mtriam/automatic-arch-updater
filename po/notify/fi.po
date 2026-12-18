@@ -1,0 +1,147 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: aau\n"
+"Report-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater/issues\n"
+"PO-Revision-Date: 2026-12-18 12:00+0000\n"
+"Last-Translator: AAU contributors\n"
+"Language-Team: Finnish\n"
+"Language: fi\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Updated %s AUR package(s): %s"
+msgstr "Päivitettiin %s AUR-pakettia: %s"
+
+msgid "Updated %s Flatpak package(s): %s"
+msgstr "Päivitettiin %s Flatpak-pakettia: %s"
+
+msgid "Updated %s repo package(s): %s"
+msgstr "Päivitettiin %s ohjelmistovaraston pakettia: %s"
+
+msgid "Updated %s AUR package(s)"
+msgstr "Päivitettiin %s AUR-pakettia"
+
+msgid "Updated %s Flatpak package(s)"
+msgstr "Päivitettiin %s Flatpak-pakettia"
+
+msgid "Updated %s repo package(s)"
+msgstr "Päivitettiin %s ohjelmistovaraston pakettia"
+
+msgid "Show logs"
+msgstr "Näytä lokit"
+
+msgid "Run update"
+msgstr "Suorita päivitys"
+
+msgid "aau: test"
+msgstr "aau: testi"
+
+msgid "A plain notification: no buttons available."
+msgstr "Tavallinen ilmoitus: painikkeita ei ole saatavilla."
+
+msgid "Buttons: Show logs, Run update"
+msgstr "Painikkeet: Näytä lokit, Suorita päivitys"
+
+msgid "%s AUR update(s) waiting (%s): run 'aau' to review and build them"
+msgstr "%s AUR-päivitystä odottaa (%s): suorita 'aau' tarkistaaksesi ja rakentaaksesi ne"
+
+msgid "%s AUR update(s) waiting: run 'aau' to review and build them"
+msgstr "%s AUR-päivitystä odottaa: suorita 'aau' tarkistaaksesi ja rakentaaksesi ne"
+
+msgid "Held back, not verified by the AUR check: %s"
+msgstr "Pidätetty, AUR-tarkistus ei varmistanut: %s"
+
+msgid "Reboot needed: a newer kernel is installed"
+msgstr "Uudelleenkäynnistys tarvitaan: uudempi ydin on asennettu"
+
+msgid "Reboot recommended: updated %s"
+msgstr "Uudelleenkäynnistystä suositellaan: %s päivitetty"
+
+msgid "Restarted service(s): %s"
+msgstr "Uudelleenkäynnistetyt palvelut: %s"
+
+msgid "Service(s) still running old code: %s"
+msgstr "Palvelut, jotka ajavat yhä vanhaa koodia: %s"
+
+msgid "%s orphan package(s) left: run 'aau' to remove them"
+msgstr "%s orpoa pakettia jäljellä: suorita 'aau' poistaaksesi ne"
+
+msgid "%s .pacnew/.pacsave file(s) to review: run 'aau'"
+msgstr "%s .pacnew/.pacsave-tiedostoa tarkistettavana: suorita 'aau'"
+
+msgid "%s AUR package(s) linked against changed libraries, rebuild: %s"
+msgstr "%s AUR-pakettia linkitetty muuttuneisiin kirjastoihin, rakenna uudelleen: %s"
+
+msgid "Service(s) failed during the update: %s"
+msgstr "Palvelut, jotka epäonnistuivat päivityksen aikana: %s"
+
+msgid "… and %s more warning(s): aau --warnings"
+msgstr "… ja %s varoitusta lisää: aau --warnings"
+
+msgid "aau: system updated"
+msgstr "aau: järjestelmä päivitetty"
+
+msgid "Stopped: %s - run 'aau'"
+msgstr "Pysäytetty: %s - suorita 'aau'"
+
+msgid "aau: needs you"
+msgstr "aau: tarvitsee sinua"
+
+msgid "New Arch Linux news: read them with 'aau' (updates wait until then)"
+msgstr "Uusia Arch Linux -uutisia: lue ne komennolla 'aau' (päivitykset odottavat siihen asti)"
+
+msgid "Details: aau --log"
+msgstr "Lisätiedot: aau --log"
+
+msgid "Stopped: %s"
+msgstr "Pysäytetty: %s"
+
+msgid "aau: failed (exit %s)"
+msgstr "aau: epäonnistui (poistumiskoodi %s)"
+
+msgid "Update completed with warnings"
+msgstr "Päivitys valmistui varoituksin"
+
+msgid "aau: up to date"
+msgstr "aau: ajan tasalla"
+
+msgid "No updates available"
+msgstr "Ei saatavilla olevia päivityksiä"
+
+msgid "aau: notice"
+msgstr "aau: huomautus"
+
+msgid "aau: updated, with warnings"
+msgstr "aau: päivitetty, varoituksin"
+
+msgid "… and %s more: aau --refused"
+msgstr "… ja %s lisää: aau --refused"
+
+msgid "NOT installed. Review the package, then update it with 'aau' or take it off the allowlist. Details: aau --refused"
+msgstr "EI asennettu. Tarkista paketti ja päivitä se sitten komennolla 'aau' tai poista se sallittujen luettelosta. Lisätiedot: aau --refused"
+
+msgid "aau: ⛔ AUR auto-build REFUSED (%s)"
+msgstr "aau: ⛔ AUR-automaattirakennus HYLÄTTY (%s)"
+
+msgid "aau: failed"
+msgstr "aau: epäonnistui"
+
+msgid "aau-run.service left no result (polkit rule, or another aau run held the lock). Check: journalctl -u aau-run.service"
+msgstr "aau-run.service ei jättänyt tulosta (polkit-sääntö tai toinen aau-ajo piti lukkoa). Tarkista: journalctl -u aau-run.service"
+
+msgid "%s min"
+msgstr "%s min"
+
+msgid "%s h"
+msgstr "%s h"
+
+msgid "aau: no successful update for %s"
+msgstr "aau: ei onnistunutta päivitystä %s aikaan"
+
+msgid "First observed round without success: %s. See: aau --history, aau --warnings"
+msgstr "Ensimmäinen havaittu epäonnistunut kierros: %s. Katso: aau --history, aau --warnings"
+
+msgid "Last successful round: %s. See: aau --history, aau --warnings"
+msgstr "Viimeisin onnistunut kierros: %s. Katso: aau --history, aau --warnings"

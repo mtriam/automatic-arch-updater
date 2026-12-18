@@ -81,7 +81,7 @@ def check_notify_catalogs():
                 f"notify/{path.name}: backslash or %% in {msgid}"
             )
         languages.append(path.stem)
-    assert {"pl", "de", "fr", "es", "pt", "it", "tr", "cs", "zh_CN", "hu", "ja", "nl", "ru", "uk", "ko", "sv", "id", "zh_TW", "vi", "ca", "ar", "be", "he", "gl", "ku", "nn"} <= set(languages), "missing notification catalogs"
+    assert {"pl", "de", "fr", "es", "pt", "it", "tr", "cs", "zh_CN", "hu", "ja", "nl", "ru", "uk", "ko", "sv", "id", "zh_TW", "vi", "ca", "ar", "be", "he", "gl", "ku", "nn", "nb", "ro", "el", "da", "fi"} <= set(languages), "missing notification catalogs"
     with tempfile.TemporaryDirectory(prefix="aau-notify-i18n-") as temp:
         for lang in languages:
             output = Path(temp) / lang / "LC_MESSAGES" / "aau-notify.mo"
@@ -97,7 +97,8 @@ def check_notify_catalogs():
                    "ru": "aau: сообщение", "uk": "aau: повідомлення", "ko": "aau: 안내", "sv": "aau: meddelande",
                    "id": "aau: pemberitahuan", "zh_TW": "aau：通知", "vi": "aau: lưu ý", "ca": "aau: avís",
                    "ar": "aau: ملاحظة", "be": "aau: заўвага", "he": "aau: הודעה",
-                   "gl": "aau: aviso", "ku": "aau: agahdarî", "nn": "aau: merknad"}
+                   "gl": "aau: aviso", "ku": "aau: agahdarî", "nn": "aau: merknad",
+                   "nb": "aau: merknad", "ro": "aau: notă", "el": "aau: ειδοποίηση", "da": "aau: bemærkning", "fi": "aau: huomautus"}
         for lang, notice in notices.items():
             translated = gettext.translation("aau-notify", temp, languages=[lang])
             assert translated.gettext("aau: notice") == notice, lang
@@ -126,6 +127,7 @@ def main():
     assert set(catalogs) == {
         "ar", "be", "ca", "cs", "de", "es", "fr", "gl", "he", "hu", "id", "it", "ja",
         "ko", "ku", "nl", "nn", "pl", "pt", "ru", "sv", "tr", "uk", "vi", "zh_CN", "zh_TW",
+        "nb", "ro", "el", "da", "fi",
     }, "unexpected set of catalogs"
 
     with tempfile.TemporaryDirectory(prefix="aau-i18n-") as temp:
@@ -167,6 +169,11 @@ def main():
                 "gl": "Iniciar as actualizacións automáticas",
                 "ku": "Rojanekirinên xweber dest pê bike",
                 "nn": "Start automatiske oppdateringar",
+                "nb": "Start automatiske oppdateringer",
+                "ro": "Pornește actualizările automate",
+                "el": "Εκκίνηση αυτόματων ενημερώσεων",
+                "da": "Start automatiske opdateringer",
+                "fi": "Käynnistä automaattiset päivitykset",
             }[lang]
 
     # Keep locale selection independent of the host running the test suite.

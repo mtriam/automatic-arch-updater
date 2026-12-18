@@ -1,0 +1,147 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: aau\n"
+"Report-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater/issues\n"
+"PO-Revision-Date: 2026-12-18 12:00+0000\n"
+"Last-Translator: AAU contributors\n"
+"Language-Team: Norwegian Bokmal\n"
+"Language: nb\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Updated %s AUR package(s): %s"
+msgstr "Oppdaterte %s AUR-pakke(r): %s"
+
+msgid "Updated %s Flatpak package(s): %s"
+msgstr "Oppdaterte %s Flatpak-pakke(r): %s"
+
+msgid "Updated %s repo package(s): %s"
+msgstr "Oppdaterte %s depotpakke(r): %s"
+
+msgid "Updated %s AUR package(s)"
+msgstr "Oppdaterte %s AUR-pakke(r)"
+
+msgid "Updated %s Flatpak package(s)"
+msgstr "Oppdaterte %s Flatpak-pakke(r)"
+
+msgid "Updated %s repo package(s)"
+msgstr "Oppdaterte %s depotpakke(r)"
+
+msgid "Show logs"
+msgstr "Vis logger"
+
+msgid "Run update"
+msgstr "Kjør oppdatering"
+
+msgid "aau: test"
+msgstr "aau: test"
+
+msgid "A plain notification: no buttons available."
+msgstr "Et vanlig varsel: ingen knapper tilgjengelig."
+
+msgid "Buttons: Show logs, Run update"
+msgstr "Knapper: Vis logger, Kjør oppdatering"
+
+msgid "%s AUR update(s) waiting (%s): run 'aau' to review and build them"
+msgstr "%s AUR-oppdatering(er) venter (%s): kjør 'aau' for å gjennomgå og bygge dem"
+
+msgid "%s AUR update(s) waiting: run 'aau' to review and build them"
+msgstr "%s AUR-oppdatering(er) venter: kjør 'aau' for å gjennomgå og bygge dem"
+
+msgid "Held back, not verified by the AUR check: %s"
+msgstr "Holdt tilbake, ikke verifisert av AUR-kontrollen: %s"
+
+msgid "Reboot needed: a newer kernel is installed"
+msgstr "Omstart nødvendig: en nyere kjerne er installert"
+
+msgid "Reboot recommended: updated %s"
+msgstr "Omstart anbefales: %s er oppdatert"
+
+msgid "Restarted service(s): %s"
+msgstr "Tjenester startet på nytt: %s"
+
+msgid "Service(s) still running old code: %s"
+msgstr "Tjenester som fortsatt kjører gammel kode: %s"
+
+msgid "%s orphan package(s) left: run 'aau' to remove them"
+msgstr "%s foreldreløse pakke(r) igjen: kjør 'aau' for å fjerne dem"
+
+msgid "%s .pacnew/.pacsave file(s) to review: run 'aau'"
+msgstr "%s .pacnew/.pacsave-fil(er) å gjennomgå: kjør 'aau'"
+
+msgid "%s AUR package(s) linked against changed libraries, rebuild: %s"
+msgstr "%s AUR-pakke(r) lenket mot endrede biblioteker, bygg på nytt: %s"
+
+msgid "Service(s) failed during the update: %s"
+msgstr "Tjenester som feilet under oppdateringen: %s"
+
+msgid "… and %s more warning(s): aau --warnings"
+msgstr "… og %s advarsel(er) til: aau --warnings"
+
+msgid "aau: system updated"
+msgstr "aau: systemet er oppdatert"
+
+msgid "Stopped: %s - run 'aau'"
+msgstr "Stoppet: %s - kjør 'aau'"
+
+msgid "aau: needs you"
+msgstr "aau: trenger deg"
+
+msgid "New Arch Linux news: read them with 'aau' (updates wait until then)"
+msgstr "Nye Arch Linux-nyheter: les dem med 'aau' (oppdateringer venter til da)"
+
+msgid "Details: aau --log"
+msgstr "Detaljer: aau --log"
+
+msgid "Stopped: %s"
+msgstr "Stoppet: %s"
+
+msgid "aau: failed (exit %s)"
+msgstr "aau: mislyktes (avslutningskode %s)"
+
+msgid "Update completed with warnings"
+msgstr "Oppdateringen ble fullført med advarsler"
+
+msgid "aau: up to date"
+msgstr "aau: oppdatert"
+
+msgid "No updates available"
+msgstr "Ingen oppdateringer tilgjengelig"
+
+msgid "aau: notice"
+msgstr "aau: merknad"
+
+msgid "aau: updated, with warnings"
+msgstr "aau: oppdatert, med advarsler"
+
+msgid "… and %s more: aau --refused"
+msgstr "… og %s til: aau --refused"
+
+msgid "NOT installed. Review the package, then update it with 'aau' or take it off the allowlist. Details: aau --refused"
+msgstr "IKKE installert. Gå gjennom pakken, og oppdater den deretter med 'aau' eller ta den av tillatelselisten. Detaljer: aau --refused"
+
+msgid "aau: ⛔ AUR auto-build REFUSED (%s)"
+msgstr "aau: ⛔ Automatisk AUR-bygging AVVIST (%s)"
+
+msgid "aau: failed"
+msgstr "aau: mislyktes"
+
+msgid "aau-run.service left no result (polkit rule, or another aau run held the lock). Check: journalctl -u aau-run.service"
+msgstr "aau-run.service ga ikke noe resultat (polkit-regel, eller en annen aau-kjøring holdt låsen). Sjekk: journalctl -u aau-run.service"
+
+msgid "%s min"
+msgstr "%s min"
+
+msgid "%s h"
+msgstr "%s t"
+
+msgid "aau: no successful update for %s"
+msgstr "aau: ingen vellykket oppdatering på %s"
+
+msgid "First observed round without success: %s. See: aau --history, aau --warnings"
+msgstr "Første observerte runde uten suksess: %s. Se: aau --history, aau --warnings"
+
+msgid "Last successful round: %s. See: aau --history, aau --warnings"
+msgstr "Siste vellykkede runde: %s. Se: aau --history, aau --warnings"

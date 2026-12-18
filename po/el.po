@@ -1,0 +1,180 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: aau\n"
+"Report-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater/issues\n"
+"PO-Revision-Date: 2026-12-18 12:00+0000\n"
+"Last-Translator: AAU contributors\n"
+"Language-Team: Greek\n"
+"Language: el\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "1 hour"
+msgstr "1 ώρα"
+
+msgid "8 hours"
+msgstr "8 ώρες"
+
+msgid "1 day"
+msgstr "1 ημέρα"
+
+msgid "3 days"
+msgstr "3 ημέρες"
+
+msgid "7 days"
+msgstr "7 ημέρες"
+
+msgid "Logs"
+msgstr "Αρχεία καταγραφής"
+
+msgid "Notifications"
+msgstr "Ειδοποιήσεις"
+
+msgid "Config"
+msgstr "Ρυθμίσεις"
+
+msgid "Update now"
+msgstr "Ενημέρωση τώρα"
+
+msgid "No completed package-changing transaction found"
+msgstr "Δεν βρέθηκε ολοκληρωμένη συναλλαγή που να αλλάζει πακέτα"
+
+msgid "Unavailable"
+msgstr "Μη διαθέσιμο"
+
+msgid "Installed: {names}"
+msgstr "Εγκαταστάθηκαν: {names}"
+
+msgid "Upgraded: {names}"
+msgstr "Αναβαθμίστηκαν: {names}"
+
+msgid "Downgraded: {names}"
+msgstr "Υποβαθμίστηκαν: {names}"
+
+msgid "Reinstalled: {names}"
+msgstr "Επανεγκαταστάθηκαν: {names}"
+
+msgid "Removed: {names}"
+msgstr "Αφαιρέθηκαν: {names}"
+
+msgid "No packages changed"
+msgstr "Κανένα πακέτο δεν άλλαξε"
+
+msgid "another package manager is running"
+msgstr "εκτελείται άλλος διαχειριστής πακέτων"
+
+msgid "low battery ({percent}%, limit {limit}%)"
+msgstr "χαμηλή μπαταρία ({percent}%, όριο {limit}%)"
+
+msgid "Last: none"
+msgstr "Τελευταία: καμία"
+
+msgid "Last: unavailable"
+msgstr "Τελευταία: μη διαθέσιμη"
+
+msgid "OK"
+msgstr "OK"
+
+msgid "failed"
+msgstr "απέτυχε"
+
+msgid "warnings"
+msgstr "προειδοποιήσεις"
+
+msgid "needs you"
+msgstr "χρειάζεται εσάς"
+
+msgid "postponed"
+msgstr "αναβλήθηκε"
+
+msgid "exit {code}"
+msgstr "κωδικός εξόδου {code}"
+
+msgid "Last: {status} · {when}"
+msgstr "Τελευταία: {status} · {when}"
+
+msgid "Auto updates: not set up"
+msgstr "Αυτόματες ενημερώσεις: δεν έχουν ρυθμιστεί"
+
+msgid "Auto updates: unknown"
+msgstr "Αυτόματες ενημερώσεις: άγνωστο"
+
+msgid "Auto updates: off"
+msgstr "Αυτόματες ενημερώσεις: ανενεργές"
+
+msgid "Auto updates: on · agent stopped"
+msgstr "Αυτόματες ενημερώσεις: ενεργές · ο πράκτορας έχει σταματήσει"
+
+msgid "Auto updates: paused until {when}"
+msgstr "Αυτόματες ενημερώσεις: σε παύση έως {when}"
+
+msgid "Auto updates: on"
+msgstr "Αυτόματες ενημερώσεις: ενεργές"
+
+msgid "Update running…"
+msgstr "Η ενημέρωση εκτελείται…"
+
+msgid "Update: unknown"
+msgstr "Ενημέρωση: άγνωστο"
+
+msgid "Next check: ~{when}"
+msgstr "Επόμενος έλεγχος: ~{when}"
+
+msgid "Cannot start auto updates: {detail}"
+msgstr "Αδυναμία εκκίνησης των αυτόματων ενημερώσεων: {detail}"
+
+msgid "Cannot stop auto updates: {detail}"
+msgstr "Αδυναμία διακοπής των αυτόματων ενημερώσεων: {detail}"
+
+msgid "Start auto updates"
+msgstr "Εκκίνηση αυτόματων ενημερώσεων"
+
+msgid "Resume auto updates"
+msgstr "Συνέχιση αυτόματων ενημερώσεων"
+
+msgid "Pause for"
+msgstr "Παύση για"
+
+msgid "Stop auto updates"
+msgstr "Διακοπή αυτόματων ενημερώσεων"
+
+msgid "application"
+msgstr "η εφαρμογή"
+
+msgid "Cannot find {name}"
+msgstr "Δεν είναι δυνατή η εύρεση του {name}"
+
+msgid "Cannot open {name}"
+msgstr "Δεν είναι δυνατό το άνοιγμα του {name}"
+
+msgid "Cannot open {name}: {detail}"
+msgstr "Δεν είναι δυνατό το άνοιγμα του {name}: {detail}"
+
+msgid "Cannot change the pause: {detail}"
+msgstr "Αδυναμία αλλαγής της παύσης: {detail}"
+
+msgid "Cannot open a terminal: {detail}"
+msgstr "Αδυναμία ανοίγματος τερματικού: {detail}"
+
+msgid "Cannot open a terminal (set AAU_TERMINAL)"
+msgstr "Αδυναμία ανοίγματος τερματικού (ορίστε το AAU_TERMINAL)"
+
+msgid "Install and start the background service?"
+msgstr "Να εγκατασταθεί και να ξεκινήσει η υπηρεσία παρασκηνίου;"
+
+msgid "The auto-update service is not installed yet: aau --install creates and starts it."
+msgstr "Η υπηρεσία αυτόματης ενημέρωσης δεν έχει εγκατασταθεί ακόμη: η εντολή aau --install τη δημιουργεί και την ξεκινά."
+
+msgid "Unless your config says otherwise, it installs updates on its own (check: aau --config)."
+msgstr "Εκτός αν οι ρυθμίσεις σας ορίζουν διαφορετικά, εγκαθιστά ενημερώσεις μόνη της (έλεγχος: aau --config)."
+
+msgid "exit code {code}"
+msgstr "κωδικός εξόδου {code}"
+
+msgid "AAU Tray"
+msgstr "AAU Tray"
+
+msgid "Last update"
+msgstr "Τελευταία ενημέρωση"

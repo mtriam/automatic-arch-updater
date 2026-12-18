@@ -1,0 +1,180 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: aau\n"
+"Report-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater/issues\n"
+"PO-Revision-Date: 2026-12-18 12:00+0000\n"
+"Last-Translator: AAU contributors\n"
+"Language-Team: Romanian\n"
+"Language: ro\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n==1 ? 0 : (n==0 || (n%100 > 0 && n%100 < 20)) ? 1 : 2);\n"
+
+msgid "1 hour"
+msgstr "1 oră"
+
+msgid "8 hours"
+msgstr "8 ore"
+
+msgid "1 day"
+msgstr "1 zi"
+
+msgid "3 days"
+msgstr "3 zile"
+
+msgid "7 days"
+msgstr "7 zile"
+
+msgid "Logs"
+msgstr "Jurnale"
+
+msgid "Notifications"
+msgstr "Notificări"
+
+msgid "Config"
+msgstr "Configurare"
+
+msgid "Update now"
+msgstr "Actualizează acum"
+
+msgid "No completed package-changing transaction found"
+msgstr "Nu a fost găsită nicio tranzacție finalizată care modifică pachete"
+
+msgid "Unavailable"
+msgstr "Indisponibil"
+
+msgid "Installed: {names}"
+msgstr "Instalate: {names}"
+
+msgid "Upgraded: {names}"
+msgstr "Actualizate: {names}"
+
+msgid "Downgraded: {names}"
+msgstr "Retrogradate: {names}"
+
+msgid "Reinstalled: {names}"
+msgstr "Reinstalate: {names}"
+
+msgid "Removed: {names}"
+msgstr "Eliminate: {names}"
+
+msgid "No packages changed"
+msgstr "Niciun pachet nu s-a schimbat"
+
+msgid "another package manager is running"
+msgstr "rulează un alt manager de pachete"
+
+msgid "low battery ({percent}%, limit {limit}%)"
+msgstr "baterie scăzută ({percent}%, limită {limit}%)"
+
+msgid "Last: none"
+msgstr "Ultima: niciuna"
+
+msgid "Last: unavailable"
+msgstr "Ultima: indisponibilă"
+
+msgid "OK"
+msgstr "OK"
+
+msgid "failed"
+msgstr "eșuat"
+
+msgid "warnings"
+msgstr "avertismente"
+
+msgid "needs you"
+msgstr "are nevoie de tine"
+
+msgid "postponed"
+msgstr "amânată"
+
+msgid "exit {code}"
+msgstr "cod de ieșire {code}"
+
+msgid "Last: {status} · {when}"
+msgstr "Ultima: {status} · {when}"
+
+msgid "Auto updates: not set up"
+msgstr "Actualizări automate: neconfigurate"
+
+msgid "Auto updates: unknown"
+msgstr "Actualizări automate: necunoscut"
+
+msgid "Auto updates: off"
+msgstr "Actualizări automate: dezactivate"
+
+msgid "Auto updates: on · agent stopped"
+msgstr "Actualizări automate: activate · agentul este oprit"
+
+msgid "Auto updates: paused until {when}"
+msgstr "Actualizări automate: în pauză până la {when}"
+
+msgid "Auto updates: on"
+msgstr "Actualizări automate: activate"
+
+msgid "Update running…"
+msgstr "Actualizare în curs…"
+
+msgid "Update: unknown"
+msgstr "Actualizare: necunoscut"
+
+msgid "Next check: ~{when}"
+msgstr "Următoarea verificare: ~{when}"
+
+msgid "Cannot start auto updates: {detail}"
+msgstr "Nu se pot porni actualizările automate: {detail}"
+
+msgid "Cannot stop auto updates: {detail}"
+msgstr "Nu se pot opri actualizările automate: {detail}"
+
+msgid "Start auto updates"
+msgstr "Pornește actualizările automate"
+
+msgid "Resume auto updates"
+msgstr "Reia actualizările automate"
+
+msgid "Pause for"
+msgstr "Pauză pentru"
+
+msgid "Stop auto updates"
+msgstr "Oprește actualizările automate"
+
+msgid "application"
+msgstr "aplicația"
+
+msgid "Cannot find {name}"
+msgstr "Nu se poate găsi {name}"
+
+msgid "Cannot open {name}"
+msgstr "Nu se poate deschide {name}"
+
+msgid "Cannot open {name}: {detail}"
+msgstr "Nu se poate deschide {name}: {detail}"
+
+msgid "Cannot change the pause: {detail}"
+msgstr "Nu se poate modifica pauza: {detail}"
+
+msgid "Cannot open a terminal: {detail}"
+msgstr "Nu se poate deschide un terminal: {detail}"
+
+msgid "Cannot open a terminal (set AAU_TERMINAL)"
+msgstr "Nu se poate deschide un terminal (setați AAU_TERMINAL)"
+
+msgid "Install and start the background service?"
+msgstr "Instalați și porniți serviciul din fundal?"
+
+msgid "The auto-update service is not installed yet: aau --install creates and starts it."
+msgstr "Serviciul de actualizare automată nu este încă instalat: aau --install îl creează și îl pornește."
+
+msgid "Unless your config says otherwise, it installs updates on its own (check: aau --config)."
+msgstr "Dacă configurația dvs. nu prevede altfel, instalează actualizările singur (verificați: aau --config)."
+
+msgid "exit code {code}"
+msgstr "cod de ieșire {code}"
+
+msgid "AAU Tray"
+msgstr "AAU Tray"
+
+msgid "Last update"
+msgstr "Ultima actualizare"

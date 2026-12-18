@@ -1,0 +1,180 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: aau\n"
+"Report-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater/issues\n"
+"PO-Revision-Date: 2026-12-18 12:00+0000\n"
+"Last-Translator: AAU contributors\n"
+"Language-Team: Danish\n"
+"Language: da\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "1 hour"
+msgstr "1 time"
+
+msgid "8 hours"
+msgstr "8 timer"
+
+msgid "1 day"
+msgstr "1 dag"
+
+msgid "3 days"
+msgstr "3 dage"
+
+msgid "7 days"
+msgstr "7 dage"
+
+msgid "Logs"
+msgstr "Logfiler"
+
+msgid "Notifications"
+msgstr "Notifikationer"
+
+msgid "Config"
+msgstr "Indstillinger"
+
+msgid "Update now"
+msgstr "Opdater nu"
+
+msgid "No completed package-changing transaction found"
+msgstr "Der blev ikke fundet nogen fuldført transaktion, der ændrer pakker"
+
+msgid "Unavailable"
+msgstr "Ikke tilgængelig"
+
+msgid "Installed: {names}"
+msgstr "Installeret: {names}"
+
+msgid "Upgraded: {names}"
+msgstr "Opgraderet: {names}"
+
+msgid "Downgraded: {names}"
+msgstr "Nedgraderet: {names}"
+
+msgid "Reinstalled: {names}"
+msgstr "Geninstalleret: {names}"
+
+msgid "Removed: {names}"
+msgstr "Fjernet: {names}"
+
+msgid "No packages changed"
+msgstr "Ingen pakker ændret"
+
+msgid "another package manager is running"
+msgstr "en anden pakkehåndtering kører"
+
+msgid "low battery ({percent}%, limit {limit}%)"
+msgstr "lavt batteri ({percent} %, grænse {limit} %)"
+
+msgid "Last: none"
+msgstr "Seneste: ingen"
+
+msgid "Last: unavailable"
+msgstr "Seneste: ikke tilgængelig"
+
+msgid "OK"
+msgstr "OK"
+
+msgid "failed"
+msgstr "mislykkedes"
+
+msgid "warnings"
+msgstr "advarsler"
+
+msgid "needs you"
+msgstr "har brug for dig"
+
+msgid "postponed"
+msgstr "udskudt"
+
+msgid "exit {code}"
+msgstr "afslutningskode {code}"
+
+msgid "Last: {status} · {when}"
+msgstr "Seneste: {status} · {when}"
+
+msgid "Auto updates: not set up"
+msgstr "Automatiske opdateringer: ikke sat op"
+
+msgid "Auto updates: unknown"
+msgstr "Automatiske opdateringer: ukendt"
+
+msgid "Auto updates: off"
+msgstr "Automatiske opdateringer: fra"
+
+msgid "Auto updates: on · agent stopped"
+msgstr "Automatiske opdateringer: til · agenten er stoppet"
+
+msgid "Auto updates: paused until {when}"
+msgstr "Automatiske opdateringer: sat på pause indtil {when}"
+
+msgid "Auto updates: on"
+msgstr "Automatiske opdateringer: til"
+
+msgid "Update running…"
+msgstr "Opdatering kører…"
+
+msgid "Update: unknown"
+msgstr "Opdatering: ukendt"
+
+msgid "Next check: ~{when}"
+msgstr "Næste kontrol: ~{when}"
+
+msgid "Cannot start auto updates: {detail}"
+msgstr "Kan ikke starte automatiske opdateringer: {detail}"
+
+msgid "Cannot stop auto updates: {detail}"
+msgstr "Kan ikke stoppe automatiske opdateringer: {detail}"
+
+msgid "Start auto updates"
+msgstr "Start automatiske opdateringer"
+
+msgid "Resume auto updates"
+msgstr "Genoptag automatiske opdateringer"
+
+msgid "Pause for"
+msgstr "Sæt på pause i"
+
+msgid "Stop auto updates"
+msgstr "Stop automatiske opdateringer"
+
+msgid "application"
+msgstr "programmet"
+
+msgid "Cannot find {name}"
+msgstr "Kan ikke finde {name}"
+
+msgid "Cannot open {name}"
+msgstr "Kan ikke åbne {name}"
+
+msgid "Cannot open {name}: {detail}"
+msgstr "Kan ikke åbne {name}: {detail}"
+
+msgid "Cannot change the pause: {detail}"
+msgstr "Kan ikke ændre pausen: {detail}"
+
+msgid "Cannot open a terminal: {detail}"
+msgstr "Kan ikke åbne en terminal: {detail}"
+
+msgid "Cannot open a terminal (set AAU_TERMINAL)"
+msgstr "Kan ikke åbne en terminal (angiv AAU_TERMINAL)"
+
+msgid "Install and start the background service?"
+msgstr "Installere og starte baggrundstjenesten?"
+
+msgid "The auto-update service is not installed yet: aau --install creates and starts it."
+msgstr "Tjenesten til automatiske opdateringer er ikke installeret endnu: aau --install opretter og starter den."
+
+msgid "Unless your config says otherwise, it installs updates on its own (check: aau --config)."
+msgstr "Medmindre din konfiguration siger andet, installerer den selv opdateringer (tjek: aau --config)."
+
+msgid "exit code {code}"
+msgstr "afslutningskode {code}"
+
+msgid "AAU Tray"
+msgstr "AAU Tray"
+
+msgid "Last update"
+msgstr "Seneste opdatering"

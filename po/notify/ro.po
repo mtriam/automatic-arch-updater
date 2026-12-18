@@ -1,0 +1,147 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: aau\n"
+"Report-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater/issues\n"
+"PO-Revision-Date: 2026-12-18 12:00+0000\n"
+"Last-Translator: AAU contributors\n"
+"Language-Team: Romanian\n"
+"Language: ro\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n==1 ? 0 : (n==0 || (n%100 > 0 && n%100 < 20)) ? 1 : 2);\n"
+
+msgid "Updated %s AUR package(s): %s"
+msgstr "Au fost actualizate %s pachete AUR: %s"
+
+msgid "Updated %s Flatpak package(s): %s"
+msgstr "Au fost actualizate %s pachete Flatpak: %s"
+
+msgid "Updated %s repo package(s): %s"
+msgstr "Au fost actualizate %s pachete din depozit: %s"
+
+msgid "Updated %s AUR package(s)"
+msgstr "Au fost actualizate %s pachete AUR"
+
+msgid "Updated %s Flatpak package(s)"
+msgstr "Au fost actualizate %s pachete Flatpak"
+
+msgid "Updated %s repo package(s)"
+msgstr "Au fost actualizate %s pachete din depozit"
+
+msgid "Show logs"
+msgstr "Arată jurnalele"
+
+msgid "Run update"
+msgstr "Rulează actualizarea"
+
+msgid "aau: test"
+msgstr "aau: test"
+
+msgid "A plain notification: no buttons available."
+msgstr "O notificare simplă: nu sunt disponibile butoane."
+
+msgid "Buttons: Show logs, Run update"
+msgstr "Butoane: Arată jurnalele, Rulează actualizarea"
+
+msgid "%s AUR update(s) waiting (%s): run 'aau' to review and build them"
+msgstr "%s actualizări AUR în așteptare (%s): rulează 'aau' pentru a le revizui și compila"
+
+msgid "%s AUR update(s) waiting: run 'aau' to review and build them"
+msgstr "%s actualizări AUR în așteptare: rulează 'aau' pentru a le revizui și compila"
+
+msgid "Held back, not verified by the AUR check: %s"
+msgstr "Reținute, neverificate de verificarea AUR: %s"
+
+msgid "Reboot needed: a newer kernel is installed"
+msgstr "Este necesară repornirea: a fost instalat un kernel mai nou"
+
+msgid "Reboot recommended: updated %s"
+msgstr "Se recomandă repornirea: s-a actualizat %s"
+
+msgid "Restarted service(s): %s"
+msgstr "Servicii repornite: %s"
+
+msgid "Service(s) still running old code: %s"
+msgstr "Servicii care încă rulează cod vechi: %s"
+
+msgid "%s orphan package(s) left: run 'aau' to remove them"
+msgstr "Au rămas %s pachete orfane: rulează 'aau' pentru a le elimina"
+
+msgid "%s .pacnew/.pacsave file(s) to review: run 'aau'"
+msgstr "%s fișiere .pacnew/.pacsave de revizuit: rulează 'aau'"
+
+msgid "%s AUR package(s) linked against changed libraries, rebuild: %s"
+msgstr "%s pachete AUR legate de biblioteci modificate, recompilați: %s"
+
+msgid "Service(s) failed during the update: %s"
+msgstr "Servicii care au eșuat în timpul actualizării: %s"
+
+msgid "… and %s more warning(s): aau --warnings"
+msgstr "… și încă %s avertismente: aau --warnings"
+
+msgid "aau: system updated"
+msgstr "aau: sistem actualizat"
+
+msgid "Stopped: %s - run 'aau'"
+msgstr "Oprit: %s - rulează 'aau'"
+
+msgid "aau: needs you"
+msgstr "aau: are nevoie de tine"
+
+msgid "New Arch Linux news: read them with 'aau' (updates wait until then)"
+msgstr "Știri noi Arch Linux: citește-le cu 'aau' (actualizările așteaptă până atunci)"
+
+msgid "Details: aau --log"
+msgstr "Detalii: aau --log"
+
+msgid "Stopped: %s"
+msgstr "Oprit: %s"
+
+msgid "aau: failed (exit %s)"
+msgstr "aau: eșuat (cod de ieșire %s)"
+
+msgid "Update completed with warnings"
+msgstr "Actualizare finalizată cu avertismente"
+
+msgid "aau: up to date"
+msgstr "aau: la zi"
+
+msgid "No updates available"
+msgstr "Nu există actualizări disponibile"
+
+msgid "aau: notice"
+msgstr "aau: notă"
+
+msgid "aau: updated, with warnings"
+msgstr "aau: actualizat, cu avertismente"
+
+msgid "… and %s more: aau --refused"
+msgstr "… și încă %s: aau --refused"
+
+msgid "NOT installed. Review the package, then update it with 'aau' or take it off the allowlist. Details: aau --refused"
+msgstr "NU a fost instalat. Revizuiește pachetul, apoi actualizează-l cu 'aau' sau scoate-l din lista de permisiuni. Detalii: aau --refused"
+
+msgid "aau: ⛔ AUR auto-build REFUSED (%s)"
+msgstr "aau: ⛔ Compilarea automată AUR a fost REFUZATĂ (%s)"
+
+msgid "aau: failed"
+msgstr "aau: eșuat"
+
+msgid "aau-run.service left no result (polkit rule, or another aau run held the lock). Check: journalctl -u aau-run.service"
+msgstr "aau-run.service nu a lăsat niciun rezultat (regulă polkit sau o altă rulare aau ține blocarea). Verifică: journalctl -u aau-run.service"
+
+msgid "%s min"
+msgstr "%s min"
+
+msgid "%s h"
+msgstr "%s h"
+
+msgid "aau: no successful update for %s"
+msgstr "aau: nicio actualizare reușită de %s"
+
+msgid "First observed round without success: %s. See: aau --history, aau --warnings"
+msgstr "Prima rundă observată fără succes: %s. Vezi: aau --history, aau --warnings"
+
+msgid "Last successful round: %s. See: aau --history, aau --warnings"
+msgstr "Ultima rundă reușită: %s. Vezi: aau --history, aau --warnings"
