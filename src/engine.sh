@@ -637,10 +637,11 @@ step_reboot() {
   return 0
 }
 
-# ---- mirror check (hm) around the pacman transaction
-# aau-hm is a root-owned copy of the hm script (installed by the package). It runs as root, only when
-# an update is about to be installed, and only if the root-owned config says so (AAU_HM=1 is set by
-# apply_opts from opt.hm; the caller's environment does not count).
+# ---- mirror check (hm) before checking for repository updates
+# aau-hm is a root-owned copy of the hm script (installed by the package). It runs as root, before
+# checkupdates, to verify mirror health and synchronization before checking for available updates.
+# It runs only if the root-owned config enables it (AAU_HM=1 is set by apply_opts from opt.hm;
+# the caller's environment does not count).
 HM_BIN=/usr/lib/aau/aau-hm
 HM_DIRTY=0
 
