@@ -1,0 +1,147 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: aau\n"
+"Report-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater/issues\n"
+"PO-Revision-Date: 2026-12-18 12:00+0000\n"
+"Last-Translator: AAU contributors\n"
+"Language-Team: Hebrew\n"
+"Language: he\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Updated %s AUR package(s): %s"
+msgstr "עודכנו %s חבילות AUR: %s"
+
+msgid "Updated %s Flatpak package(s): %s"
+msgstr "עודכנו %s חבילות Flatpak: %s"
+
+msgid "Updated %s repo package(s): %s"
+msgstr "עודכנו %s חבילות מהמאגר: %s"
+
+msgid "Updated %s AUR package(s)"
+msgstr "עודכנו %s חבילות AUR"
+
+msgid "Updated %s Flatpak package(s)"
+msgstr "עודכנו %s חבילות Flatpak"
+
+msgid "Updated %s repo package(s)"
+msgstr "עודכנו %s חבילות מהמאגר"
+
+msgid "Show logs"
+msgstr "הצג יומנים"
+
+msgid "Run update"
+msgstr "הרץ עדכון"
+
+msgid "aau: test"
+msgstr "aau: בדיקה"
+
+msgid "A plain notification: no buttons available."
+msgstr "התראה רגילה: אין כפתורים זמינים."
+
+msgid "Buttons: Show logs, Run update"
+msgstr "כפתורים: הצג יומנים, הרץ עדכון"
+
+msgid "%s AUR update(s) waiting (%s): run 'aau' to review and build them"
+msgstr "%s עדכוני AUR ממתינים (%s): הרץ 'aau' כדי לסקור ולבנות אותם"
+
+msgid "%s AUR update(s) waiting: run 'aau' to review and build them"
+msgstr "%s עדכוני AUR ממתינים: הרץ 'aau' כדי לסקור ולבנות אותם"
+
+msgid "Held back, not verified by the AUR check: %s"
+msgstr "הוחזקו, לא אומתו בבדיקת AUR: %s"
+
+msgid "Reboot needed: a newer kernel is installed"
+msgstr "נדרשת הפעלה מחדש: הותקן גרעין חדש יותר"
+
+msgid "Reboot recommended: updated %s"
+msgstr "מומלץ להפעיל מחדש: עודכן %s"
+
+msgid "Restarted service(s): %s"
+msgstr "שירותים שהופעלו מחדש: %s"
+
+msgid "Service(s) still running old code: %s"
+msgstr "שירותים שעדיין מריצים קוד ישן: %s"
+
+msgid "%s orphan package(s) left: run 'aau' to remove them"
+msgstr "נותרו %s חבילות יתומות: הרץ 'aau' כדי להסירן"
+
+msgid "%s .pacnew/.pacsave file(s) to review: run 'aau'"
+msgstr "%s קובצי .pacnew/.pacsave לסקירה: הרץ 'aau'"
+
+msgid "%s AUR package(s) linked against changed libraries, rebuild: %s"
+msgstr "%s חבילות AUR מקושרות לספריות ששונו, בנה מחדש: %s"
+
+msgid "Service(s) failed during the update: %s"
+msgstr "שירותים שנכשלו במהלך העדכון: %s"
+
+msgid "… and %s more warning(s): aau --warnings"
+msgstr "… ועוד %s אזהרות: aau --warnings"
+
+msgid "aau: system updated"
+msgstr "aau: המערכת עודכנה"
+
+msgid "Stopped: %s - run 'aau'"
+msgstr "נעצר: %s - הרץ 'aau'"
+
+msgid "aau: needs you"
+msgstr "aau: דרושה התערבותך"
+
+msgid "New Arch Linux news: read them with 'aau' (updates wait until then)"
+msgstr "חדשות Arch Linux חדשות: קרא אותן באמצעות 'aau' (העדכונים ימתינו עד אז)"
+
+msgid "Details: aau --log"
+msgstr "פרטים: aau --log"
+
+msgid "Stopped: %s"
+msgstr "נעצר: %s"
+
+msgid "aau: failed (exit %s)"
+msgstr "aau: נכשל (קוד יציאה %s)"
+
+msgid "Update completed with warnings"
+msgstr "העדכון הושלם עם אזהרות"
+
+msgid "aau: up to date"
+msgstr "aau: מעודכן"
+
+msgid "No updates available"
+msgstr "אין עדכונים זמינים"
+
+msgid "aau: notice"
+msgstr "aau: הודעה"
+
+msgid "aau: updated, with warnings"
+msgstr "aau: עודכן, עם אזהרות"
+
+msgid "… and %s more: aau --refused"
+msgstr "… ועוד %s: aau --refused"
+
+msgid "NOT installed. Review the package, then update it with 'aau' or take it off the allowlist. Details: aau --refused"
+msgstr "לא הותקנה. סקור את החבילה, ואז עדכן אותה באמצעות 'aau' או הסר אותה מרשימת ההיתרים. פרטים: aau --refused"
+
+msgid "aau: ⛔ AUR auto-build REFUSED (%s)"
+msgstr "aau: ⛔ הבנייה האוטומטית של AUR נדחתה (%s)"
+
+msgid "aau: failed"
+msgstr "aau: נכשל"
+
+msgid "aau-run.service left no result (polkit rule, or another aau run held the lock). Check: journalctl -u aau-run.service"
+msgstr "aau-run.service לא השאיר תוצאה (כלל polkit, או שהרצה אחרת של aau מחזיקה את הנעילה). בדוק: journalctl -u aau-run.service"
+
+msgid "%s min"
+msgstr "%s דקות"
+
+msgid "%s h"
+msgstr "%s שעות"
+
+msgid "aau: no successful update for %s"
+msgstr "aau: אין עדכון מוצלח כבר %s"
+
+msgid "First observed round without success: %s. See: aau --history, aau --warnings"
+msgstr "הסבב הראשון שנצפה ללא הצלחה: %s. ראה: aau --history, aau --warnings"
+
+msgid "Last successful round: %s. See: aau --history, aau --warnings"
+msgstr "הסבב המוצלח האחרון: %s. ראה: aau --history, aau --warnings"

@@ -1,0 +1,147 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: aau\n"
+"Report-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater/issues\n"
+"PO-Revision-Date: 2026-12-18 12:00+0000\n"
+"Last-Translator: AAU contributors\n"
+"Language-Team: Belarusian\n"
+"Language: be\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+msgid "Updated %s AUR package(s): %s"
+msgstr "Абноўлена пакетаў AUR (%s): %s"
+
+msgid "Updated %s Flatpak package(s): %s"
+msgstr "Абноўлена пакетаў Flatpak (%s): %s"
+
+msgid "Updated %s repo package(s): %s"
+msgstr "Абноўлена пакетаў рэпазіторыя (%s): %s"
+
+msgid "Updated %s AUR package(s)"
+msgstr "Абноўлена пакетаў AUR: %s"
+
+msgid "Updated %s Flatpak package(s)"
+msgstr "Абноўлена пакетаў Flatpak: %s"
+
+msgid "Updated %s repo package(s)"
+msgstr "Абноўлена пакетаў рэпазіторыя: %s"
+
+msgid "Show logs"
+msgstr "Паказаць журналы"
+
+msgid "Run update"
+msgstr "Запусціць абнаўленне"
+
+msgid "aau: test"
+msgstr "aau: тэст"
+
+msgid "A plain notification: no buttons available."
+msgstr "Звычайнае апавяшчэнне: кнопкі недаступныя."
+
+msgid "Buttons: Show logs, Run update"
+msgstr "Кнопкі: Паказаць журналы, Запусціць абнаўленне"
+
+msgid "%s AUR update(s) waiting (%s): run 'aau' to review and build them"
+msgstr "Чакаюць абнаўленняў AUR: %s (%s): запусціце 'aau', каб праглядзець і сабраць іх"
+
+msgid "%s AUR update(s) waiting: run 'aau' to review and build them"
+msgstr "Чакаюць абнаўленняў AUR: %s: запусціце 'aau', каб праглядзець і сабраць іх"
+
+msgid "Held back, not verified by the AUR check: %s"
+msgstr "Затрымана, не пацверджана праверкай AUR: %s"
+
+msgid "Reboot needed: a newer kernel is installed"
+msgstr "Патрэбна перазагрузка: усталявана навейшае ядро"
+
+msgid "Reboot recommended: updated %s"
+msgstr "Рэкамендуецца перазагрузка: абноўлена %s"
+
+msgid "Restarted service(s): %s"
+msgstr "Перазапушчаныя службы: %s"
+
+msgid "Service(s) still running old code: %s"
+msgstr "Службы, якія ўсё яшчэ працуюць са старым кодам: %s"
+
+msgid "%s orphan package(s) left: run 'aau' to remove them"
+msgstr "Засталося асірацелых пакетаў: %s: запусціце 'aau', каб выдаліць іх"
+
+msgid "%s .pacnew/.pacsave file(s) to review: run 'aau'"
+msgstr "Файлаў .pacnew/.pacsave для праверкі: %s: запусціце 'aau'"
+
+msgid "%s AUR package(s) linked against changed libraries, rebuild: %s"
+msgstr "Пакетаў AUR, звязаных са змененымі бібліятэкамі: %s; пераўзбярыце: %s"
+
+msgid "Service(s) failed during the update: %s"
+msgstr "Службы, якія збойнулі пад час абнаўлення: %s"
+
+msgid "… and %s more warning(s): aau --warnings"
+msgstr "… і яшчэ папярэджанняў: %s: aau --warnings"
+
+msgid "aau: system updated"
+msgstr "aau: сістэма абноўлена"
+
+msgid "Stopped: %s - run 'aau'"
+msgstr "Спынена: %s - запусціце 'aau'"
+
+msgid "aau: needs you"
+msgstr "aau: патрабуе вашай увагі"
+
+msgid "New Arch Linux news: read them with 'aau' (updates wait until then)"
+msgstr "Новыя навіны Arch Linux: прачытайце іх праз 'aau' (абнаўленні чакаюць)"
+
+msgid "Details: aau --log"
+msgstr "Падрабязнасці: aau --log"
+
+msgid "Stopped: %s"
+msgstr "Спынена: %s"
+
+msgid "aau: failed (exit %s)"
+msgstr "aau: збой (код выхаду %s)"
+
+msgid "Update completed with warnings"
+msgstr "Абнаўленне завершана з папярэджаннямі"
+
+msgid "aau: up to date"
+msgstr "aau: усё актуальна"
+
+msgid "No updates available"
+msgstr "Абнаўленняў няма"
+
+msgid "aau: notice"
+msgstr "aau: заўвага"
+
+msgid "aau: updated, with warnings"
+msgstr "aau: абноўлена з папярэджаннямі"
+
+msgid "… and %s more: aau --refused"
+msgstr "… і яшчэ: %s: aau --refused"
+
+msgid "NOT installed. Review the package, then update it with 'aau' or take it off the allowlist. Details: aau --refused"
+msgstr "НЕ ўсталявана. Праглядзіце пакет, потым абнавіце яго праз 'aau' або выдаліце са спісу дазволеных. Падрабязнасці: aau --refused"
+
+msgid "aau: ⛔ AUR auto-build REFUSED (%s)"
+msgstr "aau: ⛔ Аўтаматычная зборка AUR АДХІЛЕНА (%s)"
+
+msgid "aau: failed"
+msgstr "aau: збой"
+
+msgid "aau-run.service left no result (polkit rule, or another aau run held the lock). Check: journalctl -u aau-run.service"
+msgstr "aau-run.service не пакінула выніку (правіла polkit, або іншы запуск aau трымае блакіроўку). Праверце: journalctl -u aau-run.service"
+
+msgid "%s min"
+msgstr "%s хв"
+
+msgid "%s h"
+msgstr "%s гадз"
+
+msgid "aau: no successful update for %s"
+msgstr "aau: няма паспяховага абнаўлення на працягу %s"
+
+msgid "First observed round without success: %s. See: aau --history, aau --warnings"
+msgstr "Першы заўважаны цыкл без поспеху: %s. Гл.: aau --history, aau --warnings"
+
+msgid "Last successful round: %s. See: aau --history, aau --warnings"
+msgstr "Апошні паспяховы цыкл: %s. Гл.: aau --history, aau --warnings"

@@ -1,0 +1,147 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: aau\n"
+"Report-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater/issues\n"
+"PO-Revision-Date: 2026-12-18 12:00+0000\n"
+"Last-Translator: AAU contributors\n"
+"Language-Team: Arabic\n"
+"Language: ar\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 ? 4 : 5);\n"
+
+msgid "Updated %s AUR package(s): %s"
+msgstr "تم تحديث %s من حزم AUR: %s"
+
+msgid "Updated %s Flatpak package(s): %s"
+msgstr "تم تحديث %s من حزم Flatpak: %s"
+
+msgid "Updated %s repo package(s): %s"
+msgstr "تم تحديث %s من حزم المستودع: %s"
+
+msgid "Updated %s AUR package(s)"
+msgstr "تم تحديث %s من حزم AUR"
+
+msgid "Updated %s Flatpak package(s)"
+msgstr "تم تحديث %s من حزم Flatpak"
+
+msgid "Updated %s repo package(s)"
+msgstr "تم تحديث %s من حزم المستودع"
+
+msgid "Show logs"
+msgstr "عرض السجلات"
+
+msgid "Run update"
+msgstr "تشغيل التحديث"
+
+msgid "aau: test"
+msgstr "aau: اختبار"
+
+msgid "A plain notification: no buttons available."
+msgstr "إشعار عادي: لا تتوفر أزرار."
+
+msgid "Buttons: Show logs, Run update"
+msgstr "الأزرار: عرض السجلات، تشغيل التحديث"
+
+msgid "%s AUR update(s) waiting (%s): run 'aau' to review and build them"
+msgstr "%s من تحديثات AUR بانتظارك (%s): شغّل 'aau' لمراجعتها وبنائها"
+
+msgid "%s AUR update(s) waiting: run 'aau' to review and build them"
+msgstr "%s من تحديثات AUR بانتظارك: شغّل 'aau' لمراجعتها وبنائها"
+
+msgid "Held back, not verified by the AUR check: %s"
+msgstr "محجوبة ولم يتحقق منها فحص AUR: %s"
+
+msgid "Reboot needed: a newer kernel is installed"
+msgstr "إعادة التشغيل مطلوبة: تم تثبيت نواة أحدث"
+
+msgid "Reboot recommended: updated %s"
+msgstr "يوصى بإعادة التشغيل: تم تحديث %s"
+
+msgid "Restarted service(s): %s"
+msgstr "الخدمات المُعاد تشغيلها: %s"
+
+msgid "Service(s) still running old code: %s"
+msgstr "خدمات لا تزال تعمل بالشيفرة القديمة: %s"
+
+msgid "%s orphan package(s) left: run 'aau' to remove them"
+msgstr "تبقّى %s من الحزم اليتيمة: شغّل 'aau' لإزالتها"
+
+msgid "%s .pacnew/.pacsave file(s) to review: run 'aau'"
+msgstr "%s من ملفات .pacnew/.pacsave بانتظار المراجعة: شغّل 'aau'"
+
+msgid "%s AUR package(s) linked against changed libraries, rebuild: %s"
+msgstr "%s من حزم AUR مرتبطة بمكتبات تغيّرت، أعد بناءها: %s"
+
+msgid "Service(s) failed during the update: %s"
+msgstr "خدمات فشلت أثناء التحديث: %s"
+
+msgid "… and %s more warning(s): aau --warnings"
+msgstr "… و%s تحذيرات أخرى: aau --warnings"
+
+msgid "aau: system updated"
+msgstr "aau: تم تحديث النظام"
+
+msgid "Stopped: %s - run 'aau'"
+msgstr "توقف: %s - شغّل 'aau'"
+
+msgid "aau: needs you"
+msgstr "aau: يحتاج إلى تدخلك"
+
+msgid "New Arch Linux news: read them with 'aau' (updates wait until then)"
+msgstr "أخبار Arch Linux جديدة: اقرأها عبر 'aau' (التحديثات تنتظر حتى ذلك الحين)"
+
+msgid "Details: aau --log"
+msgstr "التفاصيل: aau --log"
+
+msgid "Stopped: %s"
+msgstr "توقف: %s"
+
+msgid "aau: failed (exit %s)"
+msgstr "aau: فشل (رمز الخروج %s)"
+
+msgid "Update completed with warnings"
+msgstr "اكتمل التحديث مع تحذيرات"
+
+msgid "aau: up to date"
+msgstr "aau: النظام محدّث"
+
+msgid "No updates available"
+msgstr "لا توجد تحديثات متاحة"
+
+msgid "aau: notice"
+msgstr "aau: ملاحظة"
+
+msgid "aau: updated, with warnings"
+msgstr "aau: تم التحديث مع تحذيرات"
+
+msgid "… and %s more: aau --refused"
+msgstr "… و%s أخرى: aau --refused"
+
+msgid "NOT installed. Review the package, then update it with 'aau' or take it off the allowlist. Details: aau --refused"
+msgstr "لم يُثبَّت. راجع الحزمة، ثم حدّثها عبر 'aau' أو أزلها من قائمة السماح. التفاصيل: aau --refused"
+
+msgid "aau: ⛔ AUR auto-build REFUSED (%s)"
+msgstr "aau: ⛔ رُفض البناء التلقائي لـ AUR (%s)"
+
+msgid "aau: failed"
+msgstr "aau: فشل"
+
+msgid "aau-run.service left no result (polkit rule, or another aau run held the lock). Check: journalctl -u aau-run.service"
+msgstr "لم تترك aau-run.service أي نتيجة (قاعدة polkit، أو أن تشغيلاً آخر لـ aau يحتفظ بالقفل). تحقق: journalctl -u aau-run.service"
+
+msgid "%s min"
+msgstr "%s د"
+
+msgid "%s h"
+msgstr "%s س"
+
+msgid "aau: no successful update for %s"
+msgstr "aau: لا تحديث ناجح منذ %s"
+
+msgid "First observed round without success: %s. See: aau --history, aau --warnings"
+msgstr "أول جولة لوحظت دون نجاح: %s. راجع: aau --history, aau --warnings"
+
+msgid "Last successful round: %s. See: aau --history, aau --warnings"
+msgstr "آخر جولة ناجحة: %s. راجع: aau --history, aau --warnings"

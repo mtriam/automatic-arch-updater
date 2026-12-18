@@ -81,7 +81,7 @@ def check_notify_catalogs():
                 f"notify/{path.name}: backslash or %% in {msgid}"
             )
         languages.append(path.stem)
-    assert {"pl", "de", "fr", "es", "pt", "it", "tr", "cs", "zh_CN", "hu", "ja", "nl", "ru", "uk", "ko", "sv", "id", "zh_TW", "vi", "ca"} <= set(languages), "missing notification catalogs"
+    assert {"pl", "de", "fr", "es", "pt", "it", "tr", "cs", "zh_CN", "hu", "ja", "nl", "ru", "uk", "ko", "sv", "id", "zh_TW", "vi", "ca", "ar", "be", "he", "gl", "ku", "nn"} <= set(languages), "missing notification catalogs"
     with tempfile.TemporaryDirectory(prefix="aau-notify-i18n-") as temp:
         for lang in languages:
             output = Path(temp) / lang / "LC_MESSAGES" / "aau-notify.mo"
@@ -95,7 +95,9 @@ def check_notify_catalogs():
         notices = {"pt": "aau: informação", "it": "aau: nota", "tr": "aau: bilgi", "cs": "aau: oznámení",
                    "zh_CN": "aau：提示", "hu": "aau: tájékoztatás", "ja": "aau: お知らせ", "nl": "aau: mededeling",
                    "ru": "aau: сообщение", "uk": "aau: повідомлення", "ko": "aau: 안내", "sv": "aau: meddelande",
-                   "id": "aau: pemberitahuan", "zh_TW": "aau：通知", "vi": "aau: lưu ý", "ca": "aau: avís"}
+                   "id": "aau: pemberitahuan", "zh_TW": "aau：通知", "vi": "aau: lưu ý", "ca": "aau: avís",
+                   "ar": "aau: ملاحظة", "be": "aau: заўвага", "he": "aau: הודעה",
+                   "gl": "aau: aviso", "ku": "aau: agahdarî", "nn": "aau: merknad"}
         for lang, notice in notices.items():
             translated = gettext.translation("aau-notify", temp, languages=[lang])
             assert translated.gettext("aau: notice") == notice, lang

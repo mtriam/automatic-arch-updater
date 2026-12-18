@@ -1,0 +1,147 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: aau\n"
+"Report-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater/issues\n"
+"PO-Revision-Date: 2026-12-18 12:00+0000\n"
+"Last-Translator: AAU contributors\n"
+"Language-Team: Kurdish (Kurmanji)\n"
+"Language: ku\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Updated %s AUR package(s): %s"
+msgstr "%s pakêtên AUR hatin nûvekirin: %s"
+
+msgid "Updated %s Flatpak package(s): %s"
+msgstr "%s pakêtên Flatpak hatin nûvekirin: %s"
+
+msgid "Updated %s repo package(s): %s"
+msgstr "%s pakêtên depoyê hatin nûvekirin: %s"
+
+msgid "Updated %s AUR package(s)"
+msgstr "%s pakêtên AUR hatin nûvekirin"
+
+msgid "Updated %s Flatpak package(s)"
+msgstr "%s pakêtên Flatpak hatin nûvekirin"
+
+msgid "Updated %s repo package(s)"
+msgstr "%s pakêtên depoyê hatin nûvekirin"
+
+msgid "Show logs"
+msgstr "Tomaran nîşan bide"
+
+msgid "Run update"
+msgstr "Rojanekirinê bimeşîne"
+
+msgid "aau: test"
+msgstr "aau: ceribandin"
+
+msgid "A plain notification: no buttons available."
+msgstr "Agahdariyeke asayî: bişkok tune ne."
+
+msgid "Buttons: Show logs, Run update"
+msgstr "Bişkok: Tomaran nîşan bide, Rojanekirinê bimeşîne"
+
+msgid "%s AUR update(s) waiting (%s): run 'aau' to review and build them"
+msgstr "%s rojanekirinên AUR li bendê ne (%s): 'aau' bimeşîne da ku binirxînî û ava bikî"
+
+msgid "%s AUR update(s) waiting: run 'aau' to review and build them"
+msgstr "%s rojanekirinên AUR li bendê ne: 'aau' bimeşîne da ku binirxînî û ava bikî"
+
+msgid "Held back, not verified by the AUR check: %s"
+msgstr "Hatin sekinandin, ji aliyê kontrola AUR ve nehatin piştrastkirin: %s"
+
+msgid "Reboot needed: a newer kernel is installed"
+msgstr "Pêdivî bi ji nû ve destpêkirinê ye: kernelek nûtir hat sazkirin"
+
+msgid "Reboot recommended: updated %s"
+msgstr "Ji nû ve destpêkirin tê pêşniyar kirin: %s hat nûvekirin"
+
+msgid "Restarted service(s): %s"
+msgstr "Karûbarên ji nû ve destpêkirî: %s"
+
+msgid "Service(s) still running old code: %s"
+msgstr "Karûbarên ku hê jî koda kevin dimeşînin: %s"
+
+msgid "%s orphan package(s) left: run 'aau' to remove them"
+msgstr "%s pakêtên sêwî mane: 'aau' bimeşîne da ku rakî"
+
+msgid "%s .pacnew/.pacsave file(s) to review: run 'aau'"
+msgstr "%s pelên .pacnew/.pacsave ji bo nirxandinê: 'aau' bimeşîne"
+
+msgid "%s AUR package(s) linked against changed libraries, rebuild: %s"
+msgstr "%s pakêtên AUR bi pirtûkxaneyên guherîn ve girêdayî ne, ji nû ve ava bike: %s"
+
+msgid "Service(s) failed during the update: %s"
+msgstr "Karûbarên di dema rojanekirinê de têk çûn: %s"
+
+msgid "… and %s more warning(s): aau --warnings"
+msgstr "… û %s hişyariyên din: aau --warnings"
+
+msgid "aau: system updated"
+msgstr "aau: pergal hat nûvekirin"
+
+msgid "Stopped: %s - run 'aau'"
+msgstr "Hat rawestandin: %s - 'aau' bimeşîne"
+
+msgid "aau: needs you"
+msgstr "aau: pêdiviya te heye"
+
+msgid "New Arch Linux news: read them with 'aau' (updates wait until then)"
+msgstr "Nûçeyên nû yên Arch Linux: bi 'aau' bixwîne (rojanekirin heta wê demê li bendê ne)"
+
+msgid "Details: aau --log"
+msgstr "Hûrgilî: aau --log"
+
+msgid "Stopped: %s"
+msgstr "Hat rawestandin: %s"
+
+msgid "aau: failed (exit %s)"
+msgstr "aau: têk çû (koda derketinê %s)"
+
+msgid "Update completed with warnings"
+msgstr "Rojanekirin bi hişyariyan temam bû"
+
+msgid "aau: up to date"
+msgstr "aau: nûjen e"
+
+msgid "No updates available"
+msgstr "Rojanekirin tune ne"
+
+msgid "aau: notice"
+msgstr "aau: agahdarî"
+
+msgid "aau: updated, with warnings"
+msgstr "aau: hat nûvekirin, bi hişyariyan"
+
+msgid "… and %s more: aau --refused"
+msgstr "… û %s yên din: aau --refused"
+
+msgid "NOT installed. Review the package, then update it with 'aau' or take it off the allowlist. Details: aau --refused"
+msgstr "NEHAT sazkirin. Pakêtê binirxîne, paşê bi 'aau' nûve bike an ji lîsteya destûrdayî derxe. Hûrgilî: aau --refused"
+
+msgid "aau: ⛔ AUR auto-build REFUSED (%s)"
+msgstr "aau: ⛔ Avakirina xweber a AUR HAT REDKIRIN (%s)"
+
+msgid "aau: failed"
+msgstr "aau: têk çû"
+
+msgid "aau-run.service left no result (polkit rule, or another aau run held the lock). Check: journalctl -u aau-run.service"
+msgstr "aau-run.service tu encam nehişt (rêgeza polkit, an jî xebateke din a aau qufl girtibû). Kontrol bike: journalctl -u aau-run.service"
+
+msgid "%s min"
+msgstr "%s deqe"
+
+msgid "%s h"
+msgstr "%s saet"
+
+msgid "aau: no successful update for %s"
+msgstr "aau: %s e rojanekirineke serkeftî tune"
+
+msgid "First observed round without success: %s. See: aau --history, aau --warnings"
+msgstr "Dewra yekem a bê serkeftin: %s. Binêre: aau --history, aau --warnings"
+
+msgid "Last successful round: %s. See: aau --history, aau --warnings"
+msgstr "Dewra serkeftî ya dawî: %s. Binêre: aau --history, aau --warnings"
