@@ -1,0 +1,170 @@
+msgid ""
+msgstr "Project-Id-Version: aau\nReport-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater\nPO-Revision-Date: 2026-12-18 12:00+0000\nLast-Translator: mtriam\nLanguage-Team: Japanese\nLanguage: ja\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=1; plural=0;\n"
+
+msgid "1 hour"
+msgstr "1 時間"
+
+msgid "8 hours"
+msgstr "8 時間"
+
+msgid "1 day"
+msgstr "1 日"
+
+msgid "3 days"
+msgstr "3 日"
+
+msgid "7 days"
+msgstr "7 日"
+
+msgid "Logs"
+msgstr "ログ"
+
+msgid "Notifications"
+msgstr "通知"
+
+msgid "Config"
+msgstr "設定"
+
+msgid "Update now"
+msgstr "今すぐ更新"
+
+msgid "No completed package-changing transaction found"
+msgstr "パッケージを変更した完了済みのトランザクションが見つかりません"
+
+msgid "Unavailable"
+msgstr "利用不可"
+
+msgid "Installed: {names}"
+msgstr "インストール済み: {names}"
+
+msgid "Upgraded: {names}"
+msgstr "アップグレード: {names}"
+
+msgid "Downgraded: {names}"
+msgstr "ダウングレード: {names}"
+
+msgid "Reinstalled: {names}"
+msgstr "再インストール: {names}"
+
+msgid "Removed: {names}"
+msgstr "削除: {names}"
+
+msgid "No packages changed"
+msgstr "変更されたパッケージはありません"
+
+msgid "another package manager is running"
+msgstr "別のパッケージマネージャーが実行中です"
+
+msgid "low battery ({percent}%, limit {limit}%)"
+msgstr "バッテリー残量が少ない ({percent}%、下限 {limit}%)"
+
+msgid "Last: none"
+msgstr "前回: なし"
+
+msgid "Last: unavailable"
+msgstr "前回: 利用不可"
+
+msgid "OK"
+msgstr "OK"
+
+msgid "failed"
+msgstr "失敗"
+
+msgid "warnings"
+msgstr "警告あり"
+
+msgid "needs you"
+msgstr "対応が必要"
+
+msgid "postponed"
+msgstr "延期"
+
+msgid "exit {code}"
+msgstr "終了コード {code}"
+
+msgid "Last: {status} · {when}"
+msgstr "前回: {status} · {when}"
+
+msgid "Auto updates: not set up"
+msgstr "自動更新: 未設定"
+
+msgid "Auto updates: unknown"
+msgstr "自動更新: 不明"
+
+msgid "Auto updates: off"
+msgstr "自動更新: オフ"
+
+msgid "Auto updates: on · agent stopped"
+msgstr "自動更新: オン · エージェント停止中"
+
+msgid "Auto updates: paused until {when}"
+msgstr "自動更新: {when} まで一時停止中"
+
+msgid "Auto updates: on"
+msgstr "自動更新: オン"
+
+msgid "Update running…"
+msgstr "更新を実行中…"
+
+msgid "Update: unknown"
+msgstr "更新: 不明"
+
+msgid "Next check: ~{when}"
+msgstr "次回の確認: 約 {when}"
+
+msgid "Cannot start auto updates: {detail}"
+msgstr "自動更新を開始できません: {detail}"
+
+msgid "Cannot stop auto updates: {detail}"
+msgstr "自動更新を停止できません: {detail}"
+
+msgid "Start auto updates"
+msgstr "自動更新を開始"
+
+msgid "Resume auto updates"
+msgstr "自動更新を再開"
+
+msgid "Pause for"
+msgstr "一時停止"
+
+msgid "Stop auto updates"
+msgstr "自動更新を停止"
+
+msgid "application"
+msgstr "アプリケーション"
+
+msgid "Cannot find {name}"
+msgstr "{name} が見つかりません"
+
+msgid "Cannot open {name}"
+msgstr "{name} を開けません"
+
+msgid "Cannot open {name}: {detail}"
+msgstr "{name} を開けません: {detail}"
+
+msgid "Cannot change the pause: {detail}"
+msgstr "一時停止を変更できません: {detail}"
+
+msgid "Cannot open a terminal: {detail}"
+msgstr "ターミナルを開けません: {detail}"
+
+msgid "Cannot open a terminal (set AAU_TERMINAL)"
+msgstr "ターミナルを開けません (AAU_TERMINAL を設定してください)"
+
+msgid "Install and start the background service?"
+msgstr "バックグラウンドサービスをインストールして開始しますか?"
+
+msgid "The auto-update service is not installed yet: aau --install creates and starts it."
+msgstr "自動更新サービスはまだインストールされていません: aau --install で作成して開始します。"
+
+msgid "Unless your config says otherwise, it installs updates on its own (check: aau --config)."
+msgstr "設定で別途指定しない限り、更新は自動的にインストールされます (確認: aau --config)。"
+
+msgid "exit code {code}"
+msgstr "終了コード {code}"
+
+msgid "AAU Tray"
+msgstr "AAU Tray"
+
+msgid "Last update"
+msgstr "最終更新"

@@ -1,0 +1,170 @@
+msgid ""
+msgstr "Project-Id-Version: aau\nReport-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater\nPO-Revision-Date: 2026-12-18 12:00+0000\nLast-Translator: mtriam\nLanguage-Team: Hungarian\nLanguage: hu\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "1 hour"
+msgstr "1 óra"
+
+msgid "8 hours"
+msgstr "8 óra"
+
+msgid "1 day"
+msgstr "1 nap"
+
+msgid "3 days"
+msgstr "3 nap"
+
+msgid "7 days"
+msgstr "7 nap"
+
+msgid "Logs"
+msgstr "Naplók"
+
+msgid "Notifications"
+msgstr "Értesítések"
+
+msgid "Config"
+msgstr "Beállítások"
+
+msgid "Update now"
+msgstr "Frissítés most"
+
+msgid "No completed package-changing transaction found"
+msgstr "Nem található befejezett, csomagokat módosító tranzakció"
+
+msgid "Unavailable"
+msgstr "Nem elérhető"
+
+msgid "Installed: {names}"
+msgstr "Telepítve: {names}"
+
+msgid "Upgraded: {names}"
+msgstr "Frissítve: {names}"
+
+msgid "Downgraded: {names}"
+msgstr "Visszaléptetve: {names}"
+
+msgid "Reinstalled: {names}"
+msgstr "Újratelepítve: {names}"
+
+msgid "Removed: {names}"
+msgstr "Eltávolítva: {names}"
+
+msgid "No packages changed"
+msgstr "Egyetlen csomag sem változott"
+
+msgid "another package manager is running"
+msgstr "másik csomagkezelő fut"
+
+msgid "low battery ({percent}%, limit {limit}%)"
+msgstr "alacsony akkumulátor-töltöttség ({percent}%, határ: {limit}%)"
+
+msgid "Last: none"
+msgstr "Utolsó: nincs"
+
+msgid "Last: unavailable"
+msgstr "Utolsó: nem elérhető"
+
+msgid "OK"
+msgstr "OK"
+
+msgid "failed"
+msgstr "sikertelen"
+
+msgid "warnings"
+msgstr "figyelmeztetések"
+
+msgid "needs you"
+msgstr "beavatkozást igényel"
+
+msgid "postponed"
+msgstr "elhalasztva"
+
+msgid "exit {code}"
+msgstr "kilépési kód: {code}"
+
+msgid "Last: {status} · {when}"
+msgstr "Utolsó: {status} · {when}"
+
+msgid "Auto updates: not set up"
+msgstr "Automatikus frissítések: nincs beállítva"
+
+msgid "Auto updates: unknown"
+msgstr "Automatikus frissítések: ismeretlen"
+
+msgid "Auto updates: off"
+msgstr "Automatikus frissítések: kikapcsolva"
+
+msgid "Auto updates: on · agent stopped"
+msgstr "Automatikus frissítések: bekapcsolva · az ügynök leállt"
+
+msgid "Auto updates: paused until {when}"
+msgstr "Automatikus frissítések: szüneteltetve eddig: {when}"
+
+msgid "Auto updates: on"
+msgstr "Automatikus frissítések: bekapcsolva"
+
+msgid "Update running…"
+msgstr "Frissítés folyamatban…"
+
+msgid "Update: unknown"
+msgstr "Frissítés: ismeretlen"
+
+msgid "Next check: ~{when}"
+msgstr "Következő ellenőrzés: ~{when}"
+
+msgid "Cannot start auto updates: {detail}"
+msgstr "Az automatikus frissítések nem indíthatók el: {detail}"
+
+msgid "Cannot stop auto updates: {detail}"
+msgstr "Az automatikus frissítések nem állíthatók le: {detail}"
+
+msgid "Start auto updates"
+msgstr "Automatikus frissítések indítása"
+
+msgid "Resume auto updates"
+msgstr "Automatikus frissítések folytatása"
+
+msgid "Pause for"
+msgstr "Szüneteltetés"
+
+msgid "Stop auto updates"
+msgstr "Automatikus frissítések leállítása"
+
+msgid "application"
+msgstr "alkalmazás"
+
+msgid "Cannot find {name}"
+msgstr "Nem található: {name}"
+
+msgid "Cannot open {name}"
+msgstr "Nem nyitható meg: {name}"
+
+msgid "Cannot open {name}: {detail}"
+msgstr "Nem nyitható meg: {name}: {detail}"
+
+msgid "Cannot change the pause: {detail}"
+msgstr "A szüneteltetés nem módosítható: {detail}"
+
+msgid "Cannot open a terminal: {detail}"
+msgstr "A terminál nem nyitható meg: {detail}"
+
+msgid "Cannot open a terminal (set AAU_TERMINAL)"
+msgstr "A terminál nem nyitható meg (állítsa be az AAU_TERMINAL változót)"
+
+msgid "Install and start the background service?"
+msgstr "Telepíti és elindítja a háttérszolgáltatást?"
+
+msgid "The auto-update service is not installed yet: aau --install creates and starts it."
+msgstr "Az automatikus frissítési szolgáltatás még nincs telepítve: az aau --install létrehozza és elindítja."
+
+msgid "Unless your config says otherwise, it installs updates on its own (check: aau --config)."
+msgstr "Ha a beállításai másként nem rendelkeznek, magától telepíti a frissítéseket (ellenőrzés: aau --config)."
+
+msgid "exit code {code}"
+msgstr "kilépési kód: {code}"
+
+msgid "AAU Tray"
+msgstr "AAU Tray"
+
+msgid "Last update"
+msgstr "Utolsó frissítés"

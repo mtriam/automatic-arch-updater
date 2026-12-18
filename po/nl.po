@@ -1,0 +1,170 @@
+msgid ""
+msgstr "Project-Id-Version: aau\nReport-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater\nPO-Revision-Date: 2026-12-18 12:00+0000\nLast-Translator: mtriam\nLanguage-Team: Dutch\nLanguage: nl\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "1 hour"
+msgstr "1 uur"
+
+msgid "8 hours"
+msgstr "8 uur"
+
+msgid "1 day"
+msgstr "1 dag"
+
+msgid "3 days"
+msgstr "3 dagen"
+
+msgid "7 days"
+msgstr "7 dagen"
+
+msgid "Logs"
+msgstr "Logboeken"
+
+msgid "Notifications"
+msgstr "Meldingen"
+
+msgid "Config"
+msgstr "Configuratie"
+
+msgid "Update now"
+msgstr "Nu bijwerken"
+
+msgid "No completed package-changing transaction found"
+msgstr "Geen voltooide transactie gevonden die pakketten wijzigt"
+
+msgid "Unavailable"
+msgstr "Niet beschikbaar"
+
+msgid "Installed: {names}"
+msgstr "Geïnstalleerd: {names}"
+
+msgid "Upgraded: {names}"
+msgstr "Bijgewerkt: {names}"
+
+msgid "Downgraded: {names}"
+msgstr "Gedowngraded: {names}"
+
+msgid "Reinstalled: {names}"
+msgstr "Opnieuw geïnstalleerd: {names}"
+
+msgid "Removed: {names}"
+msgstr "Verwijderd: {names}"
+
+msgid "No packages changed"
+msgstr "Geen pakketten gewijzigd"
+
+msgid "another package manager is running"
+msgstr "een andere pakketbeheerder draait"
+
+msgid "low battery ({percent}%, limit {limit}%)"
+msgstr "batterij bijna leeg ({percent}%, limiet {limit}%)"
+
+msgid "Last: none"
+msgstr "Laatste: geen"
+
+msgid "Last: unavailable"
+msgstr "Laatste: niet beschikbaar"
+
+msgid "OK"
+msgstr "OK"
+
+msgid "failed"
+msgstr "mislukt"
+
+msgid "warnings"
+msgstr "waarschuwingen"
+
+msgid "needs you"
+msgstr "heeft u nodig"
+
+msgid "postponed"
+msgstr "uitgesteld"
+
+msgid "exit {code}"
+msgstr "afsluitcode {code}"
+
+msgid "Last: {status} · {when}"
+msgstr "Laatste: {status} · {when}"
+
+msgid "Auto updates: not set up"
+msgstr "Automatische updates: niet ingesteld"
+
+msgid "Auto updates: unknown"
+msgstr "Automatische updates: onbekend"
+
+msgid "Auto updates: off"
+msgstr "Automatische updates: uit"
+
+msgid "Auto updates: on · agent stopped"
+msgstr "Automatische updates: aan · agent gestopt"
+
+msgid "Auto updates: paused until {when}"
+msgstr "Automatische updates: gepauzeerd tot {when}"
+
+msgid "Auto updates: on"
+msgstr "Automatische updates: aan"
+
+msgid "Update running…"
+msgstr "Update wordt uitgevoerd…"
+
+msgid "Update: unknown"
+msgstr "Update: onbekend"
+
+msgid "Next check: ~{when}"
+msgstr "Volgende controle: ~{when}"
+
+msgid "Cannot start auto updates: {detail}"
+msgstr "Kan automatische updates niet starten: {detail}"
+
+msgid "Cannot stop auto updates: {detail}"
+msgstr "Kan automatische updates niet stoppen: {detail}"
+
+msgid "Start auto updates"
+msgstr "Automatische updates starten"
+
+msgid "Resume auto updates"
+msgstr "Automatische updates hervatten"
+
+msgid "Pause for"
+msgstr "Pauzeren voor"
+
+msgid "Stop auto updates"
+msgstr "Automatische updates stoppen"
+
+msgid "application"
+msgstr "toepassing"
+
+msgid "Cannot find {name}"
+msgstr "Kan {name} niet vinden"
+
+msgid "Cannot open {name}"
+msgstr "Kan {name} niet openen"
+
+msgid "Cannot open {name}: {detail}"
+msgstr "Kan {name} niet openen: {detail}"
+
+msgid "Cannot change the pause: {detail}"
+msgstr "Kan de pauze niet wijzigen: {detail}"
+
+msgid "Cannot open a terminal: {detail}"
+msgstr "Kan geen terminal openen: {detail}"
+
+msgid "Cannot open a terminal (set AAU_TERMINAL)"
+msgstr "Kan geen terminal openen (stel AAU_TERMINAL in)"
+
+msgid "Install and start the background service?"
+msgstr "De achtergrondservice installeren en starten?"
+
+msgid "The auto-update service is not installed yet: aau --install creates and starts it."
+msgstr "De service voor automatische updates is nog niet geïnstalleerd: aau --install maakt en start die."
+
+msgid "Unless your config says otherwise, it installs updates on its own (check: aau --config)."
+msgstr "Tenzij uw configuratie anders aangeeft, installeert het zelf updates (controleer: aau --config)."
+
+msgid "exit code {code}"
+msgstr "afsluitcode {code}"
+
+msgid "AAU Tray"
+msgstr "AAU Tray"
+
+msgid "Last update"
+msgstr "Laatste update"

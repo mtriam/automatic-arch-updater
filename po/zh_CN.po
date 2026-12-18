@@ -1,0 +1,170 @@
+msgid ""
+msgstr "Project-Id-Version: aau\nReport-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater\nPO-Revision-Date: 2026-12-18 12:00+0000\nLast-Translator: mtriam\nLanguage-Team: Chinese (Simplified)\nLanguage: zh_CN\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=1; plural=0;\n"
+
+msgid "1 hour"
+msgstr "1 小时"
+
+msgid "8 hours"
+msgstr "8 小时"
+
+msgid "1 day"
+msgstr "1 天"
+
+msgid "3 days"
+msgstr "3 天"
+
+msgid "7 days"
+msgstr "7 天"
+
+msgid "Logs"
+msgstr "日志"
+
+msgid "Notifications"
+msgstr "通知"
+
+msgid "Config"
+msgstr "配置"
+
+msgid "Update now"
+msgstr "立即更新"
+
+msgid "No completed package-changing transaction found"
+msgstr "未找到已完成的更改软件包的事务"
+
+msgid "Unavailable"
+msgstr "不可用"
+
+msgid "Installed: {names}"
+msgstr "已安装：{names}"
+
+msgid "Upgraded: {names}"
+msgstr "已升级：{names}"
+
+msgid "Downgraded: {names}"
+msgstr "已降级：{names}"
+
+msgid "Reinstalled: {names}"
+msgstr "已重新安装：{names}"
+
+msgid "Removed: {names}"
+msgstr "已移除：{names}"
+
+msgid "No packages changed"
+msgstr "没有软件包发生变化"
+
+msgid "another package manager is running"
+msgstr "另一个包管理器正在运行"
+
+msgid "low battery ({percent}%, limit {limit}%)"
+msgstr "电量低（{percent}%，限制 {limit}%）"
+
+msgid "Last: none"
+msgstr "上次：无"
+
+msgid "Last: unavailable"
+msgstr "上次：不可用"
+
+msgid "OK"
+msgstr "正常"
+
+msgid "failed"
+msgstr "失败"
+
+msgid "warnings"
+msgstr "有警告"
+
+msgid "needs you"
+msgstr "需要您处理"
+
+msgid "postponed"
+msgstr "已推迟"
+
+msgid "exit {code}"
+msgstr "退出码 {code}"
+
+msgid "Last: {status} · {when}"
+msgstr "上次：{status} · {when}"
+
+msgid "Auto updates: not set up"
+msgstr "自动更新：未设置"
+
+msgid "Auto updates: unknown"
+msgstr "自动更新：未知"
+
+msgid "Auto updates: off"
+msgstr "自动更新：已关闭"
+
+msgid "Auto updates: on · agent stopped"
+msgstr "自动更新：已开启 · 代理已停止"
+
+msgid "Auto updates: paused until {when}"
+msgstr "自动更新：已暂停至 {when}"
+
+msgid "Auto updates: on"
+msgstr "自动更新：已开启"
+
+msgid "Update running…"
+msgstr "正在更新…"
+
+msgid "Update: unknown"
+msgstr "更新：未知"
+
+msgid "Next check: ~{when}"
+msgstr "下次检查：约 {when}"
+
+msgid "Cannot start auto updates: {detail}"
+msgstr "无法启动自动更新：{detail}"
+
+msgid "Cannot stop auto updates: {detail}"
+msgstr "无法停止自动更新：{detail}"
+
+msgid "Start auto updates"
+msgstr "启动自动更新"
+
+msgid "Resume auto updates"
+msgstr "恢复自动更新"
+
+msgid "Pause for"
+msgstr "暂停"
+
+msgid "Stop auto updates"
+msgstr "停止自动更新"
+
+msgid "application"
+msgstr "应用程序"
+
+msgid "Cannot find {name}"
+msgstr "找不到 {name}"
+
+msgid "Cannot open {name}"
+msgstr "无法打开 {name}"
+
+msgid "Cannot open {name}: {detail}"
+msgstr "无法打开 {name}：{detail}"
+
+msgid "Cannot change the pause: {detail}"
+msgstr "无法更改暂停设置：{detail}"
+
+msgid "Cannot open a terminal: {detail}"
+msgstr "无法打开终端：{detail}"
+
+msgid "Cannot open a terminal (set AAU_TERMINAL)"
+msgstr "无法打开终端（请设置 AAU_TERMINAL）"
+
+msgid "Install and start the background service?"
+msgstr "要安装并启动后台服务吗？"
+
+msgid "The auto-update service is not installed yet: aau --install creates and starts it."
+msgstr "自动更新服务尚未安装：aau --install 会创建并启动它。"
+
+msgid "Unless your config says otherwise, it installs updates on its own (check: aau --config)."
+msgstr "除非您的配置另有设定，否则它会自行安装更新（请检查：aau --config）。"
+
+msgid "exit code {code}"
+msgstr "退出码 {code}"
+
+msgid "AAU Tray"
+msgstr "AAU Tray"
+
+msgid "Last update"
+msgstr "上次更新"

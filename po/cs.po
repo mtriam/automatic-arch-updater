@@ -1,0 +1,170 @@
+msgid ""
+msgstr "Project-Id-Version: aau\nReport-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater\nPO-Revision-Date: 2026-12-18 12:00+0000\nLast-Translator: mtriam\nLanguage-Team: Czech\nLanguage: cs\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=3; plural=(n==1) ? 0 : (n>=2 && n<=4) ? 1 : 2;\n"
+
+msgid "1 hour"
+msgstr "1 hodina"
+
+msgid "8 hours"
+msgstr "8 hodin"
+
+msgid "1 day"
+msgstr "1 den"
+
+msgid "3 days"
+msgstr "3 dny"
+
+msgid "7 days"
+msgstr "7 dní"
+
+msgid "Logs"
+msgstr "Protokoly"
+
+msgid "Notifications"
+msgstr "Oznámení"
+
+msgid "Config"
+msgstr "Nastavení"
+
+msgid "Update now"
+msgstr "Aktualizovat nyní"
+
+msgid "No completed package-changing transaction found"
+msgstr "Nebyla nalezena žádná dokončená transakce měnící balíčky"
+
+msgid "Unavailable"
+msgstr "Nedostupné"
+
+msgid "Installed: {names}"
+msgstr "Nainstalováno: {names}"
+
+msgid "Upgraded: {names}"
+msgstr "Aktualizováno: {names}"
+
+msgid "Downgraded: {names}"
+msgstr "Downgradováno: {names}"
+
+msgid "Reinstalled: {names}"
+msgstr "Přeinstalováno: {names}"
+
+msgid "Removed: {names}"
+msgstr "Odstraněno: {names}"
+
+msgid "No packages changed"
+msgstr "Žádné balíčky se nezměnily"
+
+msgid "another package manager is running"
+msgstr "běží jiný správce balíčků"
+
+msgid "low battery ({percent}%, limit {limit}%)"
+msgstr "nízký stav baterie ({percent} %, limit {limit} %)"
+
+msgid "Last: none"
+msgstr "Poslední: žádná"
+
+msgid "Last: unavailable"
+msgstr "Poslední: nedostupné"
+
+msgid "OK"
+msgstr "OK"
+
+msgid "failed"
+msgstr "selhala"
+
+msgid "warnings"
+msgstr "varování"
+
+msgid "needs you"
+msgstr "vyžaduje vás"
+
+msgid "postponed"
+msgstr "odloženo"
+
+msgid "exit {code}"
+msgstr "návratový kód {code}"
+
+msgid "Last: {status} · {when}"
+msgstr "Poslední: {status} · {when}"
+
+msgid "Auto updates: not set up"
+msgstr "Automatické aktualizace: nenastaveno"
+
+msgid "Auto updates: unknown"
+msgstr "Automatické aktualizace: neznámé"
+
+msgid "Auto updates: off"
+msgstr "Automatické aktualizace: vypnuto"
+
+msgid "Auto updates: on · agent stopped"
+msgstr "Automatické aktualizace: zapnuto · agent zastaven"
+
+msgid "Auto updates: paused until {when}"
+msgstr "Automatické aktualizace: pozastaveno do {when}"
+
+msgid "Auto updates: on"
+msgstr "Automatické aktualizace: zapnuto"
+
+msgid "Update running…"
+msgstr "Probíhá aktualizace…"
+
+msgid "Update: unknown"
+msgstr "Aktualizace: neznámé"
+
+msgid "Next check: ~{when}"
+msgstr "Další kontrola: ~{when}"
+
+msgid "Cannot start auto updates: {detail}"
+msgstr "Automatické aktualizace nelze spustit: {detail}"
+
+msgid "Cannot stop auto updates: {detail}"
+msgstr "Automatické aktualizace nelze zastavit: {detail}"
+
+msgid "Start auto updates"
+msgstr "Spustit automatické aktualizace"
+
+msgid "Resume auto updates"
+msgstr "Obnovit automatické aktualizace"
+
+msgid "Pause for"
+msgstr "Pozastavit na"
+
+msgid "Stop auto updates"
+msgstr "Zastavit automatické aktualizace"
+
+msgid "application"
+msgstr "aplikace"
+
+msgid "Cannot find {name}"
+msgstr "Nelze najít {name}"
+
+msgid "Cannot open {name}"
+msgstr "Nelze otevřít {name}"
+
+msgid "Cannot open {name}: {detail}"
+msgstr "Nelze otevřít {name}: {detail}"
+
+msgid "Cannot change the pause: {detail}"
+msgstr "Pozastavení nelze změnit: {detail}"
+
+msgid "Cannot open a terminal: {detail}"
+msgstr "Nelze otevřít terminál: {detail}"
+
+msgid "Cannot open a terminal (set AAU_TERMINAL)"
+msgstr "Nelze otevřít terminál (nastavte AAU_TERMINAL)"
+
+msgid "Install and start the background service?"
+msgstr "Nainstalovat a spustit službu na pozadí?"
+
+msgid "The auto-update service is not installed yet: aau --install creates and starts it."
+msgstr "Služba automatických aktualizací zatím není nainstalována: aau --install ji vytvoří a spustí."
+
+msgid "Unless your config says otherwise, it installs updates on its own (check: aau --config)."
+msgstr "Pokud vaše konfigurace neříká jinak, instaluje aktualizace sama (zkontrolujte: aau --config)."
+
+msgid "exit code {code}"
+msgstr "návratový kód {code}"
+
+msgid "AAU Tray"
+msgstr "AAU Tray"
+
+msgid "Last update"
+msgstr "Poslední aktualizace"
