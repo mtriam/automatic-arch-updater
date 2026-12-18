@@ -1,0 +1,137 @@
+msgid ""
+msgstr "Project-Id-Version: aau\nReport-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater\nPO-Revision-Date: 2026-12-18 12:00+0000\nLast-Translator: mtriam\nLanguage-Team: Russian\nLanguage: ru\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+msgid "Updated %s AUR package(s): %s"
+msgstr "Обновлены пакеты AUR (%s): %s"
+
+msgid "Updated %s Flatpak package(s): %s"
+msgstr "Обновлены пакеты Flatpak (%s): %s"
+
+msgid "Updated %s repo package(s): %s"
+msgstr "Обновлены пакеты из репозиториев (%s): %s"
+
+msgid "Updated %s AUR package(s)"
+msgstr "Обновлены пакеты AUR: %s"
+
+msgid "Updated %s Flatpak package(s)"
+msgstr "Обновлены пакеты Flatpak: %s"
+
+msgid "Updated %s repo package(s)"
+msgstr "Обновлены пакеты из репозиториев: %s"
+
+msgid "Show logs"
+msgstr "Показать журналы"
+
+msgid "Run update"
+msgstr "Запустить обновление"
+
+msgid "aau: test"
+msgstr "aau: проверка"
+
+msgid "A plain notification: no buttons available."
+msgstr "Обычное уведомление: кнопки недоступны."
+
+msgid "Buttons: Show logs, Run update"
+msgstr "Кнопки: Показать журналы, Запустить обновление"
+
+msgid "%s AUR update(s) waiting (%s): run 'aau' to review and build them"
+msgstr "Ожидают обновления AUR: %s (%s); запустите 'aau', чтобы просмотреть и собрать их"
+
+msgid "%s AUR update(s) waiting: run 'aau' to review and build them"
+msgstr "Ожидают обновления AUR: %s; запустите 'aau', чтобы просмотреть и собрать их"
+
+msgid "Held back, not verified by the AUR check: %s"
+msgstr "Задержаны, не подтверждены проверкой AUR: %s"
+
+msgid "Reboot needed: a newer kernel is installed"
+msgstr "Нужна перезагрузка: установлено более новое ядро"
+
+msgid "Reboot recommended: updated %s"
+msgstr "Рекомендуется перезагрузка: обновлено %s"
+
+msgid "Restarted service(s): %s"
+msgstr "Перезапущенные службы: %s"
+
+msgid "Service(s) still running old code: %s"
+msgstr "Службы, всё ещё работающие на старом коде: %s"
+
+msgid "%s orphan package(s) left: run 'aau' to remove them"
+msgstr "Осталось осиротевших пакетов: %s; запустите 'aau', чтобы удалить их"
+
+msgid "%s .pacnew/.pacsave file(s) to review: run 'aau'"
+msgstr "Файлов .pacnew/.pacsave для проверки: %s; запустите 'aau'"
+
+msgid "%s AUR package(s) linked against changed libraries, rebuild: %s"
+msgstr "Пакетов AUR, связанных с изменёнными библиотеками: %s; пересоберите их: %s"
+
+msgid "Service(s) failed during the update: %s"
+msgstr "Службы, завершившиеся с ошибкой во время обновления: %s"
+
+msgid "… and %s more warning(s): aau --warnings"
+msgstr "… и ещё предупреждений: %s (aau --warnings)"
+
+msgid "aau: system updated"
+msgstr "aau: система обновлена"
+
+msgid "Stopped: %s - run 'aau'"
+msgstr "Остановлено: %s - запустите 'aau'"
+
+msgid "aau: needs you"
+msgstr "aau: требуется ваше участие"
+
+msgid "New Arch Linux news: read them with 'aau' (updates wait until then)"
+msgstr "Новые новости Arch Linux: прочитайте их через 'aau' (до тех пор обновления ждут)"
+
+msgid "aau: failed (exit %s)"
+msgstr "aau: ошибка (код выхода %s)"
+
+msgid "Details: aau --log"
+msgstr "Подробности: aau --log"
+
+msgid "Stopped: %s"
+msgstr "Остановлено: %s"
+
+msgid "Update completed with warnings"
+msgstr "Обновление завершено с предупреждениями"
+
+msgid "aau: up to date"
+msgstr "aau: всё актуально"
+
+msgid "No updates available"
+msgstr "Обновлений нет"
+
+msgid "aau: notice"
+msgstr "aau: сообщение"
+
+msgid "aau: updated, with warnings"
+msgstr "aau: обновлено, есть предупреждения"
+
+msgid "… and %s more: aau --refused"
+msgstr "… и ещё: %s (aau --refused)"
+
+msgid "NOT installed. Review the package, then update it with 'aau' or take it off the allowlist. Details: aau --refused"
+msgstr "НЕ установлено. Проверьте пакет, затем обновите его через 'aau' или уберите из списка разрешённых. Подробности: aau --refused"
+
+msgid "aau: ⛔ AUR auto-build REFUSED (%s)"
+msgstr "aau: ⛔ автосборка AUR ОТКЛОНЕНА (%s)"
+
+msgid "aau: failed"
+msgstr "aau: ошибка"
+
+msgid "aau-run.service left no result (polkit rule, or another aau run held the lock). Check: journalctl -u aau-run.service"
+msgstr "aau-run.service не оставила результата (правило polkit или другой запуск aau удерживал блокировку). Проверьте: journalctl -u aau-run.service"
+
+msgid "%s min"
+msgstr "%s мин"
+
+msgid "%s h"
+msgstr "%s ч"
+
+msgid "aau: no successful update for %s"
+msgstr "aau: нет успешных обновлений уже %s"
+
+msgid "First observed round without success: %s. See: aau --history, aau --warnings"
+msgstr "Первый замеченный безуспешный цикл: %s. См.: aau --history, aau --warnings"
+
+msgid "Last successful round: %s. See: aau --history, aau --warnings"
+msgstr "Последний успешный цикл: %s. См.: aau --history, aau --warnings"

@@ -124,7 +124,7 @@ The tray applet includes Polish, German, French, Spanish, Portuguese (Brazilian)
 
 Translation catalogs are installed with the package under `/usr/share/locale`.
 
-Notifications sent by the background service are translated into Polish, German, French, Spanish, Portuguese (Brazilian), Italian, Turkish, Czech, Simplified Chinese, Hungarian, Japanese and Dutch; other languages fall back to English. The service runs with `LC_MESSAGES=C`, so their language is taken from `AAU_LANG`, else from your session (`systemctl --user show-environment`), else from `/etc/locale.conf`. Their catalogs live in `po/notify/`; to add a language, add `po/notify/<language>.po` with every message of `po/notify/aau-notify.pot`. Text that comes from pacman, paru or the update steps themselves (warnings, stop reasons, the restart prompt after a kernel update) is shown as it is.
+Notifications sent by the background service are translated into Polish, German, French, Spanish, Portuguese (Brazilian), Italian, Turkish, Czech, Simplified Chinese, Hungarian, Japanese, Dutch, Russian, Ukrainian, Korean and Swedish; other languages fall back to English. The service runs with `LC_MESSAGES=C`, so their language is taken from `AAU_LANG`, else from your session (`systemctl --user show-environment`), else from `/etc/locale.conf`. Their catalogs live in `po/notify/`; to add a language, add `po/notify/<language>.po` with every message of `po/notify/aau-notify.pot`. Text that comes from pacman, paru or the update steps themselves (warnings, stop reasons, the restart prompt after a kernel update) is shown as it is.
 
 ## Remove
 
