@@ -15,11 +15,11 @@ if [ -z "${AAU_LOCKED:-}" ] && command -v flock >/dev/null 2>&1; then
   exec flock -o -w 1800 -E 75 /run/aau.lock "$0" "$@"
 fi
 case "${1:-}" in
-  --core)    umask 022; STATE_DIR=$(state_dir); core_main; exit $? ;;
+  --core)    umask 022; load_catalog; load_config; STATE_DIR=$(state_dir); core_main; exit $? ;;
   -a|--auto) shift ;;
   *) echo "aau-root: started only by aau-run.service (use /usr/bin/aau)" >&2; exit 1 ;;
 esac
-unset AAU_HOLD AAU_HOLD_INFRA   # only this process judges the AUR check (below); nothing from outside counts
+unset AAU_HOLD AAU_HOLD_INFRA
 while [ $# -gt 0 ]; do
   case "$1" in
     --once) ;;   # accepted (the unit passes it); one run is the only mode
@@ -54,30 +54,6 @@ export AAU_LOG="$LOG" AAU_STATE_DIR="$STATE_DIR" AAU_STATUS="$STATE_DIR/run.stat
 export AAU_AUTO=1 AAU_AUTO_IDLE="${AAU_AUTO_IDLE:-1200}" AAU_NEWS_LAST="$NEWS_LAST"
 export AAU_RULES="$RULES" AAU_BIN="$BIN" AAU_SQUEEZE="$SQUEEZE" AAU_SUMMARY="$SUMMARY"
 export AAU_TRACE="$STATE_DIR/aau.trace"; ( umask 077; : > "$AAU_TRACE" )
-
-# the AUR check: started and judged by THIS process (as the normal user, in an empty HOME), so its verdict
-# never passes through a file you can write. A failed check holds back the chaotic-aur packages it could not
-# vouch for (held_back reads AAU_HOLD). Never run it as root: it needs a normal user.
-export AAU_HOLD=""
-export AAU_AB_BLOCK=""   # names (or *) the auto-build must not touch after a failed AUR check
-if [ "${AAU_AURCK:-1}" != 0 ] && [ -n "$RUSER" ] && aurck_wanted; then
-  miss=$(aurck_missing)
-  if [ -n "$miss" ]; then
-    # a check that cannot run gives no verdict: same as any other failure of the check itself (fail closed)
-    echo "aau-root: the AUR check could not run ('$miss' missing)" >&2
-    st warn "AUR check could not run: '$miss' is missing"
-    if [ "$(aurck_flag ck.chaotic)" = 1 ]; then export AAU_HOLD='*' AAU_HOLD_INFRA=1; fi
-    export AAU_AB_BLOCK='*'
-  elif ! aurck_verdict; then
-    { echo "== AUR check failed (exit $AURCK_RC) =="; printf '%s\n' "$AURCK_OUT" | sed 's/\x1b\[[0-9;]*m//g'; } >> "$LOG"
-    export AAU_HOLD=$AURCK_HOLD AAU_HOLD_INFRA=$AURCK_INFRA
-    if [ "$AURCK_RC" = 2 ] || [ -z "${AURCK_BAD// }" ]; then export AAU_AB_BLOCK='*'; else export AAU_AB_BLOCK=$AURCK_BAD; fi
-    st warn "AUR check failed (exit $AURCK_RC): ${AURCK_BAD:-see the log}"
-    echo "aau-root: the AUR check failed: chaotic-aur updates it cannot vouch for are held back" >&2
-  elif [ -n "${AURCK_WARN:-}" ]; then
-    st warn "AUR check: $AURCK_WARN"
-  fi
-fi
 
 echo "aau-root $AAU_VERSION: one run; stops on any warning/error and on any question that needs you (config: $CONF)"
 expect -c "$EXPECT_SCRIPT"

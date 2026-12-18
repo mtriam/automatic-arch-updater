@@ -664,9 +664,9 @@ hm_before() {
     cwarn "hm is switched on in the config, but $HM_BIN is missing or not root-owned (reinstall: ./install.sh)"
     return 0
   fi
-  cinfo "Checking the mirrors (hm)..."
   HM_DIRTY=1
   out=$(mktemp) || { cerr "could not create a temp file for the hm output"; return 1; }
+  cinfo "Checking the mirrors ..."
   ( umask 022; as_root env HM_NOTIFY=never "$HM_BIN" 2>&1 ) | tee "$out"
   hrc=${PIPESTATUS[0]}
   case "$hrc" in
@@ -1372,17 +1372,12 @@ ab_deps() { # base
 
 step_autobuild() {
   [ "${AAU_PART:-all}" = root ] && [ "${AAU_AB:-0}" = 1 ] && [ "${AAU_AUR_ON:-1}" = 1 ] || return 0
-  local bok t n base aver maint inst json rows rc=0 b before newer vs lbl pf
+  local bok t n base aver maint inst json rows rc=0 b before newer vs lbl pf aurck_done=0 AURCK_BAD=""
   local -a cand=() args=() okb=()
   local -A seen=() NB_COMMIT=() NB_MAINT=() NB_FACTS=() NB_UP=() ISVCS=()
   AB_NOTE=""; AB_FILES=(); AB_NAMES=()
 
   [ -n "${AAU_AB_ALLOW:-}${AAU_AB_VCS:-}" ] || { cinfo "-> AUR auto-build is on but the allowlists are empty"; return 0; }
-  if [ "${AAU_AB_BLOCK:-}" = '*' ]; then
-    cinfo "-> AUR auto-build skipped: the AUR check failed"
-    st aur_note "AUR auto-build skipped: the AUR check failed (aau --aurck)"
-    return 0
-  fi
   for t in git curl jq makepkg fakeroot unshare runuser timeout vercmp pkill pgrep nice ionice chrt; do
     command -v "$t" >/dev/null 2>&1 || { cinfo "-> AUR auto-build skipped: '$t' is missing"; st aur_note "AUR auto-build skipped: '$t' is missing"; return 0; }
   done
@@ -1422,7 +1417,6 @@ step_autobuild() {
            continue
          } ;;
     esac
-    if [[ " ${AAU_AB_BLOCK:-} " == *" $n "* ]]; then ab_note "$n: held by the AUR check"; continue; fi
     cand+=("$n")
   done < <(pacman -Qm 2>/dev/null)
   [ "${#cand[@]}" -gt 0 ] || { [ -z "$AB_NOTE" ] || st aur_note "AUR auto-build: ${AB_NOTE:0:300}"; return 0; }
@@ -1467,6 +1461,17 @@ step_autobuild() {
       if [ "$vs" = 2 ]; then cinfo "-> AUR auto-build: $n not checked ($AB_WHY)"; ab_note "$n: $AB_WHY"; continue; fi
       if [ "$vs" = 1 ]; then ab_refresh "$base" "$maint"; continue; fi
     elif [ "$newer" -le 0 ]; then ab_refresh "$base" "$maint"; continue; fi
+    if [ "$aurck_done" = 0 ]; then
+      aurck_done=1
+      if ! step_aurck 1 0 && [ "$AURCK_INFRA" = 1 ]; then
+        st aur_note "AUR auto-build skipped: the AUR check failed"
+        return 1
+      fi
+    fi
+    if [[ " ${AURCK_BAD:-} " == *" $n "* ]]; then
+      ab_note "$n: held by the AUR check"
+      continue
+    fi
     lbl=$aver
     [ "$AB_ISVCS" = 1 ] && [ -n "$AB_UPHEAD" ] && lbl="upstream ${AB_UPHEAD:0:7}"
     cinfo "-> AUR auto-build: checking $n (repository, cooldown, gates, aur-scan)"
@@ -1848,7 +1853,8 @@ core_main() {
   local repo="" aur="" fp="" nrepo naur nfp rc=0 final=0 aur_ok=1 aur_why=""
   local -a devel=()
   [ "${AAU_DEVEL:-0}" = 1 ] && devel=(--devel)
-  local held hb repo_done ndone rb busy=0
+  local held="" hb repo_done ndone rb busy=0 plan chaotic
+  local -a upgrade=(-Syu)
 
   if [ "$do_root" = 1 ]; then
     command -v checkupdates >/dev/null 2>&1 || { cerr "checkupdates not found (package: pacman-contrib)"; return 127; }
@@ -1868,6 +1874,10 @@ core_main() {
     if [ "${AAU_AUR_ON:-1}" = 0 ]; then aur_ok=0; aur_why=""; fi   # AUR switched off in the config: silent
   fi
 
+  if [ "$do_root" = 1 ]; then
+    hm_before; hb=$?
+    [ "$hb" -eq 0 ] || { [ "$hb" -eq 2 ] && return 0; return 1; }
+  fi
   cinfo "Checking for updates..."
   FAILED_BEFORE=""; [ "$do_root" = 1 ] && FAILED_BEFORE=$(failed_units)
   if [ "$do_root" = 1 ]; then
@@ -1882,7 +1892,7 @@ core_main() {
     fi
     case "$rc" in
       0) ;;
-      2) repo="" ;;
+      2) repo=""; hm_clean ;;
       *) cerr "checkupdates failed (code $rc) - no network?"; return 1 ;;
     esac
   fi
@@ -1904,6 +1914,11 @@ core_main() {
         final=1
       fi
     fi
+  fi
+  if [ -n "$aur" ] && [ "$part" = all ] && ! step_aurck 1 0; then
+    cinfo "AUR updates skipped because the AUR check failed"
+    aur=""
+    final=1
   fi
   nrepo=$(count "$repo"); naur=$(count "$aur"); nfp=$(count "$fp")
 
@@ -1933,22 +1948,31 @@ core_main() {
 
     if [ "$nrepo" -gt 0 ]; then
       update_preflight || return $?
-      held=$(held_back "$repo")
-      # the check itself failed (network, Atoll, aur-scan): no verdict about any package, so no partial upgrade either
-      if [ -n "$held" ] && [ "${AAU_HOLD_INFRA:-0}" = 1 ]; then
-        cerr "the AUR check could not run and chaotic-aur updates are pending ($held): the system was not updated, to avoid a partial upgrade (it is retried next round)"
-        return 1
+      if [ "${AAU_AURCK:-1}" != 0 ] && [ "$(aurck_flag ck.chaotic)" = 1 ]; then
+        # Inspect the transaction against the same sync databases used for installation.
+        pm_run pacman -Sy || return 1
+        upgrade=(-Su)
+        if ! plan=$(pacman -Sup --noconfirm --print-format '%r %n'); then
+          cerr "Could not determine which repository packages would be installed"
+          return 1
+        fi
+        chaotic=$(awk -v repo="${ATOLL_CHAOTIC_REPO:-chaotic-aur}" '$1 == repo {print $2}' <<<"$plan")
+        if [ -n "$chaotic" ] && ! step_aurck 0 1; then
+          if [ "$AURCK_INFRA" = 1 ]; then
+            cerr "Could not check the pending chaotic-aur updates"
+            return 1
+          fi
+          held=$(awk -v bad=" $AURCK_BAD " 'NF && index(bad, " " $1 " ") {printf "%s%s", sep, $1; sep=" "}' <<<"$chaotic")
+        fi
       fi
-      hm_before; hb=$?
-      [ "$hb" -eq 0 ] || { [ "$hb" -eq 2 ] && return 0; return 1; }
       [ -z "${AAU_RULES:-}" ] || printf '\004begin\004\n'
       if [ -n "$held" ]; then
         cinfo "Held back (the AUR check found a problem with them): $held"
         cinfo "-> partial upgrade: packages that depend on the held ones may break until those are updated"
         st held "$held"
-        pm_run pacman -Syu --ignore "${held// /,}"; rc=$?
+        pm_run pacman "${upgrade[@]}" --ignore "${held// /,}"; rc=$?
       else
-        pm_run pacman -Syu; rc=$?
+        pm_run pacman "${upgrade[@]}"; rc=$?
       fi
       if [ -n "${AAU_RULES:-}" ]; then
         if [ "$rc" -eq 0 ]; then printf '\004ok\004\n'
@@ -1956,7 +1980,7 @@ core_main() {
       fi
       hm_clean
       if [ "$rc" -ne 0 ]; then cinfo "-> pacman stopped (code $rc), nothing else was done"; return 1; fi
-      AB_DB_FRESH=1   # the sync database was refreshed by this run's pacman -Syu
+      AB_DB_FRESH=1   # this run refreshed the sync database and completed the upgrade
       repo_done=$(printf '%s\n' "$repo" | awk -v h=" $held " 'NF && index(h, " " $1 " ") == 0')
       ndone=$(count "$repo_done")
       if [ "$ndone" -gt 0 ]; then st repo_updated "$ndone"; st repo_names "$(names_of "$repo_done")"; fi

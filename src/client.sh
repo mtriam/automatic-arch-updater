@@ -28,7 +28,7 @@ aau --plan [--manual]  what a run would do now: updates, AUR check, where it wou
 aau --rollback [-n] [N|TIMESTAMP]  undo a pacman transaction by number or start timestamp (-n = only show the plan): old versions come back from
                      the package cache, what it installed is removed, what it removed is reinstalled (cache, else repositories)
 aau --check          self-test of the rule order only (not of the expect run)
-aau --aurck [-v] [pkg]  the built-in AUR check by hand (it also runs before every update; AAU_AURCK=0 skips it)
+aau --aurck [-v] [pkg]  the built-in AUR check by hand (updates run it when relevant packages are pending; AAU_AURCK=0 skips it)
 one run now:         systemctl start aau-run.service (as you; log: aau --log -s)
 aau --version        versions of the installed AAU programs (differences = partial install)
 aau --help           this text
@@ -1191,7 +1191,7 @@ agent_loop() {
 
 EVERY=""
 case "${1:-}" in
-  --core)        STATE_DIR=$(state_dir); core_main; exit $? ;;
+  --core)        load_catalog; load_config; STATE_DIR=$(state_dir); core_main; exit $? ;;
   -h|--help)     usage; exit 0 ;;
   -V|--version)  versions=("aau $AAU_VERSION")
                  same_version=1
@@ -1284,38 +1284,6 @@ else STATUS_TMP="$STATE_DIR/run.$$.status"; AAU_STATUS=$STATUS_TMP; fi
 export AAU_LOG="$LOG" AAU_STATE_DIR="$STATE_DIR" AAU_STATUS
 ( umask 077; : > "$AAU_STATUS" )
 
-# built-in AUR check (aurck), manual runs only (the service does it inside aau-root, as root's own child).
-# On a problem the AUR part is skipped (repo and Flatpak go on) and the packages the check could not vouch for
-# are held back from pacman -Syu (AAU_HOLD, see held_back). AAU_AURCK=0 skips it.
-export AAU_HOLD=""
-if [ "${AAU_AURCK:-1}" != 0 ] && [ "${AAU_PART:-all}" = all ] && aurck_wanted; then
-  t=$(aurck_missing)
-  if [ -n "$t" ]; then
-    echo "aau: the AUR check could not run ('$t' missing)" >&2
-    st warn "AUR check could not run: '$t' is missing"
-    if [ "$(aurck_flag ck.chaotic)" = 1 ]; then export AAU_HOLD='*' AAU_HOLD_INFRA=1; fi
-    export AAU_SKIP_AUR=1
-  else
-    # the output is captured here, so aurck cannot see the terminal: ask it for colors when ours is one
-    if [ -t 2 ] && [ "${TERM:-}" != dumb ]; then export AURCK_COLOR=1; fi
-    echo "aau: AUR check (Atoll mirror, aur-scan) - this can take a minute..." >&2
-    ck_t0=$SECONDS
-    aurck_verdict; vrc=$?
-    [ "$vrc" != 0 ] || echo "aau: AUR check passed ($((SECONDS - ck_t0)) s)" >&2
-    [ "$vrc" != 0 ] || [ -z "${AURCK_WARN:-}" ] || echo "aau: AUR check: $AURCK_WARN" >&2
-    if [ "$vrc" != 0 ]; then
-      { echo "== AUR check failed (exit $AURCK_RC) =="; printf '%s\n' "$AURCK_OUT" | sed 's/\x1b\[[0-9;]*m//g'; } >> "$LOG"
-      printf '%s\n' "$AURCK_OUT" >&2
-      export AAU_HOLD=$AURCK_HOLD AAU_HOLD_INFRA=$AURCK_INFRA
-      if [ "$(aurck_flag aur.enable)" = 1 ]; then
-        echo "aau: the AUR check failed - AUR is skipped in this run (repo and Flatpak go on)" >&2
-        export AAU_SKIP_AUR=1
-      else
-        echo "aau: the check of the chaotic-aur packages failed - those it could not vouch for are held back" >&2
-      fi
-    fi
-  fi
-fi
 if [ -n "${AAU_DEBUG:-}" ]; then
   DBG="$STATE_DIR/aau.debug"
   ( umask 077; : > "$DBG" )

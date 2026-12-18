@@ -400,6 +400,7 @@ aurck_missing() {
 run_aurck() {
   local ig sc at ch au home rc
   ig=$(aurck_ignore_value); sc=$(aurck_flag ck.scan); at=$(aurck_flag ck.atoll); ch=$(aurck_flag ck.chaotic); au=$(aurck_flag aur.enable)
+  ch=${check_chaotic:-$ch}; au=${check_aur:-$au}
   if [ "$(id -u)" = 0 ] && [ -n "$RUSER" ]; then
     home=$(mktemp -d) || return 2
     chown -- "$RUSER:" "$home" && chmod 700 -- "$home" || { rm -rf -- "$home"; return 2; }
@@ -428,5 +429,42 @@ aurck_verdict() {
   if [ "$AURCK_RC" = 2 ] || [ "$AURCK_RC" = 3 ] || [ -z "${AURCK_BAD// }" ]; then AURCK_HOLD='*'; AURCK_INFRA=1; else AURCK_HOLD=$AURCK_BAD; fi
   # chaotic-aur not checked on purpose: a failed check must not hold all of it back
   [ "$AURCK_HOLD" = '*' ] && [ "$(aurck_flag ck.chaotic)" = 0 ] && { AURCK_HOLD=""; AURCK_INFRA=0; }
+  return 1
+}
+
+# Run only the package sources that have updates in the current operation.
+step_aurck() {
+  local check_aur=$1 check_chaotic=$2 missing
+  [ "${AAU_AURCK:-1}" != 0 ] || return 0
+  if [ -t 2 ] && [ "${TERM:-}" != dumb ]; then local -x AURCK_COLOR=1; fi
+  if [ "$(id -u)" = 0 ] && [ -z "$RUSER" ]; then
+    AURCK_INFRA=1
+    AURCK_BAD=""
+    st warn "AUR check could not run: no normal user"
+    cinfo "AUR check could not run without a normal user"
+    return 1
+  fi
+  missing=$(aurck_missing)
+  if [ -z "$missing" ]; then
+    cinfo "AUR check (Atoll mirror, aur-scan) ..."
+    if aurck_verdict; then
+      [ -z "$AURCK_WARN" ] || st warn "AUR check: $AURCK_WARN"
+      return 0
+    fi
+    st warn "AUR check failed (exit $AURCK_RC): ${AURCK_BAD:-see the log}"
+    cinfo "AUR check failed (exit $AURCK_RC)"
+    if [ -n "${AAU_RULES:-}" ]; then
+      printf '\002'
+      printf '%s\n' "$AURCK_OUT" | news_clean
+      printf '\003'
+    else
+      printf '%s\n' "$AURCK_OUT"
+    fi
+  else
+    AURCK_INFRA=1
+    AURCK_BAD=""
+    st warn "AUR check could not run: '$missing' is missing"
+    cinfo "AUR check could not run ('$missing' missing)"
+  fi
   return 1
 }
