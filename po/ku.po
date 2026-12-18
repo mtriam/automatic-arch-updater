@@ -1,0 +1,170 @@
+msgid ""
+msgstr "Project-Id-Version: aau\nReport-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater\nPO-Revision-Date: 2026-12-18 12:00+0000\nLast-Translator: mtriam\nLanguage-Team: Kurdish (Kurmanji)\nLanguage: ku\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "1 hour"
+msgstr "1 demjimêr"
+
+msgid "8 hours"
+msgstr "8 demjimêr"
+
+msgid "1 day"
+msgstr "1 roj"
+
+msgid "3 days"
+msgstr "3 roj"
+
+msgid "7 days"
+msgstr "7 roj"
+
+msgid "Logs"
+msgstr "Tomar"
+
+msgid "Notifications"
+msgstr "Agahdarî"
+
+msgid "Config"
+msgstr "Mîheng"
+
+msgid "Update now"
+msgstr "Niha nûve bike"
+
+msgid "No completed package-changing transaction found"
+msgstr "Tu transaksiyonek temamkirî ya ku pakêtan diguherîne nehat dîtin"
+
+msgid "Unavailable"
+msgstr "Berdest nîne"
+
+msgid "Installed: {names}"
+msgstr "Hatin sazkirin: {names}"
+
+msgid "Upgraded: {names}"
+msgstr "Hatin nûvekirin: {names}"
+
+msgid "Downgraded: {names}"
+msgstr "Bûn guhertoya kevintir: {names}"
+
+msgid "Reinstalled: {names}"
+msgstr "Dîsa hatin sazkirin: {names}"
+
+msgid "Removed: {names}"
+msgstr "Hatin rakirin: {names}"
+
+msgid "No packages changed"
+msgstr "Tu pakêt neguherî"
+
+msgid "another package manager is running"
+msgstr "rêveberekî pakêtan yê din dixebite"
+
+msgid "low battery ({percent}%, limit {limit}%)"
+msgstr "bataryaya kêm ({percent}%, sînor {limit}%)"
+
+msgid "Last: none"
+msgstr "Dawî: tune"
+
+msgid "Last: unavailable"
+msgstr "Dawî: berdest nîne"
+
+msgid "OK"
+msgstr "Baş"
+
+msgid "failed"
+msgstr "têk çû"
+
+msgid "warnings"
+msgstr "hişyarî"
+
+msgid "needs you"
+msgstr "pêdiviya te heye"
+
+msgid "postponed"
+msgstr "hate taloqkirin"
+
+msgid "exit {code}"
+msgstr "koda derketinê {code}"
+
+msgid "Last: {status} · {when}"
+msgstr "Dawî: {status} · {when}"
+
+msgid "Auto updates: not set up"
+msgstr "Rojanekirinên xweber: nehatine sazkirin"
+
+msgid "Auto updates: unknown"
+msgstr "Rojanekirinên xweber: nayê zanîn"
+
+msgid "Auto updates: off"
+msgstr "Rojanekirinên xweber: girtî"
+
+msgid "Auto updates: on · agent stopped"
+msgstr "Rojanekirinên xweber: vekirî · ajan hat rawestandin"
+
+msgid "Auto updates: paused until {when}"
+msgstr "Rojanekirinên xweber: heta {when} hatin rawestandin"
+
+msgid "Auto updates: on"
+msgstr "Rojanekirinên xweber: vekirî"
+
+msgid "Update running…"
+msgstr "Rojanekirin dimeşe…"
+
+msgid "Update: unknown"
+msgstr "Rojanekirin: nayê zanîn"
+
+msgid "Next check: ~{when}"
+msgstr "Kontrola din: ~{when}"
+
+msgid "Cannot start auto updates: {detail}"
+msgstr "Rojanekirinên xweber nayên destpêkirin: {detail}"
+
+msgid "Cannot stop auto updates: {detail}"
+msgstr "Rojanekirinên xweber nayên rawestandin: {detail}"
+
+msgid "Start auto updates"
+msgstr "Rojanekirinên xweber dest pê bike"
+
+msgid "Resume auto updates"
+msgstr "Rojanekirinên xweber ji nû ve bidomîne"
+
+msgid "Pause for"
+msgstr "Raweste ji bo"
+
+msgid "Stop auto updates"
+msgstr "Rojanekirinên xweber raweste"
+
+msgid "application"
+msgstr "bername"
+
+msgid "Cannot find {name}"
+msgstr "{name} nayê dîtin"
+
+msgid "Cannot open {name}"
+msgstr "{name} nayê vekirin"
+
+msgid "Cannot open {name}: {detail}"
+msgstr "{name} nayê vekirin: {detail}"
+
+msgid "Cannot change the pause: {detail}"
+msgstr "Rawestandin nayê guhertin: {detail}"
+
+msgid "Cannot open a terminal: {detail}"
+msgstr "Termînal nayê vekirin: {detail}"
+
+msgid "Cannot open a terminal (set AAU_TERMINAL)"
+msgstr "Termînal nayê vekirin (AAU_TERMINAL ava bike)"
+
+msgid "Install and start the background service?"
+msgstr "Karûbara paşperdeyê were sazkirin û destpêkirin?"
+
+msgid "The auto-update service is not installed yet: aau --install creates and starts it."
+msgstr "Karûbara rojanekirina xweber hê nehatiye sazkirin: aau --install wê diafirîne û dest pê dike."
+
+msgid "Unless your config says otherwise, it installs updates on its own (check: aau --config)."
+msgstr "Heya ku mîhenga te wiha nebêje, ew bi xwe rojanekirinan saz dike (kontrol bike: aau --config)."
+
+msgid "exit code {code}"
+msgstr "koda derketinê {code}"
+
+msgid "AAU Tray"
+msgstr "AAU Tray"
+
+msgid "Last update"
+msgstr "Rojanekirina dawî"

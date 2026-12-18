@@ -1,0 +1,170 @@
+msgid ""
+msgstr "Project-Id-Version: aau\nReport-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater\nPO-Revision-Date: 2026-12-18 12:00+0000\nLast-Translator: mtriam\nLanguage-Team: Norwegian Nynorsk\nLanguage: nn\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "1 hour"
+msgstr "1 time"
+
+msgid "8 hours"
+msgstr "8 timar"
+
+msgid "1 day"
+msgstr "1 dag"
+
+msgid "3 days"
+msgstr "3 dagar"
+
+msgid "7 days"
+msgstr "7 dagar"
+
+msgid "Logs"
+msgstr "Loggar"
+
+msgid "Notifications"
+msgstr "Varsel"
+
+msgid "Config"
+msgstr "Oppsett"
+
+msgid "Update now"
+msgstr "Oppdater no"
+
+msgid "No completed package-changing transaction found"
+msgstr "Fann inga fullført transaksjon som endrar pakkar"
+
+msgid "Unavailable"
+msgstr "Ikkje tilgjengeleg"
+
+msgid "Installed: {names}"
+msgstr "Installerte: {names}"
+
+msgid "Upgraded: {names}"
+msgstr "Oppgraderte: {names}"
+
+msgid "Downgraded: {names}"
+msgstr "Nedgraderte: {names}"
+
+msgid "Reinstalled: {names}"
+msgstr "Installerte på nytt: {names}"
+
+msgid "Removed: {names}"
+msgstr "Fjerna: {names}"
+
+msgid "No packages changed"
+msgstr "Ingen pakkar vart endra"
+
+msgid "another package manager is running"
+msgstr "ein annan pakkehandterar køyrer"
+
+msgid "low battery ({percent}%, limit {limit}%)"
+msgstr "lågt batteri ({percent}%, grense {limit}%)"
+
+msgid "Last: none"
+msgstr "Sist: ingen"
+
+msgid "Last: unavailable"
+msgstr "Sist: ikkje tilgjengeleg"
+
+msgid "OK"
+msgstr "OK"
+
+msgid "failed"
+msgstr "mislykkast"
+
+msgid "warnings"
+msgstr "åtvaringar"
+
+msgid "needs you"
+msgstr "treng deg"
+
+msgid "postponed"
+msgstr "utsett"
+
+msgid "exit {code}"
+msgstr "avslutningskode {code}"
+
+msgid "Last: {status} · {when}"
+msgstr "Sist: {status} · {when}"
+
+msgid "Auto updates: not set up"
+msgstr "Automatiske oppdateringar: ikkje sett opp"
+
+msgid "Auto updates: unknown"
+msgstr "Automatiske oppdateringar: ukjent"
+
+msgid "Auto updates: off"
+msgstr "Automatiske oppdateringar: av"
+
+msgid "Auto updates: on · agent stopped"
+msgstr "Automatiske oppdateringar: på · agenten er stansa"
+
+msgid "Auto updates: paused until {when}"
+msgstr "Automatiske oppdateringar: sett på pause til {when}"
+
+msgid "Auto updates: on"
+msgstr "Automatiske oppdateringar: på"
+
+msgid "Update running…"
+msgstr "Oppdatering køyrer…"
+
+msgid "Update: unknown"
+msgstr "Oppdatering: ukjent"
+
+msgid "Next check: ~{when}"
+msgstr "Neste kontroll: ~{when}"
+
+msgid "Cannot start auto updates: {detail}"
+msgstr "Kan ikkje starte automatiske oppdateringar: {detail}"
+
+msgid "Cannot stop auto updates: {detail}"
+msgstr "Kan ikkje stanse automatiske oppdateringar: {detail}"
+
+msgid "Start auto updates"
+msgstr "Start automatiske oppdateringar"
+
+msgid "Resume auto updates"
+msgstr "Gjenoppta automatiske oppdateringar"
+
+msgid "Pause for"
+msgstr "Pause i"
+
+msgid "Stop auto updates"
+msgstr "Stans automatiske oppdateringar"
+
+msgid "application"
+msgstr "programmet"
+
+msgid "Cannot find {name}"
+msgstr "Finn ikkje {name}"
+
+msgid "Cannot open {name}"
+msgstr "Kan ikkje opne {name}"
+
+msgid "Cannot open {name}: {detail}"
+msgstr "Kan ikkje opne {name}: {detail}"
+
+msgid "Cannot change the pause: {detail}"
+msgstr "Kan ikkje endre pausen: {detail}"
+
+msgid "Cannot open a terminal: {detail}"
+msgstr "Kan ikkje opne ein terminal: {detail}"
+
+msgid "Cannot open a terminal (set AAU_TERMINAL)"
+msgstr "Kan ikkje opne ein terminal (set AAU_TERMINAL)"
+
+msgid "Install and start the background service?"
+msgstr "Installere og starte bakgrunnstenesta?"
+
+msgid "The auto-update service is not installed yet: aau --install creates and starts it."
+msgstr "Tenesta for automatiske oppdateringar er ikkje installert enno: aau --install lagar og startar ho."
+
+msgid "Unless your config says otherwise, it installs updates on its own (check: aau --config)."
+msgstr "Med mindre oppsettet ditt seier noko anna, installerer han oppdateringar på eiga hand (sjekk: aau --config)."
+
+msgid "exit code {code}"
+msgstr "avslutningskode {code}"
+
+msgid "AAU Tray"
+msgstr "AAU Tray"
+
+msgid "Last update"
+msgstr "Siste oppdatering"

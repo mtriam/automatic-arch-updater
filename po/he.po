@@ -1,0 +1,170 @@
+msgid ""
+msgstr "Project-Id-Version: aau\nReport-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater\nPO-Revision-Date: 2026-12-18 12:00+0000\nLast-Translator: mtriam\nLanguage-Team: Hebrew\nLanguage: he\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "1 hour"
+msgstr "שעה אחת"
+
+msgid "8 hours"
+msgstr "8 שעות"
+
+msgid "1 day"
+msgstr "יום אחד"
+
+msgid "3 days"
+msgstr "3 ימים"
+
+msgid "7 days"
+msgstr "7 ימים"
+
+msgid "Logs"
+msgstr "יומנים"
+
+msgid "Notifications"
+msgstr "התראות"
+
+msgid "Config"
+msgstr "הגדרות"
+
+msgid "Update now"
+msgstr "עדכן עכשיו"
+
+msgid "No completed package-changing transaction found"
+msgstr "לא נמצאה עסקה שהושלמה ששינתה חבילות"
+
+msgid "Unavailable"
+msgstr "לא זמין"
+
+msgid "Installed: {names}"
+msgstr "הותקנו: {names}"
+
+msgid "Upgraded: {names}"
+msgstr "שודרגו: {names}"
+
+msgid "Downgraded: {names}"
+msgstr "שודרגו לאחור: {names}"
+
+msgid "Reinstalled: {names}"
+msgstr "הותקנו מחדש: {names}"
+
+msgid "Removed: {names}"
+msgstr "הוסרו: {names}"
+
+msgid "No packages changed"
+msgstr "לא השתנו חבילות"
+
+msgid "another package manager is running"
+msgstr "מנהל חבילות אחר פועל"
+
+msgid "low battery ({percent}%, limit {limit}%)"
+msgstr "הסוללה חלשה ({percent}%, סף {limit}%)"
+
+msgid "Last: none"
+msgstr "אחרון: אין"
+
+msgid "Last: unavailable"
+msgstr "אחרון: לא זמין"
+
+msgid "OK"
+msgstr "תקין"
+
+msgid "failed"
+msgstr "נכשל"
+
+msgid "warnings"
+msgstr "אזהרות"
+
+msgid "needs you"
+msgstr "דורש את תשומת לבך"
+
+msgid "postponed"
+msgstr "נדחה"
+
+msgid "exit {code}"
+msgstr "קוד יציאה {code}"
+
+msgid "Last: {status} · {when}"
+msgstr "אחרון: {status} · {when}"
+
+msgid "Auto updates: not set up"
+msgstr "עדכונים אוטומטיים: לא הוגדרו"
+
+msgid "Auto updates: unknown"
+msgstr "עדכונים אוטומטיים: לא ידוע"
+
+msgid "Auto updates: off"
+msgstr "עדכונים אוטומטיים: כבויים"
+
+msgid "Auto updates: on · agent stopped"
+msgstr "עדכונים אוטומטיים: פועלים · הסוכן נעצר"
+
+msgid "Auto updates: paused until {when}"
+msgstr "עדכונים אוטומטיים: מושהים עד {when}"
+
+msgid "Auto updates: on"
+msgstr "עדכונים אוטומטיים: פועלים"
+
+msgid "Update running…"
+msgstr "העדכון רץ…"
+
+msgid "Update: unknown"
+msgstr "עדכון: לא ידוע"
+
+msgid "Next check: ~{when}"
+msgstr "הבדיקה הבאה: ~{when}"
+
+msgid "Cannot start auto updates: {detail}"
+msgstr "לא ניתן להתחיל עדכונים אוטומטיים: {detail}"
+
+msgid "Cannot stop auto updates: {detail}"
+msgstr "לא ניתן לעצור עדכונים אוטומטיים: {detail}"
+
+msgid "Start auto updates"
+msgstr "התחל עדכונים אוטומטיים"
+
+msgid "Resume auto updates"
+msgstr "חדש עדכונים אוטומטיים"
+
+msgid "Pause for"
+msgstr "השהה למשך"
+
+msgid "Stop auto updates"
+msgstr "עצור עדכונים אוטומטיים"
+
+msgid "application"
+msgstr "היישום"
+
+msgid "Cannot find {name}"
+msgstr "לא ניתן למצוא את {name}"
+
+msgid "Cannot open {name}"
+msgstr "לא ניתן לפתוח את {name}"
+
+msgid "Cannot open {name}: {detail}"
+msgstr "לא ניתן לפתוח את {name}: {detail}"
+
+msgid "Cannot change the pause: {detail}"
+msgstr "לא ניתן לשנות את ההשהיה: {detail}"
+
+msgid "Cannot open a terminal: {detail}"
+msgstr "לא ניתן לפתוח מסוף: {detail}"
+
+msgid "Cannot open a terminal (set AAU_TERMINAL)"
+msgstr "לא ניתן לפתוח מסוף (הגדר את AAU_TERMINAL)"
+
+msgid "Install and start the background service?"
+msgstr "להתקין ולהפעיל את שירות הרקע?"
+
+msgid "The auto-update service is not installed yet: aau --install creates and starts it."
+msgstr "שירות העדכון האוטומטי עדיין לא מותקן: aau --install יוצר ומפעיל אותו."
+
+msgid "Unless your config says otherwise, it installs updates on its own (check: aau --config)."
+msgstr "אלא אם התצורה שלך קובעת אחרת, השירות מתקין עדכונים בעצמו (בדוק: aau --config)."
+
+msgid "exit code {code}"
+msgstr "קוד יציאה {code}"
+
+msgid "AAU Tray"
+msgstr "AAU Tray"
+
+msgid "Last update"
+msgstr "עדכון אחרון"
