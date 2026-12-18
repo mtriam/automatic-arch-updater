@@ -1,0 +1,170 @@
+msgid ""
+msgstr "Project-Id-Version: aau\nReport-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater\nPO-Revision-Date: 2026-12-18 12:00+0000\nLast-Translator: mtriam\nLanguage-Team: Turkish\nLanguage: tr\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "1 hour"
+msgstr "1 saat"
+
+msgid "8 hours"
+msgstr "8 saat"
+
+msgid "1 day"
+msgstr "1 gün"
+
+msgid "3 days"
+msgstr "3 gün"
+
+msgid "7 days"
+msgstr "7 gün"
+
+msgid "Logs"
+msgstr "Günlükler"
+
+msgid "Notifications"
+msgstr "Bildirimler"
+
+msgid "Config"
+msgstr "Yapılandırma"
+
+msgid "Update now"
+msgstr "Şimdi güncelle"
+
+msgid "No completed package-changing transaction found"
+msgstr "Paketleri değiştiren tamamlanmış bir işlem bulunamadı"
+
+msgid "Unavailable"
+msgstr "Kullanılamıyor"
+
+msgid "Installed: {names}"
+msgstr "Kurulanlar: {names}"
+
+msgid "Upgraded: {names}"
+msgstr "Yükseltilenler: {names}"
+
+msgid "Downgraded: {names}"
+msgstr "Sürümü düşürülenler: {names}"
+
+msgid "Reinstalled: {names}"
+msgstr "Yeniden kurulanlar: {names}"
+
+msgid "Removed: {names}"
+msgstr "Kaldırılanlar: {names}"
+
+msgid "No packages changed"
+msgstr "Hiçbir paket değişmedi"
+
+msgid "another package manager is running"
+msgstr "başka bir paket yöneticisi çalışıyor"
+
+msgid "low battery ({percent}%, limit {limit}%)"
+msgstr "pil düşük (%{percent}, sınır %{limit})"
+
+msgid "Last: none"
+msgstr "Son: yok"
+
+msgid "Last: unavailable"
+msgstr "Son: kullanılamıyor"
+
+msgid "OK"
+msgstr "Tamam"
+
+msgid "failed"
+msgstr "başarısız"
+
+msgid "warnings"
+msgstr "uyarılar"
+
+msgid "needs you"
+msgstr "sizi bekliyor"
+
+msgid "postponed"
+msgstr "ertelendi"
+
+msgid "exit {code}"
+msgstr "çıkış kodu {code}"
+
+msgid "Last: {status} · {when}"
+msgstr "Son: {status} · {when}"
+
+msgid "Auto updates: not set up"
+msgstr "Otomatik güncellemeler: kurulmadı"
+
+msgid "Auto updates: unknown"
+msgstr "Otomatik güncellemeler: bilinmiyor"
+
+msgid "Auto updates: off"
+msgstr "Otomatik güncellemeler: kapalı"
+
+msgid "Auto updates: on · agent stopped"
+msgstr "Otomatik güncellemeler: açık · ajan durduruldu"
+
+msgid "Auto updates: paused until {when}"
+msgstr "Otomatik güncellemeler: {when} zamanına kadar duraklatıldı"
+
+msgid "Auto updates: on"
+msgstr "Otomatik güncellemeler: açık"
+
+msgid "Update running…"
+msgstr "Güncelleme çalışıyor…"
+
+msgid "Update: unknown"
+msgstr "Güncelleme: bilinmiyor"
+
+msgid "Next check: ~{when}"
+msgstr "Sonraki denetim: ~{when}"
+
+msgid "Cannot start auto updates: {detail}"
+msgstr "Otomatik güncellemeler başlatılamıyor: {detail}"
+
+msgid "Cannot stop auto updates: {detail}"
+msgstr "Otomatik güncellemeler durdurulamıyor: {detail}"
+
+msgid "Start auto updates"
+msgstr "Otomatik güncellemeleri başlat"
+
+msgid "Resume auto updates"
+msgstr "Otomatik güncellemeleri sürdür"
+
+msgid "Pause for"
+msgstr "Duraklatma süresi"
+
+msgid "Stop auto updates"
+msgstr "Otomatik güncellemeleri durdur"
+
+msgid "application"
+msgstr "uygulama"
+
+msgid "Cannot find {name}"
+msgstr "{name} bulunamıyor"
+
+msgid "Cannot open {name}"
+msgstr "{name} açılamıyor"
+
+msgid "Cannot open {name}: {detail}"
+msgstr "{name} açılamıyor: {detail}"
+
+msgid "Cannot change the pause: {detail}"
+msgstr "Duraklatma değiştirilemiyor: {detail}"
+
+msgid "Cannot open a terminal: {detail}"
+msgstr "Terminal açılamıyor: {detail}"
+
+msgid "Cannot open a terminal (set AAU_TERMINAL)"
+msgstr "Terminal açılamıyor (AAU_TERMINAL'i ayarlayın)"
+
+msgid "Install and start the background service?"
+msgstr "Arka plan hizmeti kurulsun ve başlatılsın mı?"
+
+msgid "The auto-update service is not installed yet: aau --install creates and starts it."
+msgstr "Otomatik güncelleme hizmeti henüz kurulu değil: aau --install onu oluşturur ve başlatır."
+
+msgid "Unless your config says otherwise, it installs updates on its own (check: aau --config)."
+msgstr "Yapılandırmanız aksi belirtmedikçe güncellemeleri kendiliğinden kurar (denetleyin: aau --config)."
+
+msgid "exit code {code}"
+msgstr "çıkış kodu {code}"
+
+msgid "AAU Tray"
+msgstr "AAU Tray"
+
+msgid "Last update"
+msgstr "Son güncelleme"

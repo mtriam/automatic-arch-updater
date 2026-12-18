@@ -1,0 +1,170 @@
+msgid ""
+msgstr "Project-Id-Version: aau\nReport-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater\nPO-Revision-Date: 2026-12-18 12:00+0000\nLast-Translator: mtriam\nLanguage-Team: Italian\nLanguage: it\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "1 hour"
+msgstr "1 ora"
+
+msgid "8 hours"
+msgstr "8 ore"
+
+msgid "1 day"
+msgstr "1 giorno"
+
+msgid "3 days"
+msgstr "3 giorni"
+
+msgid "7 days"
+msgstr "7 giorni"
+
+msgid "Logs"
+msgstr "Log"
+
+msgid "Notifications"
+msgstr "Notifiche"
+
+msgid "Config"
+msgstr "Configurazione"
+
+msgid "Update now"
+msgstr "Aggiorna ora"
+
+msgid "No completed package-changing transaction found"
+msgstr "Nessuna transazione completata che modifichi pacchetti trovata"
+
+msgid "Unavailable"
+msgstr "Non disponibile"
+
+msgid "Installed: {names}"
+msgstr "Installati: {names}"
+
+msgid "Upgraded: {names}"
+msgstr "Aggiornati: {names}"
+
+msgid "Downgraded: {names}"
+msgstr "Declassati: {names}"
+
+msgid "Reinstalled: {names}"
+msgstr "Reinstallati: {names}"
+
+msgid "Removed: {names}"
+msgstr "Rimossi: {names}"
+
+msgid "No packages changed"
+msgstr "Nessun pacchetto modificato"
+
+msgid "another package manager is running"
+msgstr "è in esecuzione un altro gestore di pacchetti"
+
+msgid "low battery ({percent}%, limit {limit}%)"
+msgstr "batteria scarica ({percent}%, limite {limit}%)"
+
+msgid "Last: none"
+msgstr "Ultimo: nessuno"
+
+msgid "Last: unavailable"
+msgstr "Ultimo: non disponibile"
+
+msgid "OK"
+msgstr "OK"
+
+msgid "failed"
+msgstr "non riuscito"
+
+msgid "warnings"
+msgstr "avvisi"
+
+msgid "needs you"
+msgstr "richiede il tuo intervento"
+
+msgid "postponed"
+msgstr "rinviato"
+
+msgid "exit {code}"
+msgstr "codice di uscita {code}"
+
+msgid "Last: {status} · {when}"
+msgstr "Ultimo: {status} · {when}"
+
+msgid "Auto updates: not set up"
+msgstr "Aggiornamenti automatici: non configurati"
+
+msgid "Auto updates: unknown"
+msgstr "Aggiornamenti automatici: sconosciuto"
+
+msgid "Auto updates: off"
+msgstr "Aggiornamenti automatici: disattivati"
+
+msgid "Auto updates: on · agent stopped"
+msgstr "Aggiornamenti automatici: attivi · agente fermo"
+
+msgid "Auto updates: paused until {when}"
+msgstr "Aggiornamenti automatici: in pausa fino a {when}"
+
+msgid "Auto updates: on"
+msgstr "Aggiornamenti automatici: attivi"
+
+msgid "Update running…"
+msgstr "Aggiornamento in corso…"
+
+msgid "Update: unknown"
+msgstr "Aggiornamento: sconosciuto"
+
+msgid "Next check: ~{when}"
+msgstr "Prossimo controllo: ~{when}"
+
+msgid "Cannot start auto updates: {detail}"
+msgstr "Impossibile avviare gli aggiornamenti automatici: {detail}"
+
+msgid "Cannot stop auto updates: {detail}"
+msgstr "Impossibile fermare gli aggiornamenti automatici: {detail}"
+
+msgid "Start auto updates"
+msgstr "Avvia aggiornamenti automatici"
+
+msgid "Resume auto updates"
+msgstr "Riprendi aggiornamenti automatici"
+
+msgid "Pause for"
+msgstr "Sospendi per"
+
+msgid "Stop auto updates"
+msgstr "Ferma aggiornamenti automatici"
+
+msgid "application"
+msgstr "applicazione"
+
+msgid "Cannot find {name}"
+msgstr "Impossibile trovare {name}"
+
+msgid "Cannot open {name}"
+msgstr "Impossibile aprire {name}"
+
+msgid "Cannot open {name}: {detail}"
+msgstr "Impossibile aprire {name}: {detail}"
+
+msgid "Cannot change the pause: {detail}"
+msgstr "Impossibile modificare la pausa: {detail}"
+
+msgid "Cannot open a terminal: {detail}"
+msgstr "Impossibile aprire un terminale: {detail}"
+
+msgid "Cannot open a terminal (set AAU_TERMINAL)"
+msgstr "Impossibile aprire un terminale (imposta AAU_TERMINAL)"
+
+msgid "Install and start the background service?"
+msgstr "Installare e avviare il servizio in background?"
+
+msgid "The auto-update service is not installed yet: aau --install creates and starts it."
+msgstr "Il servizio di aggiornamento automatico non è ancora installato: aau --install lo crea e lo avvia."
+
+msgid "Unless your config says otherwise, it installs updates on its own (check: aau --config)."
+msgstr "Se la configurazione non dice altrimenti, installa gli aggiornamenti da solo (controlla: aau --config)."
+
+msgid "exit code {code}"
+msgstr "codice di uscita {code}"
+
+msgid "AAU Tray"
+msgstr "AAU Tray"
+
+msgid "Last update"
+msgstr "Ultimo aggiornamento"

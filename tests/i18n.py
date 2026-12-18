@@ -71,7 +71,9 @@ def main():
                 )
         catalogs[lang] = entries
 
-    assert set(catalogs) == {"de", "fr", "pl"}, "expected German, French, and Polish catalogs"
+    assert set(catalogs) == {"de", "es", "fr", "it", "pl", "pt", "tr"}, (
+        "expected de, es, fr, it, pl, pt and tr catalogs"
+    )
 
     with tempfile.TemporaryDirectory(prefix="aau-i18n-") as temp:
         locale_root = Path(temp)
@@ -89,6 +91,10 @@ def main():
                 "de": "Automatische Updates starten",
                 "fr": "Démarrer les mises à jour automatiques",
                 "pl": "Włącz automatyczne aktualizacje",
+                "es": "Iniciar actualizaciones automáticas",
+                "pt": "Ativar atualizações automáticas",
+                "it": "Avvia aggiornamenti automatici",
+                "tr": "Otomatik güncellemeleri başlat",
             }[lang]
 
     # Keep locale selection independent of the host running the test suite.
