@@ -1,0 +1,137 @@
+msgid ""
+msgstr "Project-Id-Version: aau\nReport-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater\nPO-Revision-Date: 2026-12-18 12:00+0000\nLast-Translator: mtriam\nLanguage-Team: Japanese\nLanguage: ja\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Updated %s AUR package(s): %s"
+msgstr "AUR パッケージを更新しました (%s): %s"
+
+msgid "Updated %s Flatpak package(s): %s"
+msgstr "Flatpak パッケージを更新しました (%s): %s"
+
+msgid "Updated %s repo package(s): %s"
+msgstr "リポジトリのパッケージを更新しました (%s): %s"
+
+msgid "Updated %s AUR package(s)"
+msgstr "AUR パッケージを更新しました: %s"
+
+msgid "Updated %s Flatpak package(s)"
+msgstr "Flatpak パッケージを更新しました: %s"
+
+msgid "Updated %s repo package(s)"
+msgstr "リポジトリのパッケージを更新しました: %s"
+
+msgid "Show logs"
+msgstr "ログを表示"
+
+msgid "Run update"
+msgstr "更新を実行"
+
+msgid "aau: test"
+msgstr "aau: テスト"
+
+msgid "A plain notification: no buttons available."
+msgstr "シンプルな通知です: 利用できるボタンはありません。"
+
+msgid "Buttons: Show logs, Run update"
+msgstr "ボタン: ログを表示、更新を実行"
+
+msgid "%s AUR update(s) waiting (%s): run 'aau' to review and build them"
+msgstr "AUR の更新が %s 件待機中 (%s): 'aau' を実行して確認・ビルドしてください"
+
+msgid "%s AUR update(s) waiting: run 'aau' to review and build them"
+msgstr "AUR の更新が %s 件待機中: 'aau' を実行して確認・ビルドしてください"
+
+msgid "Held back, not verified by the AUR check: %s"
+msgstr "保留中 (AUR チェックで未検証): %s"
+
+msgid "Reboot needed: a newer kernel is installed"
+msgstr "再起動が必要です: より新しいカーネルがインストールされています"
+
+msgid "Reboot recommended: updated %s"
+msgstr "再起動を推奨: %s を更新しました"
+
+msgid "Restarted service(s): %s"
+msgstr "再起動したサービス: %s"
+
+msgid "Service(s) still running old code: %s"
+msgstr "古いコードのまま動作しているサービス: %s"
+
+msgid "%s orphan package(s) left: run 'aau' to remove them"
+msgstr "孤立パッケージが %s 個残っています: 'aau' を実行して削除してください"
+
+msgid "%s .pacnew/.pacsave file(s) to review: run 'aau'"
+msgstr ".pacnew/.pacsave ファイルが %s 個あります: 'aau' を実行して確認してください"
+
+msgid "%s AUR package(s) linked against changed libraries, rebuild: %s"
+msgstr "変更されたライブラリにリンクしている AUR パッケージが %s 個あります。再ビルドしてください: %s"
+
+msgid "Service(s) failed during the update: %s"
+msgstr "更新中に失敗したサービス: %s"
+
+msgid "… and %s more warning(s): aau --warnings"
+msgstr "… ほか %s 件の警告: aau --warnings"
+
+msgid "aau: system updated"
+msgstr "aau: システムを更新しました"
+
+msgid "Stopped: %s - run 'aau'"
+msgstr "停止しました: %s - 'aau' を実行してください"
+
+msgid "aau: needs you"
+msgstr "aau: 対応が必要です"
+
+msgid "New Arch Linux news: read them with 'aau' (updates wait until then)"
+msgstr "Arch Linux の新しいニュース: 'aau' で読んでください (それまで更新は待機します)"
+
+msgid "aau: failed (exit %s)"
+msgstr "aau: 失敗 (終了コード %s)"
+
+msgid "Details: aau --log"
+msgstr "詳細: aau --log"
+
+msgid "Stopped: %s"
+msgstr "停止しました: %s"
+
+msgid "Update completed with warnings"
+msgstr "更新は警告付きで完了しました"
+
+msgid "aau: up to date"
+msgstr "aau: 最新です"
+
+msgid "No updates available"
+msgstr "利用可能な更新はありません"
+
+msgid "aau: notice"
+msgstr "aau: お知らせ"
+
+msgid "aau: updated, with warnings"
+msgstr "aau: 更新済み (警告あり)"
+
+msgid "… and %s more: aau --refused"
+msgstr "… ほか %s 件: aau --refused"
+
+msgid "NOT installed. Review the package, then update it with 'aau' or take it off the allowlist. Details: aau --refused"
+msgstr "インストールされていません。パッケージを確認してから 'aau' で更新するか、許可リストから外してください。詳細: aau --refused"
+
+msgid "aau: ⛔ AUR auto-build REFUSED (%s)"
+msgstr "aau: ⛔ AUR 自動ビルドを拒否しました (%s)"
+
+msgid "aau: failed"
+msgstr "aau: 失敗"
+
+msgid "aau-run.service left no result (polkit rule, or another aau run held the lock). Check: journalctl -u aau-run.service"
+msgstr "aau-run.service は結果を残しませんでした (polkit ルール、または別の aau の実行がロックを保持)。確認: journalctl -u aau-run.service"
+
+msgid "%s min"
+msgstr "%s 分"
+
+msgid "%s h"
+msgstr "%s 時間"
+
+msgid "aau: no successful update for %s"
+msgstr "aau: %s の間、更新が成功していません"
+
+msgid "First observed round without success: %s. See: aau --history, aau --warnings"
+msgstr "成功しなかった最初のラウンド: %s。参照: aau --history、aau --warnings"
+
+msgid "Last successful round: %s. See: aau --history, aau --warnings"
+msgstr "最後に成功したラウンド: %s。参照: aau --history、aau --warnings"

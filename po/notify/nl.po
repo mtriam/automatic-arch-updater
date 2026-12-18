@@ -1,0 +1,137 @@
+msgid ""
+msgstr "Project-Id-Version: aau\nReport-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater\nPO-Revision-Date: 2026-12-18 12:00+0000\nLast-Translator: mtriam\nLanguage-Team: Dutch\nLanguage: nl\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Updated %s AUR package(s): %s"
+msgstr "Bijgewerkte AUR-pakketten (%s): %s"
+
+msgid "Updated %s Flatpak package(s): %s"
+msgstr "Bijgewerkte Flatpak-pakketten (%s): %s"
+
+msgid "Updated %s repo package(s): %s"
+msgstr "Bijgewerkte repositorypakketten (%s): %s"
+
+msgid "Updated %s AUR package(s)"
+msgstr "Bijgewerkte AUR-pakketten: %s"
+
+msgid "Updated %s Flatpak package(s)"
+msgstr "Bijgewerkte Flatpak-pakketten: %s"
+
+msgid "Updated %s repo package(s)"
+msgstr "Bijgewerkte repositorypakketten: %s"
+
+msgid "Show logs"
+msgstr "Logboeken tonen"
+
+msgid "Run update"
+msgstr "Update uitvoeren"
+
+msgid "aau: test"
+msgstr "aau: test"
+
+msgid "A plain notification: no buttons available."
+msgstr "Een gewone melding: geen knoppen beschikbaar."
+
+msgid "Buttons: Show logs, Run update"
+msgstr "Knoppen: Logboeken tonen, Update uitvoeren"
+
+msgid "%s AUR update(s) waiting (%s): run 'aau' to review and build them"
+msgstr "%s AUR-updates wachten (%s): voer 'aau' uit om ze te bekijken en te bouwen"
+
+msgid "%s AUR update(s) waiting: run 'aau' to review and build them"
+msgstr "%s AUR-updates wachten: voer 'aau' uit om ze te bekijken en te bouwen"
+
+msgid "Held back, not verified by the AUR check: %s"
+msgstr "Tegengehouden, niet geverifieerd door de AUR-controle: %s"
+
+msgid "Reboot needed: a newer kernel is installed"
+msgstr "Herstart nodig: er is een nieuwere kernel geïnstalleerd"
+
+msgid "Reboot recommended: updated %s"
+msgstr "Herstart aanbevolen: %s bijgewerkt"
+
+msgid "Restarted service(s): %s"
+msgstr "Herstarte services: %s"
+
+msgid "Service(s) still running old code: %s"
+msgstr "Services die nog oude code draaien: %s"
+
+msgid "%s orphan package(s) left: run 'aau' to remove them"
+msgstr "%s verweesde pakketten over: voer 'aau' uit om ze te verwijderen"
+
+msgid "%s .pacnew/.pacsave file(s) to review: run 'aau'"
+msgstr "%s .pacnew/.pacsave-bestanden om te bekijken: voer 'aau' uit"
+
+msgid "%s AUR package(s) linked against changed libraries, rebuild: %s"
+msgstr "%s AUR-pakketten gekoppeld aan gewijzigde bibliotheken, bouw opnieuw: %s"
+
+msgid "Service(s) failed during the update: %s"
+msgstr "Services die tijdens de update zijn mislukt: %s"
+
+msgid "… and %s more warning(s): aau --warnings"
+msgstr "… en nog %s waarschuwingen: aau --warnings"
+
+msgid "aau: system updated"
+msgstr "aau: systeem bijgewerkt"
+
+msgid "Stopped: %s - run 'aau'"
+msgstr "Gestopt: %s - voer 'aau' uit"
+
+msgid "aau: needs you"
+msgstr "aau: heeft u nodig"
+
+msgid "New Arch Linux news: read them with 'aau' (updates wait until then)"
+msgstr "Nieuw Arch Linux-nieuws: lees het met 'aau' (updates wachten tot dan)"
+
+msgid "aau: failed (exit %s)"
+msgstr "aau: mislukt (afsluitcode %s)"
+
+msgid "Details: aau --log"
+msgstr "Details: aau --log"
+
+msgid "Stopped: %s"
+msgstr "Gestopt: %s"
+
+msgid "Update completed with warnings"
+msgstr "Update voltooid met waarschuwingen"
+
+msgid "aau: up to date"
+msgstr "aau: up-to-date"
+
+msgid "No updates available"
+msgstr "Geen updates beschikbaar"
+
+msgid "aau: notice"
+msgstr "aau: mededeling"
+
+msgid "aau: updated, with warnings"
+msgstr "aau: bijgewerkt, met waarschuwingen"
+
+msgid "… and %s more: aau --refused"
+msgstr "… en nog %s: aau --refused"
+
+msgid "NOT installed. Review the package, then update it with 'aau' or take it off the allowlist. Details: aau --refused"
+msgstr "NIET geïnstalleerd. Controleer het pakket en werk het daarna bij met 'aau', of haal het van de toegestane lijst. Details: aau --refused"
+
+msgid "aau: ⛔ AUR auto-build REFUSED (%s)"
+msgstr "aau: ⛔ automatische AUR-build GEWEIGERD (%s)"
+
+msgid "aau: failed"
+msgstr "aau: mislukt"
+
+msgid "aau-run.service left no result (polkit rule, or another aau run held the lock). Check: journalctl -u aau-run.service"
+msgstr "aau-run.service heeft geen resultaat achtergelaten (polkit-regel, of een andere aau-run hield de vergrendeling vast). Controleer: journalctl -u aau-run.service"
+
+msgid "%s min"
+msgstr "%s min"
+
+msgid "%s h"
+msgstr "%s uur"
+
+msgid "aau: no successful update for %s"
+msgstr "aau: al %s geen geslaagde update"
+
+msgid "First observed round without success: %s. See: aau --history, aau --warnings"
+msgstr "Eerste waargenomen ronde zonder succes: %s. Zie: aau --history, aau --warnings"
+
+msgid "Last successful round: %s. See: aau --history, aau --warnings"
+msgstr "Laatste geslaagde ronde: %s. Zie: aau --history, aau --warnings"

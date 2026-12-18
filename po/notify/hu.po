@@ -1,0 +1,137 @@
+msgid ""
+msgstr "Project-Id-Version: aau\nReport-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater\nPO-Revision-Date: 2026-12-18 12:00+0000\nLast-Translator: mtriam\nLanguage-Team: Hungarian\nLanguage: hu\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Updated %s AUR package(s): %s"
+msgstr "Frissített AUR-csomagok (%s): %s"
+
+msgid "Updated %s Flatpak package(s): %s"
+msgstr "Frissített Flatpak-csomagok (%s): %s"
+
+msgid "Updated %s repo package(s): %s"
+msgstr "Frissített tárolócsomagok (%s): %s"
+
+msgid "Updated %s AUR package(s)"
+msgstr "Frissített AUR-csomagok: %s"
+
+msgid "Updated %s Flatpak package(s)"
+msgstr "Frissített Flatpak-csomagok: %s"
+
+msgid "Updated %s repo package(s)"
+msgstr "Frissített tárolócsomagok: %s"
+
+msgid "Show logs"
+msgstr "Naplók megjelenítése"
+
+msgid "Run update"
+msgstr "Frissítés futtatása"
+
+msgid "aau: test"
+msgstr "aau: teszt"
+
+msgid "A plain notification: no buttons available."
+msgstr "Egyszerű értesítés: nincsenek elérhető gombok."
+
+msgid "Buttons: Show logs, Run update"
+msgstr "Gombok: Naplók megjelenítése, Frissítés futtatása"
+
+msgid "%s AUR update(s) waiting (%s): run 'aau' to review and build them"
+msgstr "%s AUR-frissítés vár (%s): futtassa az 'aau' parancsot az áttekintéshez és a buildeléshez"
+
+msgid "%s AUR update(s) waiting: run 'aau' to review and build them"
+msgstr "%s AUR-frissítés vár: futtassa az 'aau' parancsot az áttekintéshez és a buildeléshez"
+
+msgid "Held back, not verified by the AUR check: %s"
+msgstr "Visszatartva, az AUR-ellenőrzés nem igazolta: %s"
+
+msgid "Reboot needed: a newer kernel is installed"
+msgstr "Újraindítás szükséges: újabb kernel van telepítve"
+
+msgid "Reboot recommended: updated %s"
+msgstr "Újraindítás ajánlott: frissítve: %s"
+
+msgid "Restarted service(s): %s"
+msgstr "Újraindított szolgáltatások: %s"
+
+msgid "Service(s) still running old code: %s"
+msgstr "Még régi kódot futtató szolgáltatások: %s"
+
+msgid "%s orphan package(s) left: run 'aau' to remove them"
+msgstr "%s árva csomag maradt: futtassa az 'aau' parancsot az eltávolításukhoz"
+
+msgid "%s .pacnew/.pacsave file(s) to review: run 'aau'"
+msgstr "%s .pacnew/.pacsave fájl áttekintésre vár: futtassa az 'aau' parancsot"
+
+msgid "%s AUR package(s) linked against changed libraries, rebuild: %s"
+msgstr "%s AUR-csomag módosult könyvtárakhoz kapcsolódik, építse újra: %s"
+
+msgid "Service(s) failed during the update: %s"
+msgstr "A frissítés közben meghiúsult szolgáltatások: %s"
+
+msgid "… and %s more warning(s): aau --warnings"
+msgstr "… és még %s figyelmeztetés: aau --warnings"
+
+msgid "aau: system updated"
+msgstr "aau: a rendszer frissítve"
+
+msgid "Stopped: %s - run 'aau'"
+msgstr "Leállítva: %s - futtassa az 'aau' parancsot"
+
+msgid "aau: needs you"
+msgstr "aau: beavatkozást igényel"
+
+msgid "New Arch Linux news: read them with 'aau' (updates wait until then)"
+msgstr "Új Arch Linux-hírek: olvassa el őket az 'aau' paranccsal (addig a frissítések várnak)"
+
+msgid "aau: failed (exit %s)"
+msgstr "aau: sikertelen (kilépési kód: %s)"
+
+msgid "Details: aau --log"
+msgstr "Részletek: aau --log"
+
+msgid "Stopped: %s"
+msgstr "Leállítva: %s"
+
+msgid "Update completed with warnings"
+msgstr "A frissítés figyelmeztetésekkel fejeződött be"
+
+msgid "aau: up to date"
+msgstr "aau: naprakész"
+
+msgid "No updates available"
+msgstr "Nincs elérhető frissítés"
+
+msgid "aau: notice"
+msgstr "aau: tájékoztatás"
+
+msgid "aau: updated, with warnings"
+msgstr "aau: frissítve, figyelmeztetésekkel"
+
+msgid "… and %s more: aau --refused"
+msgstr "… és még %s: aau --refused"
+
+msgid "NOT installed. Review the package, then update it with 'aau' or take it off the allowlist. Details: aau --refused"
+msgstr "NEM települt. Tekintse át a csomagot, majd frissítse az 'aau' paranccsal, vagy vegye le az engedélyezési listáról. Részletek: aau --refused"
+
+msgid "aau: ⛔ AUR auto-build REFUSED (%s)"
+msgstr "aau: ⛔ az AUR automatikus build ELUTASÍTVA (%s)"
+
+msgid "aau: failed"
+msgstr "aau: sikertelen"
+
+msgid "aau-run.service left no result (polkit rule, or another aau run held the lock). Check: journalctl -u aau-run.service"
+msgstr "Az aau-run.service nem hagyott eredményt (polkit-szabály, vagy másik aau-futás tartotta a zárat). Ellenőrzés: journalctl -u aau-run.service"
+
+msgid "%s min"
+msgstr "%s perc"
+
+msgid "%s h"
+msgstr "%s óra"
+
+msgid "aau: no successful update for %s"
+msgstr "aau: %s óta nincs sikeres frissítés"
+
+msgid "First observed round without success: %s. See: aau --history, aau --warnings"
+msgstr "Az első megfigyelt sikertelen kör: %s. Lásd: aau --history, aau --warnings"
+
+msgid "Last successful round: %s. See: aau --history, aau --warnings"
+msgstr "Utolsó sikeres kör: %s. Lásd: aau --history, aau --warnings"

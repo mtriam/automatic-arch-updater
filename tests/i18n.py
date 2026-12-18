@@ -81,7 +81,7 @@ def check_notify_catalogs():
                 f"notify/{path.name}: backslash or %% in {msgid}"
             )
         languages.append(path.stem)
-    assert {"pl", "de", "fr", "es", "pt", "it", "tr", "cs"} <= set(languages), "missing notification catalogs"
+    assert {"pl", "de", "fr", "es", "pt", "it", "tr", "cs", "zh_CN", "hu", "ja", "nl"} <= set(languages), "missing notification catalogs"
     with tempfile.TemporaryDirectory(prefix="aau-notify-i18n-") as temp:
         for lang in languages:
             output = Path(temp) / lang / "LC_MESSAGES" / "aau-notify.mo"
@@ -92,7 +92,8 @@ def check_notify_catalogs():
             )
         german = gettext.translation("aau-notify", temp, languages=["de"])
         assert german.gettext("aau: notice") == "aau: Hinweis"
-        notices = {"pt": "aau: informação", "it": "aau: nota", "tr": "aau: bilgi", "cs": "aau: oznámení"}
+        notices = {"pt": "aau: informação", "it": "aau: nota", "tr": "aau: bilgi", "cs": "aau: oznámení",
+                   "zh_CN": "aau：提示", "hu": "aau: tájékoztatás", "ja": "aau: お知らせ", "nl": "aau: mededeling"}
         for lang, notice in notices.items():
             translated = gettext.translation("aau-notify", temp, languages=[lang])
             assert translated.gettext("aau: notice") == notice, lang
