@@ -660,15 +660,14 @@ hm_trusted() {
 hm_before() {
   [ "${AAU_HM:-0}" = 1 ] || return 0
   local hrc kind act why q msg out
-  local -a args=("$@")
   if ! hm_trusted; then
     cwarn "hm is switched on in the config, but $HM_BIN is missing or not root-owned (reinstall: ./install.sh)"
     return 0
   fi
+  HM_DIRTY=1
   out=$(mktemp) || { cerr "could not create a temp file for the hm output"; return 1; }
-  [ "${#args[@]}" -ne 0 ] || HM_DIRTY=1
   cinfo "Checking the mirrors ..."
-  ( umask 022; HM_NOTIFY=never "$HM_BIN" "${args[@]}" 2>&1 >/dev/null ) | tee "$out"
+  ( umask 022; as_root env HM_NOTIFY=never "$HM_BIN" 2>&1 >/dev/null ) | tee "$out"
   hrc=${PIPESTATUS[0]}
   case "$hrc" in
     0) kind=ok ;;
@@ -719,7 +718,7 @@ hm_clean() {
   [ "$HM_DIRTY" = 1 ] || return 0
   HM_DIRTY=0
   cinfo "Restoring the mirror lists (hm --clean)..."
-  ( umask 022; HM_NOTIFY=never "$HM_BIN" --clean ) \
+  ( umask 022; as_root env HM_NOTIFY=never "$HM_BIN" --clean ) \
     || cwarn "hm --clean failed: #UH# marks may be left in /etc/pacman.d (run: sudo $HM_BIN --clean)"
   return 0
 }
@@ -1466,7 +1465,7 @@ step_autobuild() {
       aurck_done=1
       if ! step_aurck 1 0 && [ "$AURCK_INFRA" = 1 ]; then
         st aur_note "AUR auto-build skipped: the AUR check failed"
-        return 1
+        return 0
       fi
     fi
     if [[ " ${AURCK_BAD:-} " == *" $n "* ]]; then
@@ -1875,6 +1874,10 @@ core_main() {
     if [ "${AAU_AUR_ON:-1}" = 0 ]; then aur_ok=0; aur_why=""; fi   # AUR switched off in the config: silent
   fi
 
+  if [ "$do_root" = 1 ]; then
+    hm_before; hb=$?
+    [ "$hb" -eq 0 ] || { [ "$hb" -eq 2 ] && return 0; return 1; }
+  fi
   cinfo "Checking for updates..."
   FAILED_BEFORE=""; [ "$do_root" = 1 ] && FAILED_BEFORE=$(failed_units)
   if [ "$do_root" = 1 ]; then
@@ -1889,11 +1892,7 @@ core_main() {
     fi
     case "$rc" in
       0) ;;
-      2)
-        repo=""
-        hm_before --dry-run; hb=$?
-        [ "$hb" -eq 0 ] || { [ "$hb" -eq 2 ] && return 0; return 1; }
-        ;;
+      2) repo=""; hm_clean ;;
       *) cerr "checkupdates failed (code $rc) - no network?"; return 1 ;;
     esac
   fi
@@ -1949,26 +1948,24 @@ core_main() {
 
     if [ "$nrepo" -gt 0 ]; then
       update_preflight || return $?
-      hm_before; hb=$?
-      [ "$hb" -eq 0 ] || { [ "$hb" -eq 2 ] && return 0; return 1; }
+      [ -z "${AAU_RULES:-}" ] || printf '\004begin\004\n'
       if [ "${AAU_AURCK:-1}" != 0 ] && [ "$(aurck_flag ck.chaotic)" = 1 ]; then
         # Inspect the transaction against the same sync databases used for installation.
-        pm_run pacman -Sy || return 1
+        pm_run pacman -Sy || { [ -z "${AAU_RULES:-}" ] || printf '\004failed\004\n'; return 1; }
         upgrade=(-Su)
         if ! plan=$(pacman -Sup --noconfirm --print-format '%r %n'); then
           cerr "Could not determine which repository packages would be installed"
-          return 1
+          [ -z "${AAU_RULES:-}" ] || printf '\004failed\004\n'; return 1
         fi
         chaotic=$(awk -v repo="${ATOLL_CHAOTIC_REPO:-chaotic-aur}" '$1 == repo {print $2}' <<<"$plan")
         if [ -n "$chaotic" ] && ! step_aurck 0 1; then
           if [ "$AURCK_INFRA" = 1 ]; then
             cerr "Could not check the pending chaotic-aur updates"
-            return 1
+            [ -z "${AAU_RULES:-}" ] || printf '\004failed\004\n'; return 1
           fi
           held=$(awk -v bad=" $AURCK_BAD " 'NF && index(bad, " " $1 " ") {printf "%s%s", sep, $1; sep=" "}' <<<"$chaotic")
         fi
       fi
-      [ -z "${AAU_RULES:-}" ] || printf '\004begin\004\n'
       if [ -n "$held" ]; then
         cinfo "Held back (the AUR check found a problem with them): $held"
         cinfo "-> partial upgrade: packages that depend on the held ones may break until those are updated"
