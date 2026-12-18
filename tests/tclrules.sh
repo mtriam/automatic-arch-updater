@@ -58,6 +58,9 @@ case "$RETRY_RESULT" in
   other-error) printf 'error: unrelated transaction error\n' ;;
 esac
 printf '\004ok\004\n'
+printf '\033]3008;type=s'
+sleep 0.05
+printf 'ession\033\\No update available\n'
 printf ':: Would you like to remove these stale download directories now? [Y/n] '
 read -r answer
 [[ $answer == y ]]
@@ -70,7 +73,11 @@ CORE
       expect "$TMPD/download-retry.exp" 2>&1)
     rc=$?
     case "$retry_case" in
-      ok) eq "recovered download allows automatic answer" 0 "$rc" ;;
+      ok)
+        eq "recovered download allows automatic answer" 0 "$rc"
+        [[ $out == *"No update available"* && $out != *"essionNo update available"* && $out != *'3008;'* ]] \
+          && ok || bad "PAM session sequence is kept off the terminal" "clean output" "$out"
+        ;;
       failed)
         eq "failed download preserves pacman exit code" 1 "$rc"
         [[ $out == *"1 warning(s)/error(s)"* ]] && ok || bad "failed download stays in summary" "one error" "$out"

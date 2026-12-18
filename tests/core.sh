@@ -18,7 +18,7 @@ core_run() ( # pending-repo-updates(may be empty) package-manager-busy(0/1)
   step_news() { :; }
   update_preflight() { return 0; }
   held_back() { :; }
-  hm_before() { return 0; }
+  hm_before() { [ "$*" != --dry-run ] || call "hm $*"; }
   hm_clean() { :; }
   aurck_flag() { echo "$mock_chaotic"; }
   step_aurck() { call "aurck $*"; }
@@ -51,7 +51,7 @@ core_run '' 0
 eq "postponed auto-build with nothing upgraded: postponed run" 4 "$?"
 
 core_run '' 0 1
-eq "no repository updates skip the chaotic check" "" "$(j < "$TMPD/core.calls")"
+eq "no repository updates only preview mirror changes and skip the chaotic check" "hm --dry-run" "$(j < "$TMPD/core.calls")"
 core_run 'foo 1 -> 2' 0 1
 eq "new chaotic update is checked against the synchronized databases" \
   "pacman -Sy aurck 0 1 pacman -Su rebuild failed orphans cache pacnew reboot" "$(j < "$TMPD/core.calls")"

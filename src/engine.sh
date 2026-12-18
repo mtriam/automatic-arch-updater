@@ -660,14 +660,15 @@ hm_trusted() {
 hm_before() {
   [ "${AAU_HM:-0}" = 1 ] || return 0
   local hrc kind act why q msg out
+  local -a args=("$@")
   if ! hm_trusted; then
     cwarn "hm is switched on in the config, but $HM_BIN is missing or not root-owned (reinstall: ./install.sh)"
     return 0
   fi
-  HM_DIRTY=1
   out=$(mktemp) || { cerr "could not create a temp file for the hm output"; return 1; }
+  [ "${#args[@]}" -ne 0 ] || HM_DIRTY=1
   cinfo "Checking the mirrors ..."
-  ( umask 022; as_root env HM_NOTIFY=never "$HM_BIN" 2>&1 ) | tee "$out"
+  ( umask 022; HM_NOTIFY=never "$HM_BIN" "${args[@]}" 2>&1 >/dev/null ) | tee "$out"
   hrc=${PIPESTATUS[0]}
   case "$hrc" in
     0) kind=ok ;;
@@ -718,7 +719,7 @@ hm_clean() {
   [ "$HM_DIRTY" = 1 ] || return 0
   HM_DIRTY=0
   cinfo "Restoring the mirror lists (hm --clean)..."
-  ( umask 022; as_root env HM_NOTIFY=never "$HM_BIN" --clean ) \
+  ( umask 022; HM_NOTIFY=never "$HM_BIN" --clean ) \
     || cwarn "hm --clean failed: #UH# marks may be left in /etc/pacman.d (run: sudo $HM_BIN --clean)"
   return 0
 }
@@ -1874,10 +1875,6 @@ core_main() {
     if [ "${AAU_AUR_ON:-1}" = 0 ]; then aur_ok=0; aur_why=""; fi   # AUR switched off in the config: silent
   fi
 
-  if [ "$do_root" = 1 ]; then
-    hm_before; hb=$?
-    [ "$hb" -eq 0 ] || { [ "$hb" -eq 2 ] && return 0; return 1; }
-  fi
   cinfo "Checking for updates..."
   FAILED_BEFORE=""; [ "$do_root" = 1 ] && FAILED_BEFORE=$(failed_units)
   if [ "$do_root" = 1 ]; then
@@ -1892,7 +1889,11 @@ core_main() {
     fi
     case "$rc" in
       0) ;;
-      2) repo=""; hm_clean ;;
+      2)
+        repo=""
+        hm_before --dry-run; hb=$?
+        [ "$hb" -eq 0 ] || { [ "$hb" -eq 2 ] && return 0; return 1; }
+        ;;
       *) cerr "checkupdates failed (code $rc) - no network?"; return 1 ;;
     esac
   fi
@@ -1948,6 +1949,8 @@ core_main() {
 
     if [ "$nrepo" -gt 0 ]; then
       update_preflight || return $?
+      hm_before; hb=$?
+      [ "$hb" -eq 0 ] || { [ "$hb" -eq 2 ] && return 0; return 1; }
       if [ "${AAU_AURCK:-1}" != 0 ] && [ "$(aurck_flag ck.chaotic)" = 1 ]; then
         # Inspect the transaction against the same sync databases used for installation.
         pm_run pacman -Sy || return 1
@@ -2477,6 +2480,12 @@ expect {
     -re {\x02} {
         show [string range $expect_out(buffer) 0 end-1]
         raw_block
+        exp_continue
+    }
+    # PAM emits OSC 3008 session metadata. Consume the whole sequence before
+    # dispatching prompts or displaying output, including when it spans reads.
+    -indices -re {\x1b\]3008;[^\x07\x1b\r\n]*(?:\x07|\x1b\\)} {
+        show [string range $expect_out(buffer) 0 [expr {$expect_out(0,start) - 1}]]
         exp_continue
     }
     # Core reports the result of pacman itself before restoring mirrors.

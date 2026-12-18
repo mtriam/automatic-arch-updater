@@ -2,18 +2,22 @@
 AAU_STATUS="$TMPD/hst"; STATE_DIR="$TMPD/hsd"; mkdir -p "$STATE_DIR"
 save_fn as_root; save_fn ask_yn; save_fn hm_trusted
 hm_trusted() { return 0; }
-as_root() { printf '%s\n' "${MOCK_HM_OUT:-}"; return "${MOCK_HM_RC:-0}"; }
+as_root() { return 99; }
+hm_mock() { printf '%s\n' "mirror preview"; [ -z "${MOCK_HM_OUT:-}" ] || printf '%s\n' "$MOCK_HM_OUT" >&2; return "${MOCK_HM_RC:-0}"; }
 ask_yn() { MOCK_ASKED=1; return "${MOCK_ASK_RC:-0}"; }
 
 hmcase() { # label want-rc want-warnings want-asked
   : > "$AAU_STATUS"; MOCK_ASKED=0
-  hm_before >/dev/null 2>&1; local rc=$?
+  HM_BIN=hm_mock hm_before >/dev/null 2>&1; local rc=$?
   eq "hm_before $1: rc" "$2" "$rc"
   eq "hm_before $1: warnings recorded" "$3" "$(st_all warn | grep -c .)"
   eq "hm_before $1: question asked" "$4" "$MOCK_ASKED"
 }
 NONE="hm: no mirror list was updated"
 AAU_HM=1 MOCK_HM_RC=0 AAU_AUTO=0 hmcase "healthy" 0 0 0
+out=$(AAU_HM=1 HM_BIN=hm_mock MOCK_HM_OUT='hm: warning: stale status' hm_before --dry-run)
+eq "hm hides routine output and displays diagnostics" $'Checking the mirrors ...\nhm: warning: stale status' "$out"
+
 AAU_HM=0 MOCK_HM_RC=1 AAU_AUTO=0 hmcase "switched off" 0 0 0
 AAU_HM=1 MOCK_HM_RC=1 MOCK_HM_OUT=$NONE AAU_HM_NONE=ask AAU_AUTO=0 MOCK_ASK_RC=0 hmcase "no healthy mirror, you say yes" 0 0 1
 AAU_HM=1 MOCK_HM_RC=1 MOCK_HM_OUT=$NONE AAU_HM_NONE=ask AAU_AUTO=0 MOCK_ASK_RC=1 hmcase "no healthy mirror, you say no" 2 0 1
@@ -25,6 +29,9 @@ AAU_HM=1 MOCK_HM_RC=2 AAU_HM_PARTIAL=go AAU_AUTO=0 hmcase "partial, go" 0 0 0
 AAU_HM=1 MOCK_HM_RC=2 AAU_HM_PARTIAL=stop AAU_AUTO=0 hmcase "partial, stop" 1 0 0
 AAU_HM=1 MOCK_HM_RC=3 AAU_HM_API=warn AAU_AUTO=0 hmcase "status unavailable, warn" 0 1 0
 AAU_HM=1 MOCK_HM_RC=3 AAU_HM_API=stop AAU_AUTO=0 hmcase "status unavailable, stop" 1 0 0
+( HM_DIRTY=1; HM_BIN=hm_mock hm_clean ) > "$TMPD/hm-clean"
+eq "hm_clean runs without as_root" 0 "$(grep -c 'hm --clean failed' "$TMPD/hm-clean")"
+unset -f hm_mock
 restore_fn as_root; restore_fn ask_yn; restore_fn hm_trusted
 
 # ---- preflight (df, mountpoint, pgrep, pacman-conf, fstab and the battery directory are stubs or temp files)
