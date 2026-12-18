@@ -1868,10 +1868,6 @@ core_main() {
       aur_ok=0; aur_why="running as root without a normal user (use sudo, or set AAU_AUR_USER)"
     fi
     command -v paru >/dev/null 2>&1 || { aur_ok=0; aur_why="paru not installed"; }
-    if [ "${AAU_SKIP_AUR:-0}" = 1 ] && [ "${AAU_AUR_ON:-1}" != 0 ]; then
-      aur_ok=0; aur_why="the AUR check failed (see: aau --aurck)"
-      st aur_note "AUR skipped: the AUR check failed (run: aau --aurck)"
-    fi
     if [ "${AAU_AUR_ON:-1}" = 0 ]; then aur_ok=0; aur_why=""; fi   # AUR switched off in the config: silent
   fi
 
@@ -1955,13 +1951,13 @@ core_main() {
         pm_run pacman -Sy || { [ -z "${AAU_RULES:-}" ] || printf '\004failed\004\n'; return 1; }
         upgrade=(-Su)
         if ! plan=$(pacman -Sup --noconfirm --print-format '%r %n'); then
-          cerr "Could not determine which repository packages would be installed"
+          cerr "Could not determine which repository packages would be installed (the package databases were refreshed but nothing was upgraded: do not install single packages until the next successful update)"
           [ -z "${AAU_RULES:-}" ] || printf '\004failed\004\n'; return 1
         fi
         chaotic=$(awk -v repo="${ATOLL_CHAOTIC_REPO:-chaotic-aur}" '$1 == repo {print $2}' <<<"$plan")
         if [ -n "$chaotic" ] && ! step_aurck 0 1; then
           if [ "$AURCK_INFRA" = 1 ]; then
-            cerr "Could not check the pending chaotic-aur updates"
+            cerr "Could not check the pending chaotic-aur updates (the package databases were refreshed but nothing was upgraded: do not install single packages until the next successful update)"
             [ -z "${AAU_RULES:-}" ] || printf '\004failed\004\n'; return 1
           fi
           held=$(awk -v bad=" $AURCK_BAD " 'NF && index(bad, " " $1 " ") {printf "%s%s", sep, $1; sep=" "}' <<<"$chaotic")

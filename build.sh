@@ -77,7 +77,7 @@ do_build() {
   # guard: common.sh (shared with root) must not call a function that exists only in client.sh
   bad=0
   for f in $(grep -ohE '^[A-Za-z_][A-Za-z0-9_]*\(\)' src/client.sh src/notify.sh src/conflib.sh src/config.sh | tr -d '()'); do
-    if cat src/common.sh src/engine.sh src/root-main.sh | grep -vE '^[[:space:]]*#' |
+    if cat src/common.sh src/engine.sh src/aurck.sh src/root-main.sh | grep -vE '^[[:space:]]*#' |
        grep -qE "(^|[;&|({!]|\\\$\\(|\\b(then|do|else|if|elif|while|until))[[:space:]]*$f([[:space:]]|;|\\)|\$)"; then
       echo "build: common.sh calls the client-only function: $f" >&2; bad=1
     fi
@@ -260,7 +260,7 @@ run_shellcheck_parallel() {
 }
 
 do_lint() {
-  ensure_built
+  ensure_built package   # no second ShellCheck run inside the build
   run_shellcheck_parallel
   echo "shellcheck: clean"
 }

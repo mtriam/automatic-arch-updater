@@ -34,7 +34,7 @@ msgstr "7 jours"
 
 #: src/aau-tray:101
 msgid "Logs"
-msgstr "Protokolle"
+msgstr "Journaux"
 
 #: src/aau-tray:102
 msgid "Notifications"

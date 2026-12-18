@@ -1480,7 +1480,10 @@ def main():
     if not (sys.stdin.isatty() and sys.stdout.isatty()):
         print("aau-logs: needs a terminal (use --dump for plain text)", file=sys.stderr)
         return 1
-    locale.setlocale(locale.LC_ALL, "")
+    try:
+        locale.setlocale(locale.LC_ALL, "")
+    except locale.Error:
+        pass   # locale from the environment is not generated: stay in the C locale
     os.environ.setdefault("ESCDELAY", "25")   # Esc / q without the 1 s wait of curses
     curses.wrapper(ui, filt, mouse, start_notifications)
     return 0

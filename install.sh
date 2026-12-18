@@ -72,7 +72,7 @@ trap 'rm -rf "$work"' EXIT
   # Include build outputs and their success marker; build.sh verifies the marker against source content.
   if [ -d build ]; then find build -type f -print0; fi
 } | tar --null --no-recursion --ignore-failed-read \
-        --transform "s|^|$pkgname-$pkgver/|" -czf "$work/$pkgname-$pkgver.tar.gz" -T -
+        --transform "s|^|automatic-arch-updater-$pkgver/|" -czf "$work/$pkgname-$pkgver.tar.gz" -T -
 
 # local pkgrel with a timestamp: every build is newer than the previous one, so pacman upgrades,
 # and "aau --version" shows which build this is

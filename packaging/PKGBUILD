@@ -5,6 +5,7 @@ pkgrel=1
 pkgdesc='Automatic Arch Updater: unattended pacman/AUR/Flatpak updates driven by one config'
 arch=(any)
 url='https://github.com/mtriam/automatic-arch-updater'
+_srcdir=automatic-arch-updater-$pkgver   # top-level directory of the GitHub archive
 license=('GPL-3.0-only')
 depends=(bash expect pacman-contrib python pyalpm python-gobject libayatana-appindicator systemd polkit sudo util-linux procps-ng curl jq)
 makedepends=(gettext)
@@ -21,7 +22,7 @@ source=("$pkgname-$pkgver.tar.gz::$url/archive/v$pkgver.tar.gz")
 sha256sums=('SKIP')                 # after a release: updpkgsums
 
 build() {
-  cd "$pkgname-$pkgver"
+  cd "$_srcdir"
   if [[ "${AAU_INSTALL_SHELLCHECK:-0}" == 1 ]]; then
     bash ./build.sh install        # install.sh: tests if needed, plus optional ShellCheck
   else
@@ -37,7 +38,7 @@ build() {
 }
 
 package() {
-  cd "$pkgname-$pkgver"
+  cd "$_srcdir"
   install -Dm755 build/aau        "$pkgdir/usr/bin/aau"
   install -Dm755 build/aau-config "$pkgdir/usr/bin/aau-config"
   install -Dm755 build/aau-logs   "$pkgdir/usr/bin/aau-logs"
