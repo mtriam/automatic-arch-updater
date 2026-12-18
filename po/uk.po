@@ -1,0 +1,170 @@
+msgid ""
+msgstr "Project-Id-Version: aau\nReport-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater\nPO-Revision-Date: 2026-12-18 12:00+0000\nLast-Translator: mtriam\nLanguage-Team: Ukrainian\nLanguage: uk\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+msgid "1 hour"
+msgstr "1 година"
+
+msgid "8 hours"
+msgstr "8 годин"
+
+msgid "1 day"
+msgstr "1 день"
+
+msgid "3 days"
+msgstr "3 дні"
+
+msgid "7 days"
+msgstr "7 днів"
+
+msgid "Logs"
+msgstr "Журнали"
+
+msgid "Notifications"
+msgstr "Сповіщення"
+
+msgid "Config"
+msgstr "Налаштування"
+
+msgid "Update now"
+msgstr "Оновити зараз"
+
+msgid "No completed package-changing transaction found"
+msgstr "Не знайдено завершених транзакцій, що змінюють пакунки"
+
+msgid "Unavailable"
+msgstr "Недоступно"
+
+msgid "Installed: {names}"
+msgstr "Встановлено: {names}"
+
+msgid "Upgraded: {names}"
+msgstr "Оновлено: {names}"
+
+msgid "Downgraded: {names}"
+msgstr "Знижено версію: {names}"
+
+msgid "Reinstalled: {names}"
+msgstr "Перевстановлено: {names}"
+
+msgid "Removed: {names}"
+msgstr "Видалено: {names}"
+
+msgid "No packages changed"
+msgstr "Пакунки не змінилися"
+
+msgid "another package manager is running"
+msgstr "працює інший менеджер пакунків"
+
+msgid "low battery ({percent}%, limit {limit}%)"
+msgstr "низький заряд акумулятора ({percent}%, межа {limit}%)"
+
+msgid "Last: none"
+msgstr "Останнє: немає"
+
+msgid "Last: unavailable"
+msgstr "Останнє: недоступно"
+
+msgid "OK"
+msgstr "OK"
+
+msgid "failed"
+msgstr "помилка"
+
+msgid "warnings"
+msgstr "попередження"
+
+msgid "needs you"
+msgstr "потрібна ваша участь"
+
+msgid "postponed"
+msgstr "відкладено"
+
+msgid "exit {code}"
+msgstr "код завершення {code}"
+
+msgid "Last: {status} · {when}"
+msgstr "Останнє: {status} · {when}"
+
+msgid "Auto updates: not set up"
+msgstr "Автооновлення: не налаштовано"
+
+msgid "Auto updates: unknown"
+msgstr "Автооновлення: невідомо"
+
+msgid "Auto updates: off"
+msgstr "Автооновлення: вимкнено"
+
+msgid "Auto updates: on · agent stopped"
+msgstr "Автооновлення: увімкнено · агент зупинено"
+
+msgid "Auto updates: paused until {when}"
+msgstr "Автооновлення: призупинено до {when}"
+
+msgid "Auto updates: on"
+msgstr "Автооновлення: увімкнено"
+
+msgid "Update running…"
+msgstr "Триває оновлення…"
+
+msgid "Update: unknown"
+msgstr "Оновлення: невідомо"
+
+msgid "Next check: ~{when}"
+msgstr "Наступна перевірка: ~{when}"
+
+msgid "Cannot start auto updates: {detail}"
+msgstr "Не вдається запустити автооновлення: {detail}"
+
+msgid "Cannot stop auto updates: {detail}"
+msgstr "Не вдається зупинити автооновлення: {detail}"
+
+msgid "Start auto updates"
+msgstr "Запустити автооновлення"
+
+msgid "Resume auto updates"
+msgstr "Відновити автооновлення"
+
+msgid "Pause for"
+msgstr "Призупинити на"
+
+msgid "Stop auto updates"
+msgstr "Зупинити автооновлення"
+
+msgid "application"
+msgstr "застосунок"
+
+msgid "Cannot find {name}"
+msgstr "Не вдається знайти {name}"
+
+msgid "Cannot open {name}"
+msgstr "Не вдається відкрити {name}"
+
+msgid "Cannot open {name}: {detail}"
+msgstr "Не вдається відкрити {name}: {detail}"
+
+msgid "Cannot change the pause: {detail}"
+msgstr "Не вдається змінити паузу: {detail}"
+
+msgid "Cannot open a terminal: {detail}"
+msgstr "Не вдається відкрити термінал: {detail}"
+
+msgid "Cannot open a terminal (set AAU_TERMINAL)"
+msgstr "Не вдається відкрити термінал (задайте AAU_TERMINAL)"
+
+msgid "Install and start the background service?"
+msgstr "Встановити та запустити фонову службу?"
+
+msgid "The auto-update service is not installed yet: aau --install creates and starts it."
+msgstr "Службу автооновлення ще не встановлено: aau --install створює та запускає її."
+
+msgid "Unless your config says otherwise, it installs updates on its own (check: aau --config)."
+msgstr "Якщо в конфігурації не вказано інше, вона встановлює оновлення самостійно (перевірте: aau --config)."
+
+msgid "exit code {code}"
+msgstr "код завершення {code}"
+
+msgid "AAU Tray"
+msgstr "AAU Tray"
+
+msgid "Last update"
+msgstr "Останнє оновлення"

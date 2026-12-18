@@ -1,0 +1,170 @@
+msgid ""
+msgstr "Project-Id-Version: aau\nReport-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater\nPO-Revision-Date: 2026-12-18 12:00+0000\nLast-Translator: mtriam\nLanguage-Team: Indonesian\nLanguage: id\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=1; plural=0;\n"
+
+msgid "1 hour"
+msgstr "1 jam"
+
+msgid "8 hours"
+msgstr "8 jam"
+
+msgid "1 day"
+msgstr "1 hari"
+
+msgid "3 days"
+msgstr "3 hari"
+
+msgid "7 days"
+msgstr "7 hari"
+
+msgid "Logs"
+msgstr "Log"
+
+msgid "Notifications"
+msgstr "Notifikasi"
+
+msgid "Config"
+msgstr "Konfigurasi"
+
+msgid "Update now"
+msgstr "Perbarui sekarang"
+
+msgid "No completed package-changing transaction found"
+msgstr "Tidak ditemukan transaksi selesai yang mengubah paket"
+
+msgid "Unavailable"
+msgstr "Tidak tersedia"
+
+msgid "Installed: {names}"
+msgstr "Terpasang: {names}"
+
+msgid "Upgraded: {names}"
+msgstr "Ditingkatkan: {names}"
+
+msgid "Downgraded: {names}"
+msgstr "Diturunkan versinya: {names}"
+
+msgid "Reinstalled: {names}"
+msgstr "Dipasang ulang: {names}"
+
+msgid "Removed: {names}"
+msgstr "Dihapus: {names}"
+
+msgid "No packages changed"
+msgstr "Tidak ada paket yang berubah"
+
+msgid "another package manager is running"
+msgstr "pengelola paket lain sedang berjalan"
+
+msgid "low battery ({percent}%, limit {limit}%)"
+msgstr "baterai lemah ({percent}%, batas {limit}%)"
+
+msgid "Last: none"
+msgstr "Terakhir: tidak ada"
+
+msgid "Last: unavailable"
+msgstr "Terakhir: tidak tersedia"
+
+msgid "OK"
+msgstr "OK"
+
+msgid "failed"
+msgstr "gagal"
+
+msgid "warnings"
+msgstr "peringatan"
+
+msgid "needs you"
+msgstr "perlu tindakan Anda"
+
+msgid "postponed"
+msgstr "ditunda"
+
+msgid "exit {code}"
+msgstr "kode keluar {code}"
+
+msgid "Last: {status} · {when}"
+msgstr "Terakhir: {status} · {when}"
+
+msgid "Auto updates: not set up"
+msgstr "Pembaruan otomatis: belum disiapkan"
+
+msgid "Auto updates: unknown"
+msgstr "Pembaruan otomatis: tidak diketahui"
+
+msgid "Auto updates: off"
+msgstr "Pembaruan otomatis: mati"
+
+msgid "Auto updates: on · agent stopped"
+msgstr "Pembaruan otomatis: aktif · agen dihentikan"
+
+msgid "Auto updates: paused until {when}"
+msgstr "Pembaruan otomatis: dijeda hingga {when}"
+
+msgid "Auto updates: on"
+msgstr "Pembaruan otomatis: aktif"
+
+msgid "Update running…"
+msgstr "Pembaruan sedang berjalan…"
+
+msgid "Update: unknown"
+msgstr "Pembaruan: tidak diketahui"
+
+msgid "Next check: ~{when}"
+msgstr "Pemeriksaan berikutnya: ~{when}"
+
+msgid "Cannot start auto updates: {detail}"
+msgstr "Tidak dapat memulai pembaruan otomatis: {detail}"
+
+msgid "Cannot stop auto updates: {detail}"
+msgstr "Tidak dapat menghentikan pembaruan otomatis: {detail}"
+
+msgid "Start auto updates"
+msgstr "Mulai pembaruan otomatis"
+
+msgid "Resume auto updates"
+msgstr "Lanjutkan pembaruan otomatis"
+
+msgid "Pause for"
+msgstr "Jeda selama"
+
+msgid "Stop auto updates"
+msgstr "Hentikan pembaruan otomatis"
+
+msgid "application"
+msgstr "aplikasi"
+
+msgid "Cannot find {name}"
+msgstr "Tidak dapat menemukan {name}"
+
+msgid "Cannot open {name}"
+msgstr "Tidak dapat membuka {name}"
+
+msgid "Cannot open {name}: {detail}"
+msgstr "Tidak dapat membuka {name}: {detail}"
+
+msgid "Cannot change the pause: {detail}"
+msgstr "Tidak dapat mengubah jeda: {detail}"
+
+msgid "Cannot open a terminal: {detail}"
+msgstr "Tidak dapat membuka terminal: {detail}"
+
+msgid "Cannot open a terminal (set AAU_TERMINAL)"
+msgstr "Tidak dapat membuka terminal (setel AAU_TERMINAL)"
+
+msgid "Install and start the background service?"
+msgstr "Pasang dan mulai layanan latar belakang?"
+
+msgid "The auto-update service is not installed yet: aau --install creates and starts it."
+msgstr "Layanan pembaruan otomatis belum terpasang: aau --install akan membuat dan memulainya."
+
+msgid "Unless your config says otherwise, it installs updates on its own (check: aau --config)."
+msgstr "Kecuali konfigurasi Anda menyatakan lain, layanan ini memasang pembaruan sendiri (periksa: aau --config)."
+
+msgid "exit code {code}"
+msgstr "kode keluar {code}"
+
+msgid "AAU Tray"
+msgstr "AAU Tray"
+
+msgid "Last update"
+msgstr "Pembaruan terakhir"

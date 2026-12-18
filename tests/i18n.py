@@ -72,7 +72,8 @@ def main():
         catalogs[lang] = entries
 
     assert set(catalogs) == {
-        "cs", "de", "es", "fr", "hu", "it", "ja", "nl", "pl", "pt", "tr", "zh_CN"
+        "cs", "de", "es", "fr", "hu", "id", "it", "ja", "ko",
+        "nl", "pl", "pt", "ru", "sv", "tr", "uk", "zh_CN", "zh_TW",
     }, "unexpected set of catalogs"
 
     with tempfile.TemporaryDirectory(prefix="aau-i18n-") as temp:
@@ -100,6 +101,12 @@ def main():
                 "hu": "Automatikus frissítések indítása",
                 "ja": "自動更新を開始",
                 "nl": "Automatische updates starten",
+                "ru": "Запустить автообновления",
+                "uk": "Запустити автооновлення",
+                "ko": "자동 업데이트 시작",
+                "sv": "Starta automatiska uppdateringar",
+                "id": "Mulai pembaruan otomatis",
+                "zh_TW": "啟動自動更新",
             }[lang]
 
     # Keep locale selection independent of the host running the test suite.
