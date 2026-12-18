@@ -409,17 +409,21 @@ reset_catalog; set_flags; TABID=general
 fresh; setv aur.master yes; setv ab.enable yes; set_flags
 i=$(idx_of ab.mode)
 eq "ab.mode: default is normal" "normal|" "$(getv ab.mode)"
-eq "ab.mode: allowed values" "relaxed normal" "$(opts_of "$i")"
+eq "ab.mode: allowed values" "relaxed normal strict" "$(opts_of "$i")"
 risk_of "$i" normal;  eq "risk: ab.mode normal is safe" 0 "$RISK"
 risk_of "$i" relaxed; eq "risk: ab.mode relaxed is high" 3 "$RISK"
+risk_of "$i" strict;  eq "risk: ab.mode strict is safe" 0 "$RISK"
 rc_is "menu: ab.mode is shown with auto-build on" 0 item_shown "$i"
 rc_is "menu: ab.mode is nested under auto-build" 0 item_nested "$i"
 rc_is "cli_valid: ab.mode relaxed" 0 cli_valid "$i" 0 relaxed
+rc_is "cli_valid: ab.mode strict" 0 cli_valid "$i" 0 strict
 rc_is "cli_valid: ab.mode junk" 1 cli_valid "$i" 0 bogus
 setv ab.mode relaxed; rowpill "$i"
 eq "rowpill: relaxed keeps the pill width" "‹ relaxed›" "$PV"
 setv ab.mode normal; rowpill "$i"
 eq "rowpill: normal" "‹ normal ›" "$PV"
+setv ab.mode strict; rowpill "$i"
+eq "rowpill: strict" "‹ strict ›" "$PV"
 setv ab.enable no; set_flags
 rc_is "menu: ab.mode is hidden while auto-build is off" 1 item_shown "$i"
 risk_of "$i" relaxed; eq "risk: ab.mode is irrelevant while auto-build is off" 0 "$RISK"

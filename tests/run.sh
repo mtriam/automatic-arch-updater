@@ -395,6 +395,7 @@ source tests/deps.sh
 source tests/tclrules.sh
 source tests/core.sh
 source tests/gaps.sh
+source tests/strict.sh
 # a syntax error would silently drop the rest of a sourced suite
 for f in tests/*.sh; do rc_is "syntax $f" 0 bash -n "$f"; done
 
@@ -454,7 +455,7 @@ if [ -f build/aau-config ]; then
     *"command not found"*|*"unbound variable"*) bad "aau-config --list/--undescribed without errors" "clean" "$e" ;;
     *) ok ;;
   esac
-  o=$(bash build/aau-config --check 2>&1); r=$?
+  o=$(bash build/aau-config --check --catalog 2>&1); r=$?
   case "$r" in 0) ok ;; 2) echo "skipping aau-config --check (no grep -P)" ;; *) bad "aau-config --check" "exit 0" "exit $r: $o" ;; esac
 else
   echo "note: build/aau-config is missing (run ./build.sh), skipping --check"

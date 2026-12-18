@@ -874,6 +874,119 @@ ab_facts() {
   for f in $(printf '%s\n' "$info" | sed -nE 's/^[[:space:]]*install = ([A-Za-z0-9._+-]+)$/\1/p' | sort -u); do
     printf 'i:%s:%s\n' "$f" "$(ab_run cat -- "$d/$f" </dev/null 2>/dev/null | sha256sum | cut -d' ' -f1)"
   done
+  # strict: the fingerprint of the recipe itself (a failure here fails the whole fact collection: fail closed)
+  if [ "${AAU_AB_MODE:-normal}" = strict ]; then ab_recipe_facts "$1" "$info"; fi
+}
+
+# ---- strict mode: a fingerprint of the build recipe. Run as the build user without network.
+# Output: r:<variable>:<sha256> and f:<function>:<sha256> (declare -p / declare -f of what the PKGBUILD defines, the
+# version replaced by %V), t:<sha256> (the commands the PKGBUILD runs at top level, xtrace without assignments).
+# Left out on purpose: pkgver pkgrel epoch pkgdesc url source* *sums* (see ab_recipe_facts / ab_gate_recipe).
+read -r -d '' RECIPE_SH <<'RECIPEEOF'
+__fix() { local s=$1; if [ "${#pkgver}" -ge 3 ]; then s=${s//"$pkgver"/%V}; fi; printf '%s' "$s"; }
+cd "$1" || exit 1
+__v=$(compgen -v | LC_ALL=C sort)
+__f=$(compgen -A function | LC_ALL=C sort)
+source ./PKGBUILD >/dev/null 2>&1 </dev/null || exit 1
+__nv=$(compgen -v | LC_ALL=C sort)
+__nf=$(compgen -A function | LC_ALL=C sort)
+while IFS= read -r __n; do
+  case "$__n" in ''|_|__*|BASH_*|FUNCNAME|PIPESTATUS|LINENO|RANDOM|SECONDS|pkgver|pkgrel|epoch|pkgdesc|url|source|source_*|*sums|*sums_*|CARCH) continue ;; esac
+  __d=$(declare -p "$__n" 2>/dev/null) || continue
+  printf 'r:%s:%s\n' "$__n" "$(__fix "$__d" | sha256sum | cut -d' ' -f1)"
+done < <(LC_ALL=C comm -13 <(printf '%s\n' "$__v") <(printf '%s\n' "$__nv"))
+while IFS= read -r __n; do
+  case "$__n" in ''|__*) continue ;; esac
+  printf 'f:%s:%s\n' "$__n" "$(__fix "$(declare -f "$__n")" | sha256sum | cut -d' ' -f1)"
+done < <(LC_ALL=C comm -13 <(printf '%s\n' "$__f") <(printf '%s\n' "$__nf"))
+__t=$(bash --noprofile --norc -c 'cd "$1" || exit 1; set -x; source ./PKGBUILD' _ "$1" 2>&1 >/dev/null </dev/null | grep -a '^+' | grep -aEv '^\++ [A-Za-z_][A-Za-z0-9_]*(\[[^]]*\])?\+?=')
+printf 't:%s\n' "$(__fix "$__t" | sha256sum | cut -d' ' -f1)"
+RECIPEEOF
+
+# strict facts of package base $1; $2 = the (sanitized) srcinfo. Prints z:recipe, n:<epoch>:<pkgver>, u:<source>,
+# k:<source name>:<algorithm>:<checksum>, p:<local file>:<sha256> and the lines of RECIPE_SH. 1 = could not be built.
+ab_recipe_facts() {
+  local d=$AB_DIR/src/$1 info=$2 out l f h
+  out=$(printf '%s\n' "$info" | awk '
+    function verfix(s,   p) {
+      if (length(ver) >= 3) while ((p = index(s, ver)) > 0) s = substr(s, 1, p - 1) "%V" substr(s, p + length(ver))
+      return s
+    }
+    function norm(s,   name, p) {
+      name = s
+      if ((p = index(s, "::")) > 0) name = substr(s, 1, p - 1)
+      else { sub(/[?#].*/, "", name); sub(/\/+$/, "", name); sub(/.*\//, "", name) }
+      return name
+    }
+    function islocal(s,   u, p) {
+      u = s
+      if ((p = index(s, "::")) > 0) u = substr(s, p + 2)
+      return (u !~ /^[A-Za-z+]+:\/\//)
+    }
+    { sub(/^[[:space:]]+/, "") }
+    $2 != "=" { next }
+    { key = $1; val = substr($0, index($0, " = ") + 3); sfx = "" }
+    key == "pkgver" { ver = val; next }
+    key == "epoch" { ep = val; next }
+    match(key, /_.*/) { sfx = substr(key, RSTART); key = substr(key, 1, RSTART - 1) }
+    key == "source" { src[sfx, ++n[sfx]] = val; next }
+    key ~ /^(md5|sha1|sha224|sha256|sha384|sha512|b2|ck)sums$/ { sum[sfx, key, ++c[sfx, key]] = val; next }
+    END {
+      print "n:" (ep == "" ? 0 : ep) ":" ver
+      for (k in src) {
+        split(k, a, SUBSEP)
+        print "u:" a[1] ":" verfix(src[k])
+        if (islocal(src[k])) { l = src[k]; if ((p = index(l, "::")) > 0) l = substr(l, p + 2); print "P:" l }
+      }
+      for (k in sum) {
+        split(k, a, SUBSEP)
+        s = src[a[1], a[3]]
+        if (s == "") continue
+        print "k:" verfix(norm(s)) ":" a[2] a[1] ":" sum[k]
+      }
+    }')
+  [ -n "$out" ] || return 1
+  printf 'z:recipe\n'
+  while IFS= read -r l; do
+    case "$l" in
+      P:*) f=${l#P:}
+           [[ $f =~ ^[A-Za-z0-9@_+][A-Za-z0-9@._+-]*$ ]] || return 1
+           h=$(ab_run sha256sum < /dev/null -- "$d/$f" 2>/dev/null) || return 1
+           h=${h%% *}
+           printf 'p:%s:%s\n' "$f" "$h" ;;
+      *) printf '%s\n' "$l" ;;
+    esac
+  done <<<"$out"
+  out=$(ab_run -n bash --noprofile --norc -c "$RECIPE_SH" _ "$d" </dev/null 2>/dev/null) || return 1
+  if grep -avqE '^(([rf]:[A-Za-z0-9_.@+~%-]+:[0-9a-f]{64})|(t:[0-9a-f]{64}))$' <<<"$out"; then return 1; fi
+  printf '%s\n' "$out"
+}
+
+# strict: is the recipe the accepted one? $1 = baseline text, $2 = new facts.
+# 0 = same (only version, pkgdesc, url and the checksums of a NEW version differ), 1 = changed (reason on stdout),
+# 2 = the baseline has no recipe record yet
+ab_gate_recipe() {
+  local pfx o n l m ov nv
+  grep -qxF -- 'z:recipe' <<<"$1" || return 2
+  grep -qxF -- 'z:recipe' <<<"$2" || { echo "the recipe could not be fingerprinted"; return 1; }
+  ov=$(sed -n 's/^n://p' <<<"$1" | head -n 1); nv=$(sed -n 's/^n://p' <<<"$2" | head -n 1)
+  for pfx in r f u p t k; do
+    if [ "$pfx" = k ] && [ "$ov" != "$nv" ]; then continue; fi
+    o=$(grep -a "^$pfx:" <<<"$1" | LC_ALL=C sort -u)
+    n=$(grep -a "^$pfx:" <<<"$2" | LC_ALL=C sort -u)
+    [ "$o" != "$n" ] || continue
+    l=$(LC_ALL=C comm -3 <(printf '%s\n' "$o") <(printf '%s\n' "$n") | sed 's/^[[:space:]]*//' | grep . | head -n 1)
+    case "$pfx" in
+      r) echo "recipe variable changed: $(cut -d: -f2 <<<"$l")" ;;
+      f) echo "recipe function changed: $(cut -d: -f2 <<<"$l")" ;;
+      u) m=${l#u:}; echo "source list changed: ${m#:}" ;;
+      p) echo "local source file (patch) changed: $(cut -d: -f2 <<<"$l")" ;;
+      t) echo "top-level commands of the PKGBUILD changed" ;;
+      k) echo "checksum changed without a version change: $(cut -d: -f2 <<<"$l")" ;;
+    esac
+    return 1
+  done
+  return 0
 }
 
 ab_rec_get() { [ -f "$AB_STATE/$1" ] && [ ! -L "$AB_STATE/$1" ] && cat -- "$AB_STATE/$1"; }
@@ -892,7 +1005,7 @@ ab_gate() { # base maintainer facts
   [ "$rm" = "$2" ] || { echo "maintainer $rm -> $2"; return 1; }
   while IFS= read -r l; do
     [ -n "$l" ] || continue
-    case "$l" in v:*) continue ;; esac
+    case "$l" in v:*|z:*|r:*|f:*|u:*|p:*|k:*|n:*|t:*) continue ;; esac
     grep -qxF -- "$l" <<<"$rec" && continue
     case "$l" in
       h:*) echo "new source host ${l#h:}" ;;
@@ -909,19 +1022,24 @@ ab_gate() { # base maintainer facts
 
 # installed == AUR: keep the baseline current (a changed maintainer or new facts are NOT accepted silently)
 ab_refresh() { # base maintainer
-  local rec="" c f why
+  local rec="" c f why need=0
   # relaxed: baselines are neither compared nor updated (back in normal they still describe the last reviewed state)
   [ "${AAU_AB_MODE:-normal}" != relaxed ] || return 0
   rec=$(ab_rec_get "$1") || rec=""
+  # strict: a baseline without a recipe record is completed from the installed state (once; never replaced later)
+  if [ -n "$rec" ] && [ "${AAU_AB_MODE:-normal}" = strict ] && ! grep -qxF -- 'z:recipe' <<<"$rec"; then need=1; fi
   if [ -n "$rec" ]; then
     c=$(ab_run timeout 60 git ls-remote "$AUR_URL/$1.git" HEAD </dev/null 2>/dev/null | awk '$2 == "HEAD" { print $1; exit }')
-    if [ -n "$c" ] && [ "$(sed -n 's/^c://p' <<<"$rec" | head -1)" = "$c" ]; then return 0; fi
+    if [ "$need" = 0 ] && [ -n "$c" ] && [ "$(sed -n 's/^c://p' <<<"$rec" | head -1)" = "$c" ]; then return 0; fi
   fi
   c=$(ab_sync "$1") && [[ $c =~ ^[0-9a-f]{40,64}$ ]] || return 0
-  if [ -n "$rec" ] && [ "$(sed -n 's/^c://p' <<<"$rec" | head -1)" = "$c" ]; then return 0; fi
+  if [ -n "$rec" ] && [ "$need" = 0 ] && [ "$(sed -n 's/^c://p' <<<"$rec" | head -1)" = "$c" ]; then return 0; fi
   f=$(ab_facts "$1") || return 0
   if [ -n "$rec" ]; then
     why=$(ab_gate "$1" "$2" "$f") || { ab_refuse "$1" "$why - the baseline was NOT refreshed, so updates of it will be refused; after your review: sudo rm $AB_STATE/$1"; return 0; }
+    if [ "${AAU_AB_MODE:-normal}" = strict ] && [ "$need" = 0 ]; then
+      why=$(ab_gate_recipe "$rec" "$f") || { ab_refuse "$1" "$why - the baseline was NOT refreshed, so updates of it will be refused; after your review: sudo rm $AB_STATE/$1"; return 0; }
+    fi
   fi
   ab_rec_put "$1" "$c" "$2" <<<"$f"
 }
@@ -1049,7 +1167,7 @@ ab_seen() { # key commit ctime
 
 # 0 = may be built now (sets AB_COMMIT, AB_FACTS); 1 = not now (sets AB_WHY)
 ab_prepare() { # base maintainer pkgname
-  local c c2 ct f why ff sc miss relaxed=0
+  local c c2 ct f why ff sc miss relaxed=0 rc2
   AB_WHY=""; AB_REFUSE=0
   [ "${AAU_AB_MODE:-normal}" != relaxed ] || relaxed=1
   [ "$relaxed" = 1 ] || [ -f "$AB_STATE/$1" ] || { AB_WHY="no baseline: update $3 once by hand (aau, or: paru -S $3 if aau does not list it)"; return 1; }
@@ -1066,6 +1184,14 @@ ab_prepare() { # base maintainer pkgname
   else
     f=$(ab_facts "$1") || { AB_WHY="could not read the PKGBUILD"; return 1; }
     why=$(ab_gate "$1" "$2" "$f") || { AB_WHY=$why; AB_REFUSE=1; return 1; }
+    if [ "${AAU_AB_MODE:-normal}" = strict ]; then
+      why=$(ab_gate_recipe "$(ab_rec_get "$1")" "$f"); rc2=$?
+      case "$rc2" in
+        0) ;;
+        2) AB_WHY="strict: the baseline has no recipe record yet (it is recorded from the installed state: update $3 once by hand with aau)"; return 1 ;;
+        *) AB_WHY=$why; AB_REFUSE=1; return 1 ;;
+      esac
+    fi
   fi
   # Missing repository dependencies and no permission to install them: not now, and no point in running the
   # (slow) aur-scan every round for a package that cannot be built anyway. This only LOOKS; with
@@ -1139,7 +1265,7 @@ ab_build() { # base -> 0 = built
     # the same facts again, now WITH network and after the download and prepare() phase: a PKGBUILD that shows
     # something else without network, or changes its own files while preparing, is refused
     f2=$(AB_FACTS_NET=1 ab_facts "$1") || f2="?"
-    if [ "$f2" != "$AB_FACTS" ]; then
+    if [ "$(grep -av '^n:' <<<"$f2")" != "$(grep -av '^n:' <<<"$AB_FACTS")" ]; then
       ab_refuse "$1" "its build facts changed after the download phase (network, prepare()); details in $lg"
       AB_REFUSED=1
       { printf 'facts before:\n%s\nfacts after:\n%s\n' "$AB_FACTS" "$f2"; } >> "$lg"
@@ -1432,6 +1558,8 @@ step_autobuild() {
   [ "${#cand[@]}" -le 100 ] || cand=("${cand[@]:0:100}")
   if [ "${AAU_AB_MODE:-normal}" = relaxed ]; then
     cinfo "-> AUR auto-build mode: relaxed (no baseline comparison, no check of the built package; aur-scan if enabled, cooldown, version and integrity checks stay)"
+  elif [ "${AAU_AB_MODE:-normal}" = strict ]; then
+    cinfo "-> AUR auto-build mode: strict (the recipe must match the last accepted one)"
   else
     cinfo "-> AUR auto-build mode: normal"
   fi

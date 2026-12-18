@@ -90,7 +90,23 @@ eq "ab_prepare relaxed: aur-scan still runs" 1 "$MOCK_SCAN_CALLS"
 MOCK_SCAN_RC=1; MOCK_SCAN_OUT="HIGH finding"
 ab_prepare pkg maint pkg >/dev/null 2>&1; rc=$?
 eq "ab_prepare relaxed: an aur-scan finding still refuses" "1 1" "$rc $AB_REFUSE"
-unset AAU_AB_MODE
+# strict: the recipe fingerprint must match the baseline (ab_facts is mocked)
+AB_STATE="$TMPD/state-strict"; mkdir -p "$AB_STATE"; rm -f "$AB_STATE"/*
+ab_gate() { return 0; }
+ab_facts() { printf 'z:recipe\nf:build:%064d\n' "$MOCK_FACT"; }
+MOCK_SCAN_RC=0; MOCK_SCAN_OUT=""; MOCK_FACT=1; AAU_AB_MODE=strict
+printf 'c:abc\nm:alice\n' > "$AB_STATE/pkg"
+ab_prepare pkg maint pkg >/dev/null 2>&1; rc=$?
+eq "ab_prepare strict: no recipe record yet: not now, no security refusal" "1 0" "$rc $AB_REFUSE"
+case "$AB_WHY" in *"recipe record"*) ok ;; *) bad "ab_prepare strict: reason" "contains 'recipe record'" "$AB_WHY" ;; esac
+printf 'c:abc\nm:alice\nz:recipe\nf:build:%064d\n' 1 > "$AB_STATE/pkg"
+ab_prepare pkg maint pkg >/dev/null 2>&1; rc=$?
+eq "ab_prepare strict: the accepted recipe goes on" 0 "$rc"
+MOCK_FACT=2
+ab_prepare pkg maint pkg >/dev/null 2>&1; rc=$?
+eq "ab_prepare strict: a changed function is a security refusal" "1 1" "$rc $AB_REFUSE"
+case "$AB_WHY" in *"function changed: build"*) ok ;; *) bad "ab_prepare strict: refusal reason" "contains 'function changed: build'" "$AB_WHY" ;; esac
+unset AAU_AB_MODE MOCK_FACT
 AB_STATE="$TMPD/state"
 restore_fn ab_missing_deps
 unset MOCK_MISS MOCK_SCAN_CALLS AAU_AB_DEPS

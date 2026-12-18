@@ -30,7 +30,7 @@ fit() {
 pill_v() {
   local c='' label=$1
   case "$1" in
-    yes|go|on|normal) c=$GRN ;; no|relaxed) c=$RED ;; ask|stop|warn|alert) c=$YEL ;; hold|yy|yh|smart|notify) c=$CYN ;; skip|all) c=$BLU ;;
+    yes|go|on|normal) c=$GRN ;; no|relaxed) c=$RED ;; ask|stop|warn|alert) c=$YEL ;; hold|yy|yh|smart|notify|strict) c=$CYN ;; skip|all) c=$BLU ;;
   esac
   if [ "${2:-0}" = 1 ]; then c=$DIM; else c=$c$B; fi
   # a 7-letter value (relaxed) keeps the pill 10 columns wide
@@ -510,7 +510,7 @@ pane_risk() {
   if [ -z "$note" ]; then
     case "$k" in
       ab.deps)   note="Only repo packages (pacman -S --asdeps, your Install-updates rule applies); make dependencies stay installed and show up as orphans" ;;
-      ab.mode)   note="relaxed skips only the baseline gates and the check of the built package. It keeps aur-scanner (own setting: Security scan), the cooldown, version and integrity checks and the build isolation. Baselines are not updated in relaxed: back in normal, a package may be refused until you review it and remove its baseline" ;;
+      ab.mode)   note="relaxed skips only the baseline gates and the check of the built package. It keeps aur-scanner (own setting: Security scan), the cooldown, version and integrity checks and the build isolation. Baselines are not updated in relaxed: back in normal, a package may be refused until you review it and remove its baseline. strict adds a check of the recipe itself (functions, variables, sources, patches, top-level commands) against the last accepted one; it never accepts a changed recipe by itself" ;;
       ab.enable) note="Mitigation: refused on new maintainer, new source host, new or changed .install, cooldown, aur-scanner finding; no network while compiling. Only the host of a source is compared, not its path: a new repository on the same host passes (cooldown and aur-scanner are the other gates)" ;;
       ab.allow)  note="Mitigation: only updates of installed packages, never new ones; same gates as auto-build" ;;
       ab.vcs)    note="Mitigation: https git sources only, cooldown from the newest upstream commit; aur-scanner and the baseline cover only the PKGBUILD" ;;

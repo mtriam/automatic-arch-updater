@@ -113,10 +113,12 @@ do_build() {
   bash -n build/aau-root
   bash -n build/aau-config
 
-  rc=0; bash build/aau-config --check >/dev/null 2>&1 || rc=$?
+  local check_output
+  rc=0; check_output=$(bash build/aau-config --check --catalog 2>&1) || rc=$?
   # 2 = no grep -P on this machine: the self-test cannot run, which is not a problem of the catalog
   if [ "$rc" != 0 ] && [ "$rc" != 2 ]; then
-    echo "build: aau-config --check reports problems (run: bash build/aau-config --check)" >&2; exit 1
+    printf 'build: aau-config --check --catalog failed:\n%s\n' "$check_output" >&2
+    exit 1
   fi
   bash build/aau-config --undescribed --catalog >/dev/null 2>&1 || {
     echo "build: some catalog questions have no description (run: bash build/aau-config --undescribed --catalog)" >&2; exit 1

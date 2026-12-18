@@ -9,7 +9,7 @@ aau-config --get KEY[@service]            print one value
 aau-config --set KEY=VALUE [KEY@service=VALUE ...]   change values and save (asks for sudo)
 aau-config --diff      what differs from the recommended values
 aau-config --undescribed [--catalog]  list questions that still have no description (should be none; --catalog = only the built-in catalog)
-aau-config --check     self-test of the rule order only (not of the expect run)
+aau-config --check [--catalog]  self-test of the rule order (--catalog checks the built-in rules)
 aau-config --help      this text
 
 The config is /etc/aau/aau.conf (root-owned; saving it asks for sudo, the previous file stays as aau.conf.bak).
@@ -45,7 +45,10 @@ case "${1:-}" in
   --get)  load_catalog; collect_extras; load_config; init_svc_item; cli_get "${2:-}"; exit $? ;;
   --set)  shift; load_catalog; collect_extras; load_config; init_svc_item; cli_set "$@"; exit $? ;;
   --diff) load_catalog; collect_extras; load_config; init_svc_item; cli_diff; exit $? ;;
-  --check)   load_catalog; collect_extras; load_config; check_rules; exit $? ;;
-  --undescribed) load_catalog; collect_extras; load_config; undescribed "${2:-}"; exit $? ;;
+  --check|--undescribed)
+    load_catalog
+    if [ "${2:-}" != --catalog ]; then collect_extras; load_config; fi
+    if [ "$1" = --check ]; then check_rules; else undescribed "${2:-}"; fi
+    exit $? ;;
   *) usage >&2; exit 1 ;;
 esac
