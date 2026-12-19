@@ -121,6 +121,10 @@ The desktop applications **AAU Config** and **AAU Logs** are also available from
 
 `aau --accept-aur` shows each PKGBUILD and asks for confirmation before saving its recipe for strict mode. Enter `y` to accept or press Enter to skip. It covers pending regular and development updates, including allowlisted `-git` updates detected by AAU. Use `aau --accept-aur PACKAGE ...` to review specific installed AUR packages, including ones that are already up to date. The command uses sudo to save AAU's baselines without building or installing packages. The service still uses its configured allowlists, cooldown and build checks.
 
+## Security
+
+How AAU limits what the service can do on its own, how to undo an update, and how AUR packages are checked and (optionally) auto-built: see [doc/security.md](doc/security.md).
+
 ## Language
 
 The tray applet includes Polish, German, French, Spanish, Portuguese (Brazilian), Italian, Turkish, Czech, Simplified Chinese, Hungarian, Japanese, Dutch, Russian, Ukrainian, Korean, Swedish, Indonesian, Traditional Chinese, Arabic, Vietnamese, Belarusian, Catalan, Hebrew, Galician, Kurdish (Kurmanji), Norwegian Nynorsk, Norwegian Bokmål, Romanian, Greek, Danish, and Finnish translations. It follows the desktop language (`LC_ALL`, `LC_MESSAGES`, `LANG`, and `LANGUAGE`) and falls back to English when a translation is unavailable. Set `AAU_LANG=de` to choose a language explicitly, or `AAU_LANG=C` to use English. The configuration menu and logs viewer are currently English-only.

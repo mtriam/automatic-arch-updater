@@ -1,0 +1,297 @@
+# Security and undo
+
+This page describes how AAU limits what it can do on its own, how to undo an
+update, and (in more detail) how AUR packages are handled. It describes what the
+code does; it is not a guarantee. AAU sits on top of pacman: package signatures,
+repository trust and the contents of the packages you install are still your
+responsibility.
+
+Useful commands while reading:
+
+```bash
+aau --doctor        # installation, config permissions, service state, last runs
+aau --plan          # what the service would do now, and where it would stop (installs nothing)
+aau --plan --manual # the same for a run you start yourself
+aau --refused       # what the AUR auto-build refused, and why
+aau --config        # the risk meter (Auto-answer risk) is in the header of the menu
+```
+
+## 1. General model
+
+### Two parts, two privilege levels
+
+The service is split in two:
+
+- `aau-agent.service` runs as **your normal user**. It only starts the root part,
+  runs the AUR/Flatpak part and sends notifications.
+- `aau-run.service` runs as **root**, is a oneshot, and runs `/usr/lib/aau/aau-root`
+  (owned by pacman, not by you).
+
+A polkit rule lets your user **start** `aau-run.service` and nothing else (no stop,
+no restart, no other unit). `aau --install` refuses to install the units if the
+programs or their directories are not root-owned or are writable by others.
+
+When aau runs as root it does not trust its caller: the `PATH` is reset, `HOME` is
+`/root`, and anything that must run as you (AUR check, Arch news, Flatpak) is started
+through `runuser` in its own session without a controlling terminal.
+
+`aau-run.service` is sandboxed as far as a package manager allows
+(`systemd-analyze security aau-run.service`): `NoNewPrivileges`, `PrivateTmp`,
+protected kernel tunables/logs, a capability bounding set, a system-call filter,
+restricted address families, `UMask=0077`. Two things are deliberately **not**
+restricted, because package hooks need them: `ProtectHome` and `RestrictNamespaces`.
+The agent unit is hardened too.
+
+### The config is root-owned
+
+All behaviour comes from one file, `/etc/aau/aau.conf`. It and `/etc/aau` must be
+regular, owned by root and not writable by group or others; otherwise the service
+**refuses to start**. Saving from `aau --config` goes through sudo and keeps the
+previous file as `aau.conf.bak`. Anything that merely runs as your user cannot
+change what the service answers.
+
+### The service stops instead of guessing
+
+Unattended means "answer what the config says, stop on everything else". The
+service exits with code 3 ("needs you") and sends a notification when:
+
+- a question is configured as `ask`/`stop` (PGP key import, package replacement,
+  removal, corrupt-file deletion, provider choice, `.pacnew` merge, ... all default
+  to stopping);
+- pacman or paru asks a question that is **not in the config** (always a stop);
+- a `==> WARNING:` / `==> ERROR:` line or pacman `error:` line appears. From that
+  moment **no further question is answered** (plain `warning:` lines are recorded
+  and reported, but do not stop the run; see `nt.pacwarn`);
+- a password is requested (an expired sudo ticket, for example);
+- new Arch Linux news appear (the default is to stop until you have read them with
+  `aau`; failing to fetch the news is configurable with `au.newsfail`);
+- the run is silent for longer than `AAU_AUTO_IDLE` (1200 s; six times longer while
+  a pacman transaction is committing).
+
+The same safe default applies to the rest of the config: the "recommended" values
+are the cautious ones, and the menu shows the risk of every value
+(safe / low / medium / high). The header line is the **maximum** over all options,
+not an average, so one red option is never diluted by many safe ones.
+
+### Safeguards around the update itself
+
+- **Pre-flight** (before `pacman -Syu`): a `/boot` or ESP that is in fstab but not
+  mounted, too little free space (`/`, boot partitions), a stale pacman lock. A
+  running package manager, or (service only) a battery below 30 % while
+  discharging, **postpones** the run (exit 4) instead of failing.
+- **No partial upgrades.** The sync databases are copied before `-Sy` and put back
+  if the run stops before `-Su` finished. When the AUR check cannot vouch for
+  pending chaotic-aur updates, the whole update does not run.
+- **Shutdown/sleep inhibitor** while pacman commits.
+- **One run at a time** (`/run/aau.lock`): the service and your manual runs queue
+  instead of colliding.
+- **Mirror check (optional, `opt.hm`).** A root-owned copy of `hm` marks unhealthy
+  mirrors in your existing lists with a `#UH#` prefix and restores them afterwards.
+  It never adds mirrors, refuses symlinked lists, verifies that the only change is
+  that prefix, and replaces all lists transactionally with rollback. What happens
+  when lists cannot be fixed or the status is unavailable is configurable
+  (go / warn / ask / stop, separately for manual and automatic runs).
+- **Untrusted text** (Arch news, AUR build logs, refusal reasons) is shown in a
+  "raw block": control characters are removed, anything that looks like a `[Y/n]`
+  prompt is defused, and no answering rule is ever matched against it. Notification
+  text is escaped, so it cannot inject markup.
+- **Reboots.** Automatic reboot is off by default. With `au.reboot = yes` for the
+  service, a notification with Restart now / Postpone / Cancel is shown and the
+  reboot is scheduled only after a countdown; without working buttons it does not
+  reboot.
+- **Service restarts** after an update use a protected list (display manager,
+  login, network, ssh, ...) in `smart` mode; `all` is flagged as high risk.
+- **Pausing.** The tray can pause the service for at most 7 days; a value further
+  in the future in the user-owned pause file is ignored.
+- **Logs** are private (`0700`/`0600`); the service logs are readable by your group.
+  A "no successful update for ..." alert (`nt.stale`, 3 days by default) warns when
+  the service silently stops succeeding.
+
+## 2. Undo (`aau --rollback`)
+
+AAU can undo a completed pacman transaction, using what pacman itself logged in
+`/var/log/pacman.log`:
+
+```bash
+aau --rollback -n        # only show the plan for the newest transaction
+aau --rollback           # undo the newest completed transaction that changed packages
+aau --rollback 3         # the 3rd newest
+aau --rollback 2026-01-01T10:00:01+0100   # by the start timestamp from pacman.log
+```
+
+In **aau-logs** press `u` on an entry. A `↺` in the list marks transactions that can
+be undone: **green** means libalpm accepted the rollback as a read-only transaction
+(dependencies are consistent), **yellow** means that check was incomplete.
+
+What it does:
+
+| The transaction did | Undo does |
+|---|---|
+| upgraded / downgraded a package | installs the old version from the package cache (`pacman -U`) |
+| removed a package | reinstalls it from the cache, else from the repositories (`pacman -S --needed`) |
+| installed a package | removes it (`pacman -R`), last, because it may need the newer packages |
+
+Safety checks, all done **before** anything is changed:
+
+- every package must still be in the state the transaction left it in; if a package
+  was changed afterwards the rollback is blocked and says which one;
+- the exact old package file must exist (checked by name and version with
+  `pacman -Qp`), otherwise nothing is changed;
+- the dependency check through libalpm (when no repository reinstall is involved);
+- the plan is shown and you are asked to confirm; `-n` stops after the plan;
+- the aau lock is taken, so the service cannot start in the middle of the undo.
+
+Limits to know about:
+
+- It is not a snapshot. Configuration files, data, databases and anything that is
+  not a package are not restored. For that, use filesystem snapshots (btrfs/LVM/
+  Timeshift ...) in addition.
+- It needs the old files. The cache cleanup (`au.cache`) keeps the newest `au.keepn`
+  versions (3 by default) of installed packages, so older updates become impossible
+  to undo; set it to 1 only if you do not care about undo. Packages built by the
+  AUR auto-build are copied into pacman's cache for this reason.
+- A rollback with several kinds of changes uses separate pacman transactions
+  (restore, reinstall, remove); a failure in the middle can leave it partially
+  applied, and AAU warns about it before asking.
+- Afterwards the next run will update the same packages again. To stay on the old
+  versions, add them to `IgnorePkg` in `/etc/pacman.conf`.
+- Flatpak is not covered.
+
+## 3. AUR
+
+The AUR is unreviewed user-submitted build code that runs as you (build) and ends up
+as files owned by root (install). AAU therefore treats it much more cautiously than
+repository packages. Everything below can be turned off completely with
+**Use AUR at all** = no.
+
+### Levels, from most to least cautious
+
+| Level | Setting | What happens |
+|---|---|---|
+| 0 | `aur.master = no` | No paru, no AUR check, no auto-build, no AUR notices. |
+| 1 | default for AUR | The service never builds AUR packages. It only reports "N AUR updates waiting". You run `aau`; paru shows you the build files (`pr.review`) and you accept them. |
+| 2 | + package check (`ck.scan`, `ck.atoll`, `ck.chaotic`) | Before an update, installed AUR and chaotic-aur packages are checked; problems hold packages back. Applies to manual and service runs. |
+| 3 | `ab.enable = yes`, `ab.mode = strict` | The service builds allowlisted updates itself, and the recipe must be the one you last accepted. |
+| 4 | `ab.enable = yes`, `ab.mode = normal` | The same, with all gates, but a changed recipe is not refused as such. |
+| 5 | `ab.enable = yes`, `ab.mode = relaxed` | Baseline comparison and the check of the built package are skipped. Shown as **high** risk in the menu. |
+
+Auto-build is **off by default**. The package checks are off in a new config unless
+`aau --config` / `aau-config --defaults` finds the tools (paru, aur-scan, curl+jq+git,
+a `[chaotic-aur]` repository) and switches them on.
+
+### The package check (levels 1-2)
+
+`aau --aurck [-v] [package ...]` runs it by hand; it also runs before an update when
+relevant packages are pending (`AAU_AURCK=0` skips it). It runs as your normal user
+in a clean environment with an empty temporary `HOME`, so your dotfiles cannot bend it.
+
+- **Atoll check** (`ck.atoll`): the package must exist on the Atoll mirror and be
+  served with content.
+- **aur-scanner** (`ck.scan`, command `aur-scan`, fails on `high` findings): scans
+  the package.
+- **chaotic-aur** (`ck.chaotic`): installed chaotic-aur packages are included.
+- `ck.ignore` lists packages that skip both checks (they still pass the other
+  auto-build gates).
+
+A package with a problem is **held back** (chaotic-aur: `pacman -Syu --ignore ...`,
+with a warning about partial upgrades; AUR: not updated in that run). If the check
+itself cannot run (missing tool, no network, scanner timeout on everything), the
+chaotic-aur update does not run at all rather than going on unverified. A timeout or
+network error of the scanner is reported as "not scanned", not as a finding.
+
+### Auto-build (levels 3-5)
+
+Scope: only **installed** packages that are on an allowlist can be updated; new
+packages are never installed. `ab.allow` takes normal packages, `ab.vcs` takes
+`-git` packages (https git sources only; their upstream code is never reviewed, so
+list trusted projects only). `-svn`, `-hg` and similar are never auto-built.
+AUR *dependencies* are never installed; repository dependencies only with
+`ab.deps = yes`, and only when the system is fully upgraded.
+
+Pipeline for each package, stopping at the first "no":
+
+1. **Quiet machine.** Enough free memory (`ab.minmem`, 3 GB) and optionally a quiet
+   CPU (`ab.cpuwait`). Waiting is not a failure and sends no notification; the agent
+   looks again every `ab.retry` minutes.
+2. **Cooldown** (`ab.cooldown`, 3 days). Counted from the moment root **first saw**
+   the commit, never from the commit date, which the committer controls. For `-git`
+   packages the upstream commit has to cool down as well.
+3. **Baseline** (normal and strict). `/var/lib/aau/aur/<base>` (root-owned) stores
+   the last accepted commit, **maintainer**, **source hosts**, the SHA-256 of every
+   **`.install` script**, and which sources have no checksum (`SKIP`). A new
+   maintainer, a new source host, a new or changed `.install`, or a new unchecksummed
+   source is refused. There is no baseline until you update the package once with
+   `aau`, or accept it with `aau --accept-aur PACKAGE` (it shows the PKGBUILD and asks
+   per package; nothing is built).
+4. **aur-scanner** on the package (`ck.scan`), then a re-check that the AUR
+   repository did not change while scanning.
+5. **Build as a separate user** (`aau-build`, no login, no sudo): clean environment,
+   no terminal, sources are downloaded first (with network), then the facts of the
+   PKGBUILD are collected **again**; if they differ the build is refused. Compilation
+   runs in an **empty network namespace** (loopback only), at idle CPU/IO priority,
+   with time limits. When it ends, every process of the build user is killed and the
+   result is read by root only afterwards.
+6. **Check of the built package** (normal and strict), by comparing it with what is
+   installed: no new setuid/setgid file; no new file in sensitive places (`etc/`,
+   `boot/`, pacman hooks, systemd units, udev, polkit, D-Bus policy, sysusers/tmpfiles,
+   modules ...); new files only in harmless locations or in directories the package
+   already used; hooks, units and rules that already exist must be byte-identical;
+   config files compared through the package's own mtree (your own edits do not
+   count as a change); a `.INSTALL` scriptlet must be **identical** to the installed
+   one; no new `Provides`, `Conflicts With`, `Replaces`; new dependencies must
+   already be installed.
+7. **Integrity and identity.** The file is hashed before the checks, after them and
+   after copying into the root-owned `/var/lib/aau/pkgs`; any difference refuses it.
+   Only a package that is foreign (AUR) and on an allowlist is accepted, and its
+   version must be newer than the installed one. For `-git` packages the built
+   commit must be the upstream HEAD that was checked.
+8. **Install** with `pacman -U` as root, behind the same pre-flight and inhibitor as
+   any update. The baseline is updated only after a successful install; a failed
+   build is not retried for 6 hours.
+
+### Modes (`ab.mode`)
+
+- **normal** (default): every gate above.
+- **relaxed**: no baseline comparison and no check of the built package. aur-scanner
+  (if enabled), cooldown, version/integrity checks and the build isolation stay.
+  Baselines are not updated in this mode, so after going back to normal a package
+  can be refused until you have reviewed it.
+- **strict**: everything in normal, **plus** the recipe itself must be the one you
+  accepted. It fingerprints the functions (`prepare`, `build`, `check`, `package`,
+  helpers), all variables (`depends`, `options`, ...), the commands the PKGBUILD runs
+  at top level, the list of sources and local patch files. Only `pkgver`, `pkgrel`,
+  `pkgdesc`, `url`, and the checksums and pinned commit hashes that come with a new
+  version may change. A changed recipe is **never accepted by the service itself**:
+  you review it and install that update with a manual `aau` run (paru shows you the
+  build files) or accept it with `aau --accept-aur`. The service then takes that
+  reviewed state over in its next round (the marker is valid for 2 days and is used
+  once) and builds on its own again.
+
+### Refusals
+
+A refusal on security grounds is loud on purpose: a **critical notification**, a warning in
+`aau --warnings`, and a line in `aau --refused`. Nothing is installed. Review the
+package (AUR page, diff), then update it with `aau`, or take it off the allowlist.
+"Not now" reasons (cooling down, build failed, scanner could not reach AUR) are
+reported as notes and are not security refusals.
+
+### What this does **not** protect against
+
+- Malicious **upstream** code behind an unchanged source address. The scanner reads
+  the PKGBUILD, not the program being compiled; for `-git` packages the upstream is
+  not reviewed at all.
+- A compromise that does not trip a gate: only the **host** of a source is compared,
+  not its path, so a new repository on the same host passes (cooldown and scanner are
+  the other gates).
+- Code that runs when you start the new program. The gates restrict what the
+  package may install into root-run places; they do not make an unreviewed program
+  safe to execute.
+
+### A sensible setup
+
+1. Keep AUR at level 1 for anything you do not use every day; review with `aau`.
+2. Switch on the package check (`ck.scan`, `ck.atoll`) if you use AUR or chaotic-aur.
+3. If you use auto-build, use **strict**, list only packages and projects you trust,
+   keep the cooldown at 3 days or more, keep the scanner on, and read `aau --refused`.
+4. Avoid `relaxed`, `ab.deps = yes` and wildcard allowlists unless you accept the risk
+   the menu shows for them.
