@@ -1347,5 +1347,6 @@ if [ -e /run/aau.lock ] && command -v flock >/dev/null 2>&1; then
 else
   expect -c "$EXPECT_SCRIPT"; rc=$?
 fi
-record_history "$rc"
+# 75 = the wait for the lock ran out: this run never started, so it must not appear in the history as "failed"
+if [ "$rc" = 75 ]; then rm -f -- "$LOG"; else record_history "$rc"; fi
 exit "$rc"
