@@ -114,7 +114,7 @@ do_build() {
   bash -n build/aau-config
 
   local check_output
-  rc=0; check_output=$(bash build/aau-config --check --catalog 2>&1) || rc=$?
+  rc=0; check_output=$(LC_ALL=C bash build/aau-config --check --catalog 2>&1) || rc=$?
   # 2 = no grep -P on this machine: the self-test cannot run, which is not a problem of the catalog
   if [ "$rc" != 0 ] && [ "$rc" != 2 ]; then
     printf 'build: aau-config --check --catalog failed:\n%s\n' "$check_output" >&2

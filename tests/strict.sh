@@ -21,6 +21,7 @@ build() {
 package() {
   install -Dm755 pkg "\$pkgdir/usr/bin/pkg"
 }
+__helper() { echo "${HELPARG:-one}"; }
 ${TOP:-}
 EOF
 }
@@ -56,6 +57,13 @@ DEP=curl write_pkg; R=$(ab_recipe_facts pkg "$(mkinfo)")
 eq "gate_recipe: new dependency" "1|recipe variable changed: depends" "$(gr "$R1" "$R")"
 TOP='echo hello' write_pkg; R=$(ab_recipe_facts pkg "$(mkinfo)")
 eq "gate_recipe: a new top-level command" "1|top-level commands of the PKGBUILD changed" "$(gr "$R1" "$R")"
+HELPARG=two write_pkg; R=$(ab_recipe_facts pkg "$(mkinfo)")
+eq "gate_recipe: a changed helper function named with __" "1|recipe function changed: __helper" "$(gr "$R1" "$R")"
+TOP='PATH=/opt/x:$PATH' write_pkg; R=$(ab_recipe_facts pkg "$(mkinfo)")
+eq "gate_recipe: an override of an existing variable (PATH)" "1|top-level commands of the PKGBUILD changed" "$(gr "$R1" "$R")"
+TOP='newvar=1' write_pkg; R=$(ab_recipe_facts pkg "$(mkinfo)")
+eq "gate_recipe: a new variable" "1|recipe variable changed: newvar" "$(gr "$R1" "$R")"
+eq "recipe: the internal helpers are not part of the fingerprint" 0 "$(grep -c '__aau' <<<"$R1")"
 DESC=other write_pkg; R=$(ab_recipe_facts pkg "$(mkinfo)")
 eq "gate_recipe: pkgdesc may change" "0|" "$(gr "$R1" "$R")"
 PV=1.2.4 write_pkg; R=$(ab_recipe_facts pkg "$(PV=1.2.4 SUM=ccc mkinfo)")

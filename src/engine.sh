@@ -883,24 +883,27 @@ ab_facts() {
 # version replaced by %V), t:<sha256> (the commands the PKGBUILD runs at top level, xtrace without assignments).
 # Left out on purpose: pkgver pkgrel epoch pkgdesc url source* *sums* (see ab_recipe_facts / ab_gate_recipe).
 read -r -d '' RECIPE_SH <<'RECIPEEOF'
-__fix() { local s=$1; if [ "${#pkgver}" -ge 3 ]; then s=${s//"$pkgver"/%V}; fi; printf '%s' "$s"; }
+__aau_fix() { local s=$1; if [ "${#pkgver}" -ge 3 ]; then s=${s//"$pkgver"/%V}; fi; printf '%s' "$s"; }
 cd "$1" || exit 1
-__v=$(compgen -v | LC_ALL=C sort)
-__f=$(compgen -A function | LC_ALL=C sort)
+__aau_v=$(compgen -v | LC_ALL=C sort)
+__aau_f=$(compgen -A function | LC_ALL=C sort)
 source ./PKGBUILD >/dev/null 2>&1 </dev/null || exit 1
-__nv=$(compgen -v | LC_ALL=C sort)
-__nf=$(compgen -A function | LC_ALL=C sort)
-while IFS= read -r __n; do
-  case "$__n" in ''|_|__*|BASH_*|FUNCNAME|PIPESTATUS|LINENO|RANDOM|SECONDS|pkgver|pkgrel|epoch|pkgdesc|url|source|source_*|*sums|*sums_*|CARCH) continue ;; esac
-  __d=$(declare -p "$__n" 2>/dev/null) || continue
-  printf 'r:%s:%s\n' "$__n" "$(__fix "$__d" | sha256sum | cut -d' ' -f1)"
-done < <(LC_ALL=C comm -13 <(printf '%s\n' "$__v") <(printf '%s\n' "$__nv"))
-while IFS= read -r __n; do
-  case "$__n" in ''|__*) continue ;; esac
-  printf 'f:%s:%s\n' "$__n" "$(__fix "$(declare -f "$__n")" | sha256sum | cut -d' ' -f1)"
-done < <(LC_ALL=C comm -13 <(printf '%s\n' "$__f") <(printf '%s\n' "$__nf"))
-__t=$(bash --noprofile --norc -c 'cd "$1" || exit 1; set -x; source ./PKGBUILD' _ "$1" 2>&1 >/dev/null </dev/null | grep -a '^+' | grep -aEv '^\++ [A-Za-z_][A-Za-z0-9_]*(\[[^]]*\])?\+?=')
-printf 't:%s\n' "$(__fix "$__t" | sha256sum | cut -d' ' -f1)"
+__aau_nv=$(compgen -v | LC_ALL=C sort)
+__aau_nf=$(compgen -A function | LC_ALL=C sort)
+while IFS= read -r __aau_n; do
+  case "$__aau_n" in ''|_|__aau_*|BASH_*|FUNCNAME|PIPESTATUS|LINENO|RANDOM|SECONDS|pkgver|pkgrel|epoch|pkgdesc|url|source|source_*|*sums|*sums_*|CARCH) continue ;; esac
+  __aau_d=$(declare -p "$__aau_n" 2>/dev/null) || continue
+  printf 'r:%s:%s\n' "$__aau_n" "$(__aau_fix "$__aau_d" | sha256sum | cut -d' ' -f1)"
+done < <(LC_ALL=C comm -13 <(printf '%s\n' "$__aau_v") <(printf '%s\n' "$__aau_nv"))
+while IFS= read -r __aau_n; do
+  case "$__aau_n" in ''|__aau_*) continue ;; esac
+  printf 'f:%s:%s\n' "$__aau_n" "$(__aau_fix "$(declare -f "$__aau_n")" | sha256sum | cut -d' ' -f1)"
+done < <(LC_ALL=C comm -13 <(printf '%s\n' "$__aau_f") <(printf '%s\n' "$__aau_nf"))
+# top-level commands: xtrace of a second run. An assignment to a variable the PKGBUILD defines is covered by r: above;
+# an assignment to an EXISTING variable (PATH, IFS, ...) stays in the trace and counts as a command.
+__aau_names=$(LC_ALL=C comm -13 <(printf '%s\n' "$__aau_v") <(printf '%s\n' "$__aau_nv") | grep -aE '^[A-Za-z_][A-Za-z0-9_]*$' | paste -sd'|')
+__aau_t=$(bash --noprofile --norc -c 'cd "$1" || exit 1; set -x; source ./PKGBUILD' _ "$1" 2>&1 >/dev/null </dev/null | grep -a '^+' | grep -aEv "^\++ (${__aau_names})(\[[^]]*\])?\+?=")
+printf 't:%s\n' "$(__aau_fix "$__aau_t" | sha256sum | cut -d' ' -f1)"
 RECIPEEOF
 
 # strict facts of package base $1; $2 = the (sanitized) srcinfo. Prints z:recipe, n:<epoch>:<pkgver>, u:<source>,
@@ -957,7 +960,7 @@ ab_recipe_facts() {
       *) printf '%s\n' "$l" ;;
     esac
   done <<<"$out"
-  out=$(ab_run -n bash --noprofile --norc -c "$RECIPE_SH" _ "$d" </dev/null 2>/dev/null) || return 1
+  out=$(ab_run -n timeout 60 bash --noprofile --norc -c "$RECIPE_SH" _ "$d" </dev/null 2>/dev/null) || return 1
   if grep -avqE '^(([rf]:[A-Za-z0-9_.@+~%-]+:[0-9a-f]{64})|(t:[0-9a-f]{64}))$' <<<"$out"; then return 1; fi
   printf '%s\n' "$out"
 }
@@ -1265,7 +1268,7 @@ ab_build() { # base -> 0 = built
     # the same facts again, now WITH network and after the download and prepare() phase: a PKGBUILD that shows
     # something else without network, or changes its own files while preparing, is refused
     f2=$(AB_FACTS_NET=1 ab_facts "$1") || f2="?"
-    if [ "$(grep -av '^n:' <<<"$f2")" != "$(grep -av '^n:' <<<"$AB_FACTS")" ]; then
+    if [ "$(grep -av '^n:' <<<"$f2" | LC_ALL=C sort)" != "$(grep -av '^n:' <<<"$AB_FACTS" | LC_ALL=C sort)" ]; then
       ab_refuse "$1" "its build facts changed after the download phase (network, prepare()); details in $lg"
       AB_REFUSED=1
       { printf 'facts before:\n%s\nfacts after:\n%s\n' "$AB_FACTS" "$f2"; } >> "$lg"
