@@ -1692,7 +1692,7 @@ ab_cpu_busy() {
 
 # 0 = wait (not now, AB_WHY says why), 1 = go. Memory first (instant), then the CPU (measures for a few seconds).
 ab_gate_wait() {
-  if power_wait "${AAU_AB_MINBAT:-40}" "${AAU_AB_AC:-1}"; then AB_WHY=$POWER_WHY; return 0; fi
+  if power_wait "${AAU_AB_MINBAT:-40}" "${AAU_AB_AC:-0}"; then AB_WHY=$POWER_WHY; return 0; fi
   ab_mem_low && return 0
   if [ "${AAU_AB_CPUWAIT:-0}" = 1 ] && ab_cpu_busy; then return 0; fi
   return 1

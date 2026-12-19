@@ -12,7 +12,7 @@ reset_catalog
 eq "config: mouse-wheel navigation defaults on" "yes|" "$(getv opt.mouse)"
 setv au.news ask skip; setv pm.install ask yes; setv au.reboot ask yes; setv au.pacnew ask notify; setv au.orphans ask notify
 setv au.services smart stop; setv hm.none ask stop; setv pr.review yy; setv opt.hm yes; setv aur.master yes
-setv opt.mouse no; setv ab.mode relaxed
+setv opt.mouse no; setv ab.mode relaxed; setv ab.ac yes
 setv ck.ignore "foo-git lib32-*"; setv ab.allow "bar-* baz"; setv ab.cooldown 7; setv svc.every 30m
 setv au.keep "foo.service bar-*"; setv au.allow "foo.service bar@*"; setv au.keepn 7; setv au.dl no stop
 setv desk.aau no; setv desk.config yes; setv desk.logs no; setv desk.tray yes

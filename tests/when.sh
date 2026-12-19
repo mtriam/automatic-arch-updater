@@ -89,10 +89,10 @@ AAU_POWER_DIR="$TMPD/when-pw"; AAU_AB_MEM_GB=0; AAU_AB_CPUWAIT=0
 pw Discharging 80; AAU_AB_AC=1; AAU_AB_MINBAT=0
 rc_is "ab_gate_wait: AC required, on battery = wait" 0 gate_run
 eq "ab_gate_wait: reason" "on battery (AC power required)" "$AB_WHY"
-AAU_AB_AC=0; AAU_AB_MINBAT=40
-rc_is "ab_gate_wait: 80% on battery, limit 40 = go" 1 gate_run
+unset AAU_AB_AC AAU_AB_MINBAT
+rc_is "ab_gate_wait: 80% on battery, default limit 40 = go" 1 gate_run
 pw Discharging 30
-rc_is "ab_gate_wait: 30% on battery, limit 40 = wait" 0 gate_run
+rc_is "ab_gate_wait: 30% on battery, default limit 40 = wait" 0 gate_run
 pw Charging 30
 rc_is "ab_gate_wait: charging = go" 1 gate_run
 unset AAU_AB_AC AAU_AB_MINBAT; AAU_POWER_DIR="$TMPD/pw"

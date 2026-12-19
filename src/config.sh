@@ -252,14 +252,17 @@ ck_relevant() { [ "$F_AURM" = yes ] || [ "$F_AURS" = yes ] || { [ "$F_CHA" = yes
 # the row is greyed out, the option still works and applies as soon as such packages are installed.
 IDLE=""
 item_idle() {
-  local aur=0 cha=0 w
+  local aur=0 cha=0 w key=${K[$1]}
   IDLE=""
-  case "${K[$1]}" in
+  case "$key" in
     au.newsfail)
       local n=${KIDX[au.news]-}
       if [ -n "$n" ] && [ "${VS[n]:-${V[n]}}" = skip ]; then IDLE="Arch Linux news is set to skip"; fi ;;
     aur.enable)
       has_aur_pkgs || IDLE="no AUR package is installed here" ;;
+    up.minbat|ab.minbat)
+      w=${KIDX[${key%.*}.ac]-}
+      if [ -n "$w" ] && [ "${V[w]}" = yes ]; then IDLE="\"${TI[w]}\" is yes"; fi ;;
     ab.cpucore|ab.cputotal|ab.cpuwin)
       w=${KIDX[ab.cpuwait]-}
       if [ -n "$w" ] && [ "${V[w]}" != yes ]; then IDLE="\"Wait for a quiet CPU\" is no"; fi ;;

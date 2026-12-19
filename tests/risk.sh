@@ -490,7 +490,18 @@ fresh; setv aur.master yes; setv ab.enable yes; set_flags
 for key in up.ac up.minbat ab.ac ab.minbat; do
   eq "power: $key is on exactly one tab" 1 "$(tab_count "$(idx_of "$key")")"
 done
-eq "power: defaults" "no| 30| yes| 40|" "$(getv up.ac) $(getv up.minbat) $(getv ab.ac) $(getv ab.minbat)"
+eq "power: defaults" "no| 30| no| 40|" "$(getv up.ac) $(getv up.minbat) $(getv ab.ac) $(getv ab.minbat)"
+item_idle "$(idx_of ab.minbat)"; eq "idle: build battery threshold applies by default" "" "$IDLE"
+setv ab.ac yes
+item_idle "$(idx_of ab.minbat)"; eq "idle: build battery threshold is dimmed when AC is required" '"Build only on AC power" is yes' "$IDLE"
+item_idle "$(idx_of up.minbat)"; eq "idle: build AC setting does not dim the update threshold" "" "$IDLE"
+setv ab.ac no
+item_idle "$(idx_of ab.minbat)"; eq "idle: build battery threshold applies again when AC is optional" "" "$IDLE"
+setv up.ac yes
+item_idle "$(idx_of up.minbat)"; eq "idle: update battery threshold is dimmed when AC is required" '"Update only on AC power" is yes' "$IDLE"
+item_idle "$(idx_of ab.minbat)"; eq "idle: update AC setting does not dim the build threshold" "" "$IDLE"
+setv up.ac no
+item_idle "$(idx_of up.minbat)"; eq "idle: update battery threshold applies again when AC is optional" "" "$IDLE"
 rc_is "cli_valid: update battery limit 100" 0 cli_valid "$(idx_of up.minbat)" 0 100
 rc_is "cli_valid: update battery limit 101" 1 cli_valid "$(idx_of up.minbat)" 0 101
 rc_is "cli_valid: build AC switch takes yes/no" 0 cli_valid "$(idx_of ab.ac)" 0 no
