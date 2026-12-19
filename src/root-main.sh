@@ -1,6 +1,6 @@
 
 # ===================================================================== main (aau-root)
-# Only what aau-run.service needs: one root run. Everything else lives in /usr/bin/aau.
+# The service run and privileged operations on its state.
 umask 027
 HIST_UMASK=027
 # common.sh points HOME at the user's home: nothing that runs as root here may read their dotfiles
@@ -16,6 +16,12 @@ if [ -z "${AAU_LOCKED:-}" ] && command -v flock >/dev/null 2>&1; then
 fi
 case "${1:-}" in
   --core)    umask 022; load_catalog; load_config; STATE_DIR=$(state_dir); core_main; exit $? ;;
+  --accept-aur)
+    [ "$(id -u)" = 0 ] || { echo "aau-root: run aau --accept-aur" >&2; exit 1; }
+    command -v flock >/dev/null 2>&1 || { echo "aau: --accept-aur needs flock" >&2; exit 127; }
+    shift
+    load_catalog; load_config; apply_opts
+    ab_accept_aur "$@"; exit $? ;;
   -a|--auto) shift ;;
   *) echo "aau-root: started only by aau-run.service (use /usr/bin/aau)" >&2; exit 1 ;;
 esac

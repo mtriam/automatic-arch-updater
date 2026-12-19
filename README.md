@@ -8,7 +8,7 @@ AAU is designed for Arch Linux with systemd. Updates can be started manually or 
 
 - **Repository updates:** runs pacman updates and lets you choose how AAU answers pacman prompts. The default service configuration installs repository updates automatically.
 - **AUR updates:** manual runs use `paru` and let you review build files. A built-in check can hold back packages with problems.
-- **Optional AUR auto-builds:** allowlisted packages can be built by the service only when explicitly enabled. Supported checks include [aur-scanner](https://github.com/KiefStudioMA/ks-aur-scanner), verification that packages have passed [Atoll's security checks](https://atoll.seafoam-labs.org/?security=verified), and AAU's own tests after building. These safeguards reduce risk but do not replace manual review. The **Automatic AUR build mode** setting chooses how strict AAU's own gates are: `normal` (default) applies all of them; `relaxed` skips the baseline comparison and the check of the built package, but keeps aur-scanner (if enabled), the cooldown, and the version and integrity checks. `strict` additionally refuses any change of the build recipe itself (functions, variables, sources, patches, top-level commands) compared to the last accepted one. A changed recipe is taken over only after you have installed that version yourself with a manual `aau` run (you review the build files in paru); after that the service builds in strict mode on its own again. Builds start only while the machine is quiet: **When to build** (Automatic tab) sets the free memory needed and, optionally, CPU limits (busiest core, whole CPU, measured over a few seconds). A build that has to wait is postponed, not failed, and the service looks at the machine again after the retry interval.
+- **Optional AUR auto-builds:** allowlisted packages can be built by the service only when explicitly enabled. Supported checks include [aur-scanner](https://github.com/KiefStudioMA/ks-aur-scanner), verification that packages have passed [Atoll's security checks](https://atoll.seafoam-labs.org/?security=verified), and AAU's own tests after building. These safeguards reduce risk but do not replace manual review. The **Automatic AUR build mode** setting chooses how strict AAU's own gates are: `normal` (default) applies all of them; `relaxed` skips the baseline comparison and the check of the built package, but keeps aur-scanner (if enabled), the cooldown, and the version and integrity checks. `strict` additionally refuses any change of the build recipe itself (functions, variables, sources, patches, top-level commands) compared to the last accepted one. Strict can take over a changed recipe after you review and install that version with a manual `aau` run, or when you explicitly trust it with `aau --accept-aur`. Builds start only while the machine is quiet: **When to build** (Automatic tab) sets the free memory needed and, optionally, CPU limits (busiest core, whole CPU, measured over a few seconds). A build that has to wait is postponed, not failed, and the service looks at the machine again after the retry interval.
 - **Flatpak updates:** updates installed Flatpak applications when Flatpak is available.
 - **Service and mirror handling:** optionally checks mirror health and can smart-restart services still using old files, using protected and allowed lists.
 - **Notifications and logs:** reports results and action-needed events. Browse run history, warnings, and detailed logs in the terminal or desktop apps.
@@ -112,11 +112,14 @@ aau --history         # recent update runs
 aau --log             # open the latest detailed log
 aau --warnings        # recent warnings, errors, and stops
 aau --refused         # AUR auto-build refusals and reasons
+aau --accept-aur      # accept pending AUR recipes for strict without building
 aau --rollback -n     # preview a rollback
 aau --help            # all commands
 ```
 
 The desktop applications **AAU Config** and **AAU Logs** are also available from your application menu. The tray icon provides quick access to status, pause/stop, logs, configuration, and **Run AAU Update**.
+
+`aau --accept-aur` explicitly trusts the current AUR recipes for pending regular and development updates, including allowlisted `-git` updates detected by AAU. Use `aau --accept-aur PACKAGE ...` to accept recipes for specific installed AUR packages, including ones that are already up to date. The command uses sudo to save AAU's baselines without building or installing packages. The service still uses its configured allowlists, cooldown and build checks.
 
 ## Language
 

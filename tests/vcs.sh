@@ -2,6 +2,24 @@
 eq "hex any: digits only" "1234567" "$(ab_hex_of r100.g1234567-1 any)"
 eq "hex without any: digits only after .g" "1234567" "$(ab_hex_of r100.g1234567-1)"
 eq "hex without any: digits only after a plain dot" "" "$(ab_hex_of r100.1234567-1)"
+
+save_fn ab_sync; save_fn ab_run
+ab_sync() { return 0; }
+ab_run() {
+  case "$*" in
+    *--printsrcinfo*) printf '%s\n' 'source = noctalia::git+https://github.com/noctalia-dev/noctalia.git#branch=main' ;;
+    *'ls-remote https://github.com/noctalia-dev/noctalia.git refs/heads/main')
+      printf '%s\trefs/heads/main\n' "$MOCK_NOCTALIA_HEAD" ;;
+    *) return 1 ;;
+  esac
+}
+MOCK_NOCTALIA_HEAD=e344d7085809530770e0abfa2e141aea895b93b5
+rc_is "VCS: installed noctalia matches the upstream branch" 1 ab_vcs_state noctalia-git 1:5.8.0.r6672.ge344d7085-1 -1
+eq "VCS: report why the package is current" "installed commit e344d7085 matches refs/heads/main at e344d7085809" "$AB_WHY"
+rc_is "VCS: newer upstream even when AUR's static pkgver is older" 0 ab_vcs_state noctalia-git 1:5.8.0.r6669.g558209818-1 -1
+unset MOCK_NOCTALIA_HEAD
+restore_fn ab_sync; restore_fn ab_run
+
 if command -v vercmp >/dev/null 2>&1; then
   pacman() { [ "$1" = -Q ] && echo "foo-git r100.abcdef1-1"; }
   AB_UPHEAD=1234567890abcdef1234567890abcdef12345678
@@ -16,10 +34,10 @@ if command -v vercmp >/dev/null 2>&1; then
   unset -f pacman
 fi
 
-# no baseline: the hint names the package and the command that works for a package paru does not track
+# no baseline: the hint names the package and the explicit acceptance command
 AB_STATE="$TMPD/state-empty"; mkdir -p "$AB_STATE"
 ab_prepare nobase-pkg maint nobase-pkg-git >/dev/null 2>&1 || true
-case "$AB_WHY" in *"paru -S nobase-pkg-git"*) ok ;; *) bad "ab_prepare: no-baseline hint names paru -S" "contains 'paru -S nobase-pkg-git'" "$AB_WHY" ;; esac
+case "$AB_WHY" in *"aau --accept-aur nobase-pkg-git"*) ok ;; *) bad "ab_prepare: no-baseline hint names the acceptance command" "contains 'aau --accept-aur nobase-pkg-git'" "$AB_WHY" ;; esac
 AB_STATE="$TMPD/state"
 
 # ---- ab_handles: what the service's auto-build takes care of (so it is not "waiting for a manual run")

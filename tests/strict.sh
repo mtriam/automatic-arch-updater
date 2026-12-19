@@ -147,6 +147,44 @@ eq "ab_mark_reviewed: a package that was not updated is not marked" no "$([ -e "
 AAU_AB_VCS="pkg-git"; MOCK_INST=r5.abc1234-1
 ab_mark_reviewed 'pkg-git r4.1111111-1 -> latest-commit' >/dev/null 2>&1
 eq "ab_mark_reviewed: a -git package (latest-commit) is marked" "r5.abc1234-1" "$(cut -d' ' -f1 "$AB_STATE/.reviewed-pkg-git" 2>/dev/null)"
+rm -f "$AB_STATE/.reviewed-pkg-git"
+ab_mark_reviewed 'pkg-git r4.1111111-1 -> r4.1111111-2' >/dev/null 2>&1
+eq "ab_mark_reviewed: paru's printed VCS version can differ from pkgver()" "r5.abc1234-1" \
+   "$(cut -d' ' -f1 "$AB_STATE/.reviewed-pkg-git" 2>/dev/null)"
+
+save_fn ab_rpc_info; save_fn ab_home_reset; save_fn ab_vcs_state; save_fn have_user; save_fn aur_update_list
+ab_saved_dir=$AB_DIR
+AB_DIR="$TMPD"; AB_STATE="$TMPD/accept-aur"; mkdir -p "$AB_STATE"
+getent() { return 0; }
+have_user() { return 0; }
+pacman() { [ "$1" = -Qm ] && printf '%s\n' 'pkg 1-1' 'split 1-1' 'pkg-git r1.g1111111-1' 'current-git r1.g1111111-1'; }
+aur_update_list() { [ "$*" = --devel ] && printf '%s\n' 'pkg 1-1 -> 2-1' 'split 1-1 -> 2-1'; }
+ab_rpc_info() {
+  local name
+  for name in "$@"; do
+    case "$name" in
+      pkg|split) printf '%s\tshared\t2-1\talice\n' "$name" ;;
+      *-git) printf '%s\t%s\t1-1\talice\n' "$name" "$name" ;;
+    esac
+  done
+}
+ab_home_reset() { return 0; }
+ab_vcs_state() { [ "$1" = current-git ] && return 1; return 0; }
+ab_run() { [ "${*: -1}" = HEAD ] && printf '%s\n' "$MOCK_HEAD"; }
+vercmp() { printf '%s\n' -1; }
+AAU_AB_VCS="*-git"; MOCK_HEAD=$RH2; MOCK_FACT=3
+out=$(ab_accept_aur); rc=$?
+eq "accept-aur: pending and independently detected updates succeed" 0 "$rc"
+shas "accept-aur: split packages count once, the up-to-date package is skipped" "$out" "Accepted 2 AUR recipe(s)"
+eq "accept-aur: regular and VCS baselines are saved" $'pkg-git\nshared' "$(ls "$AB_STATE")"
+rc_is "accept-aur: explicit current package is accepted" 0 ab_accept_aur current-git
+eq "accept-aur: records the selected AUR commit and fingerprint" "$RH2 1" \
+   "$(sed -n 's/^c://p' "$AB_STATE/current-git") $(grep -cx 'z:recipe' "$AB_STATE/current-git")"
+rc_is "accept-aur: refuses an unknown installed package name" 1 ab_accept_aur missing
+AB_DIR=$ab_saved_dir
+unset ab_saved_dir
+unset -f getent vercmp
+restore_fn ab_rpc_info; restore_fn ab_home_reset; restore_fn ab_vcs_state; restore_fn have_user; restore_fn aur_update_list
 
 unset -f pacman
 unset AAU_AB AAU_AB_ALLOW AAU_AB_VCS AAU_AB_MODE MOCK_INST MOCK_HEAD MOCK_FACT MOCK_REFUSED RH1 RH2

@@ -842,6 +842,14 @@ ab_sync() {
   ab_run git -C "$d" rev-parse HEAD </dev/null 2>/dev/null
 }
 
+ab_rpc_info() {
+  local json name
+  local -a args=()
+  for name in "$@"; do args+=(--data-urlencode "arg[]=$name"); done
+  json=$(ab_run curl -gfsS -m 30 -G "$AUR_URL/rpc" -d v=5 -d type=info "${args[@]}" </dev/null 2>/dev/null) || return 1
+  jq -r 'if (.results|type)=="array" then .results[] | [.Name,.PackageBase,.Version,(.Maintainer // "-")] | @tsv else error("missing AUR results") end' <<<"$json"
+}
+
 # facts of the checked-out clone, from makepkg --printsrcinfo (the PKGBUILD itself, not the committed
 # .SRCINFO): h:<scheme://host> of every source, i:<file>:<sha256> of every install script
 ab_facts() {
@@ -1035,15 +1043,18 @@ ab_gate() { # base maintainer facts
 AB_REVIEW_MAX=172800   # a marker is valid for 2 days and is used once
 ab_mark_reviewed() { # the "name old -> new" lines of the AUR updates
   local nm ov nv iv
-  [ "${AAU_AB:-0}" = 1 ] && [ "${AAU_AB_MODE:-normal}" = strict ] && [ -d "$AB_STATE" ] || return 0
+  [ "${AAU_AB:-0}" = 1 ] && [ "${AAU_AB_MODE:-normal}" = strict ] || return 0
   while read -r nm ov _ nv; do
     [[ $nm =~ $AB_NAME_RE && $ov =~ $AB_VER_RE && $nv =~ $AB_VER_RE ]] || continue
     ab_handles "$nm" || continue
     iv=$(pacman -Q -- "$nm" 2>/dev/null | awk '{print $2}')
     [ -n "$iv" ] && [ "$iv" != "$ov" ] || continue
-    [ "$iv" = "$nv" ] || [ "$nv" = latest-commit ] || continue
-    if printf '%s %s\n' "$iv" "$(date +%s)" | as_root tee -- "$AB_STATE/.reviewed-$nm" >/dev/null; then
+    [ "$iv" = "$nv" ] || [ "$nv" = latest-commit ] || [[ $nm == *-git ]] || continue
+    if as_root test -d "$AB_STATE" &&
+       printf '%s %s\n' "$iv" "$(date +%s)" | as_root tee -- "$AB_STATE/.reviewed-$nm" >/dev/null; then
       cinfo "-> strict: $nm $iv installed by you: the auto-build takes this state as the new accepted recipe"
+    else
+      cwarn "strict: could not record the manual review of $nm"
     fi
   done <<<"$1"
   return 0
@@ -1076,12 +1087,14 @@ ab_refresh() { # base maintainer [pkgname]
   if [ -n "$rec" ]; then
     c=$(ab_run timeout 60 git ls-remote "$AUR_URL/$1.git" HEAD </dev/null 2>/dev/null | awk '$2 == "HEAD" { print $1; exit }')
     if [ "$need" = 0 ] && [ -n "$c" ] && [ "$(sed -n 's/^c://p' <<<"$rec" | head -1)" = "$c" ]; then
-      if [ -n "${3:-}" ]; then ab_reviewed_drop "$3"; fi   # the baseline already is the current state: a marker must not outlive that
+      if [ "$rv" = 1 ]; then cinfo "-> AUR auto-build: $3: the current AUR commit is already recorded as accepted (strict)"; fi
+      if [ -n "${3:-}" ]; then ab_reviewed_drop "$3"; fi
       return 0
     fi
   fi
   c=$(ab_sync "$1") && [[ $c =~ ^[0-9a-f]{40,64}$ ]] || return 0
   if [ -n "$rec" ] && [ "$need" = 0 ] && [ "$(sed -n 's/^c://p' <<<"$rec" | head -1)" = "$c" ]; then
+    if [ "$rv" = 1 ]; then cinfo "-> AUR auto-build: $3: the current AUR commit is already recorded as accepted (strict)"; fi
     if [ -n "${3:-}" ]; then ab_reviewed_drop "$3"; fi
     return 0
   fi
@@ -1139,7 +1152,7 @@ ab_hex_of() {
 
 # is a VCS package outdated? args: base installed-version vercmp(AUR, installed)
 # return 0 = outdated (AB_UPHEAD = upstream HEAD, empty when the source is pinned), 1 = current,
-# 2 = cannot tell (AB_WHY set). Needs the network (as aau-build): git clone of the AUR repo, git ls-remote.
+# 2 = cannot tell. AB_WHY explains both 1 and 2. Uses git clone and git ls-remote as aau-build.
 ab_vcs_state() {
   local d=$AB_DIR/src/$1 info line u fr hex pinned=0 br
   AB_UPHEAD=""; AB_UPREF=""; AB_UPURL=""; AB_WHY=""
@@ -1161,10 +1174,16 @@ ab_vcs_state() {
     [[ $AB_UPHEAD =~ ^[0-9a-f]{40,64}$ ]] || { AB_UPHEAD=""; AB_WHY="could not read the upstream HEAD"; return 2; }
   fi
   [ "$3" -gt 0 ] && return 0                      # newer pkgver/pkgrel in AUR
-  [ "$pinned" = 1 ] && return 1                   # pinned to a tag/commit: only pkgver can change
+  if [ "$pinned" = 1 ]; then
+    AB_WHY="the source is pinned and the AUR version is not newer"
+    return 1
+  fi
   hex=$(ab_hex_of "$2")
   [ -n "$hex" ] || { AB_WHY="the installed version has no commit hash, cannot compare with upstream"; return 2; }
-  [[ $AB_UPHEAD == "$hex"* ]] && return 1
+  if [[ $AB_UPHEAD == "$hex"* ]]; then
+    AB_WHY="installed commit $hex matches $AB_UPREF at ${AB_UPHEAD:0:12}"
+    return 1
+  fi
   return 0
 }
 
@@ -1227,7 +1246,7 @@ ab_prepare() { # base maintainer pkgname
   local c c2 ct f why ff sc miss relaxed=0 rc2
   AB_WHY=""; AB_REFUSE=0
   [ "${AAU_AB_MODE:-normal}" != relaxed ] || relaxed=1
-  [ "$relaxed" = 1 ] || [ -f "$AB_STATE/$1" ] || { AB_WHY="no baseline: update $3 once by hand (aau, or: paru -S $3 if aau does not list it)"; return 1; }
+  [ "$relaxed" = 1 ] || [ -f "$AB_STATE/$1" ] || { AB_WHY="no baseline: update $3 once by hand with aau, or use aau --accept-aur $3"; return 1; }
   ff=$(cat -- "$AB_STATE/.fail-$1" 2>/dev/null); [[ $ff =~ ^[0-9]{1,12}$ ]] || ff=0
   [ $(( $(date +%s) - ff )) -ge 21600 ] || { AB_WHY="the last build failed less than 6 h ago"; return 1; }
   c=$(ab_sync "$1") && [[ $c =~ ^[0-9a-f]{40,64}$ ]] || { AB_WHY="could not fetch the repository"; return 1; }
@@ -1245,8 +1264,8 @@ ab_prepare() { # base maintainer pkgname
       why=$(ab_gate_recipe "$(ab_rec_get "$1")" "$f"); rc2=$?
       case "$rc2" in
         0) ;;
-        2) AB_WHY="strict: the baseline has no recipe record yet (it is recorded from the installed state: update $3 once by hand with aau)"; return 1 ;;
-        *) AB_WHY="$why (review it, then install that version once with aau: strict takes that state over afterwards)"; AB_REFUSE=1; return 1 ;;
+        2) AB_WHY="strict: the baseline has no recipe record yet (update $3 with aau or use aau --accept-aur $3)"; return 1 ;;
+        *) AB_WHY="$why (after reviewing, update with aau or use aau --accept-aur $3)"; AB_REFUSE=1; return 1 ;;
       esac
     fi
   fi
@@ -1633,8 +1652,8 @@ ab_gate_wait() {
 
 step_autobuild() {
   [ "${AAU_PART:-all}" = root ] && [ "${AAU_AB:-0}" = 1 ] && [ "${AAU_AUR_ON:-1}" = 1 ] || return 0
-  local bok t n base aver maint inst json rows rc=0 b before newer vs lbl pf aurck_done=0 AURCK_BAD=""
-  local -a cand=() args=() okb=()
+  local bok t n base aver maint inst rows rc=0 b before newer vs lbl pf aurck_done=0 AURCK_BAD=""
+  local -a cand=() okb=()
   local -A seen=() NB_COMMIT=() NB_MAINT=() NB_FACTS=() NB_UP=() ISVCS=()
   AB_NOTE=""; AB_FILES=(); AB_NAMES=()
 
@@ -1698,14 +1717,11 @@ step_autobuild() {
   fi
   # memory and CPU are checked before each package (ab_gate_wait), not once here
 
-  for n in "${cand[@]}"; do args+=(--data-urlencode "arg[]=$n"); done
   ab_cleanup || { cerr "could not reset the AUR build directory"; return 1; }
-  json=$(ab_run curl -gfsS -m 30 -G "$AUR_URL/rpc" -d v=5 -d type=info "${args[@]}" </dev/null 2>/dev/null) \
-    || { cinfo "-> AUR auto-build skipped: the AUR RPC did not answer"; return 0; }
-  rows=$(jq -r 'if (.results|type)=="array" then .results[] | [.Name,.PackageBase,.Version,(.Maintainer // "-")] | @tsv else empty end' <<<"$json" 2>/dev/null) \
-    || { cinfo "-> AUR auto-build skipped: unreadable RPC answer"; return 0; }
+  rows=$(ab_rpc_info "${cand[@]}" 2>/dev/null) \
+    || { cinfo "-> AUR auto-build skipped: no usable answer from the AUR RPC"; return 0; }
 
-  [ -n "$rows" ] || return 0
+  [ -n "$rows" ] || { cinfo "-> AUR auto-build: no AUR packages from the allowlists found"; return 0; }
   update_preflight; pf=$?
   [ "$pf" = 0 ] || return "$pf"
 
@@ -1725,8 +1741,16 @@ step_autobuild() {
     if [ "$AB_ISVCS" = 1 ]; then
       ab_vcs_state "$base" "$inst" "$newer"; vs=$?
       if [ "$vs" = 2 ]; then cinfo "-> AUR auto-build: $n not checked ($AB_WHY)"; ab_note "$n: $AB_WHY"; continue; fi
-      if [ "$vs" = 1 ]; then ab_refresh "$base" "$maint" "$n"; continue; fi
-    elif [ "$newer" -le 0 ]; then ab_refresh "$base" "$maint" "$n"; continue; fi
+      if [ "$vs" = 1 ]; then
+        cinfo "-> AUR auto-build: $n is up to date ($AB_WHY)"
+        ab_refresh "$base" "$maint" "$n"
+        continue
+      fi
+    elif [ "$newer" -le 0 ]; then
+      cinfo "-> AUR auto-build: $n is up to date (installed $inst, AUR $aver)"
+      ab_refresh "$base" "$maint" "$n"
+      continue
+    fi
     # there is something to build: only while the machine is quiet. Not a failure and no note (that would be
     # a notification every round); the agent sees ab_wait and looks again after ab.retry minutes.
     if ab_gate_wait; then
@@ -2066,6 +2090,83 @@ aur_update_list() (
   esac
 )
 
+# Record strict baselines for pending updates, or for installed packages explicitly named by the caller.
+ab_accept_aur() {
+  local AAU_AB_MODE=strict pending="" foreign n inst base aver maint rows batch c f vs
+  local offset rc=0 accepted=0
+  local -a candidates=()
+  local -A installed=() selected=() found=() saved=()
+  [ -d "$AB_DIR" ] && [ -d "$AB_STATE" ] && getent passwd "$AB_USER" >/dev/null ||
+    { cerr "AUR build user or directories missing (run: aau --install)"; return 1; }
+
+  foreign=$(pacman -Qm) || { [ -z "$foreign" ] || return 1; }
+  while read -r n inst; do
+    [[ $n =~ $AB_NAME_RE && $inst =~ $AB_VER_RE ]] && installed[$n]=$inst
+  done <<<"$foreign"
+  if [ "$#" -gt 0 ]; then
+    for n in "$@"; do
+      if [[ ! $n =~ $AB_NAME_RE ]] || [ -z "${installed[$n]-}" ]; then
+        cerr "expected an installed foreign package: $(ab_clean "$n")"
+        return 1
+      fi
+      selected[$n]=1
+    done
+  else
+    have_user || { cerr "run aau --accept-aur as your normal user"; return 1; }
+    pending=$(aur_update_list --devel) || { cerr "could not check for AUR updates (paru -Qua --devel)"; return 1; }
+    while read -r n _; do
+      [[ $n =~ $AB_NAME_RE ]] && [ -n "${installed[$n]-}" ] && selected[$n]=1
+    done <<<"$pending"
+  fi
+  for n in "${!installed[@]}"; do
+    if [ -n "${selected[$n]-}" ] || { [ "$#" = 0 ] && [[ $n == *-git ]] && ab_handles "$n"; }; then
+      candidates+=("$n")
+    fi
+  done
+  [ "${#candidates[@]}" -gt 0 ] || { cinfo "No AUR updates to accept"; return 0; }
+
+  rows=""
+  for ((offset = 0; offset < ${#candidates[@]}; offset += 50)); do
+    batch=$(ab_rpc_info "${candidates[@]:offset:50}") || { cerr "could not read AUR package metadata"; return 1; }
+    rows+="$batch"$'\n'
+  done
+  while IFS=$'\t' read -r n base aver maint; do
+    [[ $n =~ $AB_NAME_RE && $base =~ $AB_NAME_RE && $aver =~ $AB_VER_RE ]] || continue
+    [ -n "${installed[$n]-}" ] || continue
+    found[$n]=1
+    [ -z "${saved[$base]-}" ] || continue
+    [[ $maint =~ ^[A-Za-z0-9._-]+$ ]] || maint="?"
+    ab_home_reset || { cerr "could not reset the AUR build directory"; return 1; }
+    if [ -n "${selected[$n]-}" ]; then
+      c=$(ab_sync "$base") || c=""
+    else
+      # The service also watches allowlisted -git packages missing from paru's devel database.
+      ab_vcs_state "$base" "${installed[$n]}" "$(vercmp "$aver" "${installed[$n]}")"; vs=$?
+      [ "$vs" != 1 ] || continue
+      if [ "$vs" = 2 ]; then
+        cerr "$n: $AB_WHY"
+        rc=1
+        continue
+      fi
+      c=$(ab_run git -C "$AB_DIR/src/$base" rev-parse HEAD </dev/null 2>/dev/null) || c=""
+    fi
+    if [[ $c =~ ^[0-9a-f]{40,64}$ ]] && f=$(ab_facts "$base") && ab_rec_put "$base" "$c" "$maint" <<<"$f"; then
+      saved[$base]=1
+      accepted=$((accepted + 1))
+      cinfo "Accepted AUR recipe: $base ($c)"
+    else
+      cerr "$base: could not record the AUR recipe"
+      rc=1
+    fi
+  done <<<"$rows"
+  ab_home_reset || { cerr "could not reset the AUR build directory"; rc=1; }
+  for n in "${!selected[@]}"; do
+    if [ -z "${found[$n]-}" ]; then cerr "$n: package not found in AUR"; rc=1; fi
+  done
+  cinfo "Accepted $accepted AUR recipe(s)"
+  return "$rc"
+}
+
 # failed systemd units (system), sorted, one per line
 failed_units() { systemctl --failed --plain --no-legend 2>/dev/null | awk 'NF { print $1 }' | tr -cd 'A-Za-z0-9@._:\n-' | sort -u; }
 
@@ -2275,8 +2376,8 @@ core_main() {
       else
         keep_user_ticket
         as_user_tty paru -Sua "${devel[@]}"; rc=$?
-        stop_user_ticket
         if [ "$rc" -ne 0 ]; then cinfo "-> paru stopped (code $rc)"; final=1; else st aur_updated "$naur"; st aur_names "$(names_of "$aur")"; ab_mark_reviewed "$aur"; fi
+        stop_user_ticket
       fi
     fi
     if [ "$nfp" -gt 0 ]; then
