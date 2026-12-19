@@ -109,6 +109,10 @@ apply_opts() {
       ab.cputotal) AAU_AB_CPU_TOTAL=${V[i]}; export AAU_AB_CPU_TOTAL ;;
       ab.cpuwin)   AAU_AB_CPU_WIN=${V[i]}; export AAU_AB_CPU_WIN ;;
       ab.retry)    AAU_AB_RETRY=${V[i]}; export AAU_AB_RETRY ;;
+      up.ac)       if [ "${V[i]}" = yes ]; then AAU_UP_AC=1; else AAU_UP_AC=0; fi; export AAU_UP_AC ;;
+      up.minbat)   AAU_UP_MINBAT=${V[i]}; export AAU_UP_MINBAT ;;
+      ab.ac)       if [ "${V[i]}" = yes ]; then AAU_AB_AC=1; else AAU_AB_AC=0; fi; export AAU_AB_AC ;;
+      ab.minbat)   AAU_AB_MINBAT=${V[i]}; export AAU_AB_MINBAT ;;
       ck.scan)     if [ "${V[i]}" = yes ]; then AAU_AB_SCAN=1; else AAU_AB_SCAN=0; fi; export AAU_AB_SCAN ;;
       ck.ignore)   AAU_CK_IGNORE=${V[i]}; export AAU_CK_IGNORE ;;
       opt.summary) [ -z "${AAU_SUMMARY+x}" ] && { [ "${V[i]}" = yes ] && SUMMARY=1 || SUMMARY=0; } ;;
@@ -1688,6 +1692,7 @@ ab_cpu_busy() {
 
 # 0 = wait (not now, AB_WHY says why), 1 = go. Memory first (instant), then the CPU (measures for a few seconds).
 ab_gate_wait() {
+  if power_wait "${AAU_AB_MINBAT:-40}" "${AAU_AB_AC:-1}"; then AB_WHY=$POWER_WHY; return 0; fi
   ab_mem_low && return 0
   if [ "${AAU_AB_CPUWAIT:-0}" = 1 ] && ab_cpu_busy; then return 0; fi
   return 1
@@ -2099,10 +2104,29 @@ db_sync_restore() {
 
 db_sync_drop() { [ -z "${1:-}" ] || as_root rm -rf -- "$1" 2>/dev/null; return 0; }
 
+# battery / AC gate, shared by the update (preflight) and the AUR build (ab_gate_wait).
+# $1 = minimum charge in % (0 or invalid = no limit), $2 = 1: AC power required.
+# 0 = wait (POWER_WHY says why), 1 = go. No battery (desktop), or a battery that is not discharging, never waits.
+power_wait() {
+  local minb=$1 ac=${2:-0} bat bst cap
+  POWER_WHY=""
+  [[ $minb =~ ^[0-9]{1,3}$ ]] && minb=$((10#$minb)) || minb=0
+  for bat in "${AAU_POWER_DIR:-/sys/class/power_supply}"/BAT*; do
+    [ -r "$bat/status" ] && [ -r "$bat/capacity" ] || continue
+    bst=$(<"$bat/status"); cap=$(<"$bat/capacity")
+    [ "$bst" = Discharging ] || continue
+    if [ "$ac" = 1 ]; then POWER_WHY="on battery (AC power required)"; return 0; fi
+    if [[ $cap =~ ^[0-9]+$ ]] && [ "$minb" -gt 0 ] && [ "$cap" -lt "$minb" ]; then
+      POWER_WHY="low battery ($cap%, limit $minb%)"; return 0
+    fi
+  done
+  return 1
+}
+
 # before pacman -Syu: 0 = go on, 1 = stop (error), 2 = postpone quietly
 preflight() {
   local m free min bat bst cap db lk
-  local minf=${AAU_MIN_FREE_MB:-2048} minb=${AAU_MIN_BATTERY:-30}
+  local minf=${AAU_MIN_FREE_MB:-2048} minb=${AAU_MIN_BATTERY:-${AAU_UP_MINBAT:-30}}
   # a /boot or ESP that is in fstab but not mounted: the kernel would land on the root filesystem
   for m in /boot /efi /boot/efi; do
     if awk -v m="$m" '$1 !~ /^#/ && $2 == m { f = 1 } END { exit !f }' "${AAU_FSTAB:-/etc/fstab}" 2>/dev/null && ! mountpoint -q "$m" 2>/dev/null; then
@@ -2132,17 +2156,12 @@ preflight() {
     cerr "stale pacman lock $lk (no package manager is running): check with ps, then: sudo rm $lk"
     return 1
   fi
-  # the service on a low battery: a power loss in the middle of an install is the worst case
-  if [ "${AAU_AUTO:-0}" = 1 ]; then
-    for bat in "${AAU_POWER_DIR:-/sys/class/power_supply}"/BAT*; do
-      [ -r "$bat/status" ] && [ -r "$bat/capacity" ] || continue
-      bst=$(<"$bat/status"); cap=$(<"$bat/capacity")
-      if [ "$bst" = Discharging ] && [[ $cap =~ ^[0-9]+$ ]] && [ "$cap" -lt "$minb" ]; then
-        st postpone_reason "low battery ($cap%, limit $minb%)"
-        cinfo "-> update postponed: on battery ($cap%, limit $minb%, AAU_MIN_BATTERY)"
-        return 2
-      fi
-    done
+  # the service on a low battery (or off AC power, if configured): a power loss in the middle of an install is the
+  # worst case. Settings: "When to update" (up.ac, up.minbat); manual runs are never held back.
+  if [ "${AAU_AUTO:-0}" = 1 ] && power_wait "$minb" "${AAU_UP_AC:-0}"; then
+    st postpone_reason "$POWER_WHY"
+    cinfo "-> update postponed: $POWER_WHY"
+    return 2
   fi
   return 0
 }

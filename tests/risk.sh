@@ -484,3 +484,18 @@ eq "step: retry in 5 minute steps, at least 1" "10 1" "$(sv ab.retry 5 1) $(sv a
 eq "apply_opts: the when-to-build settings reach the engine" "1 70 40 5 4 5" \
    "$( fresh; setv ab.cpuwait yes; setv ab.cpucore 70; setv ab.minmem 4; apply_opts; echo "$AAU_AB_CPUWAIT $AAU_AB_CPU_CORE $AAU_AB_CPU_TOTAL $AAU_AB_CPU_WIN $AAU_AB_MEM_GB $AAU_AB_RETRY" )"
 reset_catalog; set_flags; TABID=general
+
+# ---- power conditions (when to update / when to build)
+fresh; setv aur.master yes; setv ab.enable yes; set_flags
+for key in up.ac up.minbat ab.ac ab.minbat; do
+  eq "power: $key is on exactly one tab" 1 "$(tab_count "$(idx_of "$key")")"
+done
+eq "power: defaults" "no| 30| yes| 40|" "$(getv up.ac) $(getv up.minbat) $(getv ab.ac) $(getv ab.minbat)"
+rc_is "cli_valid: update battery limit 100" 0 cli_valid "$(idx_of up.minbat)" 0 100
+rc_is "cli_valid: update battery limit 101" 1 cli_valid "$(idx_of up.minbat)" 0 101
+rc_is "cli_valid: build AC switch takes yes/no" 0 cli_valid "$(idx_of ab.ac)" 0 no
+eq "text_check: battery limit junk" "bad" "$(tc ab.minbat x)"
+eq "step: battery limit +5 / -5" "35 25" "$(sv up.minbat 30 1) $(sv up.minbat 30 -1)"
+eq "apply_opts: the power settings reach the engine" "1 25 0 50" \
+   "$( fresh; setv up.ac yes; setv up.minbat 25; setv ab.ac no; setv ab.minbat 50; apply_opts; echo "$AAU_UP_AC $AAU_UP_MINBAT $AAU_AB_AC $AAU_AB_MINBAT" )"
+reset_catalog; set_flags; TABID=general

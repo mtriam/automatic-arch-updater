@@ -141,6 +141,8 @@ SEP=$'\x1f'
 read -r -d '' CATALOG <<'EOT'
 svc.enable|service|b|yes|opt|aau|aau setting|Automatic updates|Enables the background service. It runs one update at a time as root and sends reports to your desktop. If needed, saving with w installs it; sudo is required. This shows the actual systemd state and is not stored in the config file.
 svc.every|service|b|1h|text|aau|aau setting|Check for updates every|How often the service checks: for example 30m, 2h or 1d (minimum 60s). Use left/right for common values or Enter to type one. Changes apply within about 30 seconds; no restart is needed.
+up.ac|update|b|no|opt|aau|aau setting|Update only on AC power|Automatic mode only. yes = the service updates only while the computer runs on AC power; on battery the update is postponed, not failed, and tried again in the next round. A desktop without a battery is never held back. Manual runs ignore this. no allows updates on battery (see the minimum level below).
+up.minbat|update|b|30|text|aau|aau setting|Minimum battery for updates (%)|Automatic mode only. On battery power the service postpones the update while the charge is below this level (0-100). 0 = no limit. Without a battery, or while charging, it never waits. The update is postponed, not failed, and tried again in the next round. Manual runs ignore this. Recommended: 30.
 opt.summary|display|b|no|opt|aau|aau setting|Repeat warnings and errors at the end|Repeats warnings and errors after an update so they do not scroll away. Nothing is added when there is nothing to report. no hides the summary. AAU_SUMMARY=1 overrides this for one run.
 opt.squeeze|display|b|yes|opt|aau|aau setting|Hide empty lines in output|Removes blank lines from program output to save screen space. no keeps them. AAU_SQUEEZE=0 overrides this for one run.
 opt.mouse|config|b|yes|opt|aau|aau setting|Mouse wheel in config and logs|yes enables mouse-wheel navigation in the config menu and the logs viewer. Hold Shift while selecting text to let the terminal handle the selection. no leaves wheel events to the terminal. AAU_CONFIG_MOUSE=0 disables it for this run.
@@ -160,6 +162,8 @@ ab.allow|aur|b||text|aau|aau setting|Packages to build|List installed AUR packag
 ab.cooldown|aur|b|3|text|aau|aau setting|Wait before building (days)|Wait this many days after the newest AUR commit before building automatically. This gives others time to spot problems. 0 disables the wait. Recommended: 3.
 ab.vcs|aur|b||text|aau|aau setting|-git packages to build|List installed -git packages or globs for automatic builds. This is less safe: source code comes directly from upstream and is not reviewed; only the PKGBUILD is scanned. Only HTTPS git sources with commit hashes are accepted. List trusted projects only.
 ab.deps|aur|b|no|opt|aau|aau setting|Install what a build needs|Allows the service to install missing repository dependencies of an approved build as root, after the system is fully upgraded. The PKGBUILD can request extra packages without your review; AUR dependencies are never installed. Build-only dependencies remain as orphans. Recommended: no, unless a listed package needs this.
+ab.ac|aur|b|yes|opt|aau|aau setting|Build only on AC power|yes = an automatic AUR build starts only on AC power; on battery it is postponed, not failed, and the service looks again after the retry interval. Repository updates are not affected (see When to update). A desktop without a battery is never held back. Recommended: yes.
+ab.minbat|aur|b|40|text|aau|aau setting|Minimum battery for builds (%)|On battery power an automatic AUR build waits while the charge is below this level (0-100). 0 = no limit. It matters only with Build only on AC power = no, because with yes every build on battery already waits. Without a battery, or while charging, it never waits. Recommended: 40.
 ab.minmem|aur|b|3|text|aau|aau setting|Free memory needed (GB)|Free memory the machine needs before the service starts an automatic AUR build. Big packages such as browsers can use many GB while linking, and a build that runs out of memory is killed and not tried again for 6 hours. While less is available the build is postponed, not failed; memory used for caching counts as available. 0 turns the check off. Recommended: 3.
 ab.cpuwait|aur|b|no|opt|aau|aau setting|Wait for a quiet CPU|Postpones automatic AUR builds while the CPU is busy, for example while you play. The CPU is watched for a few seconds before each package. Builds already run at idle priority; this keeps them from starting at all, so they cannot cost frames, boost clocks or heat. A game that loads mostly the GPU may not raise the CPU load enough to be noticed. no starts builds whenever the other checks pass. Recommended: no.
 ab.cpucore|aur|b|80|text|aau|aau setting|Busiest core limit (%)|A build waits when any single core was at least this busy during the measuring time. Games often keep one or two cores at full load while the whole CPU stays low. 0 = do not look at single cores. Counts only with "Wait for a quiet CPU" = yes. Recommended: 80.
@@ -346,7 +350,7 @@ opts_of() {
   [ "${K[$1]}" = ab.cooldown ] && { echo "days: 0-999"; return; }
   case "${K[$1]}" in
     ab.minmem)              echo "GB: 0-128 (0 = off)"; return ;;
-    ab.cpucore|ab.cputotal) echo "percent: 0-100 (0 = off)"; return ;;
+    ab.cpucore|ab.cputotal|up.minbat|ab.minbat) echo "percent: 0-100 (0 = off)"; return ;;
     ab.cpuwin)              echo "seconds: 1-60"; return ;;
     ab.retry)               echo "minutes: 1-999"; return ;;
   esac
@@ -545,7 +549,7 @@ load_config() {
                      valid_stale "$v" && V[i]=$v ;;
         nt.repeat)   valid_interval "$v" && V[i]=$v ;;
         ab.minmem)   valid_gb "$v" && V[i]=$v ;;
-        ab.cpucore|ab.cputotal) valid_pct "$v" && V[i]=$v ;;
+        ab.cpucore|ab.cputotal|up.minbat|ab.minbat) valid_pct "$v" && V[i]=$v ;;
         ab.cpuwin)   valid_win "$v" && V[i]=$v ;;
         ab.retry)    valid_retry "$v" && V[i]=$v ;;
         au.keep)     # this list cannot be empty (the menu refuses it too); the old default (with .service) becomes the new one

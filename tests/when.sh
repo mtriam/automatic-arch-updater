@@ -70,5 +70,32 @@ rc_is "ab_gate_wait: quiet CPU = go" 1 gate_run
 AAU_PROC_MEMINFO="$TMPD/when-meminfo"; AAU_AB_MEM_GB=3; AAU_AB_CPUWAIT=0
 rc_is "ab_gate_wait: low memory = wait" 0 gate_run
 
+# ---- power: battery level and AC power (update gate and build gate share power_wait)
+mkdir -p "$TMPD/when-pw/BAT0"; AAU_POWER_DIR="$TMPD/when-pw"
+pw() { printf '%s\n' "$1" > "$TMPD/when-pw/BAT0/status"; printf '%s\n' "$2" > "$TMPD/when-pw/BAT0/capacity"; }
+pw Discharging 25
+rc_is "power_wait: below the limit waits" 0 power_wait 30 0
+eq "power_wait: reason names level and limit" "low battery (25%, limit 30%)" "$POWER_WHY"
+rc_is "power_wait: exactly at the limit goes" 1 power_wait 25 0
+rc_is "power_wait: limit 0 = no limit" 1 power_wait 0 0
+rc_is "power_wait: an invalid limit = no limit" 1 power_wait x 0
+rc_is "power_wait: AC required, on battery" 0 power_wait 0 1
+eq "power_wait: AC reason" "on battery (AC power required)" "$POWER_WHY"
+pw Charging 5
+rc_is "power_wait: charging never waits" 1 power_wait 30 1
+AAU_POWER_DIR="$TMPD/when-no-battery"
+rc_is "power_wait: no battery never waits" 1 power_wait 30 1
+AAU_POWER_DIR="$TMPD/when-pw"; AAU_AB_MEM_GB=0; AAU_AB_CPUWAIT=0
+pw Discharging 80; AAU_AB_AC=1; AAU_AB_MINBAT=0
+rc_is "ab_gate_wait: AC required, on battery = wait" 0 gate_run
+eq "ab_gate_wait: reason" "on battery (AC power required)" "$AB_WHY"
+AAU_AB_AC=0; AAU_AB_MINBAT=40
+rc_is "ab_gate_wait: 80% on battery, limit 40 = go" 1 gate_run
+pw Discharging 30
+rc_is "ab_gate_wait: 30% on battery, limit 40 = wait" 0 gate_run
+pw Charging 30
+rc_is "ab_gate_wait: charging = go" 1 gate_run
+unset AAU_AB_AC AAU_AB_MINBAT; AAU_POWER_DIR="$TMPD/pw"
+
 unset -f sleep cpu_run gate_run
 unset AAU_PROC_MEMINFO AAU_PROC_STAT AAU_AB_MEM_GB AAU_AB_CPUWAIT AAU_AB_CPU_CORE AAU_AB_CPU_TOTAL AAU_AB_CPU_WIN
