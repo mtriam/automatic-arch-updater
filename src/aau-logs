@@ -30,6 +30,7 @@ Other : aau-logs --dump [N]  print the N newest entries as plain text (no TUI)
         aau-logs --notifications  open notification activity, including filtered entries
         aau-logs --no-color  --dump without colors
         aau-logs --no-mouse  do not grab the mouse (the terminal keeps its text selection)
+        Mouse-wheel navigation follows opt.mouse in AAU Config. AAU_CONFIG_MOUSE=0 disables it for this run.
         aau-logs --version
         aau-logs --help
 """
@@ -1431,6 +1432,18 @@ def ui(stdscr, filt, mouse=True, start_notifications=False):
 DAYS = 90
 
 
+def mouse_enabled():
+    override = os.environ.get("AAU_CONFIG_MOUSE")
+    if override:
+        return override != "0"
+    exe = shutil.which("aau-config") or "/usr/bin/aau-config"
+    try:
+        return subprocess.check_output([exe, "--get", "opt.mouse"], stderr=subprocess.DEVNULL,
+                                       text=True, timeout=2).strip() != "no"
+    except (OSError, subprocess.SubprocessError):
+        return True   # keep the default if the setting is unavailable
+
+
 def main():
     global DAYS
     args = sys.argv[1:]
@@ -1485,7 +1498,7 @@ def main():
     except locale.Error:
         pass   # locale from the environment is not generated: stay in the C locale
     os.environ.setdefault("ESCDELAY", "25")   # Esc / q without the 1 s wait of curses
-    curses.wrapper(ui, filt, mouse, start_notifications)
+    curses.wrapper(ui, filt, mouse and mouse_enabled(), start_notifications)
     return 0
 
 

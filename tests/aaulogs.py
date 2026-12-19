@@ -26,6 +26,31 @@ def eq(name, want, got):
         fails += 1
         print("FAIL: %s\n  expected: %r\n  actual:   %r" % (name, want, got))
 
+with patch.dict(os.environ, {"AAU_CONFIG_MOUSE": ""}), \
+     patch.object(m.shutil, "which", return_value="/test/aau-config"), \
+     patch.object(m.subprocess, "check_output", return_value="no\n") as config:
+    with patch.object(sys.stdin, "isatty", return_value=True), \
+         patch.object(sys.stdout, "isatty", return_value=True), \
+         patch.object(m.curses, "wrapper") as wrapper:
+        with patch.object(sys, "argv", ["aau-logs", "--notifications"]):
+            eq("logs honors disabled wheel in notifications", 0, m.main())
+            eq("disabled wheel reaches the UI", (m.ui, 1, False, True), wrapper.call_args.args)
+        eq("logs reads the shared configuration key", ["/test/aau-config", "--get", "opt.mouse"],
+           config.call_args.args[0])
+        config.return_value = "yes\n"
+        with patch.object(sys, "argv", ["aau-logs"]):
+            m.main()
+            eq("enabled wheel reaches the UI", (m.ui, 1, True, False), wrapper.call_args.args)
+        config.reset_mock()
+        with patch.object(sys, "argv", ["aau-logs", "--no-mouse"]):
+            m.main()
+            eq("--no-mouse disables the wheel", (m.ui, 1, False, False), wrapper.call_args.args)
+            eq("--no-mouse skips the config lookup", False, config.called)
+    with patch.dict(os.environ, {"AAU_CONFIG_MOUSE": "0"}):
+        eq("logs honors the config mouse override", False, m.mouse_enabled())
+    config.side_effect = FileNotFoundError
+    eq("logs keeps wheel enabled when the config helper is missing", True, m.mouse_enabled())
+
 
 eq("classify ignored warning", "dim", m.classify("==> WARNING: Possibly missing firmware for module x"))
 eq("classify ERROR marker", "err", m.classify("==> ERROR: boom"))
