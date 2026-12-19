@@ -145,3 +145,18 @@ msgstr "Første observerte runde utan suksess: %s. Sjå: aau --history, aau --wa
 
 msgid "Last successful round: %s. See: aau --history, aau --warnings"
 msgstr "Siste vellukka runde: %s. Sjå: aau --history, aau --warnings"
+
+msgid "AUR auto-build: %s"
+msgstr "Automatisk AUR-bygging: %s"
+
+msgid "the installed version has no commit hash, cannot compare with upstream"
+msgstr "den installerte versjonen har ingen commit-hash, kan ikkje samanliknast med upstream"
+
+msgid "cooling down"
+msgstr "ventetida pågår"
+
+msgid "upstream commit is too new (cooling down)"
+msgstr "upstream-committen er for ny (ventetida pågår)"
+
+msgid "the last build failed less than 6 h ago"
+msgstr "den siste byggjinga mislukkast for mindre enn 6 timar sidan"

@@ -313,6 +313,36 @@ notify_test() {
   AAU_NOTIFY_WAIT=300 notify_wait_action "${nargs[@]}" "${aa[@]}" -- "$(T "aau: test")" "$(T "Buttons: Show logs, Run update")"
 }
 
+# The note of the AUR auto-build ("AUR auto-build: name: reason; name2: reason2") comes from the engine in English.
+# The prefix and the fixed reasons are translated here; a reason with names, versions or text of other programs
+# (and a note cut at 300 characters) stays as it is.
+aur_note_text() {
+  local s=$1 item name why out="" sep=""
+  local -a items=()
+  case "$s" in "AUR auto-build: "*) ;; *) printf '%s' "$s"; return 0 ;; esac
+  s=${s#"AUR auto-build: "}
+  while [[ $s == *"; "* ]]; do items+=("${s%%"; "*}"); s=${s#*"; "}; done
+  items+=("$s")
+  for item in "${items[@]}"; do
+    if [[ $item == *": "* ]]; then
+      name=${item%%": "*}; why=${item#*": "}
+      case "$why" in
+        "the installed version has no commit hash, cannot compare with upstream")
+          why=$(T "the installed version has no commit hash, cannot compare with upstream") ;;
+        "cooling down")
+          why=$(T "cooling down") ;;
+        "upstream commit is too new (cooling down)")
+          why=$(T "upstream commit is too new (cooling down)") ;;
+        "the last build failed less than 6 h ago")
+          why=$(T "the last build failed less than 6 h ago") ;;
+      esac
+      item="$name: $why"
+    fi
+    out+="$sep$item"; sep="; "
+  done
+  T "AUR auto-build: %s" "$out"
+}
+
 auto_notify() {
   local rc=$1 urgency=normal title body="" v w stop updated=0 now key f ico sent=0 has_warn=0 NL_OTHER=0 NL_CANDIDATE=0 uptodate=0
   local -a NL=()
@@ -329,7 +359,7 @@ auto_notify() {
       notify_add waiting "$(T "%s AUR update(s) waiting: run 'aau' to review and build them" "$v")"
     fi
   fi
-  v=$(st_get aur_note);        [ -n "$v" ] && notify_add aur "$v"
+  v=$(st_get aur_note);        [ -n "$v" ] && notify_add aur "$(aur_note_text "$v")"
   v=$(st_get held);            [ -n "$v" ] && { notify_add warn "$(T "Held back, not verified by the AUR check: %s" "$v")"; notify_class_visible warn && has_warn=1; }
   [ "$(st_get reboot)" = 1 ] && notify_add reboot "$(T "Reboot needed: a newer kernel is installed")"
   v=$(st_get reboot_hint); [ -n "$v" ] && [ "$(st_get reboot)" != 1 ] && notify_add reboot "$(T "Reboot recommended: updated %s" "$v")"

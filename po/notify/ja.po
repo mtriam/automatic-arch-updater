@@ -135,3 +135,18 @@ msgstr "成功しなかった最初のラウンド: %s。参照: aau --history�
 
 msgid "Last successful round: %s. See: aau --history, aau --warnings"
 msgstr "最後に成功したラウンド: %s。参照: aau --history、aau --warnings"
+
+msgid "AUR auto-build: %s"
+msgstr "AUR 自動ビルド: %s"
+
+msgid "the installed version has no commit hash, cannot compare with upstream"
+msgstr "インストール済みバージョンにコミットハッシュがないため、アップストリームと比較できません"
+
+msgid "cooling down"
+msgstr "待機期間中"
+
+msgid "upstream commit is too new (cooling down)"
+msgstr "アップストリームのコミットが新しすぎます (待機期間中)"
+
+msgid "the last build failed less than 6 h ago"
+msgstr "前回のビルドは 6 時間以内に失敗しました"

@@ -145,3 +145,18 @@ msgstr "Першы заўважаны цыкл без поспеху: %s. Гл.:
 
 msgid "Last successful round: %s. See: aau --history, aau --warnings"
 msgstr "Апошні паспяховы цыкл: %s. Гл.: aau --history, aau --warnings"
+
+msgid "AUR auto-build: %s"
+msgstr "Аўтазборка AUR: %s"
+
+msgid "the installed version has no commit hash, cannot compare with upstream"
+msgstr "у ўсталяванай версіі няма хэшу каміта, параўнаць з апстрымам немагчыма"
+
+msgid "cooling down"
+msgstr "ідзе перыяд чакання"
+
+msgid "upstream commit is too new (cooling down)"
+msgstr "каміт апстрыму занадта свежы (ідзе перыяд чакання)"
+
+msgid "the last build failed less than 6 h ago"
+msgstr "апошняя зборка завяршылася памылкай менш чым 6 гадзін таму"

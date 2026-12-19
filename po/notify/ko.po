@@ -135,3 +135,18 @@ msgstr "성공하지 못한 첫 번째 라운드: %s. 참고: aau --history, aau
 
 msgid "Last successful round: %s. See: aau --history, aau --warnings"
 msgstr "마지막으로 성공한 라운드: %s. 참고: aau --history, aau --warnings"
+
+msgid "AUR auto-build: %s"
+msgstr "AUR 자동 빌드: %s"
+
+msgid "the installed version has no commit hash, cannot compare with upstream"
+msgstr "설치된 버전에 커밋 해시가 없어 업스트림과 비교할 수 없습니다"
+
+msgid "cooling down"
+msgstr "대기 기간 중"
+
+msgid "upstream commit is too new (cooling down)"
+msgstr "업스트림 커밋이 너무 최근입니다 (대기 기간 중)"
+
+msgid "the last build failed less than 6 h ago"
+msgstr "마지막 빌드가 6시간 이내에 실패했습니다"

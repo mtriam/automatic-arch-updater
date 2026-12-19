@@ -145,3 +145,18 @@ msgstr "Primera ronda observada sense èxit: %s. Vegeu: aau --history, aau --war
 
 msgid "Last successful round: %s. See: aau --history, aau --warnings"
 msgstr "Última ronda correcta: %s. Vegeu: aau --history, aau --warnings"
+
+msgid "AUR auto-build: %s"
+msgstr "Compilació automàtica d'AUR: %s"
+
+msgid "the installed version has no commit hash, cannot compare with upstream"
+msgstr "la versió instal·lada no té hash de commit, no es pot comparar amb l'upstream"
+
+msgid "cooling down"
+msgstr "període d'espera en curs"
+
+msgid "upstream commit is too new (cooling down)"
+msgstr "el commit de l'upstream és massa recent (període d'espera en curs)"
+
+msgid "the last build failed less than 6 h ago"
+msgstr "l'última compilació ha fallat fa menys de 6 h"

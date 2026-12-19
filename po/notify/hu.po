@@ -135,3 +135,18 @@ msgstr "Az első megfigyelt sikertelen kör: %s. Lásd: aau --history, aau --war
 
 msgid "Last successful round: %s. See: aau --history, aau --warnings"
 msgstr "Utolsó sikeres kör: %s. Lásd: aau --history, aau --warnings"
+
+msgid "AUR auto-build: %s"
+msgstr "AUR automatikus fordítás: %s"
+
+msgid "the installed version has no commit hash, cannot compare with upstream"
+msgstr "a telepített verziónak nincs commit-hash értéke, nem hasonlítható össze az upstreammel"
+
+msgid "cooling down"
+msgstr "várakozási idő folyamatban"
+
+msgid "upstream commit is too new (cooling down)"
+msgstr "az upstream commit túl friss (várakozási idő folyamatban)"
+
+msgid "the last build failed less than 6 h ago"
+msgstr "az utolsó fordítás kevesebb mint 6 órája hiúsult meg"

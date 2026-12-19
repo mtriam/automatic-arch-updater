@@ -102,3 +102,18 @@ msgid "A plain notification: no buttons available."
 msgstr "Eine einfache Benachrichtigung: keine Schaltflächen verfügbar."
 msgid "Buttons: Show logs, Run update"
 msgstr "Schaltflächen: Logs anzeigen, Update starten"
+
+msgid "AUR auto-build: %s"
+msgstr "AUR-Auto-Build: %s"
+
+msgid "the installed version has no commit hash, cannot compare with upstream"
+msgstr "die installierte Version hat keinen Commit-Hash, Vergleich mit Upstream nicht möglich"
+
+msgid "cooling down"
+msgstr "Wartezeit läuft"
+
+msgid "upstream commit is too new (cooling down)"
+msgstr "Upstream-Commit ist zu neu (Wartezeit läuft)"
+
+msgid "the last build failed less than 6 h ago"
+msgstr "der letzte Build ist vor weniger als 6 Std. fehlgeschlagen"

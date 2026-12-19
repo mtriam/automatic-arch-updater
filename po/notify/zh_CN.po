@@ -135,3 +135,18 @@ msgstr "首次观察到没有成功的一轮：%s。参见：aau --history、aau
 
 msgid "Last successful round: %s. See: aau --history, aau --warnings"
 msgstr "上次成功的一轮：%s。参见：aau --history、aau --warnings"
+
+msgid "AUR auto-build: %s"
+msgstr "AUR 自动构建：%s"
+
+msgid "the installed version has no commit hash, cannot compare with upstream"
+msgstr "已安装版本没有提交哈希，无法与上游比较"
+
+msgid "cooling down"
+msgstr "冷却期内"
+
+msgid "upstream commit is too new (cooling down)"
+msgstr "上游提交过新（冷却期内）"
+
+msgid "the last build failed less than 6 h ago"
+msgstr "上次构建在不到 6 小时前失败"

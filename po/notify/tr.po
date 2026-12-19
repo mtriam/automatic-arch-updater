@@ -135,3 +135,18 @@ msgstr "Başarısız olarak gözlemlenen ilk tur: %s. Bkz: aau --history, aau --
 
 msgid "Last successful round: %s. See: aau --history, aau --warnings"
 msgstr "Son başarılı tur: %s. Bkz: aau --history, aau --warnings"
+
+msgid "AUR auto-build: %s"
+msgstr "AUR otomatik derleme: %s"
+
+msgid "the installed version has no commit hash, cannot compare with upstream"
+msgstr "kurulu sürümün commit karması yok, upstream ile karşılaştırılamıyor"
+
+msgid "cooling down"
+msgstr "bekleme süresi dolmadı"
+
+msgid "upstream commit is too new (cooling down)"
+msgstr "upstream commit'i çok yeni (bekleme süresi dolmadı)"
+
+msgid "the last build failed less than 6 h ago"
+msgstr "son derleme 6 saatten kısa süre önce başarısız oldu"

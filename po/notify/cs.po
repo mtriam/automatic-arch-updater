@@ -135,3 +135,18 @@ msgstr "První zaznamenané kolo bez úspěchu: %s. Viz: aau --history, aau --wa
 
 msgid "Last successful round: %s. See: aau --history, aau --warnings"
 msgstr "Poslední úspěšné kolo: %s. Viz: aau --history, aau --warnings"
+
+msgid "AUR auto-build: %s"
+msgstr "Automatické sestavení AUR: %s"
+
+msgid "the installed version has no commit hash, cannot compare with upstream"
+msgstr "nainstalovaná verze nemá hash commitu, nelze ji porovnat s upstreamem"
+
+msgid "cooling down"
+msgstr "probíhá čekací doba"
+
+msgid "upstream commit is too new (cooling down)"
+msgstr "commit upstreamu je příliš nový (probíhá čekací doba)"
+
+msgid "the last build failed less than 6 h ago"
+msgstr "poslední sestavení selhalo před méně než 6 h"

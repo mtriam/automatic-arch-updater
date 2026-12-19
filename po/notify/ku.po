@@ -145,3 +145,18 @@ msgstr "Dewra yekem a bê serkeftin: %s. Binêre: aau --history, aau --warnings"
 
 msgid "Last successful round: %s. See: aau --history, aau --warnings"
 msgstr "Dewra serkeftî ya dawî: %s. Binêre: aau --history, aau --warnings"
+
+msgid "AUR auto-build: %s"
+msgstr "Çêkirina xweber a AUR: %s"
+
+msgid "the installed version has no commit hash, cannot compare with upstream"
+msgstr "guhertoya sazkirî hash-a commit nîne, bi upstream re nayê berhevkirin"
+
+msgid "cooling down"
+msgstr "dema bendê berdewam e"
+
+msgid "upstream commit is too new (cooling down)"
+msgstr "commit-a upstream pir nû ye (dema bendê berdewam e)"
+
+msgid "the last build failed less than 6 h ago"
+msgstr "çêkirina dawî kêmtir ji 6 demjimêran berê têk çû"

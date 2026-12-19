@@ -97,3 +97,18 @@ msgid "A plain notification: no buttons available."
 msgstr ""
 msgid "Buttons: Show logs, Run update"
 msgstr ""
+
+msgid "AUR auto-build: %s"
+msgstr ""
+
+msgid "the installed version has no commit hash, cannot compare with upstream"
+msgstr ""
+
+msgid "cooling down"
+msgstr ""
+
+msgid "upstream commit is too new (cooling down)"
+msgstr ""
+
+msgid "the last build failed less than 6 h ago"
+msgstr ""

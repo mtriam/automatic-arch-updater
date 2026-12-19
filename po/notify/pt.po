@@ -135,3 +135,18 @@ msgstr "Primeira rodada sem sucesso observada: %s. Veja: aau --history, aau --wa
 
 msgid "Last successful round: %s. See: aau --history, aau --warnings"
 msgstr "Última rodada bem-sucedida: %s. Veja: aau --history, aau --warnings"
+
+msgid "AUR auto-build: %s"
+msgstr "Compilação automática do AUR: %s"
+
+msgid "the installed version has no commit hash, cannot compare with upstream"
+msgstr "a versão instalada não tem hash de commit, não é possível comparar com o upstream"
+
+msgid "cooling down"
+msgstr "período de espera em andamento"
+
+msgid "upstream commit is too new (cooling down)"
+msgstr "o commit do upstream é recente demais (período de espera em andamento)"
+
+msgid "the last build failed less than 6 h ago"
+msgstr "a última compilação falhou há menos de 6 h"

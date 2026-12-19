@@ -145,3 +145,18 @@ msgstr "أول جولة لوحظت دون نجاح: %s. راجع: aau --history,
 
 msgid "Last successful round: %s. See: aau --history, aau --warnings"
 msgstr "آخر جولة ناجحة: %s. راجع: aau --history, aau --warnings"
+
+msgid "AUR auto-build: %s"
+msgstr "البناء التلقائي لـ AUR: %s"
+
+msgid "the installed version has no commit hash, cannot compare with upstream"
+msgstr "الإصدار المثبّت ليس له تجزئة إيداع، لا يمكن مقارنته بالمصدر الأصلي"
+
+msgid "cooling down"
+msgstr "فترة الانتظار جارية"
+
+msgid "upstream commit is too new (cooling down)"
+msgstr "إيداع المصدر الأصلي حديث جدًا (فترة الانتظار جارية)"
+
+msgid "the last build failed less than 6 h ago"
+msgstr "فشل آخر بناء قبل أقل من 6 ساعات"

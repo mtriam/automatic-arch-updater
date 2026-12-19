@@ -145,3 +145,18 @@ msgstr "Putaran pertama tanpa keberhasilan: %s. Lihat: aau --history, aau --warn
 
 msgid "Last successful round: %s. See: aau --history, aau --warnings"
 msgstr "Putaran berhasil terakhir: %s. Lihat: aau --history, aau --warnings"
+
+msgid "AUR auto-build: %s"
+msgstr "Build otomatis AUR: %s"
+
+msgid "the installed version has no commit hash, cannot compare with upstream"
+msgstr "versi terpasang tidak memiliki hash commit, tidak dapat dibandingkan dengan upstream"
+
+msgid "cooling down"
+msgstr "masa tunggu sedang berjalan"
+
+msgid "upstream commit is too new (cooling down)"
+msgstr "commit upstream terlalu baru (masa tunggu sedang berjalan)"
+
+msgid "the last build failed less than 6 h ago"
+msgstr "build terakhir gagal kurang dari 6 jam yang lalu"

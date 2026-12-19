@@ -145,3 +145,18 @@ msgstr "Prima rundă observată fără succes: %s. Vezi: aau --history, aau --wa
 
 msgid "Last successful round: %s. See: aau --history, aau --warnings"
 msgstr "Ultima rundă reușită: %s. Vezi: aau --history, aau --warnings"
+
+msgid "AUR auto-build: %s"
+msgstr "Compilare automată AUR: %s"
+
+msgid "the installed version has no commit hash, cannot compare with upstream"
+msgstr "versiunea instalată nu are hash de commit, nu poate fi comparată cu upstream"
+
+msgid "cooling down"
+msgstr "perioada de așteptare este în curs"
+
+msgid "upstream commit is too new (cooling down)"
+msgstr "commitul upstream este prea recent (perioada de așteptare este în curs)"
+
+msgid "the last build failed less than 6 h ago"
+msgstr "ultima compilare a eșuat acum mai puțin de 6 ore"

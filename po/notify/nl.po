@@ -135,3 +135,18 @@ msgstr "Eerste waargenomen ronde zonder succes: %s. Zie: aau --history, aau --wa
 
 msgid "Last successful round: %s. See: aau --history, aau --warnings"
 msgstr "Laatste geslaagde ronde: %s. Zie: aau --history, aau --warnings"
+
+msgid "AUR auto-build: %s"
+msgstr "Automatische AUR-build: %s"
+
+msgid "the installed version has no commit hash, cannot compare with upstream"
+msgstr "de geïnstalleerde versie heeft geen commit-hash, vergelijken met upstream is niet mogelijk"
+
+msgid "cooling down"
+msgstr "wachttijd loopt"
+
+msgid "upstream commit is too new (cooling down)"
+msgstr "upstream-commit is te nieuw (wachttijd loopt)"
+
+msgid "the last build failed less than 6 h ago"
+msgstr "de laatste build is minder dan 6 uur geleden mislukt"

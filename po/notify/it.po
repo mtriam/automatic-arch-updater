@@ -135,3 +135,18 @@ msgstr "Primo ciclo senza successo osservato: %s. Vedi: aau --history, aau --war
 
 msgid "Last successful round: %s. See: aau --history, aau --warnings"
 msgstr "Ultimo ciclo riuscito: %s. Vedi: aau --history, aau --warnings"
+
+msgid "AUR auto-build: %s"
+msgstr "Compilazione automatica AUR: %s"
+
+msgid "the installed version has no commit hash, cannot compare with upstream"
+msgstr "la versione installata non ha un hash di commit, impossibile confrontarla con upstream"
+
+msgid "cooling down"
+msgstr "periodo di attesa in corso"
+
+msgid "upstream commit is too new (cooling down)"
+msgstr "il commit upstream è troppo recente (periodo di attesa in corso)"
+
+msgid "the last build failed less than 6 h ago"
+msgstr "l'ultima compilazione è fallita meno di 6 ore fa"

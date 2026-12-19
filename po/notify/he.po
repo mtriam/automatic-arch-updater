@@ -145,3 +145,18 @@ msgstr "הסבב הראשון שנצפה ללא הצלחה: %s. ראה: aau --hi
 
 msgid "Last successful round: %s. See: aau --history, aau --warnings"
 msgstr "הסבב המוצלח האחרון: %s. ראה: aau --history, aau --warnings"
+
+msgid "AUR auto-build: %s"
+msgstr "בנייה אוטומטית של AUR: %s"
+
+msgid "the installed version has no commit hash, cannot compare with upstream"
+msgstr "לגרסה המותקנת אין גיבוב קומיט, לא ניתן להשוות אותה למקור"
+
+msgid "cooling down"
+msgstr "תקופת ההמתנה בעיצומה"
+
+msgid "upstream commit is too new (cooling down)"
+msgstr "הקומיט במקור חדש מדי (תקופת ההמתנה בעיצומה)"
+
+msgid "the last build failed less than 6 h ago"
+msgstr "הבנייה האחרונה נכשלה לפני פחות מ-6 שעות"

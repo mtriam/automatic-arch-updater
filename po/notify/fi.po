@@ -145,3 +145,18 @@ msgstr "Ensimmäinen havaittu epäonnistunut kierros: %s. Katso: aau --history, 
 
 msgid "Last successful round: %s. See: aau --history, aau --warnings"
 msgstr "Viimeisin onnistunut kierros: %s. Katso: aau --history, aau --warnings"
+
+msgid "AUR auto-build: %s"
+msgstr "AUR:n automaattinen rakennus: %s"
+
+msgid "the installed version has no commit hash, cannot compare with upstream"
+msgstr "asennetulla versiolla ei ole commit-tiivistettä, ei voi verrata upstreamiin"
+
+msgid "cooling down"
+msgstr "odotusaika on käynnissä"
+
+msgid "upstream commit is too new (cooling down)"
+msgstr "upstreamin commit on liian tuore (odotusaika on käynnissä)"
+
+msgid "the last build failed less than 6 h ago"
+msgstr "viimeisin rakennus epäonnistui alle 6 tunnin sisällä"

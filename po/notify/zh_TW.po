@@ -145,3 +145,18 @@ msgstr "首次觀察到未成功的輪次：%s。請參閱：aau --history、aau
 
 msgid "Last successful round: %s. See: aau --history, aau --warnings"
 msgstr "上次成功的輪次：%s。請參閱：aau --history、aau --warnings"
+
+msgid "AUR auto-build: %s"
+msgstr "AUR 自動建置：%s"
+
+msgid "the installed version has no commit hash, cannot compare with upstream"
+msgstr "已安裝版本沒有提交雜湊，無法與上游比較"
+
+msgid "cooling down"
+msgstr "冷卻期內"
+
+msgid "upstream commit is too new (cooling down)"
+msgstr "上游提交過新（冷卻期內）"
+
+msgid "the last build failed less than 6 h ago"
+msgstr "上次建置在不到 6 小時前失敗"

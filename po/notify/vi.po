@@ -145,3 +145,18 @@ msgstr "Lượt đầu tiên không thành công: %s. Xem: aau --history, aau --
 
 msgid "Last successful round: %s. See: aau --history, aau --warnings"
 msgstr "Lượt thành công gần nhất: %s. Xem: aau --history, aau --warnings"
+
+msgid "AUR auto-build: %s"
+msgstr "Tự động build AUR: %s"
+
+msgid "the installed version has no commit hash, cannot compare with upstream"
+msgstr "phiên bản đã cài không có mã băm commit nên không thể so sánh với upstream"
+
+msgid "cooling down"
+msgstr "đang trong thời gian chờ"
+
+msgid "upstream commit is too new (cooling down)"
+msgstr "commit upstream quá mới (đang trong thời gian chờ)"
+
+msgid "the last build failed less than 6 h ago"
+msgstr "lần build gần nhất thất bại cách đây chưa đến 6 giờ"
