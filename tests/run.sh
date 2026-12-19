@@ -93,7 +93,9 @@ done
 # ---------------------------------------------------------------- ab_hex_of
 eq "hex git"          "e979638"  "$(ab_hex_of 0.17.4.r2.ge979638-2)"
 eq "hex none"         ""         "$(ab_hex_of 1.0-1)"
-eq "hex digits only (a date?)" "" "$(ab_hex_of r100.g1234567-1)"
+eq "hex: digits only after .g is a git hash" "1234567" "$(ab_hex_of r100.g1234567-1)"
+eq "hex: noctalia (9 digits)" "558209818" "$(ab_hex_of 1:5.8.0.r6669.g558209818-1)"
+eq "hex: digits only after a plain dot may be a date" "" "$(ab_hex_of 1.0.20240101-1)"
 eq "hex abcdef0"      "abcdef0"  "$(ab_hex_of 20240101.gabcdef0-1)"
 
 # ---------------------------------------------------------------- news_clean

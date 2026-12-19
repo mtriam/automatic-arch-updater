@@ -1,6 +1,7 @@
 # tests/vcs.sh - sourced by tests/run.sh: ab_hex_of "any", ab_vcs_verok
 eq "hex any: digits only" "1234567" "$(ab_hex_of r100.g1234567-1 any)"
-eq "hex without any: digits only" "" "$(ab_hex_of r100.g1234567-1)"
+eq "hex without any: digits only after .g" "1234567" "$(ab_hex_of r100.g1234567-1)"
+eq "hex without any: digits only after a plain dot" "" "$(ab_hex_of r100.1234567-1)"
 if command -v vercmp >/dev/null 2>&1; then
   pacman() { [ "$1" = -Q ] && echo "foo-git r100.abcdef1-1"; }
   AB_UPHEAD=1234567890abcdef1234567890abcdef12345678

@@ -1128,6 +1128,9 @@ ab_scan_ignored() {
 # (otherwise it may be a date). Prints nothing when there is none.
 ab_hex_of() {
   local v=${1%-*}
+  # ".g<hash>" (git describe style) is unambiguous: a hash made only of digits (558209818) counts too.
+  # Only a plain ".<digits>" could be a date and needs a letter a-f (unless "any").
+  if [[ $v =~ \.g([0-9a-f]{7,40})$ ]]; then printf '%s' "${BASH_REMATCH[1]}"; return 0; fi
   [[ $v =~ [.g]([0-9a-f]{7,40})$ ]] || return 0
   [ "${2:-}" = any ] || [[ ${BASH_REMATCH[1]} == *[a-f]* ]] || return 0
   printf '%s' "${BASH_REMATCH[1]}"
@@ -1715,6 +1718,9 @@ step_autobuild() {
     [ -n "$inst" ] || continue
     ab_home_reset || { cerr "could not reset the AUR build directory"; return 1; }
     AB_ISVCS=0; AB_UPHEAD=""; [ -z "${ISVCS[$n]-}" ] || AB_ISVCS=1
+    if [ "$AB_ISVCS" = 1 ] && [ "${AAU_AB_MODE:-normal}" = strict ] && ab_reviewed_ok "$n"; then
+      ab_refresh "$base" "$maint" "$n"
+    fi
     newer=$(vercmp "$aver" "$inst")
     if [ "$AB_ISVCS" = 1 ]; then
       ab_vcs_state "$base" "$inst" "$newer"; vs=$?
