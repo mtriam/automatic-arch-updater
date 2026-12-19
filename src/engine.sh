@@ -1023,28 +1023,73 @@ ab_gate() { # base maintainer facts
   return 0
 }
 
-# installed == AUR: keep the baseline current (a changed maintainer or new facts are NOT accepted silently)
-ab_refresh() { # base maintainer
-  local rec="" c f why need=0
+# strict + manual run: paru showed you the build files and installed the updates. For every package of the auto-build
+# lists that is now installed in the new version, a root-owned marker "<version> <epoch>" is left; the service's next
+# round takes that state (and only that state) over as the new accepted recipe (ab_refresh). Needs sudo (manual run).
+AB_REVIEW_MAX=172800   # a marker is valid for 2 days and is used once
+ab_mark_reviewed() { # the "name old -> new" lines of the AUR updates
+  local nm ov nv iv
+  [ "${AAU_AB:-0}" = 1 ] && [ "${AAU_AB_MODE:-normal}" = strict ] && [ -d "$AB_STATE" ] || return 0
+  while read -r nm ov _ nv; do
+    [[ $nm =~ $AB_NAME_RE && $ov =~ $AB_VER_RE && $nv =~ $AB_VER_RE ]] || continue
+    ab_handles "$nm" || continue
+    iv=$(pacman -Q -- "$nm" 2>/dev/null | awk '{print $2}')
+    [ -n "$iv" ] && [ "$iv" != "$ov" ] || continue
+    [ "$iv" = "$nv" ] || [ "$nv" = latest-commit ] || continue
+    if printf '%s %s\n' "$iv" "$(date +%s)" | as_root tee -- "$AB_STATE/.reviewed-$nm" >/dev/null; then
+      cinfo "-> strict: $nm $iv installed by you: the auto-build takes this state as the new accepted recipe"
+    fi
+  done <<<"$1"
+  return 0
+}
+
+# 0 = a valid marker of package $1: left by a manual run, for the version that is installed now, not older than 2 days
+ab_reviewed_ok() {
+  local f="$AB_STATE/.reviewed-$1" v="" t="" inst
+  [[ $1 =~ $AB_NAME_RE ]] && [ -f "$f" ] && [ ! -L "$f" ] || return 1
+  read -r v t < "$f" || return 1
+  [[ $t =~ ^[0-9]{1,12}$ ]] || return 1
+  inst=$(pacman -Q -- "$1" 2>/dev/null | awk '{print $2}')
+  [ -n "$v" ] && [ "$v" = "$inst" ] && [ $(( $(date +%s) - t )) -le "$AB_REVIEW_MAX" ]
+}
+
+ab_reviewed_drop() { [[ ${1:-} =~ $AB_NAME_RE ]] && rm -f -- "$AB_STATE/.reviewed-$1"; return 0; }
+
+# installed == AUR: keep the baseline current (a changed maintainer or new facts are NOT accepted silently).
+# $3 (strict, optional) = the package name: a valid "reviewed" marker of it lets the state you installed by hand
+# replace the baseline (no gates: you reviewed it).
+ab_refresh() { # base maintainer [pkgname]
+  local rec="" c f why need=0 rv=0
   # relaxed: baselines are neither compared nor updated (back in normal they still describe the last reviewed state)
   [ "${AAU_AB_MODE:-normal}" != relaxed ] || return 0
   rec=$(ab_rec_get "$1") || rec=""
-  # strict: a baseline without a recipe record is completed from the installed state (once; never replaced later)
+  # strict: you installed this version yourself with a manual aau run (reviewed in paru): that state may replace the baseline
+  if [ -n "$rec" ] && [ "${AAU_AB_MODE:-normal}" = strict ] && [ -n "${3:-}" ] && ab_reviewed_ok "$3"; then rv=1; fi
+  # strict: a baseline without a recipe record is completed from the installed state (once; otherwise only a reviewed state replaces it)
   if [ -n "$rec" ] && [ "${AAU_AB_MODE:-normal}" = strict ] && ! grep -qxF -- 'z:recipe' <<<"$rec"; then need=1; fi
   if [ -n "$rec" ]; then
     c=$(ab_run timeout 60 git ls-remote "$AUR_URL/$1.git" HEAD </dev/null 2>/dev/null | awk '$2 == "HEAD" { print $1; exit }')
-    if [ "$need" = 0 ] && [ -n "$c" ] && [ "$(sed -n 's/^c://p' <<<"$rec" | head -1)" = "$c" ]; then return 0; fi
+    if [ "$need" = 0 ] && [ -n "$c" ] && [ "$(sed -n 's/^c://p' <<<"$rec" | head -1)" = "$c" ]; then
+      if [ -n "${3:-}" ]; then ab_reviewed_drop "$3"; fi   # the baseline already is the current state: a marker must not outlive that
+      return 0
+    fi
   fi
   c=$(ab_sync "$1") && [[ $c =~ ^[0-9a-f]{40,64}$ ]] || return 0
-  if [ -n "$rec" ] && [ "$need" = 0 ] && [ "$(sed -n 's/^c://p' <<<"$rec" | head -1)" = "$c" ]; then return 0; fi
+  if [ -n "$rec" ] && [ "$need" = 0 ] && [ "$(sed -n 's/^c://p' <<<"$rec" | head -1)" = "$c" ]; then
+    if [ -n "${3:-}" ]; then ab_reviewed_drop "$3"; fi
+    return 0
+  fi
   f=$(ab_facts "$1") || return 0
-  if [ -n "$rec" ]; then
+  if [ -n "$rec" ] && [ "$rv" = 0 ]; then
     why=$(ab_gate "$1" "$2" "$f") || { ab_refuse "$1" "$why - the baseline was NOT refreshed, so updates of it will be refused; after your review: sudo rm $AB_STATE/$1"; return 0; }
     if [ "${AAU_AB_MODE:-normal}" = strict ] && [ "$need" = 0 ]; then
       why=$(ab_gate_recipe "$rec" "$f") || { ab_refuse "$1" "$why - the baseline was NOT refreshed, so updates of it will be refused; after your review: sudo rm $AB_STATE/$1"; return 0; }
     fi
   fi
-  ab_rec_put "$1" "$c" "$2" <<<"$f"
+  ab_rec_put "$1" "$c" "$2" <<<"$f" || return 0
+  if [ -n "${3:-}" ]; then ab_reviewed_drop "$3"; fi
+  if [ "$rv" = 1 ]; then cinfo "-> AUR auto-build: $3: the version you installed by hand is the new accepted state (strict)"; fi
+  return 0
 }
 
 ab_allowed_vcs() {
@@ -1192,7 +1237,7 @@ ab_prepare() { # base maintainer pkgname
       case "$rc2" in
         0) ;;
         2) AB_WHY="strict: the baseline has no recipe record yet (it is recorded from the installed state: update $3 once by hand with aau)"; return 1 ;;
-        *) AB_WHY=$why; AB_REFUSE=1; return 1 ;;
+        *) AB_WHY="$why (review it, then install that version once with aau: strict takes that state over afterwards)"; AB_REFUSE=1; return 1 ;;
       esac
     fi
   fi
@@ -1604,8 +1649,8 @@ step_autobuild() {
     if [ "$AB_ISVCS" = 1 ]; then
       ab_vcs_state "$base" "$inst" "$newer"; vs=$?
       if [ "$vs" = 2 ]; then cinfo "-> AUR auto-build: $n not checked ($AB_WHY)"; ab_note "$n: $AB_WHY"; continue; fi
-      if [ "$vs" = 1 ]; then ab_refresh "$base" "$maint"; continue; fi
-    elif [ "$newer" -le 0 ]; then ab_refresh "$base" "$maint"; continue; fi
+      if [ "$vs" = 1 ]; then ab_refresh "$base" "$maint" "$n"; continue; fi
+    elif [ "$newer" -le 0 ]; then ab_refresh "$base" "$maint" "$n"; continue; fi
     if [ "$aurck_done" = 0 ]; then
       aurck_done=1
       if ! step_aurck 1 0 && [ "$AURCK_INFRA" = 1 ]; then
@@ -2148,7 +2193,7 @@ core_main() {
         keep_user_ticket
         as_user_tty paru -Sua "${devel[@]}"; rc=$?
         stop_user_ticket
-        if [ "$rc" -ne 0 ]; then cinfo "-> paru stopped (code $rc)"; final=1; else st aur_updated "$naur"; st aur_names "$(names_of "$aur")"; fi
+        if [ "$rc" -ne 0 ]; then cinfo "-> paru stopped (code $rc)"; final=1; else st aur_updated "$naur"; st aur_names "$(names_of "$aur")"; ab_mark_reviewed "$aur"; fi
       fi
     fi
     if [ "$nfp" -gt 0 ]; then

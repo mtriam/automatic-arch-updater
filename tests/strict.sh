@@ -91,4 +91,66 @@ printf 'c:abc\nm:alice\n' > "$AB_STATE/pkg2"
 rc_is "ab_gate: recipe lines are not install-script facts" 0 ab_gate pkg2 alice "$R1"
 AB_STATE="$TMPD/state"
 
+# ---- strict: a state you installed by hand (manual aau, reviewed in paru) replaces the baseline
+save_fn ab_sync; save_fn ab_facts; save_fn ab_refuse; save_fn as_root
+AB_STATE="$TMPD/strict-rev"; rm -rf "$AB_STATE"; mkdir -p "$AB_STATE"
+RH1=$(printf '1%.0s' $(seq 1 40)); RH2=$(printf '2%.0s' $(seq 1 40))
+pacman() { case "$1" in -Q) printf 'pkg %s\n' "$MOCK_INST" ;; esac; }
+ab_run() { case "$*" in *ls-remote*) printf '%s\tHEAD\n' "$MOCK_HEAD" ;; esac; return 0; }
+ab_sync() { printf '%s\n' "$MOCK_HEAD"; }
+ab_facts() { printf 'z:recipe\nf:build:%064d\n' "$MOCK_FACT"; }
+ab_refuse() { MOCK_REFUSED=$((MOCK_REFUSED + 1)); }
+as_root() { "$@"; }
+AAU_AB_MODE=strict; MOCK_INST=1.0-1
+
+printf '1.0-1 %s\n' "$(date +%s)" > "$AB_STATE/.reviewed-pkg"
+rc_is "reviewed: fresh marker, same version" 0 ab_reviewed_ok pkg
+MOCK_INST=2.0-1
+rc_is "reviewed: another version is installed" 1 ab_reviewed_ok pkg
+MOCK_INST=1.0-1
+printf '1.0-1 %s\n' "$(( $(date +%s) - 999999 ))" > "$AB_STATE/.reviewed-pkg"
+rc_is "reviewed: expired marker" 1 ab_reviewed_ok pkg
+rc_is "reviewed: no marker" 1 ab_reviewed_ok other
+rm -f "$AB_STATE/.reviewed-pkg"
+
+printf 'c:%s\nm:alice\nz:recipe\nf:build:%064d\n' "$RH1" 1 > "$AB_STATE/pkg"
+MOCK_HEAD=$RH2; MOCK_FACT=2; MOCK_REFUSED=0
+ab_refresh pkg alice pkg >/dev/null 2>&1
+eq "ab_refresh strict: a changed recipe without a marker is refused, baseline stays" "1 $RH1" \
+   "$MOCK_REFUSED $(sed -n 's/^c://p' "$AB_STATE/pkg")"
+
+printf '1.0-1 %s\n' "$(date +%s)" > "$AB_STATE/.reviewed-pkg"
+ab_refresh pkg alice pkg >/dev/null 2>&1
+eq "ab_refresh strict: a reviewed state replaces the baseline" "$RH2 1 no" \
+   "$(sed -n 's/^c://p' "$AB_STATE/pkg") $MOCK_REFUSED $([ -e "$AB_STATE/.reviewed-pkg" ] && echo yes || echo no)"
+eq "ab_refresh strict: the new recipe is recorded" 1 "$(grep -c -- "$(printf 'f:build:%064d' 2)" "$AB_STATE/pkg")"
+
+printf '1.0-1 %s\n' "$(date +%s)" > "$AB_STATE/.reviewed-pkg"
+ab_refresh pkg alice pkg >/dev/null 2>&1
+eq "ab_refresh strict: an unchanged commit consumes the marker" "$RH2 no" \
+   "$(sed -n 's/^c://p' "$AB_STATE/pkg") $([ -e "$AB_STATE/.reviewed-pkg" ] && echo yes || echo no)"
+
+printf '1.0-1 %s\n' "$(date +%s)" > "$AB_STATE/.reviewed-pkg"
+MOCK_INST=2.0-1; MOCK_HEAD=$RH1; MOCK_FACT=3
+ab_refresh pkg alice pkg >/dev/null 2>&1
+eq "ab_refresh strict: a marker of another version does not count" "2 $RH2" \
+   "$MOCK_REFUSED $(sed -n 's/^c://p' "$AB_STATE/pkg")"
+rm -f "$AB_STATE/.reviewed-pkg"
+
+AAU_AB=1; AAU_AB_ALLOW=pkg; AAU_AB_VCS=""; MOCK_INST=2.0-1
+ab_mark_reviewed $'pkg 1.0-1 -> 2.0-1\nother 1-1 -> 2-1' >/dev/null 2>&1
+eq "ab_mark_reviewed: an updated package of the allowlist is marked" "2.0-1 no" \
+   "$(cut -d' ' -f1 "$AB_STATE/.reviewed-pkg") $([ -e "$AB_STATE/.reviewed-other" ] && echo yes || echo no)"
+rm -f "$AB_STATE/.reviewed-pkg"; MOCK_INST=1.0-1
+ab_mark_reviewed 'pkg 1.0-1 -> 2.0-1' >/dev/null 2>&1
+eq "ab_mark_reviewed: a package that was not updated is not marked" no "$([ -e "$AB_STATE/.reviewed-pkg" ] && echo yes || echo no)"
+AAU_AB_VCS="pkg-git"; MOCK_INST=r5.abc1234-1
+ab_mark_reviewed 'pkg-git r4.1111111-1 -> latest-commit' >/dev/null 2>&1
+eq "ab_mark_reviewed: a -git package (latest-commit) is marked" "r5.abc1234-1" "$(cut -d' ' -f1 "$AB_STATE/.reviewed-pkg-git" 2>/dev/null)"
+
+unset -f pacman
+unset AAU_AB AAU_AB_ALLOW AAU_AB_VCS AAU_AB_MODE MOCK_INST MOCK_HEAD MOCK_FACT MOCK_REFUSED RH1 RH2
+restore_fn ab_sync; restore_fn ab_facts; restore_fn ab_refuse; restore_fn as_root
+AB_STATE="$TMPD/state"
+
 restore_fn ab_run

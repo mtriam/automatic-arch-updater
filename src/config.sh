@@ -510,7 +510,7 @@ pane_risk() {
   if [ -z "$note" ]; then
     case "$k" in
       ab.deps)   note="Only repo packages (pacman -S --asdeps, your Install-updates rule applies); make dependencies stay installed and show up as orphans" ;;
-      ab.mode)   note="relaxed skips only the baseline gates and the check of the built package. It keeps aur-scanner (own setting: Security scan), the cooldown, version and integrity checks and the build isolation. Baselines are not updated in relaxed: back in normal, a package may be refused until you review it and remove its baseline. strict adds a check of the recipe itself (functions, variables, sources, patches, top-level commands) against the last accepted one; it never accepts a changed recipe by itself" ;;
+      ab.mode)   note="relaxed skips only the baseline gates and the check of the built package. It keeps aur-scanner (own setting: Security scan), the cooldown, version and integrity checks and the build isolation. Baselines are not updated in relaxed: back in normal, a package may be refused until you review it and remove its baseline. strict adds a check of the recipe itself (functions, variables, sources, patches, top-level commands) against the last accepted one; it never accepts a changed recipe by itself; it takes one over only after you installed that version yourself with a manual aau run (you reviewed the build files in paru)" ;;
       ab.enable) note="Mitigation: refused on new maintainer, new source host, new or changed .install, cooldown, aur-scanner finding; no network while compiling. Only the host of a source is compared, not its path: a new repository on the same host passes (cooldown and aur-scanner are the other gates)" ;;
       ab.allow)  note="Mitigation: only updates of installed packages, never new ones; same gates as auto-build" ;;
       ab.vcs)    note="Mitigation: https git sources only, cooldown from the newest upstream commit; aur-scanner and the baseline cover only the PKGBUILD" ;;
@@ -816,7 +816,7 @@ pane_lines() { # idx cols
   [ -n "$txt" ] || txt="No description yet. This question comes from the ${DOM[i]} translation file and is rarely seen. If you do not know what it does, leave it on \"ask\": then you decide every time it appears."
   wrap_to "$w" "$txt"
   for l in "${WL[@]:0:maxd}"; do PANE+=("  $l"); n=$((n + 1)); done
-  [ "${#WL[@]}" -gt "$maxd" ] && PANE[maxd]="${PANE[maxd]} … (i)"
+  [ "${#WL[@]}" -gt "$maxd" ] && PANE[maxd]="${PANE[maxd]} ${YEL}${B}… (i) more${R}"
   while [ "$n" -lt "$maxd" ]; do PANE+=(""); n=$((n + 1)); done
   first=${IDS[i]%%;;*}
   recv "$i"; rd=$RV
@@ -987,7 +987,7 @@ render() {
   if [ "${K[${RREF[crow]}]}" = au.pacnew ] && [ "$COL" != 1 ]; then PANE[6]="  ${YEL}${B}ask${R} you type the answer (y + Enter), then you keep the keyboard"; PANE[7]="  ${GRN}${B}yes${R} aau answers yes, then you keep the keyboard   ${RED}${B}no${R} answers no"; PANE[8]="  Ctrl-] = back to automatic mode"; fi
   pane_risk "${RREF[crow]}"
   if [ "$CPT" = 1 ]; then
-    more=""; [ "${#WL[@]}" -gt 2 ] && more=" … (i = full text)"
+    more=""; [ "${#WL[@]}" -gt 2 ] && more=" ${YEL}${B}… (i) more${R}"
     PANE=("${PANE[0]}" "${PANE[1]}" "${PANE[2]}$more" "$RREASON" "${PANE[-1]}")
   fi
   for l in "${PANE[@]}"; do fit "$l" "$maxw"; out+=$FIT$'\e[K\n'; done
@@ -1299,6 +1299,7 @@ edit_draw() {
 
 # ---- list items: wide editor with a live preview of what the patterns match
 PV_FOR=""; PV_TOP=0; PV_PAGE=1; PV_COUNT=0; PV_TOTAL=0; PV_NOHIT=""; EDIT_W=40
+PV_RED=" "   # indices of the PVL lines that are drawn in red ("No match: ...!"), each followed by a space
 declare -a PV_NAMES=() PVL=()
 
 preview_key() { case "$1" in au.keep|au.allow|ab.allow|ab.vcs) return 0 ;; esac; return 1; }
@@ -1330,21 +1331,22 @@ preview_update() {
 
 # preview_lines KEY WIDTH HEIGHT STALE(0/1) -> PVL (plain text, at most HEIGHT lines)
 preview_lines() {
-  local key=$1 w=$2 h=$3 stale=$4 noun head n cw=1 cols rows avail r c line cell name
+  local key=$1 w=$2 h=$3 stale=$4 noun head n cw=1 cols rows avail r c line cell name k
   case "$key" in
     au.*)     noun="active services" ;;
     ab.allow) noun="AUR packages (non-VCS)" ;;
     *)        noun="-git packages" ;;
   esac
-  PVL=()
+  PVL=(); PV_RED=" "
   if [ "$PV_TOTAL" = '?' ]; then PVL=("Preview unavailable: cannot list $noun"); return 0; fi
   head="Matched: $PV_COUNT of $PV_TOTAL $noun"
   [ "$stale" = 0 ] || head+=" …"
   PVL+=("$head")
   if [ -n "$PV_NOHIT" ]; then
-    wrap_to "$w" "No match: $PV_NOHIT"
+    wrap_to "$w" "No match: $PV_NOHIT!"
     PVL+=("${WL[@]:0:3}")
     [ "${#WL[@]}" -le 3 ] || PVL[${#PVL[@]} - 1]="…"
+    for ((k = 1; k < ${#PVL[@]}; k++)); do PV_RED+="$k "; done   # drawn in red by edit_draw_list
   fi
   PVL+=("")
   n=${#PV_NAMES[@]}
@@ -1416,9 +1418,13 @@ edit_draw_list() {
       ln=${left[r]-}
       [ -n "$ln" ] || printf -v ln '%*s' "$lw" ''
       edit_pad "${PVL[r]-}" "$rw"
+      if [[ $PV_RED == *" $r "* ]]; then EPD="${RED}${B}${EPD}${R}"; fi
       ln+=" ${CYN}│${R} $EPD"
     elif [ "$r" -le "$fh" ]; then ln=${left[r]}
-    else edit_pad "${PVL[r - fh - 1]-}" "$iw"; ln=$EPD; fi
+    else
+      edit_pad "${PVL[r - fh - 1]-}" "$iw"; ln=$EPD
+      if [[ $PV_RED == *" $((r - fh - 1)) "* ]]; then ln="${RED}${B}${EPD}${R}"; fi
+    fi
     out+=$'\e['"$row"$';1H\e[2K  '"${CYN}│${R} ${ln} ${CYN}│${R}"
   done
   for pair in "Enter|save" "Esc|cancel" "Ctrl-U|clear" "Ctrl-W|del word" "PgUp PgDn|preview" "←→ Home End|move"; do
