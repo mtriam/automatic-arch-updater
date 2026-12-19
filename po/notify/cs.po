@@ -150,3 +150,24 @@ msgstr "commit upstreamu je příliš nový (probíhá čekací doba)"
 
 msgid "the last build failed less than 6 h ago"
 msgstr "poslední sestavení selhalo před méně než 6 h"
+
+msgid "AUR auto-build postponed: %s"
+msgstr "Automatické sestavení AUR odloženo: %s"
+
+msgid "another package manager is running"
+msgstr "běží jiný správce balíčků"
+
+msgid "low battery (%s, limit %s)"
+msgstr "nízký stav baterie (%s, limit %s)"
+
+msgid "recipe variable changed: %s"
+msgstr "změnila se proměnná receptu: %s"
+
+msgid "recipe function changed: %s"
+msgstr "změnila se funkce receptu: %s"
+
+msgid "top-level commands of the PKGBUILD changed"
+msgstr "změnily se příkazy nejvyšší úrovně v PKGBUILD"
+
+msgid "%s (after reviewing, update with aau or use aau --accept-aur %s)"
+msgstr "%s (po kontrole aktualizujte pomocí aau nebo použijte aau --accept-aur %s)"

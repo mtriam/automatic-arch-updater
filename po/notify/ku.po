@@ -160,3 +160,24 @@ msgstr "commit-a upstream pir nû ye (dema bendê berdewam e)"
 
 msgid "the last build failed less than 6 h ago"
 msgstr "çêkirina dawî kêmtir ji 6 demjimêran berê têk çû"
+
+msgid "AUR auto-build postponed: %s"
+msgstr "Çêkirina xweber a AUR hate taloqkirin: %s"
+
+msgid "another package manager is running"
+msgstr "rêveberekî pakêtan yê din dixebite"
+
+msgid "low battery (%s, limit %s)"
+msgstr "bataryaya kêm (%s, sînor %s)"
+
+msgid "recipe variable changed: %s"
+msgstr "guherbareke di reçeteyê de guherî: %s"
+
+msgid "recipe function changed: %s"
+msgstr "fonksiyoneke di reçeteyê de guherî: %s"
+
+msgid "top-level commands of the PKGBUILD changed"
+msgstr "fermanên asta jorîn ên PKGBUILD guherîn"
+
+msgid "%s (after reviewing, update with aau or use aau --accept-aur %s)"
+msgstr "%s (piştî nirxandinê, bi aau nûve bike an aau --accept-aur %s bi kar bîne)"

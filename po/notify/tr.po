@@ -150,3 +150,24 @@ msgstr "upstream commit'i çok yeni (bekleme süresi dolmadı)"
 
 msgid "the last build failed less than 6 h ago"
 msgstr "son derleme 6 saatten kısa süre önce başarısız oldu"
+
+msgid "AUR auto-build postponed: %s"
+msgstr "AUR otomatik derleme ertelendi: %s"
+
+msgid "another package manager is running"
+msgstr "başka bir paket yöneticisi çalışıyor"
+
+msgid "low battery (%s, limit %s)"
+msgstr "pil düşük (%s, sınır %s)"
+
+msgid "recipe variable changed: %s"
+msgstr "tarifteki değişken değişti: %s"
+
+msgid "recipe function changed: %s"
+msgstr "tarifteki işlev değişti: %s"
+
+msgid "top-level commands of the PKGBUILD changed"
+msgstr "PKGBUILD'in üst düzey komutları değişti"
+
+msgid "%s (after reviewing, update with aau or use aau --accept-aur %s)"
+msgstr "%s (inceledikten sonra aau ile güncelleyin veya aau --accept-aur %s kullanın)"

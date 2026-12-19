@@ -150,3 +150,24 @@ msgstr "업스트림 커밋이 너무 최근입니다 (대기 기간 중)"
 
 msgid "the last build failed less than 6 h ago"
 msgstr "마지막 빌드가 6시간 이내에 실패했습니다"
+
+msgid "AUR auto-build postponed: %s"
+msgstr "AUR 자동 빌드 연기됨: %s"
+
+msgid "another package manager is running"
+msgstr "다른 패키지 관리자가 실행 중입니다"
+
+msgid "low battery (%s, limit %s)"
+msgstr "배터리 부족 (%s, 기준 %s)"
+
+msgid "recipe variable changed: %s"
+msgstr "레시피 변수가 변경됨: %s"
+
+msgid "recipe function changed: %s"
+msgstr "레시피 함수가 변경됨: %s"
+
+msgid "top-level commands of the PKGBUILD changed"
+msgstr "PKGBUILD의 최상위 명령이 변경됨"
+
+msgid "%s (after reviewing, update with aau or use aau --accept-aur %s)"
+msgstr "%s (검토 후 aau로 업데이트하거나 aau --accept-aur %s를 사용하세요)"

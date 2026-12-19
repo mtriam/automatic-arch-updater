@@ -160,3 +160,24 @@ msgstr "upstream-committen er for ny (ventetiden pågår)"
 
 msgid "the last build failed less than 6 h ago"
 msgstr "den siste byggingen mislyktes for mindre enn 6 timer siden"
+
+msgid "AUR auto-build postponed: %s"
+msgstr "Automatisk AUR-bygging utsatt: %s"
+
+msgid "another package manager is running"
+msgstr "en annen pakkebehandler kjører"
+
+msgid "low battery (%s, limit %s)"
+msgstr "lavt batteri (%s, grense %s)"
+
+msgid "recipe variable changed: %s"
+msgstr "variabel i oppskriften endret: %s"
+
+msgid "recipe function changed: %s"
+msgstr "funksjon i oppskriften endret: %s"
+
+msgid "top-level commands of the PKGBUILD changed"
+msgstr "kommandoer på toppnivå i PKGBUILD endret"
+
+msgid "%s (after reviewing, update with aau or use aau --accept-aur %s)"
+msgstr "%s (etter gjennomgang: oppdater med aau eller bruk aau --accept-aur %s)"

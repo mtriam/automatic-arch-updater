@@ -150,3 +150,24 @@ msgstr "アップストリームのコミットが新しすぎます (待機期�
 
 msgid "the last build failed less than 6 h ago"
 msgstr "前回のビルドは 6 時間以内に失敗しました"
+
+msgid "AUR auto-build postponed: %s"
+msgstr "AUR 自動ビルドを延期: %s"
+
+msgid "another package manager is running"
+msgstr "別のパッケージマネージャーが実行中です"
+
+msgid "low battery (%s, limit %s)"
+msgstr "バッテリー残量が少ない (%s、下限 %s)"
+
+msgid "recipe variable changed: %s"
+msgstr "レシピの変数が変更されました: %s"
+
+msgid "recipe function changed: %s"
+msgstr "レシピの関数が変更されました: %s"
+
+msgid "top-level commands of the PKGBUILD changed"
+msgstr "PKGBUILD のトップレベルのコマンドが変更されました"
+
+msgid "%s (after reviewing, update with aau or use aau --accept-aur %s)"
+msgstr "%s (確認後、aau で更新するか aau --accept-aur %s を使用してください)"

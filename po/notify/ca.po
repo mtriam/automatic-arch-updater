@@ -160,3 +160,24 @@ msgstr "el commit de l'upstream és massa recent (període d'espera en curs)"
 
 msgid "the last build failed less than 6 h ago"
 msgstr "l'última compilació ha fallat fa menys de 6 h"
+
+msgid "AUR auto-build postponed: %s"
+msgstr "Compilació automàtica d'AUR ajornada: %s"
+
+msgid "another package manager is running"
+msgstr "s'està executant un altre gestor de paquets"
+
+msgid "low battery (%s, limit %s)"
+msgstr "bateria baixa (%s, límit %s)"
+
+msgid "recipe variable changed: %s"
+msgstr "ha canviat una variable de la recepta: %s"
+
+msgid "recipe function changed: %s"
+msgstr "ha canviat una funció de la recepta: %s"
+
+msgid "top-level commands of the PKGBUILD changed"
+msgstr "han canviat les ordres de nivell superior del PKGBUILD"
+
+msgid "%s (after reviewing, update with aau or use aau --accept-aur %s)"
+msgstr "%s (després de revisar-ho, actualitza amb aau o fes servir aau --accept-aur %s)"

@@ -150,3 +150,24 @@ msgstr "az upstream commit túl friss (várakozási idő folyamatban)"
 
 msgid "the last build failed less than 6 h ago"
 msgstr "az utolsó fordítás kevesebb mint 6 órája hiúsult meg"
+
+msgid "AUR auto-build postponed: %s"
+msgstr "AUR automatikus fordítás elhalasztva: %s"
+
+msgid "another package manager is running"
+msgstr "másik csomagkezelő fut"
+
+msgid "low battery (%s, limit %s)"
+msgstr "alacsony akkumulátor-töltöttség (%s, határ: %s)"
+
+msgid "recipe variable changed: %s"
+msgstr "megváltozott a recept egy változója: %s"
+
+msgid "recipe function changed: %s"
+msgstr "megváltozott a recept egy függvénye: %s"
+
+msgid "top-level commands of the PKGBUILD changed"
+msgstr "megváltoztak a PKGBUILD legfelső szintű parancsai"
+
+msgid "%s (after reviewing, update with aau or use aau --accept-aur %s)"
+msgstr "%s (átnézés után frissítsen az aau-val, vagy használja az aau --accept-aur %s parancsot)"

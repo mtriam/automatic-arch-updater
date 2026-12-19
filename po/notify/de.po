@@ -117,3 +117,24 @@ msgstr "Upstream-Commit ist zu neu (Wartezeit läuft)"
 
 msgid "the last build failed less than 6 h ago"
 msgstr "der letzte Build ist vor weniger als 6 Std. fehlgeschlagen"
+
+msgid "AUR auto-build postponed: %s"
+msgstr "AUR-Auto-Build verschoben: %s"
+
+msgid "another package manager is running"
+msgstr "ein anderer Paketmanager läuft"
+
+msgid "low battery (%s, limit %s)"
+msgstr "Akku schwach (%s, Grenze %s)"
+
+msgid "recipe variable changed: %s"
+msgstr "Variable des Build-Rezepts geändert: %s"
+
+msgid "recipe function changed: %s"
+msgstr "Funktion des Build-Rezepts geändert: %s"
+
+msgid "top-level commands of the PKGBUILD changed"
+msgstr "Befehle auf oberster Ebene im PKGBUILD geändert"
+
+msgid "%s (after reviewing, update with aau or use aau --accept-aur %s)"
+msgstr "%s (nach der Prüfung mit aau aktualisieren oder aau --accept-aur %s verwenden)"

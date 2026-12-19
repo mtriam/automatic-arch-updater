@@ -160,3 +160,24 @@ msgstr "commitul upstream este prea recent (perioada de așteptare este în curs
 
 msgid "the last build failed less than 6 h ago"
 msgstr "ultima compilare a eșuat acum mai puțin de 6 ore"
+
+msgid "AUR auto-build postponed: %s"
+msgstr "Compilarea automată AUR a fost amânată: %s"
+
+msgid "another package manager is running"
+msgstr "rulează un alt manager de pachete"
+
+msgid "low battery (%s, limit %s)"
+msgstr "baterie scăzută (%s, limită %s)"
+
+msgid "recipe variable changed: %s"
+msgstr "variabila rețetei s-a modificat: %s"
+
+msgid "recipe function changed: %s"
+msgstr "funcția rețetei s-a modificat: %s"
+
+msgid "top-level commands of the PKGBUILD changed"
+msgstr "comenzile de nivel superior din PKGBUILD s-au modificat"
+
+msgid "%s (after reviewing, update with aau or use aau --accept-aur %s)"
+msgstr "%s (după revizuire, actualizează cu aau sau folosește aau --accept-aur %s)"

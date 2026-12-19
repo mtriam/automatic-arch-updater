@@ -112,3 +112,24 @@ msgstr ""
 
 msgid "the last build failed less than 6 h ago"
 msgstr ""
+
+msgid "AUR auto-build postponed: %s"
+msgstr ""
+
+msgid "another package manager is running"
+msgstr ""
+
+msgid "low battery (%s, limit %s)"
+msgstr ""
+
+msgid "recipe variable changed: %s"
+msgstr ""
+
+msgid "recipe function changed: %s"
+msgstr ""
+
+msgid "top-level commands of the PKGBUILD changed"
+msgstr ""
+
+msgid "%s (after reviewing, update with aau or use aau --accept-aur %s)"
+msgstr ""

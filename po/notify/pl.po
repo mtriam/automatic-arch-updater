@@ -117,3 +117,24 @@ msgstr "commit upstream jest zbyt świeży (trwa okres oczekiwania)"
 
 msgid "the last build failed less than 6 h ago"
 msgstr "ostatnia budowa nie powiodła się mniej niż 6 godz. temu"
+
+msgid "AUR auto-build postponed: %s"
+msgstr "Automatyczna budowa AUR odroczona: %s"
+
+msgid "another package manager is running"
+msgstr "działa inny menedżer pakietów"
+
+msgid "low battery (%s, limit %s)"
+msgstr "niski poziom baterii (%s, limit %s)"
+
+msgid "recipe variable changed: %s"
+msgstr "zmieniono zmienną receptury: %s"
+
+msgid "recipe function changed: %s"
+msgstr "zmieniono funkcję receptury: %s"
+
+msgid "top-level commands of the PKGBUILD changed"
+msgstr "zmieniono polecenia najwyższego poziomu w PKGBUILD"
+
+msgid "%s (after reviewing, update with aau or use aau --accept-aur %s)"
+msgstr "%s (po przejrzeniu zaktualizuj przez aau lub użyj aau --accept-aur %s)"

@@ -150,3 +150,24 @@ msgstr "upstream-commit is te nieuw (wachttijd loopt)"
 
 msgid "the last build failed less than 6 h ago"
 msgstr "de laatste build is minder dan 6 uur geleden mislukt"
+
+msgid "AUR auto-build postponed: %s"
+msgstr "Automatische AUR-build uitgesteld: %s"
+
+msgid "another package manager is running"
+msgstr "een andere pakketbeheerder draait"
+
+msgid "low battery (%s, limit %s)"
+msgstr "batterij bijna leeg (%s, limiet %s)"
+
+msgid "recipe variable changed: %s"
+msgstr "variabele in het recept gewijzigd: %s"
+
+msgid "recipe function changed: %s"
+msgstr "functie in het recept gewijzigd: %s"
+
+msgid "top-level commands of the PKGBUILD changed"
+msgstr "opdrachten op het hoogste niveau van de PKGBUILD gewijzigd"
+
+msgid "%s (after reviewing, update with aau or use aau --accept-aur %s)"
+msgstr "%s (werk na controle bij met aau of gebruik aau --accept-aur %s)"

@@ -150,3 +150,24 @@ msgstr "o commit do upstream é recente demais (período de espera em andamento)
 
 msgid "the last build failed less than 6 h ago"
 msgstr "a última compilação falhou há menos de 6 h"
+
+msgid "AUR auto-build postponed: %s"
+msgstr "Compilação automática do AUR adiada: %s"
+
+msgid "another package manager is running"
+msgstr "outro gerenciador de pacotes está em execução"
+
+msgid "low battery (%s, limit %s)"
+msgstr "bateria baixa (%s, limite %s)"
+
+msgid "recipe variable changed: %s"
+msgstr "variável da receita alterada: %s"
+
+msgid "recipe function changed: %s"
+msgstr "função da receita alterada: %s"
+
+msgid "top-level commands of the PKGBUILD changed"
+msgstr "comandos de nível superior do PKGBUILD alterados"
+
+msgid "%s (after reviewing, update with aau or use aau --accept-aur %s)"
+msgstr "%s (após revisar, atualize com aau ou use aau --accept-aur %s)"

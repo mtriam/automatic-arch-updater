@@ -160,3 +160,24 @@ msgstr "commit upstream quá mới (đang trong thời gian chờ)"
 
 msgid "the last build failed less than 6 h ago"
 msgstr "lần build gần nhất thất bại cách đây chưa đến 6 giờ"
+
+msgid "AUR auto-build postponed: %s"
+msgstr "Tự động build AUR đã hoãn: %s"
+
+msgid "another package manager is running"
+msgstr "một trình quản lý gói khác đang chạy"
+
+msgid "low battery (%s, limit %s)"
+msgstr "pin yếu (%s, ngưỡng %s)"
+
+msgid "recipe variable changed: %s"
+msgstr "biến trong công thức đã thay đổi: %s"
+
+msgid "recipe function changed: %s"
+msgstr "hàm trong công thức đã thay đổi: %s"
+
+msgid "top-level commands of the PKGBUILD changed"
+msgstr "các lệnh cấp cao nhất trong PKGBUILD đã thay đổi"
+
+msgid "%s (after reviewing, update with aau or use aau --accept-aur %s)"
+msgstr "%s (sau khi xem xét, hãy cập nhật bằng aau hoặc dùng aau --accept-aur %s)"

@@ -160,3 +160,24 @@ msgstr "upstreamin commit on liian tuore (odotusaika on käynnissä)"
 
 msgid "the last build failed less than 6 h ago"
 msgstr "viimeisin rakennus epäonnistui alle 6 tunnin sisällä"
+
+msgid "AUR auto-build postponed: %s"
+msgstr "AUR:n automaattinen rakennus lykätty: %s"
+
+msgid "another package manager is running"
+msgstr "toinen paketinhallinta on käynnissä"
+
+msgid "low battery (%s, limit %s)"
+msgstr "akku vähissä (%s, raja %s)"
+
+msgid "recipe variable changed: %s"
+msgstr "reseptin muuttuja muuttui: %s"
+
+msgid "recipe function changed: %s"
+msgstr "reseptin funktio muuttui: %s"
+
+msgid "top-level commands of the PKGBUILD changed"
+msgstr "PKGBUILDin ylätason komennot muuttuivat"
+
+msgid "%s (after reviewing, update with aau or use aau --accept-aur %s)"
+msgstr "%s (tarkistuksen jälkeen päivitä komennolla aau tai käytä aau --accept-aur %s)"

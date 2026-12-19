@@ -160,3 +160,24 @@ msgstr "上游提交過新（冷卻期內）"
 
 msgid "the last build failed less than 6 h ago"
 msgstr "上次建置在不到 6 小時前失敗"
+
+msgid "AUR auto-build postponed: %s"
+msgstr "AUR 自動建置已延後：%s"
+
+msgid "another package manager is running"
+msgstr "另一個套件管理員正在執行"
+
+msgid "low battery (%s, limit %s)"
+msgstr "電量過低（%s，下限 %s）"
+
+msgid "recipe variable changed: %s"
+msgstr "配方變數已變更：%s"
+
+msgid "recipe function changed: %s"
+msgstr "配方函式已變更：%s"
+
+msgid "top-level commands of the PKGBUILD changed"
+msgstr "PKGBUILD 的頂層指令已變更"
+
+msgid "%s (after reviewing, update with aau or use aau --accept-aur %s)"
+msgstr "%s（檢視後，請用 aau 更新，或使用 aau --accept-aur %s）"

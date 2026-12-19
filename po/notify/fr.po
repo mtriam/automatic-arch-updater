@@ -117,3 +117,24 @@ msgstr "le commit amont est trop récent (délai d’attente en cours)"
 
 msgid "the last build failed less than 6 h ago"
 msgstr "la dernière compilation a échoué il y a moins de 6 h"
+
+msgid "AUR auto-build postponed: %s"
+msgstr "Compilation automatique AUR reportée : %s"
+
+msgid "another package manager is running"
+msgstr "un autre gestionnaire de paquets est en cours d'exécution"
+
+msgid "low battery (%s, limit %s)"
+msgstr "batterie faible (%s, limite %s)"
+
+msgid "recipe variable changed: %s"
+msgstr "variable de la recette modifiée : %s"
+
+msgid "recipe function changed: %s"
+msgstr "fonction de la recette modifiée : %s"
+
+msgid "top-level commands of the PKGBUILD changed"
+msgstr "commandes de premier niveau du PKGBUILD modifiées"
+
+msgid "%s (after reviewing, update with aau or use aau --accept-aur %s)"
+msgstr "%s (après examen, mettez à jour avec aau ou utilisez aau --accept-aur %s)"

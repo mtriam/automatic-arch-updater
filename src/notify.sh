@@ -347,7 +347,13 @@ notify_test() {
 aur_note_text() {
   local s=$1 item name why out="" sep=""
   local -a items=()
-  case "$s" in "AUR auto-build: "*) ;; *) printf '%s' "$s"; return 0 ;; esac
+  case "$s" in
+    "AUR auto-build postponed: "*)
+      T "AUR auto-build postponed: %s" "$(postpone_reason_text "${s#"AUR auto-build postponed: "}")"
+      return 0 ;;
+    "AUR auto-build: "*) ;;
+    *) printf '%s' "$s"; return 0 ;;
+  esac
   s=${s#"AUR auto-build: "}
   while [[ $s == *"; "* ]]; do items+=("${s%%"; "*}"); s=${s#*"; "}; done
   items+=("$s")
@@ -369,6 +375,49 @@ aur_note_text() {
     out+="$sep$item"; sep="; "
   done
   T "AUR auto-build: %s" "$out"
+}
+
+# reasons of a postponed AUR auto-build (engine.sh, preflight): the two known ones are translated
+postpone_reason_text() {
+  local r=$1 re='^low battery \(([0-9]+)%, limit ([0-9]+)%\)$'
+  if [ "$r" = "another package manager is running" ]; then
+    T "another package manager is running"
+  elif [[ $r =~ $re ]]; then
+    T "low battery (%s, limit %s)" "${BASH_REMATCH[1]}%" "${BASH_REMATCH[2]}%"
+  else
+    printf '%s' "$r"
+  fi
+}
+
+# the reason of an AUR auto-build refusal (English, from engine.sh): the strict-mode recipe reasons and the
+# "(after reviewing ...)" hint are translated, every other reason stays as it is
+refusal_reason_text() {
+  local r=$1 pkg=""
+  local re='^(.*) \(after reviewing, update with aau or use aau --accept-aur ([A-Za-z0-9@_+][A-Za-z0-9@._+-]*)\)$'
+  if [[ $r =~ $re ]]; then
+    r=${BASH_REMATCH[1]}
+    pkg=${BASH_REMATCH[2]}
+  fi
+  case "$r" in
+    "recipe variable changed: "*)
+      r=$(T "recipe variable changed: %s" "${r#"recipe variable changed: "}") ;;
+    "recipe function changed: "*)
+      r=$(T "recipe function changed: %s" "${r#"recipe function changed: "}") ;;
+    "top-level commands of the PKGBUILD changed")
+      r=$(T "top-level commands of the PKGBUILD changed") ;;
+  esac
+  if [ -n "$pkg" ]; then
+    T "%s (after reviewing, update with aau or use aau --accept-aur %s)" "$r" "$pkg"
+  else
+    printf '%s' "$r"
+  fi
+}
+
+# one line of the refusal list: "package: reason"
+refusal_text() {
+  local l=$1
+  case "$l" in *": "*) ;; *) printf '%s' "$l"; return 0 ;; esac
+  printf '%s: %s' "${l%%": "*}" "$(refusal_reason_text "${l#*": "}")"
 }
 
 auto_notify() {
@@ -517,7 +566,10 @@ refusal_notify() {
   [ "${#RL[@]}" -gt 0 ] || return 0
   for l in "${RL[@]}"; do
     n=$((n + 1))
-    [ "$n" -le "${NT_WARNMAX:-4}" ] && body+="${body:+$'\n'}⛔ ${l:0:300}"
+    if [ "$n" -le "${NT_WARNMAX:-4}" ]; then
+      l=$(refusal_text "$l")
+      body+="${body:+$'\n'}⛔ ${l:0:300}"
+    fi
   done
   [ "$n" -gt "${NT_WARNMAX:-4}" ] && body+="${body:+$'\n'}$(T "… and %s more: aau --refused" "$((n - NT_WARNMAX))")"
   body+="${body:+$'\n'}$(T "NOT installed. Review the package, then update it with 'aau' or take it off the allowlist. Details: aau --refused")"

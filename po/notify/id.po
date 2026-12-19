@@ -160,3 +160,24 @@ msgstr "commit upstream terlalu baru (masa tunggu sedang berjalan)"
 
 msgid "the last build failed less than 6 h ago"
 msgstr "build terakhir gagal kurang dari 6 jam yang lalu"
+
+msgid "AUR auto-build postponed: %s"
+msgstr "Build otomatis AUR ditunda: %s"
+
+msgid "another package manager is running"
+msgstr "pengelola paket lain sedang berjalan"
+
+msgid "low battery (%s, limit %s)"
+msgstr "baterai lemah (%s, batas %s)"
+
+msgid "recipe variable changed: %s"
+msgstr "variabel resep berubah: %s"
+
+msgid "recipe function changed: %s"
+msgstr "fungsi resep berubah: %s"
+
+msgid "top-level commands of the PKGBUILD changed"
+msgstr "perintah tingkat atas di PKGBUILD berubah"
+
+msgid "%s (after reviewing, update with aau or use aau --accept-aur %s)"
+msgstr "%s (setelah ditinjau, perbarui dengan aau atau gunakan aau --accept-aur %s)"

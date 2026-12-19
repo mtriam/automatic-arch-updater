@@ -160,3 +160,24 @@ msgstr "каміт апстрыму занадта свежы (ідзе перы
 
 msgid "the last build failed less than 6 h ago"
 msgstr "апошняя зборка завяршылася памылкай менш чым 6 гадзін таму"
+
+msgid "AUR auto-build postponed: %s"
+msgstr "Аўтазборка AUR адкладзена: %s"
+
+msgid "another package manager is running"
+msgstr "працуе іншы менеджар пакетаў"
+
+msgid "low battery (%s, limit %s)"
+msgstr "нізкі зарад акумулятара (%s, мяжа %s)"
+
+msgid "recipe variable changed: %s"
+msgstr "змянілася зменная рэцэпта: %s"
+
+msgid "recipe function changed: %s"
+msgstr "змянілася функцыя рэцэпта: %s"
+
+msgid "top-level commands of the PKGBUILD changed"
+msgstr "змяніліся каманды верхняга ўзроўню ў PKGBUILD"
+
+msgid "%s (after reviewing, update with aau or use aau --accept-aur %s)"
+msgstr "%s (пасля праверкі абнавіце праз aau або выкарыстайце aau --accept-aur %s)"

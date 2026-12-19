@@ -252,3 +252,32 @@ if command -v msgfmt >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1; then
 else
   echo "skipping the aur_note_text translation test (no msgfmt or python3)"
 fi
+
+
+# ---- the note of a postponed auto-build and the strict-mode refusal reasons are translated
+eq "aur_note_text: postponed, English" "AUR auto-build postponed: low battery (28%, limit 30%)" \
+   "$(NT_LANGS="" aur_note_text "AUR auto-build postponed: low battery (28%, limit 30%)")"
+eq "aur_note_text: postponed, a reason that is not known stays" "AUR auto-build postponed: something else" \
+   "$(NT_LANGS="" aur_note_text "AUR auto-build postponed: something else")"
+ref_en="umbriel-git: recipe variable changed: depends (after reviewing, update with aau or use aau --accept-aur umbriel-git)"
+eq "refusal_text: English stays as it is" "$ref_en" "$(NT_LANGS="" refusal_text "$ref_en")"
+eq "refusal_text: another reason stays as it is" "foo: new source host https://x.example" \
+   "$(NT_LANGS="" refusal_text "foo: new source host https://x.example")"
+eq "refusal_text: a line without a package name stays" "xyz" "$(refusal_text xyz)"
+if command -v msgfmt >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1; then
+  mkdir -p "$TMPD/ntloc4/pl/LC_MESSAGES"
+  msgfmt -o "$TMPD/ntloc4/pl/LC_MESSAGES/aau-notify.mo" po/notify/pl.po
+  old_locale_dir=$LOCALE_DIR; LOCALE_DIR="$TMPD/ntloc4"
+  eq "aur_note_text: Polish, postponed (battery)" \
+     "Automatyczna budowa AUR odroczona: niski poziom baterii (28%, limit 30%)" \
+     "$(NT_LANGS=pl aur_note_text "AUR auto-build postponed: low battery (28%, limit 30%)")"
+  eq "aur_note_text: Polish, postponed (package manager)" \
+     "Automatyczna budowa AUR odroczona: działa inny menedżer pakietów" \
+     "$(NT_LANGS=pl aur_note_text "AUR auto-build postponed: another package manager is running")"
+  eq "refusal_text: Polish, recipe variable" \
+     "umbriel-git: zmieniono zmienną receptury: depends (po przejrzeniu zaktualizuj przez aau lub użyj aau --accept-aur umbriel-git)" \
+     "$(NT_LANGS=pl refusal_text "$ref_en")"
+  LOCALE_DIR=$old_locale_dir
+else
+  echo "skipping the postponed/refusal translation tests (no msgfmt or python3)"
+fi

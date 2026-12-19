@@ -160,3 +160,24 @@ msgstr "הקומיט במקור חדש מדי (תקופת ההמתנה בעיצ�
 
 msgid "the last build failed less than 6 h ago"
 msgstr "הבנייה האחרונה נכשלה לפני פחות מ-6 שעות"
+
+msgid "AUR auto-build postponed: %s"
+msgstr "הבנייה האוטומטית של AUR נדחתה: %s"
+
+msgid "another package manager is running"
+msgstr "מנהל חבילות אחר פועל"
+
+msgid "low battery (%s, limit %s)"
+msgstr "הסוללה חלשה (%s, סף %s)"
+
+msgid "recipe variable changed: %s"
+msgstr "משתנה במתכון השתנה: %s"
+
+msgid "recipe function changed: %s"
+msgstr "פונקציה במתכון השתנתה: %s"
+
+msgid "top-level commands of the PKGBUILD changed"
+msgstr "פקודות הרמה העליונה ב-PKGBUILD השתנו"
+
+msgid "%s (after reviewing, update with aau or use aau --accept-aur %s)"
+msgstr "%s (לאחר הסקירה, עדכן באמצעות aau או השתמש ב-aau --accept-aur %s)"
