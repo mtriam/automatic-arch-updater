@@ -1,170 +1,255 @@
 msgid ""
-msgstr "Project-Id-Version: aau\nReport-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater\nPO-Revision-Date: 2026-12-18 12:00+0000\nLast-Translator: mtriam\nLanguage-Team: Indonesian\nLanguage: id\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=1; plural=0;\n"
+msgstr ""
+"Project-Id-Version: aau\n"
+"Report-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater/issues\n"
+"POT-Creation-Date: 2026-12-17 18:18+0100\n"
+"PO-Revision-Date: 2026-12-18 12:00+0000\n"
+"Last-Translator: mtriam\n"
+"Language-Team: Indonesian\n"
+"Language: id\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
 
+#: src/aau-tray:82
 msgid "1 hour"
 msgstr "1 jam"
 
+#: src/aau-tray:83
 msgid "8 hours"
 msgstr "8 jam"
 
+#: src/aau-tray:84
 msgid "1 day"
 msgstr "1 hari"
 
+#: src/aau-tray:85
 msgid "3 days"
 msgstr "3 hari"
 
+#: src/aau-tray:86
 msgid "7 days"
 msgstr "7 hari"
 
+#: src/aau-tray:101
 msgid "Logs"
 msgstr "Log"
 
+#: src/aau-tray:102
 msgid "Notifications"
 msgstr "Notifikasi"
 
+#: src/aau-tray:103
 msgid "Config"
 msgstr "Konfigurasi"
 
+#: src/aau-tray:104
 msgid "Update now"
 msgstr "Perbarui sekarang"
 
+#: src/aau-tray:365
 msgid "No completed package-changing transaction found"
 msgstr "Tidak ditemukan transaksi selesai yang mengubah paket"
 
+#: src/aau-tray:365
 msgid "Unavailable"
 msgstr "Tidak tersedia"
 
+#: src/aau-tray:370
+#, python-brace-format
 msgid "Installed: {names}"
 msgstr "Terpasang: {names}"
 
+#: src/aau-tray:371
+#, python-brace-format
 msgid "Upgraded: {names}"
 msgstr "Ditingkatkan: {names}"
 
+#: src/aau-tray:372
+#, python-brace-format
 msgid "Downgraded: {names}"
 msgstr "Diturunkan versinya: {names}"
 
+#: src/aau-tray:373
+#, python-brace-format
 msgid "Reinstalled: {names}"
 msgstr "Dipasang ulang: {names}"
 
+#: src/aau-tray:374
+#, python-brace-format
 msgid "Removed: {names}"
 msgstr "Dihapus: {names}"
 
+#: src/aau-tray:381
 msgid "No packages changed"
 msgstr "Tidak ada paket yang berubah"
 
+#: src/aau-tray:465
 msgid "another package manager is running"
 msgstr "pengelola paket lain sedang berjalan"
 
+#: src/aau-tray:468
+#, python-brace-format
 msgid "low battery ({percent}%, limit {limit}%)"
 msgstr "baterai lemah ({percent}%, batas {limit}%)"
 
+#: src/aau-tray:476
 msgid "Last: none"
 msgstr "Terakhir: tidak ada"
 
+#: src/aau-tray:479
 msgid "Last: unavailable"
 msgstr "Terakhir: tidak tersedia"
 
+#: src/aau-tray:481
 msgid "OK"
 msgstr "OK"
 
+#: src/aau-tray:482
 msgid "failed"
 msgstr "gagal"
 
+#: src/aau-tray:483
 msgid "warnings"
 msgstr "peringatan"
 
+#: src/aau-tray:484
 msgid "needs you"
 msgstr "perlu tindakan Anda"
 
+#: src/aau-tray:485
 msgid "postponed"
 msgstr "ditunda"
 
+#: src/aau-tray:487
+#, python-brace-format
 msgid "exit {code}"
 msgstr "kode keluar {code}"
 
+#: src/aau-tray:491
+#, python-brace-format
 msgid "Last: {status} · {when}"
 msgstr "Terakhir: {status} · {when}"
 
+#: src/aau-tray:502
 msgid "Auto updates: not set up"
 msgstr "Pembaruan otomatis: belum disiapkan"
 
+#: src/aau-tray:504
 msgid "Auto updates: unknown"
 msgstr "Pembaruan otomatis: tidak diketahui"
 
+#: src/aau-tray:506
 msgid "Auto updates: off"
 msgstr "Pembaruan otomatis: mati"
 
+#: src/aau-tray:508
 msgid "Auto updates: on · agent stopped"
 msgstr "Pembaruan otomatis: aktif · agen dihentikan"
 
+#: src/aau-tray:510
+#, python-brace-format
 msgid "Auto updates: paused until {when}"
 msgstr "Pembaruan otomatis: dijeda hingga {when}"
 
+#: src/aau-tray:511
 msgid "Auto updates: on"
 msgstr "Pembaruan otomatis: aktif"
 
+#: src/aau-tray:544
 msgid "Update running…"
 msgstr "Pembaruan sedang berjalan…"
 
+#: src/aau-tray:546
 msgid "Update: unknown"
 msgstr "Pembaruan: tidak diketahui"
 
+#: src/aau-tray:547
+#, python-brace-format
 msgid "Next check: ~{when}"
 msgstr "Pemeriksaan berikutnya: ~{when}"
 
+#: src/aau-tray:605
+#, python-brace-format
 msgid "Cannot start auto updates: {detail}"
 msgstr "Tidak dapat memulai pembaruan otomatis: {detail}"
 
+#: src/aau-tray:606
+#, python-brace-format
 msgid "Cannot stop auto updates: {detail}"
 msgstr "Tidak dapat menghentikan pembaruan otomatis: {detail}"
 
+#: src/aau-tray:661
 msgid "Start auto updates"
 msgstr "Mulai pembaruan otomatis"
 
+#: src/aau-tray:664
 msgid "Resume auto updates"
 msgstr "Lanjutkan pembaruan otomatis"
 
+#: src/aau-tray:666
 msgid "Pause for"
 msgstr "Jeda selama"
 
+#: src/aau-tray:677
 msgid "Stop auto updates"
 msgstr "Hentikan pembaruan otomatis"
 
+#: src/aau-tray:700
 msgid "application"
 msgstr "aplikasi"
 
+#: src/aau-tray:704
+#, python-brace-format
 msgid "Cannot find {name}"
 msgstr "Tidak dapat menemukan {name}"
 
+#: src/aau-tray:708
+#, python-brace-format
 msgid "Cannot open {name}"
 msgstr "Tidak dapat membuka {name}"
 
+#: src/aau-tray:711
+#, python-brace-format
 msgid "Cannot open {name}: {detail}"
 msgstr "Tidak dapat membuka {name}: {detail}"
 
+#: src/aau-tray:724
+#, python-brace-format
 msgid "Cannot change the pause: {detail}"
 msgstr "Tidak dapat mengubah jeda: {detail}"
 
+#: src/aau-tray:731
+#, python-brace-format
 msgid "Cannot open a terminal: {detail}"
 msgstr "Tidak dapat membuka terminal: {detail}"
 
+#: src/aau-tray:739
 msgid "Cannot open a terminal (set AAU_TERMINAL)"
 msgstr "Tidak dapat membuka terminal (setel AAU_TERMINAL)"
 
+#: src/aau-tray:768
 msgid "Install and start the background service?"
 msgstr "Pasang dan mulai layanan latar belakang?"
 
+#: src/aau-tray:771
 msgid "The auto-update service is not installed yet: aau --install creates and starts it."
 msgstr "Layanan pembaruan otomatis belum terpasang: aau --install akan membuat dan memulainya."
 
+#: src/aau-tray:773
 msgid "Unless your config says otherwise, it installs updates on its own (check: aau --config)."
 msgstr "Kecuali konfigurasi Anda menyatakan lain, layanan ini memasang pembaruan sendiri (periksa: aau --config)."
 
+#: src/aau-tray:831
+#, python-brace-format
 msgid "exit code {code}"
 msgstr "kode keluar {code}"
 
+#: src/aau-tray:840
 msgid "AAU Tray"
 msgstr "AAU Tray"
 
+#: src/aau-tray:877
 msgid "Last update"
 msgstr "Pembaruan terakhir"

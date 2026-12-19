@@ -68,6 +68,13 @@ DESC=other write_pkg; R=$(ab_recipe_facts pkg "$(mkinfo)")
 eq "gate_recipe: pkgdesc may change" "0|" "$(gr "$R1" "$R")"
 PV=1.2.4 write_pkg; R=$(ab_recipe_facts pkg "$(PV=1.2.4 SUM=ccc mkinfo)")
 eq "gate_recipe: a new version with new checksums" "0|" "$(gr "$R1" "$R")"
+TOP='_commit=1111111111111111111111111111111111111111' write_pkg; RA=$(ab_recipe_facts pkg "$(mkinfo)")
+TOP='_commit=2222222222222222222222222222222222222222' write_pkg; RB=$(ab_recipe_facts pkg "$(mkinfo)")
+shas "recipe: a commit hash in a variable is reported separately" "$RA" "x:"
+eq "gate_recipe: a changed _commit without a version change" \
+   "1|commit hash in the recipe (variable, function or command) changed without a version change" "$(gr "$RA" "$RB")"
+PV=1.2.4 TOP='_commit=2222222222222222222222222222222222222222' write_pkg; RB=$(ab_recipe_facts pkg "$(PV=1.2.4 SUM=ccc mkinfo)")
+eq "gate_recipe: a changed _commit together with a new version" "0|" "$(gr "$RA" "$RB")"
 
 write_pkg
 R=$(ab_recipe_facts pkg "$(SUM=zzz mkinfo)")

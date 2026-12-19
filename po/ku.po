@@ -1,170 +1,255 @@
 msgid ""
-msgstr "Project-Id-Version: aau\nReport-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater\nPO-Revision-Date: 2026-12-18 12:00+0000\nLast-Translator: mtriam\nLanguage-Team: Kurdish (Kurmanji)\nLanguage: ku\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=(n != 1);\n"
+msgstr ""
+"Project-Id-Version: aau\n"
+"Report-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater/issues\n"
+"POT-Creation-Date: 2026-12-17 18:18+0100\n"
+"PO-Revision-Date: 2026-12-18 12:00+0000\n"
+"Last-Translator: mtriam\n"
+"Language-Team: Kurdish (Kurmanji)\n"
+"Language: ku\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+#: src/aau-tray:82
 msgid "1 hour"
 msgstr "1 demjimêr"
 
+#: src/aau-tray:83
 msgid "8 hours"
 msgstr "8 demjimêr"
 
+#: src/aau-tray:84
 msgid "1 day"
 msgstr "1 roj"
 
+#: src/aau-tray:85
 msgid "3 days"
 msgstr "3 roj"
 
+#: src/aau-tray:86
 msgid "7 days"
 msgstr "7 roj"
 
+#: src/aau-tray:101
 msgid "Logs"
 msgstr "Tomar"
 
+#: src/aau-tray:102
 msgid "Notifications"
 msgstr "Agahdarî"
 
+#: src/aau-tray:103
 msgid "Config"
 msgstr "Mîheng"
 
+#: src/aau-tray:104
 msgid "Update now"
 msgstr "Niha nûve bike"
 
+#: src/aau-tray:365
 msgid "No completed package-changing transaction found"
 msgstr "Tu transaksiyonek temamkirî ya ku pakêtan diguherîne nehat dîtin"
 
+#: src/aau-tray:365
 msgid "Unavailable"
 msgstr "Berdest nîne"
 
+#: src/aau-tray:370
+#, python-brace-format
 msgid "Installed: {names}"
 msgstr "Hatin sazkirin: {names}"
 
+#: src/aau-tray:371
+#, python-brace-format
 msgid "Upgraded: {names}"
 msgstr "Hatin nûvekirin: {names}"
 
+#: src/aau-tray:372
+#, python-brace-format
 msgid "Downgraded: {names}"
 msgstr "Bûn guhertoya kevintir: {names}"
 
+#: src/aau-tray:373
+#, python-brace-format
 msgid "Reinstalled: {names}"
 msgstr "Dîsa hatin sazkirin: {names}"
 
+#: src/aau-tray:374
+#, python-brace-format
 msgid "Removed: {names}"
 msgstr "Hatin rakirin: {names}"
 
+#: src/aau-tray:381
 msgid "No packages changed"
 msgstr "Tu pakêt neguherî"
 
+#: src/aau-tray:465
 msgid "another package manager is running"
 msgstr "rêveberekî pakêtan yê din dixebite"
 
+#: src/aau-tray:468
+#, python-brace-format
 msgid "low battery ({percent}%, limit {limit}%)"
 msgstr "bataryaya kêm ({percent}%, sînor {limit}%)"
 
+#: src/aau-tray:476
 msgid "Last: none"
 msgstr "Dawî: tune"
 
+#: src/aau-tray:479
 msgid "Last: unavailable"
 msgstr "Dawî: berdest nîne"
 
+#: src/aau-tray:481
 msgid "OK"
 msgstr "Baş"
 
+#: src/aau-tray:482
 msgid "failed"
 msgstr "têk çû"
 
+#: src/aau-tray:483
 msgid "warnings"
 msgstr "hişyarî"
 
+#: src/aau-tray:484
 msgid "needs you"
 msgstr "pêdiviya te heye"
 
+#: src/aau-tray:485
 msgid "postponed"
 msgstr "hate taloqkirin"
 
+#: src/aau-tray:487
+#, python-brace-format
 msgid "exit {code}"
 msgstr "koda derketinê {code}"
 
+#: src/aau-tray:491
+#, python-brace-format
 msgid "Last: {status} · {when}"
 msgstr "Dawî: {status} · {when}"
 
+#: src/aau-tray:502
 msgid "Auto updates: not set up"
 msgstr "Rojanekirinên xweber: nehatine sazkirin"
 
+#: src/aau-tray:504
 msgid "Auto updates: unknown"
 msgstr "Rojanekirinên xweber: nayê zanîn"
 
+#: src/aau-tray:506
 msgid "Auto updates: off"
 msgstr "Rojanekirinên xweber: girtî"
 
+#: src/aau-tray:508
 msgid "Auto updates: on · agent stopped"
 msgstr "Rojanekirinên xweber: vekirî · ajan hat rawestandin"
 
+#: src/aau-tray:510
+#, python-brace-format
 msgid "Auto updates: paused until {when}"
 msgstr "Rojanekirinên xweber: heta {when} hatin rawestandin"
 
+#: src/aau-tray:511
 msgid "Auto updates: on"
 msgstr "Rojanekirinên xweber: vekirî"
 
+#: src/aau-tray:544
 msgid "Update running…"
 msgstr "Rojanekirin dimeşe…"
 
+#: src/aau-tray:546
 msgid "Update: unknown"
 msgstr "Rojanekirin: nayê zanîn"
 
+#: src/aau-tray:547
+#, python-brace-format
 msgid "Next check: ~{when}"
 msgstr "Kontrola din: ~{when}"
 
+#: src/aau-tray:605
+#, python-brace-format
 msgid "Cannot start auto updates: {detail}"
 msgstr "Rojanekirinên xweber nayên destpêkirin: {detail}"
 
+#: src/aau-tray:606
+#, python-brace-format
 msgid "Cannot stop auto updates: {detail}"
 msgstr "Rojanekirinên xweber nayên rawestandin: {detail}"
 
+#: src/aau-tray:661
 msgid "Start auto updates"
 msgstr "Rojanekirinên xweber dest pê bike"
 
+#: src/aau-tray:664
 msgid "Resume auto updates"
 msgstr "Rojanekirinên xweber ji nû ve bidomîne"
 
+#: src/aau-tray:666
 msgid "Pause for"
 msgstr "Raweste ji bo"
 
+#: src/aau-tray:677
 msgid "Stop auto updates"
 msgstr "Rojanekirinên xweber raweste"
 
+#: src/aau-tray:700
 msgid "application"
 msgstr "bername"
 
+#: src/aau-tray:704
+#, python-brace-format
 msgid "Cannot find {name}"
 msgstr "{name} nayê dîtin"
 
+#: src/aau-tray:708
+#, python-brace-format
 msgid "Cannot open {name}"
 msgstr "{name} nayê vekirin"
 
+#: src/aau-tray:711
+#, python-brace-format
 msgid "Cannot open {name}: {detail}"
 msgstr "{name} nayê vekirin: {detail}"
 
+#: src/aau-tray:724
+#, python-brace-format
 msgid "Cannot change the pause: {detail}"
 msgstr "Rawestandin nayê guhertin: {detail}"
 
+#: src/aau-tray:731
+#, python-brace-format
 msgid "Cannot open a terminal: {detail}"
 msgstr "Termînal nayê vekirin: {detail}"
 
+#: src/aau-tray:739
 msgid "Cannot open a terminal (set AAU_TERMINAL)"
 msgstr "Termînal nayê vekirin (AAU_TERMINAL ava bike)"
 
+#: src/aau-tray:768
 msgid "Install and start the background service?"
 msgstr "Karûbara paşperdeyê were sazkirin û destpêkirin?"
 
+#: src/aau-tray:771
 msgid "The auto-update service is not installed yet: aau --install creates and starts it."
 msgstr "Karûbara rojanekirina xweber hê nehatiye sazkirin: aau --install wê diafirîne û dest pê dike."
 
+#: src/aau-tray:773
 msgid "Unless your config says otherwise, it installs updates on its own (check: aau --config)."
 msgstr "Heya ku mîhenga te wiha nebêje, ew bi xwe rojanekirinan saz dike (kontrol bike: aau --config)."
 
+#: src/aau-tray:831
+#, python-brace-format
 msgid "exit code {code}"
 msgstr "koda derketinê {code}"
 
+#: src/aau-tray:840
 msgid "AAU Tray"
 msgstr "AAU Tray"
 
+#: src/aau-tray:877
 msgid "Last update"
 msgstr "Rojanekirina dawî"

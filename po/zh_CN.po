@@ -1,170 +1,255 @@
 msgid ""
-msgstr "Project-Id-Version: aau\nReport-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater\nPO-Revision-Date: 2026-12-18 12:00+0000\nLast-Translator: mtriam\nLanguage-Team: Chinese (Simplified)\nLanguage: zh_CN\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=1; plural=0;\n"
+msgstr ""
+"Project-Id-Version: aau\n"
+"Report-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater/issues\n"
+"POT-Creation-Date: 2026-12-17 18:18+0100\n"
+"PO-Revision-Date: 2026-12-18 12:00+0000\n"
+"Last-Translator: mtriam\n"
+"Language-Team: Chinese (Simplified)\n"
+"Language: zh_CN\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
 
+#: src/aau-tray:82
 msgid "1 hour"
 msgstr "1 小时"
 
+#: src/aau-tray:83
 msgid "8 hours"
 msgstr "8 小时"
 
+#: src/aau-tray:84
 msgid "1 day"
 msgstr "1 天"
 
+#: src/aau-tray:85
 msgid "3 days"
 msgstr "3 天"
 
+#: src/aau-tray:86
 msgid "7 days"
 msgstr "7 天"
 
+#: src/aau-tray:101
 msgid "Logs"
 msgstr "日志"
 
+#: src/aau-tray:102
 msgid "Notifications"
 msgstr "通知"
 
+#: src/aau-tray:103
 msgid "Config"
 msgstr "配置"
 
+#: src/aau-tray:104
 msgid "Update now"
 msgstr "立即更新"
 
+#: src/aau-tray:365
 msgid "No completed package-changing transaction found"
 msgstr "未找到已完成的更改软件包的事务"
 
+#: src/aau-tray:365
 msgid "Unavailable"
 msgstr "不可用"
 
+#: src/aau-tray:370
+#, python-brace-format
 msgid "Installed: {names}"
 msgstr "已安装：{names}"
 
+#: src/aau-tray:371
+#, python-brace-format
 msgid "Upgraded: {names}"
 msgstr "已升级：{names}"
 
+#: src/aau-tray:372
+#, python-brace-format
 msgid "Downgraded: {names}"
 msgstr "已降级：{names}"
 
+#: src/aau-tray:373
+#, python-brace-format
 msgid "Reinstalled: {names}"
 msgstr "已重新安装：{names}"
 
+#: src/aau-tray:374
+#, python-brace-format
 msgid "Removed: {names}"
 msgstr "已移除：{names}"
 
+#: src/aau-tray:381
 msgid "No packages changed"
 msgstr "没有软件包发生变化"
 
+#: src/aau-tray:465
 msgid "another package manager is running"
 msgstr "另一个包管理器正在运行"
 
+#: src/aau-tray:468
+#, python-brace-format
 msgid "low battery ({percent}%, limit {limit}%)"
 msgstr "电量低（{percent}%，限制 {limit}%）"
 
+#: src/aau-tray:476
 msgid "Last: none"
 msgstr "上次：无"
 
+#: src/aau-tray:479
 msgid "Last: unavailable"
 msgstr "上次：不可用"
 
+#: src/aau-tray:481
 msgid "OK"
 msgstr "正常"
 
+#: src/aau-tray:482
 msgid "failed"
 msgstr "失败"
 
+#: src/aau-tray:483
 msgid "warnings"
 msgstr "有警告"
 
+#: src/aau-tray:484
 msgid "needs you"
 msgstr "需要您处理"
 
+#: src/aau-tray:485
 msgid "postponed"
 msgstr "已推迟"
 
+#: src/aau-tray:487
+#, python-brace-format
 msgid "exit {code}"
 msgstr "退出码 {code}"
 
+#: src/aau-tray:491
+#, python-brace-format
 msgid "Last: {status} · {when}"
 msgstr "上次：{status} · {when}"
 
+#: src/aau-tray:502
 msgid "Auto updates: not set up"
 msgstr "自动更新：未设置"
 
+#: src/aau-tray:504
 msgid "Auto updates: unknown"
 msgstr "自动更新：未知"
 
+#: src/aau-tray:506
 msgid "Auto updates: off"
 msgstr "自动更新：已关闭"
 
+#: src/aau-tray:508
 msgid "Auto updates: on · agent stopped"
 msgstr "自动更新：已开启 · 代理已停止"
 
+#: src/aau-tray:510
+#, python-brace-format
 msgid "Auto updates: paused until {when}"
 msgstr "自动更新：已暂停至 {when}"
 
+#: src/aau-tray:511
 msgid "Auto updates: on"
 msgstr "自动更新：已开启"
 
+#: src/aau-tray:544
 msgid "Update running…"
 msgstr "正在更新…"
 
+#: src/aau-tray:546
 msgid "Update: unknown"
 msgstr "更新：未知"
 
+#: src/aau-tray:547
+#, python-brace-format
 msgid "Next check: ~{when}"
 msgstr "下次检查：约 {when}"
 
+#: src/aau-tray:605
+#, python-brace-format
 msgid "Cannot start auto updates: {detail}"
 msgstr "无法启动自动更新：{detail}"
 
+#: src/aau-tray:606
+#, python-brace-format
 msgid "Cannot stop auto updates: {detail}"
 msgstr "无法停止自动更新：{detail}"
 
+#: src/aau-tray:661
 msgid "Start auto updates"
 msgstr "启动自动更新"
 
+#: src/aau-tray:664
 msgid "Resume auto updates"
 msgstr "恢复自动更新"
 
+#: src/aau-tray:666
 msgid "Pause for"
 msgstr "暂停"
 
+#: src/aau-tray:677
 msgid "Stop auto updates"
 msgstr "停止自动更新"
 
+#: src/aau-tray:700
 msgid "application"
 msgstr "应用程序"
 
+#: src/aau-tray:704
+#, python-brace-format
 msgid "Cannot find {name}"
 msgstr "找不到 {name}"
 
+#: src/aau-tray:708
+#, python-brace-format
 msgid "Cannot open {name}"
 msgstr "无法打开 {name}"
 
+#: src/aau-tray:711
+#, python-brace-format
 msgid "Cannot open {name}: {detail}"
 msgstr "无法打开 {name}：{detail}"
 
+#: src/aau-tray:724
+#, python-brace-format
 msgid "Cannot change the pause: {detail}"
 msgstr "无法更改暂停设置：{detail}"
 
+#: src/aau-tray:731
+#, python-brace-format
 msgid "Cannot open a terminal: {detail}"
 msgstr "无法打开终端：{detail}"
 
+#: src/aau-tray:739
 msgid "Cannot open a terminal (set AAU_TERMINAL)"
 msgstr "无法打开终端（请设置 AAU_TERMINAL）"
 
+#: src/aau-tray:768
 msgid "Install and start the background service?"
 msgstr "要安装并启动后台服务吗？"
 
+#: src/aau-tray:771
 msgid "The auto-update service is not installed yet: aau --install creates and starts it."
 msgstr "自动更新服务尚未安装：aau --install 会创建并启动它。"
 
+#: src/aau-tray:773
 msgid "Unless your config says otherwise, it installs updates on its own (check: aau --config)."
 msgstr "除非您的配置另有设定，否则它会自行安装更新（请检查：aau --config）。"
 
+#: src/aau-tray:831
+#, python-brace-format
 msgid "exit code {code}"
 msgstr "退出码 {code}"
 
+#: src/aau-tray:840
 msgid "AAU Tray"
 msgstr "AAU Tray"
 
+#: src/aau-tray:877
 msgid "Last update"
 msgstr "上次更新"

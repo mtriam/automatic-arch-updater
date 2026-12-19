@@ -2,6 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: aau\n"
 "Report-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater/issues\n"
+"POT-Creation-Date: 2026-12-17 18:18+0100\n"
 "PO-Revision-Date: 2026-12-18 12:00+0000\n"
 "Last-Translator: AAU contributors\n"
 "Language-Team: Greek\n"
@@ -11,170 +12,244 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+#: src/aau-tray:82
 msgid "1 hour"
 msgstr "1 ώρα"
 
+#: src/aau-tray:83
 msgid "8 hours"
 msgstr "8 ώρες"
 
+#: src/aau-tray:84
 msgid "1 day"
 msgstr "1 ημέρα"
 
+#: src/aau-tray:85
 msgid "3 days"
 msgstr "3 ημέρες"
 
+#: src/aau-tray:86
 msgid "7 days"
 msgstr "7 ημέρες"
 
+#: src/aau-tray:101
 msgid "Logs"
 msgstr "Αρχεία καταγραφής"
 
+#: src/aau-tray:102
 msgid "Notifications"
 msgstr "Ειδοποιήσεις"
 
+#: src/aau-tray:103
 msgid "Config"
 msgstr "Ρυθμίσεις"
 
+#: src/aau-tray:104
 msgid "Update now"
 msgstr "Ενημέρωση τώρα"
 
+#: src/aau-tray:365
 msgid "No completed package-changing transaction found"
 msgstr "Δεν βρέθηκε ολοκληρωμένη συναλλαγή που να αλλάζει πακέτα"
 
+#: src/aau-tray:365
 msgid "Unavailable"
 msgstr "Μη διαθέσιμο"
 
+#: src/aau-tray:370
+#, python-brace-format
 msgid "Installed: {names}"
 msgstr "Εγκαταστάθηκαν: {names}"
 
+#: src/aau-tray:371
+#, python-brace-format
 msgid "Upgraded: {names}"
 msgstr "Αναβαθμίστηκαν: {names}"
 
+#: src/aau-tray:372
+#, python-brace-format
 msgid "Downgraded: {names}"
 msgstr "Υποβαθμίστηκαν: {names}"
 
+#: src/aau-tray:373
+#, python-brace-format
 msgid "Reinstalled: {names}"
 msgstr "Επανεγκαταστάθηκαν: {names}"
 
+#: src/aau-tray:374
+#, python-brace-format
 msgid "Removed: {names}"
 msgstr "Αφαιρέθηκαν: {names}"
 
+#: src/aau-tray:381
 msgid "No packages changed"
 msgstr "Κανένα πακέτο δεν άλλαξε"
 
+#: src/aau-tray:465
 msgid "another package manager is running"
 msgstr "εκτελείται άλλος διαχειριστής πακέτων"
 
+#: src/aau-tray:468
+#, python-brace-format
 msgid "low battery ({percent}%, limit {limit}%)"
 msgstr "χαμηλή μπαταρία ({percent}%, όριο {limit}%)"
 
+#: src/aau-tray:476
 msgid "Last: none"
 msgstr "Τελευταία: καμία"
 
+#: src/aau-tray:479
 msgid "Last: unavailable"
 msgstr "Τελευταία: μη διαθέσιμη"
 
+#: src/aau-tray:481
 msgid "OK"
 msgstr "OK"
 
+#: src/aau-tray:482
 msgid "failed"
 msgstr "απέτυχε"
 
+#: src/aau-tray:483
 msgid "warnings"
 msgstr "προειδοποιήσεις"
 
+#: src/aau-tray:484
 msgid "needs you"
 msgstr "χρειάζεται εσάς"
 
+#: src/aau-tray:485
 msgid "postponed"
 msgstr "αναβλήθηκε"
 
+#: src/aau-tray:487
+#, python-brace-format
 msgid "exit {code}"
 msgstr "κωδικός εξόδου {code}"
 
+#: src/aau-tray:491
+#, python-brace-format
 msgid "Last: {status} · {when}"
 msgstr "Τελευταία: {status} · {when}"
 
+#: src/aau-tray:502
 msgid "Auto updates: not set up"
 msgstr "Αυτόματες ενημερώσεις: δεν έχουν ρυθμιστεί"
 
+#: src/aau-tray:504
 msgid "Auto updates: unknown"
 msgstr "Αυτόματες ενημερώσεις: άγνωστο"
 
+#: src/aau-tray:506
 msgid "Auto updates: off"
 msgstr "Αυτόματες ενημερώσεις: ανενεργές"
 
+#: src/aau-tray:508
 msgid "Auto updates: on · agent stopped"
 msgstr "Αυτόματες ενημερώσεις: ενεργές · ο πράκτορας έχει σταματήσει"
 
+#: src/aau-tray:510
+#, python-brace-format
 msgid "Auto updates: paused until {when}"
 msgstr "Αυτόματες ενημερώσεις: σε παύση έως {when}"
 
+#: src/aau-tray:511
 msgid "Auto updates: on"
 msgstr "Αυτόματες ενημερώσεις: ενεργές"
 
+#: src/aau-tray:544
 msgid "Update running…"
 msgstr "Η ενημέρωση εκτελείται…"
 
+#: src/aau-tray:546
 msgid "Update: unknown"
 msgstr "Ενημέρωση: άγνωστο"
 
+#: src/aau-tray:547
+#, python-brace-format
 msgid "Next check: ~{when}"
 msgstr "Επόμενος έλεγχος: ~{when}"
 
+#: src/aau-tray:605
+#, python-brace-format
 msgid "Cannot start auto updates: {detail}"
 msgstr "Αδυναμία εκκίνησης των αυτόματων ενημερώσεων: {detail}"
 
+#: src/aau-tray:606
+#, python-brace-format
 msgid "Cannot stop auto updates: {detail}"
 msgstr "Αδυναμία διακοπής των αυτόματων ενημερώσεων: {detail}"
 
+#: src/aau-tray:661
 msgid "Start auto updates"
 msgstr "Εκκίνηση αυτόματων ενημερώσεων"
 
+#: src/aau-tray:664
 msgid "Resume auto updates"
 msgstr "Συνέχιση αυτόματων ενημερώσεων"
 
+#: src/aau-tray:666
 msgid "Pause for"
 msgstr "Παύση για"
 
+#: src/aau-tray:677
 msgid "Stop auto updates"
 msgstr "Διακοπή αυτόματων ενημερώσεων"
 
+#: src/aau-tray:700
 msgid "application"
 msgstr "η εφαρμογή"
 
+#: src/aau-tray:704
+#, python-brace-format
 msgid "Cannot find {name}"
 msgstr "Δεν είναι δυνατή η εύρεση του {name}"
 
+#: src/aau-tray:708
+#, python-brace-format
 msgid "Cannot open {name}"
 msgstr "Δεν είναι δυνατό το άνοιγμα του {name}"
 
+#: src/aau-tray:711
+#, python-brace-format
 msgid "Cannot open {name}: {detail}"
 msgstr "Δεν είναι δυνατό το άνοιγμα του {name}: {detail}"
 
+#: src/aau-tray:724
+#, python-brace-format
 msgid "Cannot change the pause: {detail}"
 msgstr "Αδυναμία αλλαγής της παύσης: {detail}"
 
+#: src/aau-tray:731
+#, python-brace-format
 msgid "Cannot open a terminal: {detail}"
 msgstr "Αδυναμία ανοίγματος τερματικού: {detail}"
 
+#: src/aau-tray:739
 msgid "Cannot open a terminal (set AAU_TERMINAL)"
 msgstr "Αδυναμία ανοίγματος τερματικού (ορίστε το AAU_TERMINAL)"
 
+#: src/aau-tray:768
 msgid "Install and start the background service?"
 msgstr "Να εγκατασταθεί και να ξεκινήσει η υπηρεσία παρασκηνίου;"
 
+#: src/aau-tray:771
 msgid "The auto-update service is not installed yet: aau --install creates and starts it."
 msgstr "Η υπηρεσία αυτόματης ενημέρωσης δεν έχει εγκατασταθεί ακόμη: η εντολή aau --install τη δημιουργεί και την ξεκινά."
 
+#: src/aau-tray:773
 msgid "Unless your config says otherwise, it installs updates on its own (check: aau --config)."
 msgstr "Εκτός αν οι ρυθμίσεις σας ορίζουν διαφορετικά, εγκαθιστά ενημερώσεις μόνη της (έλεγχος: aau --config)."
 
+#: src/aau-tray:831
+#, python-brace-format
 msgid "exit code {code}"
 msgstr "κωδικός εξόδου {code}"
 
+#: src/aau-tray:840
 msgid "AAU Tray"
 msgstr "AAU Tray"
 
+#: src/aau-tray:877
 msgid "Last update"
 msgstr "Τελευταία ενημέρωση"

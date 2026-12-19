@@ -1,170 +1,255 @@
 msgid ""
-msgstr "Project-Id-Version: aau\nReport-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater\nPO-Revision-Date: 2026-12-18 12:00+0000\nLast-Translator: mtriam\nLanguage-Team: Dutch\nLanguage: nl\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=(n != 1);\n"
+msgstr ""
+"Project-Id-Version: aau\n"
+"Report-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater/issues\n"
+"POT-Creation-Date: 2026-12-17 18:18+0100\n"
+"PO-Revision-Date: 2026-12-18 12:00+0000\n"
+"Last-Translator: mtriam\n"
+"Language-Team: Dutch\n"
+"Language: nl\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+#: src/aau-tray:82
 msgid "1 hour"
 msgstr "1 uur"
 
+#: src/aau-tray:83
 msgid "8 hours"
 msgstr "8 uur"
 
+#: src/aau-tray:84
 msgid "1 day"
 msgstr "1 dag"
 
+#: src/aau-tray:85
 msgid "3 days"
 msgstr "3 dagen"
 
+#: src/aau-tray:86
 msgid "7 days"
 msgstr "7 dagen"
 
+#: src/aau-tray:101
 msgid "Logs"
 msgstr "Logboeken"
 
+#: src/aau-tray:102
 msgid "Notifications"
 msgstr "Meldingen"
 
+#: src/aau-tray:103
 msgid "Config"
 msgstr "Configuratie"
 
+#: src/aau-tray:104
 msgid "Update now"
 msgstr "Nu bijwerken"
 
+#: src/aau-tray:365
 msgid "No completed package-changing transaction found"
 msgstr "Geen voltooide transactie gevonden die pakketten wijzigt"
 
+#: src/aau-tray:365
 msgid "Unavailable"
 msgstr "Niet beschikbaar"
 
+#: src/aau-tray:370
+#, python-brace-format
 msgid "Installed: {names}"
 msgstr "Geïnstalleerd: {names}"
 
+#: src/aau-tray:371
+#, python-brace-format
 msgid "Upgraded: {names}"
 msgstr "Bijgewerkt: {names}"
 
+#: src/aau-tray:372
+#, python-brace-format
 msgid "Downgraded: {names}"
 msgstr "Gedowngraded: {names}"
 
+#: src/aau-tray:373
+#, python-brace-format
 msgid "Reinstalled: {names}"
 msgstr "Opnieuw geïnstalleerd: {names}"
 
+#: src/aau-tray:374
+#, python-brace-format
 msgid "Removed: {names}"
 msgstr "Verwijderd: {names}"
 
+#: src/aau-tray:381
 msgid "No packages changed"
 msgstr "Geen pakketten gewijzigd"
 
+#: src/aau-tray:465
 msgid "another package manager is running"
 msgstr "een andere pakketbeheerder draait"
 
+#: src/aau-tray:468
+#, python-brace-format
 msgid "low battery ({percent}%, limit {limit}%)"
 msgstr "batterij bijna leeg ({percent}%, limiet {limit}%)"
 
+#: src/aau-tray:476
 msgid "Last: none"
 msgstr "Laatste: geen"
 
+#: src/aau-tray:479
 msgid "Last: unavailable"
 msgstr "Laatste: niet beschikbaar"
 
+#: src/aau-tray:481
 msgid "OK"
 msgstr "OK"
 
+#: src/aau-tray:482
 msgid "failed"
 msgstr "mislukt"
 
+#: src/aau-tray:483
 msgid "warnings"
 msgstr "waarschuwingen"
 
+#: src/aau-tray:484
 msgid "needs you"
 msgstr "heeft u nodig"
 
+#: src/aau-tray:485
 msgid "postponed"
 msgstr "uitgesteld"
 
+#: src/aau-tray:487
+#, python-brace-format
 msgid "exit {code}"
 msgstr "afsluitcode {code}"
 
+#: src/aau-tray:491
+#, python-brace-format
 msgid "Last: {status} · {when}"
 msgstr "Laatste: {status} · {when}"
 
+#: src/aau-tray:502
 msgid "Auto updates: not set up"
 msgstr "Automatische updates: niet ingesteld"
 
+#: src/aau-tray:504
 msgid "Auto updates: unknown"
 msgstr "Automatische updates: onbekend"
 
+#: src/aau-tray:506
 msgid "Auto updates: off"
 msgstr "Automatische updates: uit"
 
+#: src/aau-tray:508
 msgid "Auto updates: on · agent stopped"
 msgstr "Automatische updates: aan · agent gestopt"
 
+#: src/aau-tray:510
+#, python-brace-format
 msgid "Auto updates: paused until {when}"
 msgstr "Automatische updates: gepauzeerd tot {when}"
 
+#: src/aau-tray:511
 msgid "Auto updates: on"
 msgstr "Automatische updates: aan"
 
+#: src/aau-tray:544
 msgid "Update running…"
 msgstr "Update wordt uitgevoerd…"
 
+#: src/aau-tray:546
 msgid "Update: unknown"
 msgstr "Update: onbekend"
 
+#: src/aau-tray:547
+#, python-brace-format
 msgid "Next check: ~{when}"
 msgstr "Volgende controle: ~{when}"
 
+#: src/aau-tray:605
+#, python-brace-format
 msgid "Cannot start auto updates: {detail}"
 msgstr "Kan automatische updates niet starten: {detail}"
 
+#: src/aau-tray:606
+#, python-brace-format
 msgid "Cannot stop auto updates: {detail}"
 msgstr "Kan automatische updates niet stoppen: {detail}"
 
+#: src/aau-tray:661
 msgid "Start auto updates"
 msgstr "Automatische updates starten"
 
+#: src/aau-tray:664
 msgid "Resume auto updates"
 msgstr "Automatische updates hervatten"
 
+#: src/aau-tray:666
 msgid "Pause for"
 msgstr "Pauzeren voor"
 
+#: src/aau-tray:677
 msgid "Stop auto updates"
 msgstr "Automatische updates stoppen"
 
+#: src/aau-tray:700
 msgid "application"
 msgstr "toepassing"
 
+#: src/aau-tray:704
+#, python-brace-format
 msgid "Cannot find {name}"
 msgstr "Kan {name} niet vinden"
 
+#: src/aau-tray:708
+#, python-brace-format
 msgid "Cannot open {name}"
 msgstr "Kan {name} niet openen"
 
+#: src/aau-tray:711
+#, python-brace-format
 msgid "Cannot open {name}: {detail}"
 msgstr "Kan {name} niet openen: {detail}"
 
+#: src/aau-tray:724
+#, python-brace-format
 msgid "Cannot change the pause: {detail}"
 msgstr "Kan de pauze niet wijzigen: {detail}"
 
+#: src/aau-tray:731
+#, python-brace-format
 msgid "Cannot open a terminal: {detail}"
 msgstr "Kan geen terminal openen: {detail}"
 
+#: src/aau-tray:739
 msgid "Cannot open a terminal (set AAU_TERMINAL)"
 msgstr "Kan geen terminal openen (stel AAU_TERMINAL in)"
 
+#: src/aau-tray:768
 msgid "Install and start the background service?"
 msgstr "De achtergrondservice installeren en starten?"
 
+#: src/aau-tray:771
 msgid "The auto-update service is not installed yet: aau --install creates and starts it."
 msgstr "De service voor automatische updates is nog niet geïnstalleerd: aau --install maakt en start die."
 
+#: src/aau-tray:773
 msgid "Unless your config says otherwise, it installs updates on its own (check: aau --config)."
 msgstr "Tenzij uw configuratie anders aangeeft, installeert het zelf updates (controleer: aau --config)."
 
+#: src/aau-tray:831
+#, python-brace-format
 msgid "exit code {code}"
 msgstr "afsluitcode {code}"
 
+#: src/aau-tray:840
 msgid "AAU Tray"
 msgstr "AAU Tray"
 
+#: src/aau-tray:877
 msgid "Last update"
 msgstr "Laatste update"

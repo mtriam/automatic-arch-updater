@@ -897,7 +897,8 @@ ab_facts() {
 # version replaced by %V), t:<sha256> (the commands the PKGBUILD runs at top level, xtrace without assignments).
 # Left out on purpose: pkgver pkgrel epoch pkgdesc url source* *sums* (see ab_recipe_facts / ab_gate_recipe).
 read -r -d '' RECIPE_SH <<'RECIPEEOF'
-__aau_fix() { local s=$1; if [ "${#pkgver}" -ge 3 ]; then s=${s//"$pkgver"/%V}; fi; printf '%s' "$s"; }
+__aau_fix() { local s=$1; if [ "${#pkgver}" -ge 3 ]; then s=${s//"$pkgver"/%V}; fi; printf '%s' "$(sed -E 's/[0-9a-f]{40,64}/%H/g' <<<"$s")"; }
+__aau_h=""
 cd "$1" || exit 1
 __aau_v=$(compgen -v | LC_ALL=C sort)
 __aau_f=$(compgen -A function | LC_ALL=C sort)
@@ -907,17 +908,24 @@ __aau_nf=$(compgen -A function | LC_ALL=C sort)
 while IFS= read -r __aau_n; do
   case "$__aau_n" in ''|_|__aau_*|BASH_*|FUNCNAME|PIPESTATUS|LINENO|RANDOM|SECONDS|pkgver|pkgrel|epoch|pkgdesc|url|source|source_*|*sums|*sums_*|CARCH) continue ;; esac
   __aau_d=$(declare -p "$__aau_n" 2>/dev/null) || continue
+  __aau_h+=$(grep -aoE '[0-9a-f]{40,64}' <<<"$__aau_d")$'\n'
   printf 'r:%s:%s\n' "$__aau_n" "$(__aau_fix "$__aau_d" | sha256sum | cut -d' ' -f1)"
 done < <(LC_ALL=C comm -13 <(printf '%s\n' "$__aau_v") <(printf '%s\n' "$__aau_nv"))
 while IFS= read -r __aau_n; do
   case "$__aau_n" in ''|__aau_*) continue ;; esac
+  __aau_h+=$(declare -f "$__aau_n" | grep -aoE '[0-9a-f]{40,64}')$'\n'
   printf 'f:%s:%s\n' "$__aau_n" "$(__aau_fix "$(declare -f "$__aau_n")" | sha256sum | cut -d' ' -f1)"
 done < <(LC_ALL=C comm -13 <(printf '%s\n' "$__aau_f") <(printf '%s\n' "$__aau_nf"))
 # top-level commands: xtrace of a second run. An assignment to a variable the PKGBUILD defines is covered by r: above;
 # an assignment to an EXISTING variable (PATH, IFS, ...) stays in the trace and counts as a command.
 __aau_names=$(LC_ALL=C comm -13 <(printf '%s\n' "$__aau_v") <(printf '%s\n' "$__aau_nv") | grep -aE '^[A-Za-z_][A-Za-z0-9_]*$' | paste -sd'|')
 __aau_t=$(bash --noprofile --norc -c 'cd "$1" || exit 1; set -x; source ./PKGBUILD' _ "$1" 2>&1 >/dev/null </dev/null | grep -a '^+' | grep -aEv "^\++ (${__aau_names})(\[[^]]*\])?\+?=")
+__aau_h+=$(grep -aoE '[0-9a-f]{40,64}' <<<"$__aau_t")$'\n'
 printf 't:%s\n' "$(__aau_fix "$__aau_t" | sha256sum | cut -d' ' -f1)"
+# commit hashes are normalized to %H above; their fingerprint is reported on its own (x:), so that the gate can allow
+# a changed hash only together with a new version
+__aau_h=$(printf '%s' "$__aau_h" | grep -a . | LC_ALL=C sort -u)
+if [ -n "$__aau_h" ]; then printf 'x:%s\n' "$(printf '%s\n' "$__aau_h" | sha256sum | cut -d' ' -f1)"; fi
 RECIPEEOF
 
 # strict facts of package base $1; $2 = the (sanitized) srcinfo. Prints z:recipe, n:<epoch>:<pkgver>, u:<source>,
@@ -925,9 +933,18 @@ RECIPEEOF
 ab_recipe_facts() {
   local d=$AB_DIR/src/$1 info=$2 out l f h
   out=$(printf '%s\n' "$info" | awk '
+    function hexfix(s,   out, n) {
+      out = ""
+      while (match(s, /[0-9a-f]+/)) {
+        n = RLENGTH
+        out = out substr(s, 1, RSTART - 1) (n >= 40 ? "%H" : substr(s, RSTART, n))
+        s = substr(s, RSTART + n)
+      }
+      return out s
+    }
     function verfix(s,   p) {
       if (length(ver) >= 3) while ((p = index(s, ver)) > 0) s = substr(s, 1, p - 1) "%V" substr(s, p + length(ver))
-      return s
+      return hexfix(s)
     }
     function norm(s,   name, p) {
       name = s
@@ -974,8 +991,10 @@ ab_recipe_facts() {
       *) printf '%s\n' "$l" ;;
     esac
   done <<<"$out"
+  l=$(printf '%s\n' "$info" | grep -aE '^[[:space:]]*source' | grep -aoE '[0-9a-f]{40,64}' | LC_ALL=C sort -u)
+  if [ -n "$l" ]; then printf 'y:%s\n' "$(printf '%s\n' "$l" | sha256sum | cut -d' ' -f1)"; fi
   out=$(ab_run -n timeout 60 bash --noprofile --norc -c "$RECIPE_SH" _ "$d" </dev/null 2>/dev/null) || return 1
-  if grep -avqE '^(([rf]:[A-Za-z0-9_.@+~%-]+:[0-9a-f]{64})|(t:[0-9a-f]{64}))$' <<<"$out"; then return 1; fi
+  if grep -avqE '^(([rf]:[A-Za-z0-9_.@+~%-]+:[0-9a-f]{64})|(t:[0-9a-f]{64})|(x:[0-9a-f]{64}))$' <<<"$out"; then return 1; fi
   printf '%s\n' "$out"
 }
 
@@ -987,8 +1006,8 @@ ab_gate_recipe() {
   grep -qxF -- 'z:recipe' <<<"$1" || return 2
   grep -qxF -- 'z:recipe' <<<"$2" || { echo "the recipe could not be fingerprinted"; return 1; }
   ov=$(sed -n 's/^n://p' <<<"$1" | head -n 1); nv=$(sed -n 's/^n://p' <<<"$2" | head -n 1)
-  for pfx in r f u p t k; do
-    if [ "$pfx" = k ] && [ "$ov" != "$nv" ]; then continue; fi
+  for pfx in r f u p t k x y; do
+    case "$pfx" in k|x|y) if [ "$ov" != "$nv" ]; then continue; fi ;; esac
     o=$(grep -a "^$pfx:" <<<"$1" | LC_ALL=C sort -u)
     n=$(grep -a "^$pfx:" <<<"$2" | LC_ALL=C sort -u)
     [ "$o" != "$n" ] || continue
@@ -1000,6 +1019,8 @@ ab_gate_recipe() {
       p) echo "local source file (patch) changed: $(cut -d: -f2 <<<"$l")" ;;
       t) echo "top-level commands of the PKGBUILD changed" ;;
       k) echo "checksum changed without a version change: $(cut -d: -f2 <<<"$l")" ;;
+      x) echo "commit hash in the recipe (variable, function or command) changed without a version change" ;;
+      y) echo "commit hash in a source changed without a version change" ;;
     esac
     return 1
   done

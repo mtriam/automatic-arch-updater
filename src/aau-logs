@@ -417,6 +417,15 @@ def mtime_of(path):
     return None
 
 
+def is_agent_log(path):
+    """the AUR/Flatpak part of a service round writes this line first (see src/client.sh)"""
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as f:
+            return f.read(200).startswith("aau --agent-run:")
+    except OSError:
+        return False
+
+
 def unrecorded_runs(dirs, recorded):
     """Logs of runs without a history.log line (it is written at the END of a run): still going, or killed."""
     now, out = dt.datetime.now(), []
@@ -430,6 +439,8 @@ def unrecorded_runs(dirs, recorded):
                 continue
             r = Run()
             r.dir, r.lg, r.mode = d, name, mode
+            if mode == "manual" and is_agent_log(os.path.join(d, name)):
+                r.mode = "agent"
             m = re.match(r"aau-(\d{8})-(\d{6})-", name)
             try:
                 r.start = dt.datetime.strptime(m.group(1) + m.group(2), "%Y%m%d%H%M%S")

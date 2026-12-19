@@ -1,170 +1,255 @@
 msgid ""
-msgstr "Project-Id-Version: aau\nReport-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater\nPO-Revision-Date: 2026-12-18 12:00+0000\nLast-Translator: mtriam\nLanguage-Team: Swedish\nLanguage: sv\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=(n != 1);\n"
+msgstr ""
+"Project-Id-Version: aau\n"
+"Report-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater/issues\n"
+"POT-Creation-Date: 2026-12-17 18:18+0100\n"
+"PO-Revision-Date: 2026-12-18 12:00+0000\n"
+"Last-Translator: mtriam\n"
+"Language-Team: Swedish\n"
+"Language: sv\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+#: src/aau-tray:82
 msgid "1 hour"
 msgstr "1 timme"
 
+#: src/aau-tray:83
 msgid "8 hours"
 msgstr "8 timmar"
 
+#: src/aau-tray:84
 msgid "1 day"
 msgstr "1 dag"
 
+#: src/aau-tray:85
 msgid "3 days"
 msgstr "3 dagar"
 
+#: src/aau-tray:86
 msgid "7 days"
 msgstr "7 dagar"
 
+#: src/aau-tray:101
 msgid "Logs"
 msgstr "Loggar"
 
+#: src/aau-tray:102
 msgid "Notifications"
 msgstr "Aviseringar"
 
+#: src/aau-tray:103
 msgid "Config"
 msgstr "Inställningar"
 
+#: src/aau-tray:104
 msgid "Update now"
 msgstr "Uppdatera nu"
 
+#: src/aau-tray:365
 msgid "No completed package-changing transaction found"
 msgstr "Ingen slutförd transaktion som ändrar paket hittades"
 
+#: src/aau-tray:365
 msgid "Unavailable"
 msgstr "Otillgängligt"
 
+#: src/aau-tray:370
+#, python-brace-format
 msgid "Installed: {names}"
 msgstr "Installerade: {names}"
 
+#: src/aau-tray:371
+#, python-brace-format
 msgid "Upgraded: {names}"
 msgstr "Uppgraderade: {names}"
 
+#: src/aau-tray:372
+#, python-brace-format
 msgid "Downgraded: {names}"
 msgstr "Nedgraderade: {names}"
 
+#: src/aau-tray:373
+#, python-brace-format
 msgid "Reinstalled: {names}"
 msgstr "Ominstallerade: {names}"
 
+#: src/aau-tray:374
+#, python-brace-format
 msgid "Removed: {names}"
 msgstr "Borttagna: {names}"
 
+#: src/aau-tray:381
 msgid "No packages changed"
 msgstr "Inga paket ändrades"
 
+#: src/aau-tray:465
 msgid "another package manager is running"
 msgstr "en annan pakethanterare körs"
 
+#: src/aau-tray:468
+#, python-brace-format
 msgid "low battery ({percent}%, limit {limit}%)"
 msgstr "lågt batteri ({percent}%, gräns {limit}%)"
 
+#: src/aau-tray:476
 msgid "Last: none"
 msgstr "Senast: ingen"
 
+#: src/aau-tray:479
 msgid "Last: unavailable"
 msgstr "Senast: otillgängligt"
 
+#: src/aau-tray:481
 msgid "OK"
 msgstr "OK"
 
+#: src/aau-tray:482
 msgid "failed"
 msgstr "misslyckades"
 
+#: src/aau-tray:483
 msgid "warnings"
 msgstr "varningar"
 
+#: src/aau-tray:484
 msgid "needs you"
 msgstr "behöver dig"
 
+#: src/aau-tray:485
 msgid "postponed"
 msgstr "uppskjuten"
 
+#: src/aau-tray:487
+#, python-brace-format
 msgid "exit {code}"
 msgstr "avslutskod {code}"
 
+#: src/aau-tray:491
+#, python-brace-format
 msgid "Last: {status} · {when}"
 msgstr "Senast: {status} · {when}"
 
+#: src/aau-tray:502
 msgid "Auto updates: not set up"
 msgstr "Automatiska uppdateringar: inte konfigurerade"
 
+#: src/aau-tray:504
 msgid "Auto updates: unknown"
 msgstr "Automatiska uppdateringar: okänt"
 
+#: src/aau-tray:506
 msgid "Auto updates: off"
 msgstr "Automatiska uppdateringar: av"
 
+#: src/aau-tray:508
 msgid "Auto updates: on · agent stopped"
 msgstr "Automatiska uppdateringar: på · agenten stoppad"
 
+#: src/aau-tray:510
+#, python-brace-format
 msgid "Auto updates: paused until {when}"
 msgstr "Automatiska uppdateringar: pausade till {when}"
 
+#: src/aau-tray:511
 msgid "Auto updates: on"
 msgstr "Automatiska uppdateringar: på"
 
+#: src/aau-tray:544
 msgid "Update running…"
 msgstr "Uppdatering pågår…"
 
+#: src/aau-tray:546
 msgid "Update: unknown"
 msgstr "Uppdatering: okänt"
 
+#: src/aau-tray:547
+#, python-brace-format
 msgid "Next check: ~{when}"
 msgstr "Nästa kontroll: ~{when}"
 
+#: src/aau-tray:605
+#, python-brace-format
 msgid "Cannot start auto updates: {detail}"
 msgstr "Kan inte starta automatiska uppdateringar: {detail}"
 
+#: src/aau-tray:606
+#, python-brace-format
 msgid "Cannot stop auto updates: {detail}"
 msgstr "Kan inte stoppa automatiska uppdateringar: {detail}"
 
+#: src/aau-tray:661
 msgid "Start auto updates"
 msgstr "Starta automatiska uppdateringar"
 
+#: src/aau-tray:664
 msgid "Resume auto updates"
 msgstr "Återuppta automatiska uppdateringar"
 
+#: src/aau-tray:666
 msgid "Pause for"
 msgstr "Pausa i"
 
+#: src/aau-tray:677
 msgid "Stop auto updates"
 msgstr "Stoppa automatiska uppdateringar"
 
+#: src/aau-tray:700
 msgid "application"
 msgstr "programmet"
 
+#: src/aau-tray:704
+#, python-brace-format
 msgid "Cannot find {name}"
 msgstr "Kan inte hitta {name}"
 
+#: src/aau-tray:708
+#, python-brace-format
 msgid "Cannot open {name}"
 msgstr "Kan inte öppna {name}"
 
+#: src/aau-tray:711
+#, python-brace-format
 msgid "Cannot open {name}: {detail}"
 msgstr "Kan inte öppna {name}: {detail}"
 
+#: src/aau-tray:724
+#, python-brace-format
 msgid "Cannot change the pause: {detail}"
 msgstr "Kan inte ändra pausen: {detail}"
 
+#: src/aau-tray:731
+#, python-brace-format
 msgid "Cannot open a terminal: {detail}"
 msgstr "Kan inte öppna en terminal: {detail}"
 
+#: src/aau-tray:739
 msgid "Cannot open a terminal (set AAU_TERMINAL)"
 msgstr "Kan inte öppna en terminal (ange AAU_TERMINAL)"
 
+#: src/aau-tray:768
 msgid "Install and start the background service?"
 msgstr "Installera och starta bakgrundstjänsten?"
 
+#: src/aau-tray:771
 msgid "The auto-update service is not installed yet: aau --install creates and starts it."
 msgstr "Tjänsten för automatiska uppdateringar är inte installerad ännu: aau --install skapar och startar den."
 
+#: src/aau-tray:773
 msgid "Unless your config says otherwise, it installs updates on its own (check: aau --config)."
 msgstr "Om din konfiguration inte säger något annat installerar den uppdateringar på egen hand (kontrollera: aau --config)."
 
+#: src/aau-tray:831
+#, python-brace-format
 msgid "exit code {code}"
 msgstr "avslutskod {code}"
 
+#: src/aau-tray:840
 msgid "AAU Tray"
 msgstr "AAU Tray"
 
+#: src/aau-tray:877
 msgid "Last update"
 msgstr "Senaste uppdatering"

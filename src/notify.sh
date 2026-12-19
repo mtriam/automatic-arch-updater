@@ -70,22 +70,49 @@ notify_load_config() {
 # environment: AAU_LANG, else the user's session (systemctl --user show-environment), else /etc/locale.conf.
 # Catalogs are read by python's gettext (no generated system locale needed; the same .mo mechanism as the tray).
 # A language without a catalog, or a missing python3, simply leaves the English text.
+# The whole catalog is read ONCE per round (nt_load_catalog) into NT_CAT; T only looks it up.
 read -r -d '' NT_I18N_PY <<'PYEOF'
 import gettext, sys
-d, langs, msgid = sys.argv[1], [x for x in sys.argv[2].split(":") if x], sys.argv[3]
+d, langs = sys.argv[1], [x for x in sys.argv[2].split(":") if x]
 try:
-    t = gettext.translation("aau-notify", d, languages=langs, fallback=True)
+    t = gettext.translation("aau-notify", d, languages=langs, fallback=False)
 except (OSError, ValueError):
-    t = gettext.NullTranslations()
-sys.stdout.buffer.write(t.gettext(msgid).encode("utf-8"))
+    sys.exit(0)
+cat = {}
+while t is not None:
+    for k, v in getattr(t, "_catalog", {}).items():
+        if isinstance(k, str) and k and isinstance(v, str) and v:
+            cat.setdefault(k, v)
+    t = getattr(t, "_fallback", None)
+out = sys.stdout.buffer
+for k, v in cat.items():
+    out.write(k.encode("utf-8") + b"\0" + v.encode("utf-8") + b"\0")
 PYEOF
+
+declare -A NT_CAT=()
+NT_CAT_KEY=""
+
+# fill NT_CAT for the current NT_LANGS (the key remembers what it was filled for, also after a failure)
+nt_load_catalog() {
+  local k v
+  NT_CAT=()
+  NT_CAT_KEY="$LOCALE_DIR|${NT_LANGS:-}"
+  [ -n "${NT_LANGS:-}" ] && command -v python3 >/dev/null 2>&1 || return 0
+  while IFS= read -r -d '' k && IFS= read -r -d '' v; do
+    NT_CAT["$k"]=$v
+  done < <(python3 -I -X utf8 -c "$NT_I18N_PY" "$LOCALE_DIR" "$NT_LANGS" 2>/dev/null)
+  return 0
+}
 
 # T MSGID [ARGS...]: MSGID translated (it is a printf format), then filled with ARGS
 T() {
   local fmt=$1 out
   shift
-  if [ -n "${NT_LANGS:-}" ] && command -v python3 >/dev/null 2>&1; then
-    out=$(python3 -I -X utf8 -c "$NT_I18N_PY" "$LOCALE_DIR" "$NT_LANGS" "$fmt" 2>/dev/null) && [ -n "$out" ] && fmt=$out
+  if [ -n "${NT_LANGS:-}" ]; then
+    # T usually runs inside $(...): the catalog must already be loaded in the parent (notify_detect_langs does it)
+    [ "$NT_CAT_KEY" = "$LOCALE_DIR|$NT_LANGS" ] || nt_load_catalog
+    out=${NT_CAT["$fmt"]-}
+    [ -z "$out" ] || fmt=$out
   fi
   # shellcheck disable=SC2059
   printf -- "$fmt" "$@"
@@ -127,6 +154,7 @@ notify_detect_langs() {
       NT_LANGS+="${NT_LANGS:+:}$c"
     done
   done
+  nt_load_catalog
   return 0
 }
 

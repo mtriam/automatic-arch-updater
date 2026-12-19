@@ -1,170 +1,255 @@
 msgid ""
-msgstr "Project-Id-Version: aau\nReport-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater\nPO-Revision-Date: 2026-12-18 12:00+0000\nLast-Translator: mtriam\nLanguage-Team: Arabic\nLanguage: ar\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 ? 4 : 5);\n"
+msgstr ""
+"Project-Id-Version: aau\n"
+"Report-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater/issues\n"
+"POT-Creation-Date: 2026-12-17 18:18+0100\n"
+"PO-Revision-Date: 2026-12-18 12:00+0000\n"
+"Last-Translator: mtriam\n"
+"Language-Team: Arabic\n"
+"Language: ar\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 ? 4 : 5);\n"
 
+#: src/aau-tray:82
 msgid "1 hour"
 msgstr "ساعة واحدة"
 
+#: src/aau-tray:83
 msgid "8 hours"
 msgstr "8 ساعات"
 
+#: src/aau-tray:84
 msgid "1 day"
 msgstr "يوم واحد"
 
+#: src/aau-tray:85
 msgid "3 days"
 msgstr "3 أيام"
 
+#: src/aau-tray:86
 msgid "7 days"
 msgstr "7 أيام"
 
+#: src/aau-tray:101
 msgid "Logs"
 msgstr "السجلات"
 
+#: src/aau-tray:102
 msgid "Notifications"
 msgstr "الإشعارات"
 
+#: src/aau-tray:103
 msgid "Config"
 msgstr "الإعدادات"
 
+#: src/aau-tray:104
 msgid "Update now"
 msgstr "حدّث الآن"
 
+#: src/aau-tray:365
 msgid "No completed package-changing transaction found"
 msgstr "لم يُعثر على أي معاملة مكتملة تغيّر الحزم"
 
+#: src/aau-tray:365
 msgid "Unavailable"
 msgstr "غير متاح"
 
+#: src/aau-tray:370
+#, python-brace-format
 msgid "Installed: {names}"
 msgstr "المثبَّتة: {names}"
 
+#: src/aau-tray:371
+#, python-brace-format
 msgid "Upgraded: {names}"
 msgstr "المحدَّثة: {names}"
 
+#: src/aau-tray:372
+#, python-brace-format
 msgid "Downgraded: {names}"
 msgstr "المُرجَعة إلى إصدار أقدم: {names}"
 
+#: src/aau-tray:373
+#, python-brace-format
 msgid "Reinstalled: {names}"
 msgstr "المُعاد تثبيتها: {names}"
 
+#: src/aau-tray:374
+#, python-brace-format
 msgid "Removed: {names}"
 msgstr "المُزالة: {names}"
 
+#: src/aau-tray:381
 msgid "No packages changed"
 msgstr "لم تتغير أي حزمة"
 
+#: src/aau-tray:465
 msgid "another package manager is running"
 msgstr "مدير حزم آخر قيد التشغيل"
 
+#: src/aau-tray:468
+#, python-brace-format
 msgid "low battery ({percent}%, limit {limit}%)"
 msgstr "البطارية منخفضة ({percent}%، الحد {limit}%)"
 
+#: src/aau-tray:476
 msgid "Last: none"
 msgstr "الأخير: لا شيء"
 
+#: src/aau-tray:479
 msgid "Last: unavailable"
 msgstr "الأخير: غير متاح"
 
+#: src/aau-tray:481
 msgid "OK"
 msgstr "نجح"
 
+#: src/aau-tray:482
 msgid "failed"
 msgstr "فشل"
 
+#: src/aau-tray:483
 msgid "warnings"
 msgstr "تحذيرات"
 
+#: src/aau-tray:484
 msgid "needs you"
 msgstr "يحتاج إلى تدخلك"
 
+#: src/aau-tray:485
 msgid "postponed"
 msgstr "مؤجَّل"
 
+#: src/aau-tray:487
+#, python-brace-format
 msgid "exit {code}"
 msgstr "رمز الخروج {code}"
 
+#: src/aau-tray:491
+#, python-brace-format
 msgid "Last: {status} · {when}"
 msgstr "الأخير: {status} · {when}"
 
+#: src/aau-tray:502
 msgid "Auto updates: not set up"
 msgstr "التحديثات التلقائية: غير مهيأة"
 
+#: src/aau-tray:504
 msgid "Auto updates: unknown"
 msgstr "التحديثات التلقائية: غير معروف"
 
+#: src/aau-tray:506
 msgid "Auto updates: off"
 msgstr "التحديثات التلقائية: متوقفة"
 
+#: src/aau-tray:508
 msgid "Auto updates: on · agent stopped"
 msgstr "التحديثات التلقائية: مفعّلة · الوكيل متوقف"
 
+#: src/aau-tray:510
+#, python-brace-format
 msgid "Auto updates: paused until {when}"
 msgstr "التحديثات التلقائية: متوقفة مؤقتًا حتى {when}"
 
+#: src/aau-tray:511
 msgid "Auto updates: on"
 msgstr "التحديثات التلقائية: مفعّلة"
 
+#: src/aau-tray:544
 msgid "Update running…"
 msgstr "التحديث قيد التشغيل…"
 
+#: src/aau-tray:546
 msgid "Update: unknown"
 msgstr "التحديث: غير معروف"
 
+#: src/aau-tray:547
+#, python-brace-format
 msgid "Next check: ~{when}"
 msgstr "الفحص التالي: ~{when}"
 
+#: src/aau-tray:605
+#, python-brace-format
 msgid "Cannot start auto updates: {detail}"
 msgstr "تعذّر بدء التحديثات التلقائية: {detail}"
 
+#: src/aau-tray:606
+#, python-brace-format
 msgid "Cannot stop auto updates: {detail}"
 msgstr "تعذّر إيقاف التحديثات التلقائية: {detail}"
 
+#: src/aau-tray:661
 msgid "Start auto updates"
 msgstr "بدء التحديثات التلقائية"
 
+#: src/aau-tray:664
 msgid "Resume auto updates"
 msgstr "استئناف التحديثات التلقائية"
 
+#: src/aau-tray:666
 msgid "Pause for"
 msgstr "إيقاف مؤقت لمدة"
 
+#: src/aau-tray:677
 msgid "Stop auto updates"
 msgstr "إيقاف التحديثات التلقائية"
 
+#: src/aau-tray:700
 msgid "application"
 msgstr "التطبيق"
 
+#: src/aau-tray:704
+#, python-brace-format
 msgid "Cannot find {name}"
 msgstr "تعذّر العثور على {name}"
 
+#: src/aau-tray:708
+#, python-brace-format
 msgid "Cannot open {name}"
 msgstr "تعذّر فتح {name}"
 
+#: src/aau-tray:711
+#, python-brace-format
 msgid "Cannot open {name}: {detail}"
 msgstr "تعذّر فتح {name}: {detail}"
 
+#: src/aau-tray:724
+#, python-brace-format
 msgid "Cannot change the pause: {detail}"
 msgstr "تعذّر تغيير الإيقاف المؤقت: {detail}"
 
+#: src/aau-tray:731
+#, python-brace-format
 msgid "Cannot open a terminal: {detail}"
 msgstr "تعذّر فتح الطرفية: {detail}"
 
+#: src/aau-tray:739
 msgid "Cannot open a terminal (set AAU_TERMINAL)"
 msgstr "تعذّر فتح الطرفية (عيّن AAU_TERMINAL)"
 
+#: src/aau-tray:768
 msgid "Install and start the background service?"
 msgstr "تثبيت خدمة الخلفية وبدء تشغيلها؟"
 
+#: src/aau-tray:771
 msgid "The auto-update service is not installed yet: aau --install creates and starts it."
 msgstr "خدمة التحديث التلقائي غير مثبّتة بعد: الأمر aau --install ينشئها ويشغّلها."
 
+#: src/aau-tray:773
 msgid "Unless your config says otherwise, it installs updates on its own (check: aau --config)."
 msgstr "ما لم تحدد إعداداتك خلاف ذلك، فإنها تثبّت التحديثات تلقائيًا (تحقّق: aau --config)."
 
+#: src/aau-tray:831
+#, python-brace-format
 msgid "exit code {code}"
 msgstr "رمز الخروج {code}"
 
+#: src/aau-tray:840
 msgid "AAU Tray"
 msgstr "AAU Tray"
 
+#: src/aau-tray:877
 msgid "Last update"
 msgstr "آخر تحديث"

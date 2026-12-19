@@ -1,170 +1,255 @@
 msgid ""
-msgstr "Project-Id-Version: aau\nReport-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater\nPO-Revision-Date: 2026-12-18 12:00+0000\nLast-Translator: mtriam\nLanguage-Team: Russian\nLanguage: ru\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+msgstr ""
+"Project-Id-Version: aau\n"
+"Report-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater/issues\n"
+"POT-Creation-Date: 2026-12-17 18:18+0100\n"
+"PO-Revision-Date: 2026-12-18 12:00+0000\n"
+"Last-Translator: mtriam\n"
+"Language-Team: Russian\n"
+"Language: ru\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
 
+#: src/aau-tray:82
 msgid "1 hour"
 msgstr "1 час"
 
+#: src/aau-tray:83
 msgid "8 hours"
 msgstr "8 часов"
 
+#: src/aau-tray:84
 msgid "1 day"
 msgstr "1 день"
 
+#: src/aau-tray:85
 msgid "3 days"
 msgstr "3 дня"
 
+#: src/aau-tray:86
 msgid "7 days"
 msgstr "7 дней"
 
+#: src/aau-tray:101
 msgid "Logs"
 msgstr "Журналы"
 
+#: src/aau-tray:102
 msgid "Notifications"
 msgstr "Уведомления"
 
+#: src/aau-tray:103
 msgid "Config"
 msgstr "Настройки"
 
+#: src/aau-tray:104
 msgid "Update now"
 msgstr "Обновить сейчас"
 
+#: src/aau-tray:365
 msgid "No completed package-changing transaction found"
 msgstr "Не найдено завершённых транзакций, изменяющих пакеты"
 
+#: src/aau-tray:365
 msgid "Unavailable"
 msgstr "Недоступно"
 
+#: src/aau-tray:370
+#, python-brace-format
 msgid "Installed: {names}"
 msgstr "Установлено: {names}"
 
+#: src/aau-tray:371
+#, python-brace-format
 msgid "Upgraded: {names}"
 msgstr "Обновлено: {names}"
 
+#: src/aau-tray:372
+#, python-brace-format
 msgid "Downgraded: {names}"
 msgstr "Понижена версия: {names}"
 
+#: src/aau-tray:373
+#, python-brace-format
 msgid "Reinstalled: {names}"
 msgstr "Переустановлено: {names}"
 
+#: src/aau-tray:374
+#, python-brace-format
 msgid "Removed: {names}"
 msgstr "Удалено: {names}"
 
+#: src/aau-tray:381
 msgid "No packages changed"
 msgstr "Пакеты не изменились"
 
+#: src/aau-tray:465
 msgid "another package manager is running"
 msgstr "работает другой менеджер пакетов"
 
+#: src/aau-tray:468
+#, python-brace-format
 msgid "low battery ({percent}%, limit {limit}%)"
 msgstr "низкий заряд батареи ({percent}%, предел {limit}%)"
 
+#: src/aau-tray:476
 msgid "Last: none"
 msgstr "Последнее: нет"
 
+#: src/aau-tray:479
 msgid "Last: unavailable"
 msgstr "Последнее: недоступно"
 
+#: src/aau-tray:481
 msgid "OK"
 msgstr "OK"
 
+#: src/aau-tray:482
 msgid "failed"
 msgstr "ошибка"
 
+#: src/aau-tray:483
 msgid "warnings"
 msgstr "предупреждения"
 
+#: src/aau-tray:484
 msgid "needs you"
 msgstr "требуется ваше участие"
 
+#: src/aau-tray:485
 msgid "postponed"
 msgstr "отложено"
 
+#: src/aau-tray:487
+#, python-brace-format
 msgid "exit {code}"
 msgstr "код выхода {code}"
 
+#: src/aau-tray:491
+#, python-brace-format
 msgid "Last: {status} · {when}"
 msgstr "Последнее: {status} · {when}"
 
+#: src/aau-tray:502
 msgid "Auto updates: not set up"
 msgstr "Автообновления: не настроены"
 
+#: src/aau-tray:504
 msgid "Auto updates: unknown"
 msgstr "Автообновления: неизвестно"
 
+#: src/aau-tray:506
 msgid "Auto updates: off"
 msgstr "Автообновления: выключены"
 
+#: src/aau-tray:508
 msgid "Auto updates: on · agent stopped"
 msgstr "Автообновления: включены · агент остановлен"
 
+#: src/aau-tray:510
+#, python-brace-format
 msgid "Auto updates: paused until {when}"
 msgstr "Автообновления: приостановлены до {when}"
 
+#: src/aau-tray:511
 msgid "Auto updates: on"
 msgstr "Автообновления: включены"
 
+#: src/aau-tray:544
 msgid "Update running…"
 msgstr "Идёт обновление…"
 
+#: src/aau-tray:546
 msgid "Update: unknown"
 msgstr "Обновление: неизвестно"
 
+#: src/aau-tray:547
+#, python-brace-format
 msgid "Next check: ~{when}"
 msgstr "Следующая проверка: ~{when}"
 
+#: src/aau-tray:605
+#, python-brace-format
 msgid "Cannot start auto updates: {detail}"
 msgstr "Не удаётся запустить автообновления: {detail}"
 
+#: src/aau-tray:606
+#, python-brace-format
 msgid "Cannot stop auto updates: {detail}"
 msgstr "Не удаётся остановить автообновления: {detail}"
 
+#: src/aau-tray:661
 msgid "Start auto updates"
 msgstr "Запустить автообновления"
 
+#: src/aau-tray:664
 msgid "Resume auto updates"
 msgstr "Возобновить автообновления"
 
+#: src/aau-tray:666
 msgid "Pause for"
 msgstr "Приостановить на"
 
+#: src/aau-tray:677
 msgid "Stop auto updates"
 msgstr "Остановить автообновления"
 
+#: src/aau-tray:700
 msgid "application"
 msgstr "приложение"
 
+#: src/aau-tray:704
+#, python-brace-format
 msgid "Cannot find {name}"
 msgstr "Не удаётся найти {name}"
 
+#: src/aau-tray:708
+#, python-brace-format
 msgid "Cannot open {name}"
 msgstr "Не удаётся открыть {name}"
 
+#: src/aau-tray:711
+#, python-brace-format
 msgid "Cannot open {name}: {detail}"
 msgstr "Не удаётся открыть {name}: {detail}"
 
+#: src/aau-tray:724
+#, python-brace-format
 msgid "Cannot change the pause: {detail}"
 msgstr "Не удаётся изменить паузу: {detail}"
 
+#: src/aau-tray:731
+#, python-brace-format
 msgid "Cannot open a terminal: {detail}"
 msgstr "Не удаётся открыть терминал: {detail}"
 
+#: src/aau-tray:739
 msgid "Cannot open a terminal (set AAU_TERMINAL)"
 msgstr "Не удаётся открыть терминал (задайте AAU_TERMINAL)"
 
+#: src/aau-tray:768
 msgid "Install and start the background service?"
 msgstr "Установить и запустить фоновую службу?"
 
+#: src/aau-tray:771
 msgid "The auto-update service is not installed yet: aau --install creates and starts it."
 msgstr "Служба автообновления ещё не установлена: aau --install создаёт и запускает её."
 
+#: src/aau-tray:773
 msgid "Unless your config says otherwise, it installs updates on its own (check: aau --config)."
 msgstr "Если в конфигурации не указано иное, она устанавливает обновления самостоятельно (проверьте: aau --config)."
 
+#: src/aau-tray:831
+#, python-brace-format
 msgid "exit code {code}"
 msgstr "код выхода {code}"
 
+#: src/aau-tray:840
 msgid "AAU Tray"
 msgstr "AAU Tray"
 
+#: src/aau-tray:877
 msgid "Last update"
 msgstr "Последнее обновление"

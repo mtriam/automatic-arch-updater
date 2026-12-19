@@ -1,170 +1,255 @@
 msgid ""
-msgstr "Project-Id-Version: aau\nReport-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater\nPO-Revision-Date: 2026-12-18 12:00+0000\nLast-Translator: mtriam\nLanguage-Team: Catalan\nLanguage: ca\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=(n != 1);\n"
+msgstr ""
+"Project-Id-Version: aau\n"
+"Report-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater/issues\n"
+"POT-Creation-Date: 2026-12-17 18:18+0100\n"
+"PO-Revision-Date: 2026-12-18 12:00+0000\n"
+"Last-Translator: mtriam\n"
+"Language-Team: Catalan\n"
+"Language: ca\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+#: src/aau-tray:82
 msgid "1 hour"
 msgstr "1 hora"
 
+#: src/aau-tray:83
 msgid "8 hours"
 msgstr "8 hores"
 
+#: src/aau-tray:84
 msgid "1 day"
 msgstr "1 dia"
 
+#: src/aau-tray:85
 msgid "3 days"
 msgstr "3 dies"
 
+#: src/aau-tray:86
 msgid "7 days"
 msgstr "7 dies"
 
+#: src/aau-tray:101
 msgid "Logs"
 msgstr "Registres"
 
+#: src/aau-tray:102
 msgid "Notifications"
 msgstr "Notificacions"
 
+#: src/aau-tray:103
 msgid "Config"
 msgstr "Configuració"
 
+#: src/aau-tray:104
 msgid "Update now"
 msgstr "Actualitza ara"
 
+#: src/aau-tray:365
 msgid "No completed package-changing transaction found"
 msgstr "No s'ha trobat cap transacció completada que canviï paquets"
 
+#: src/aau-tray:365
 msgid "Unavailable"
 msgstr "No disponible"
 
+#: src/aau-tray:370
+#, python-brace-format
 msgid "Installed: {names}"
 msgstr "Instal·lats: {names}"
 
+#: src/aau-tray:371
+#, python-brace-format
 msgid "Upgraded: {names}"
 msgstr "Actualitzats: {names}"
 
+#: src/aau-tray:372
+#, python-brace-format
 msgid "Downgraded: {names}"
 msgstr "Revertits a una versió anterior: {names}"
 
+#: src/aau-tray:373
+#, python-brace-format
 msgid "Reinstalled: {names}"
 msgstr "Reinstal·lats: {names}"
 
+#: src/aau-tray:374
+#, python-brace-format
 msgid "Removed: {names}"
 msgstr "Eliminats: {names}"
 
+#: src/aau-tray:381
 msgid "No packages changed"
 msgstr "Cap paquet no ha canviat"
 
+#: src/aau-tray:465
 msgid "another package manager is running"
 msgstr "s'està executant un altre gestor de paquets"
 
+#: src/aau-tray:468
+#, python-brace-format
 msgid "low battery ({percent}%, limit {limit}%)"
 msgstr "bateria baixa ({percent}%, límit {limit}%)"
 
+#: src/aau-tray:476
 msgid "Last: none"
 msgstr "Última: cap"
 
+#: src/aau-tray:479
 msgid "Last: unavailable"
 msgstr "Última: no disponible"
 
+#: src/aau-tray:481
 msgid "OK"
 msgstr "correcte"
 
+#: src/aau-tray:482
 msgid "failed"
 msgstr "ha fallat"
 
+#: src/aau-tray:483
 msgid "warnings"
 msgstr "avisos"
 
+#: src/aau-tray:484
 msgid "needs you"
 msgstr "et necessita"
 
+#: src/aau-tray:485
 msgid "postponed"
 msgstr "ajornada"
 
+#: src/aau-tray:487
+#, python-brace-format
 msgid "exit {code}"
 msgstr "codi de sortida {code}"
 
+#: src/aau-tray:491
+#, python-brace-format
 msgid "Last: {status} · {when}"
 msgstr "Última: {status} · {when}"
 
+#: src/aau-tray:502
 msgid "Auto updates: not set up"
 msgstr "Actualitzacions automàtiques: sense configurar"
 
+#: src/aau-tray:504
 msgid "Auto updates: unknown"
 msgstr "Actualitzacions automàtiques: desconegut"
 
+#: src/aau-tray:506
 msgid "Auto updates: off"
 msgstr "Actualitzacions automàtiques: desactivades"
 
+#: src/aau-tray:508
 msgid "Auto updates: on · agent stopped"
 msgstr "Actualitzacions automàtiques: activades · agent aturat"
 
+#: src/aau-tray:510
+#, python-brace-format
 msgid "Auto updates: paused until {when}"
 msgstr "Actualitzacions automàtiques: en pausa fins a {when}"
 
+#: src/aau-tray:511
 msgid "Auto updates: on"
 msgstr "Actualitzacions automàtiques: activades"
 
+#: src/aau-tray:544
 msgid "Update running…"
 msgstr "Actualització en curs…"
 
+#: src/aau-tray:546
 msgid "Update: unknown"
 msgstr "Actualització: desconeguda"
 
+#: src/aau-tray:547
+#, python-brace-format
 msgid "Next check: ~{when}"
 msgstr "Propera comprovació: ~{when}"
 
+#: src/aau-tray:605
+#, python-brace-format
 msgid "Cannot start auto updates: {detail}"
 msgstr "No es poden iniciar les actualitzacions automàtiques: {detail}"
 
+#: src/aau-tray:606
+#, python-brace-format
 msgid "Cannot stop auto updates: {detail}"
 msgstr "No es poden aturar les actualitzacions automàtiques: {detail}"
 
+#: src/aau-tray:661
 msgid "Start auto updates"
 msgstr "Inicia les actualitzacions automàtiques"
 
+#: src/aau-tray:664
 msgid "Resume auto updates"
 msgstr "Reprèn les actualitzacions automàtiques"
 
+#: src/aau-tray:666
 msgid "Pause for"
 msgstr "Posa en pausa durant"
 
+#: src/aau-tray:677
 msgid "Stop auto updates"
 msgstr "Atura les actualitzacions automàtiques"
 
+#: src/aau-tray:700
 msgid "application"
 msgstr "aplicació"
 
+#: src/aau-tray:704
+#, python-brace-format
 msgid "Cannot find {name}"
 msgstr "No es pot trobar {name}"
 
+#: src/aau-tray:708
+#, python-brace-format
 msgid "Cannot open {name}"
 msgstr "No es pot obrir {name}"
 
+#: src/aau-tray:711
+#, python-brace-format
 msgid "Cannot open {name}: {detail}"
 msgstr "No es pot obrir {name}: {detail}"
 
+#: src/aau-tray:724
+#, python-brace-format
 msgid "Cannot change the pause: {detail}"
 msgstr "No es pot canviar la pausa: {detail}"
 
+#: src/aau-tray:731
+#, python-brace-format
 msgid "Cannot open a terminal: {detail}"
 msgstr "No es pot obrir un terminal: {detail}"
 
+#: src/aau-tray:739
 msgid "Cannot open a terminal (set AAU_TERMINAL)"
 msgstr "No es pot obrir un terminal (defineix AAU_TERMINAL)"
 
+#: src/aau-tray:768
 msgid "Install and start the background service?"
 msgstr "Instal·lar i iniciar el servei en segon pla?"
 
+#: src/aau-tray:771
 msgid "The auto-update service is not installed yet: aau --install creates and starts it."
 msgstr "El servei d'actualització automàtica encara no està instal·lat: aau --install el crea i l'inicia."
 
+#: src/aau-tray:773
 msgid "Unless your config says otherwise, it installs updates on its own (check: aau --config)."
 msgstr "Tret que la teva configuració digui el contrari, instal·la les actualitzacions pel seu compte (comprova: aau --config)."
 
+#: src/aau-tray:831
+#, python-brace-format
 msgid "exit code {code}"
 msgstr "codi de sortida {code}"
 
+#: src/aau-tray:840
 msgid "AAU Tray"
 msgstr "AAU Tray"
 
+#: src/aau-tray:877
 msgid "Last update"
 msgstr "Última actualització"

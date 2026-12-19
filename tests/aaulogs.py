@@ -177,6 +177,10 @@ with tempfile.TemporaryDirectory() as d:
     eq("unrecorded_runs: fresh = running", (True, False), (got[fresh_n].running, got[fresh_n].unfinished))
     eq("unrecorded_runs: old = unfinished", (False, True), (got[old_n].running, got[old_n].unfinished))
     eq("unrecorded_runs: mode", "manual", got[fresh_n].mode)
+    with open(os.path.join(d, fresh_n), "w") as f:
+        f.write("aau --agent-run: AUR and Flatpak part of a service round\n")
+    eq("unrecorded_runs: a log of the agent is not a manual run", "agent",
+       {r.lg: r for r in m.unrecorded_runs([d], {(d, done_n)})}[fresh_n].mode)
     eq("run_sev running", 1, m.run_sev(got[fresh_n]))
     eq("run_sev unfinished", 2, m.run_sev(got[old_n]))
     eq("run_info running", ("running...", "warn"), m.run_info([got[fresh_n]]))

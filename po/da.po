@@ -2,6 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: aau\n"
 "Report-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater/issues\n"
+"POT-Creation-Date: 2026-12-17 18:18+0100\n"
 "PO-Revision-Date: 2026-12-18 12:00+0000\n"
 "Last-Translator: AAU contributors\n"
 "Language-Team: Danish\n"
@@ -11,170 +12,244 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+#: src/aau-tray:82
 msgid "1 hour"
 msgstr "1 time"
 
+#: src/aau-tray:83
 msgid "8 hours"
 msgstr "8 timer"
 
+#: src/aau-tray:84
 msgid "1 day"
 msgstr "1 dag"
 
+#: src/aau-tray:85
 msgid "3 days"
 msgstr "3 dage"
 
+#: src/aau-tray:86
 msgid "7 days"
 msgstr "7 dage"
 
+#: src/aau-tray:101
 msgid "Logs"
 msgstr "Logfiler"
 
+#: src/aau-tray:102
 msgid "Notifications"
 msgstr "Notifikationer"
 
+#: src/aau-tray:103
 msgid "Config"
 msgstr "Indstillinger"
 
+#: src/aau-tray:104
 msgid "Update now"
 msgstr "Opdater nu"
 
+#: src/aau-tray:365
 msgid "No completed package-changing transaction found"
 msgstr "Der blev ikke fundet nogen fuldført transaktion, der ændrer pakker"
 
+#: src/aau-tray:365
 msgid "Unavailable"
 msgstr "Ikke tilgængelig"
 
+#: src/aau-tray:370
+#, python-brace-format
 msgid "Installed: {names}"
 msgstr "Installeret: {names}"
 
+#: src/aau-tray:371
+#, python-brace-format
 msgid "Upgraded: {names}"
 msgstr "Opgraderet: {names}"
 
+#: src/aau-tray:372
+#, python-brace-format
 msgid "Downgraded: {names}"
 msgstr "Nedgraderet: {names}"
 
+#: src/aau-tray:373
+#, python-brace-format
 msgid "Reinstalled: {names}"
 msgstr "Geninstalleret: {names}"
 
+#: src/aau-tray:374
+#, python-brace-format
 msgid "Removed: {names}"
 msgstr "Fjernet: {names}"
 
+#: src/aau-tray:381
 msgid "No packages changed"
 msgstr "Ingen pakker ændret"
 
+#: src/aau-tray:465
 msgid "another package manager is running"
 msgstr "en anden pakkehåndtering kører"
 
+#: src/aau-tray:468
+#, python-brace-format
 msgid "low battery ({percent}%, limit {limit}%)"
 msgstr "lavt batteri ({percent} %, grænse {limit} %)"
 
+#: src/aau-tray:476
 msgid "Last: none"
 msgstr "Seneste: ingen"
 
+#: src/aau-tray:479
 msgid "Last: unavailable"
 msgstr "Seneste: ikke tilgængelig"
 
+#: src/aau-tray:481
 msgid "OK"
 msgstr "OK"
 
+#: src/aau-tray:482
 msgid "failed"
 msgstr "mislykkedes"
 
+#: src/aau-tray:483
 msgid "warnings"
 msgstr "advarsler"
 
+#: src/aau-tray:484
 msgid "needs you"
 msgstr "har brug for dig"
 
+#: src/aau-tray:485
 msgid "postponed"
 msgstr "udskudt"
 
+#: src/aau-tray:487
+#, python-brace-format
 msgid "exit {code}"
 msgstr "afslutningskode {code}"
 
+#: src/aau-tray:491
+#, python-brace-format
 msgid "Last: {status} · {when}"
 msgstr "Seneste: {status} · {when}"
 
+#: src/aau-tray:502
 msgid "Auto updates: not set up"
 msgstr "Automatiske opdateringer: ikke sat op"
 
+#: src/aau-tray:504
 msgid "Auto updates: unknown"
 msgstr "Automatiske opdateringer: ukendt"
 
+#: src/aau-tray:506
 msgid "Auto updates: off"
 msgstr "Automatiske opdateringer: fra"
 
+#: src/aau-tray:508
 msgid "Auto updates: on · agent stopped"
 msgstr "Automatiske opdateringer: til · agenten er stoppet"
 
+#: src/aau-tray:510
+#, python-brace-format
 msgid "Auto updates: paused until {when}"
 msgstr "Automatiske opdateringer: sat på pause indtil {when}"
 
+#: src/aau-tray:511
 msgid "Auto updates: on"
 msgstr "Automatiske opdateringer: til"
 
+#: src/aau-tray:544
 msgid "Update running…"
 msgstr "Opdatering kører…"
 
+#: src/aau-tray:546
 msgid "Update: unknown"
 msgstr "Opdatering: ukendt"
 
+#: src/aau-tray:547
+#, python-brace-format
 msgid "Next check: ~{when}"
 msgstr "Næste kontrol: ~{when}"
 
+#: src/aau-tray:605
+#, python-brace-format
 msgid "Cannot start auto updates: {detail}"
 msgstr "Kan ikke starte automatiske opdateringer: {detail}"
 
+#: src/aau-tray:606
+#, python-brace-format
 msgid "Cannot stop auto updates: {detail}"
 msgstr "Kan ikke stoppe automatiske opdateringer: {detail}"
 
+#: src/aau-tray:661
 msgid "Start auto updates"
 msgstr "Start automatiske opdateringer"
 
+#: src/aau-tray:664
 msgid "Resume auto updates"
 msgstr "Genoptag automatiske opdateringer"
 
+#: src/aau-tray:666
 msgid "Pause for"
 msgstr "Sæt på pause i"
 
+#: src/aau-tray:677
 msgid "Stop auto updates"
 msgstr "Stop automatiske opdateringer"
 
+#: src/aau-tray:700
 msgid "application"
 msgstr "programmet"
 
+#: src/aau-tray:704
+#, python-brace-format
 msgid "Cannot find {name}"
 msgstr "Kan ikke finde {name}"
 
+#: src/aau-tray:708
+#, python-brace-format
 msgid "Cannot open {name}"
 msgstr "Kan ikke åbne {name}"
 
+#: src/aau-tray:711
+#, python-brace-format
 msgid "Cannot open {name}: {detail}"
 msgstr "Kan ikke åbne {name}: {detail}"
 
+#: src/aau-tray:724
+#, python-brace-format
 msgid "Cannot change the pause: {detail}"
 msgstr "Kan ikke ændre pausen: {detail}"
 
+#: src/aau-tray:731
+#, python-brace-format
 msgid "Cannot open a terminal: {detail}"
 msgstr "Kan ikke åbne en terminal: {detail}"
 
+#: src/aau-tray:739
 msgid "Cannot open a terminal (set AAU_TERMINAL)"
 msgstr "Kan ikke åbne en terminal (angiv AAU_TERMINAL)"
 
+#: src/aau-tray:768
 msgid "Install and start the background service?"
 msgstr "Installere og starte baggrundstjenesten?"
 
+#: src/aau-tray:771
 msgid "The auto-update service is not installed yet: aau --install creates and starts it."
 msgstr "Tjenesten til automatiske opdateringer er ikke installeret endnu: aau --install opretter og starter den."
 
+#: src/aau-tray:773
 msgid "Unless your config says otherwise, it installs updates on its own (check: aau --config)."
 msgstr "Medmindre din konfiguration siger andet, installerer den selv opdateringer (tjek: aau --config)."
 
+#: src/aau-tray:831
+#, python-brace-format
 msgid "exit code {code}"
 msgstr "afslutningskode {code}"
 
+#: src/aau-tray:840
 msgid "AAU Tray"
 msgstr "AAU Tray"
 
+#: src/aau-tray:877
 msgid "Last update"
 msgstr "Seneste opdatering"

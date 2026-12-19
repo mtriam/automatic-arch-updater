@@ -2,6 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: aau\n"
 "Report-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater/issues\n"
+"POT-Creation-Date: 2026-12-17 18:18+0100\n"
 "PO-Revision-Date: 2026-12-18 12:00+0000\n"
 "Last-Translator: AAU contributors\n"
 "Language-Team: Romanian\n"
@@ -11,170 +12,244 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=3; plural=(n==1 ? 0 : (n==0 || (n%100 > 0 && n%100 < 20)) ? 1 : 2);\n"
 
+#: src/aau-tray:82
 msgid "1 hour"
 msgstr "1 oră"
 
+#: src/aau-tray:83
 msgid "8 hours"
 msgstr "8 ore"
 
+#: src/aau-tray:84
 msgid "1 day"
 msgstr "1 zi"
 
+#: src/aau-tray:85
 msgid "3 days"
 msgstr "3 zile"
 
+#: src/aau-tray:86
 msgid "7 days"
 msgstr "7 zile"
 
+#: src/aau-tray:101
 msgid "Logs"
 msgstr "Jurnale"
 
+#: src/aau-tray:102
 msgid "Notifications"
 msgstr "Notificări"
 
+#: src/aau-tray:103
 msgid "Config"
 msgstr "Configurare"
 
+#: src/aau-tray:104
 msgid "Update now"
 msgstr "Actualizează acum"
 
+#: src/aau-tray:365
 msgid "No completed package-changing transaction found"
 msgstr "Nu a fost găsită nicio tranzacție finalizată care modifică pachete"
 
+#: src/aau-tray:365
 msgid "Unavailable"
 msgstr "Indisponibil"
 
+#: src/aau-tray:370
+#, python-brace-format
 msgid "Installed: {names}"
 msgstr "Instalate: {names}"
 
+#: src/aau-tray:371
+#, python-brace-format
 msgid "Upgraded: {names}"
 msgstr "Actualizate: {names}"
 
+#: src/aau-tray:372
+#, python-brace-format
 msgid "Downgraded: {names}"
 msgstr "Retrogradate: {names}"
 
+#: src/aau-tray:373
+#, python-brace-format
 msgid "Reinstalled: {names}"
 msgstr "Reinstalate: {names}"
 
+#: src/aau-tray:374
+#, python-brace-format
 msgid "Removed: {names}"
 msgstr "Eliminate: {names}"
 
+#: src/aau-tray:381
 msgid "No packages changed"
 msgstr "Niciun pachet nu s-a schimbat"
 
+#: src/aau-tray:465
 msgid "another package manager is running"
 msgstr "rulează un alt manager de pachete"
 
+#: src/aau-tray:468
+#, python-brace-format
 msgid "low battery ({percent}%, limit {limit}%)"
 msgstr "baterie scăzută ({percent}%, limită {limit}%)"
 
+#: src/aau-tray:476
 msgid "Last: none"
 msgstr "Ultima: niciuna"
 
+#: src/aau-tray:479
 msgid "Last: unavailable"
 msgstr "Ultima: indisponibilă"
 
+#: src/aau-tray:481
 msgid "OK"
 msgstr "OK"
 
+#: src/aau-tray:482
 msgid "failed"
 msgstr "eșuat"
 
+#: src/aau-tray:483
 msgid "warnings"
 msgstr "avertismente"
 
+#: src/aau-tray:484
 msgid "needs you"
 msgstr "are nevoie de tine"
 
+#: src/aau-tray:485
 msgid "postponed"
 msgstr "amânată"
 
+#: src/aau-tray:487
+#, python-brace-format
 msgid "exit {code}"
 msgstr "cod de ieșire {code}"
 
+#: src/aau-tray:491
+#, python-brace-format
 msgid "Last: {status} · {when}"
 msgstr "Ultima: {status} · {when}"
 
+#: src/aau-tray:502
 msgid "Auto updates: not set up"
 msgstr "Actualizări automate: neconfigurate"
 
+#: src/aau-tray:504
 msgid "Auto updates: unknown"
 msgstr "Actualizări automate: necunoscut"
 
+#: src/aau-tray:506
 msgid "Auto updates: off"
 msgstr "Actualizări automate: dezactivate"
 
+#: src/aau-tray:508
 msgid "Auto updates: on · agent stopped"
 msgstr "Actualizări automate: activate · agentul este oprit"
 
+#: src/aau-tray:510
+#, python-brace-format
 msgid "Auto updates: paused until {when}"
 msgstr "Actualizări automate: în pauză până la {when}"
 
+#: src/aau-tray:511
 msgid "Auto updates: on"
 msgstr "Actualizări automate: activate"
 
+#: src/aau-tray:544
 msgid "Update running…"
 msgstr "Actualizare în curs…"
 
+#: src/aau-tray:546
 msgid "Update: unknown"
 msgstr "Actualizare: necunoscut"
 
+#: src/aau-tray:547
+#, python-brace-format
 msgid "Next check: ~{when}"
 msgstr "Următoarea verificare: ~{when}"
 
+#: src/aau-tray:605
+#, python-brace-format
 msgid "Cannot start auto updates: {detail}"
 msgstr "Nu se pot porni actualizările automate: {detail}"
 
+#: src/aau-tray:606
+#, python-brace-format
 msgid "Cannot stop auto updates: {detail}"
 msgstr "Nu se pot opri actualizările automate: {detail}"
 
+#: src/aau-tray:661
 msgid "Start auto updates"
 msgstr "Pornește actualizările automate"
 
+#: src/aau-tray:664
 msgid "Resume auto updates"
 msgstr "Reia actualizările automate"
 
+#: src/aau-tray:666
 msgid "Pause for"
 msgstr "Pauză pentru"
 
+#: src/aau-tray:677
 msgid "Stop auto updates"
 msgstr "Oprește actualizările automate"
 
+#: src/aau-tray:700
 msgid "application"
 msgstr "aplicația"
 
+#: src/aau-tray:704
+#, python-brace-format
 msgid "Cannot find {name}"
 msgstr "Nu se poate găsi {name}"
 
+#: src/aau-tray:708
+#, python-brace-format
 msgid "Cannot open {name}"
 msgstr "Nu se poate deschide {name}"
 
+#: src/aau-tray:711
+#, python-brace-format
 msgid "Cannot open {name}: {detail}"
 msgstr "Nu se poate deschide {name}: {detail}"
 
+#: src/aau-tray:724
+#, python-brace-format
 msgid "Cannot change the pause: {detail}"
 msgstr "Nu se poate modifica pauza: {detail}"
 
+#: src/aau-tray:731
+#, python-brace-format
 msgid "Cannot open a terminal: {detail}"
 msgstr "Nu se poate deschide un terminal: {detail}"
 
+#: src/aau-tray:739
 msgid "Cannot open a terminal (set AAU_TERMINAL)"
 msgstr "Nu se poate deschide un terminal (setați AAU_TERMINAL)"
 
+#: src/aau-tray:768
 msgid "Install and start the background service?"
 msgstr "Instalați și porniți serviciul din fundal?"
 
+#: src/aau-tray:771
 msgid "The auto-update service is not installed yet: aau --install creates and starts it."
 msgstr "Serviciul de actualizare automată nu este încă instalat: aau --install îl creează și îl pornește."
 
+#: src/aau-tray:773
 msgid "Unless your config says otherwise, it installs updates on its own (check: aau --config)."
 msgstr "Dacă configurația dvs. nu prevede altfel, instalează actualizările singur (verificați: aau --config)."
 
+#: src/aau-tray:831
+#, python-brace-format
 msgid "exit code {code}"
 msgstr "cod de ieșire {code}"
 
+#: src/aau-tray:840
 msgid "AAU Tray"
 msgstr "AAU Tray"
 
+#: src/aau-tray:877
 msgid "Last update"
 msgstr "Ultima actualizare"
