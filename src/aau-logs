@@ -355,6 +355,8 @@ def check_rollback_dependencies(alpm, archives, removals):
                        if isinstance(item, tuple) else str(item) for item in exc.args[2]]
             return 1, ["libalpm rejected the rollback: " + detail for detail in details]
         return 2, ["libalpm could not verify the rollback: " + str(exc)]
+    except Exception as exc:   # an older pyalpm, odd metadata...: the check is incomplete, not a refusal
+        return 2, ["libalpm dependency check failed: " + str(exc)]
     finally:
         if transaction is not None:
             transaction.release()
@@ -610,6 +612,8 @@ class Data:
                     checked = rollback_check(tx, states)
                     if checked and checked[0]:
                         self.rollback_verdicts[tx] = rollback_dependencies(alpm, states)
+        except Exception:   # never let the background thread print a traceback over the curses screen
+            self.rollback_states = None
         finally:
             self.rollback_ready.set()
 

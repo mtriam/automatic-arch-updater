@@ -2046,6 +2046,44 @@ pm_run() {
   return $rc
 }
 
+# A copy of the sync databases, so that a run which stops after "pacman -Sy" but before "pacman -Su" can put them
+# back (otherwise every later "pacman -S pkg" by hand is a partial upgrade). Best effort: prints the directory of the
+# copy, or nothing when it could not be made.
+db_sync_save() {
+  local db bak
+  db=$(pacman-conf DBPath 2>/dev/null) || return 0
+  db="${db%/}/sync"
+  [ -d "$db" ] || return 0
+  bak=$(as_root mktemp -d 2>/dev/null) || return 0
+  [ -n "$bak" ] || return 0
+  if as_root cp -a -- "$db/." "$bak/" 2>/dev/null; then
+    printf '%s' "$bak"
+  else
+    as_root rm -rf -- "$bak" 2>/dev/null
+  fi
+  return 0
+}
+
+# put the copy of db_sync_save back ("" = there is none: only warn)
+db_sync_restore() {
+  local db
+  if [ -z "${1:-}" ]; then
+    cwarn "the package databases were refreshed but nothing was upgraded, and they could not be put back: do not install single packages until the next successful update"
+    return 0
+  fi
+  db=$(pacman-conf DBPath 2>/dev/null) || db=/var/lib/pacman/
+  db="${db%/}/sync"
+  if as_root cp -a -- "$1/." "$db/"; then
+    cinfo "-> the package databases were put back as they were before this run (no partial upgrade is left behind)"
+    as_root rm -rf -- "$1"
+  else
+    cwarn "could not put the package databases back (the copy is kept in $1): do not install single packages until the next successful update"
+  fi
+  return 0
+}
+
+db_sync_drop() { [ -z "${1:-}" ] || as_root rm -rf -- "$1" 2>/dev/null; return 0; }
+
 # before pacman -Syu: 0 = go on, 1 = stop (error), 2 = postpone quietly
 preflight() {
   local m free min bat bst cap db lk
@@ -2290,7 +2328,7 @@ core_main() {
   local repo="" aur="" fp="" nrepo naur nfp rc=0 final=0 aur_ok=1 aur_why=""
   local -a devel=()
   [ "${AAU_DEVEL:-0}" = 1 ] && devel=(--devel)
-  local held="" hb repo_done ndone rb busy=0 plan chaotic
+  local held="" hb repo_done ndone rb busy=0 plan chaotic dbbak=""
   local -a upgrade=(-Syu)
 
   if [ "$do_root" = 1 ]; then
@@ -2384,16 +2422,19 @@ core_main() {
       [ -z "${AAU_RULES:-}" ] || printf '\004begin\004\n'
       if [ "${AAU_AURCK:-1}" != 0 ] && [ "$(aurck_flag ck.chaotic)" = 1 ]; then
         # Inspect the transaction against the same sync databases used for installation.
-        pm_run pacman -Sy || { [ -z "${AAU_RULES:-}" ] || printf '\004failed\004\n'; return 1; }
+        dbbak=$(db_sync_save)
+        pm_run pacman -Sy || { db_sync_restore "$dbbak"; [ -z "${AAU_RULES:-}" ] || printf '\004failed\004\n'; return 1; }
         upgrade=(-Su)
         if ! plan=$(pacman -Sup --noconfirm --print-format '%r %n'); then
-          cerr "Could not determine which repository packages would be installed (the package databases were refreshed but nothing was upgraded: do not install single packages until the next successful update)"
+          cerr "Could not determine which repository packages would be installed (nothing was upgraded)"
+          db_sync_restore "$dbbak"
           [ -z "${AAU_RULES:-}" ] || printf '\004failed\004\n'; return 1
         fi
         chaotic=$(awk -v repo="${ATOLL_CHAOTIC_REPO:-chaotic-aur}" '$1 == repo {print $2}' <<<"$plan")
         if [ -n "$chaotic" ] && ! step_aurck 0 1; then
           if [ "$AURCK_INFRA" = 1 ]; then
-            cerr "Could not check the pending chaotic-aur updates (the package databases were refreshed but nothing was upgraded: do not install single packages until the next successful update)"
+            cerr "Could not check the pending chaotic-aur updates (nothing was upgraded)"
+            db_sync_restore "$dbbak"
             [ -z "${AAU_RULES:-}" ] || printf '\004failed\004\n'; return 1
           fi
           held=$(awk -v bad=" $AURCK_BAD " 'NF && index(bad, " " $1 " ") {printf "%s%s", sep, $1; sep=" "}' <<<"$chaotic")
@@ -2407,6 +2448,7 @@ core_main() {
       else
         pm_run pacman "${upgrade[@]}"; rc=$?
       fi
+      db_sync_drop "$dbbak"
       if [ -n "${AAU_RULES:-}" ]; then
         if [ "$rc" -eq 0 ]; then printf '\004ok\004\n'
         else printf '\004failed\004\n'; fi

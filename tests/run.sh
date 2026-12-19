@@ -3,6 +3,7 @@
 cd "$(dirname "$0")/.." || exit 1
 [ "$(id -u)" != 0 ] || { echo "run it as a normal user" >&2; exit 2; }
 export LC_ALL=C
+export PYTHONDONTWRITEBYTECODE=1   # the tests import src/aau-logs: no src/__pycache__
 TMPD=$(mktemp -d) || exit 2
 export AAU_PAUSE_FILE="$TMPD/pause-until"
 trap 'rm -rf "$TMPD"' EXIT

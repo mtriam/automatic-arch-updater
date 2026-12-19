@@ -364,8 +364,12 @@ done < <(
     ' /etc/pacman.conf
 )
 
+# No "Include =" line that points to an existing file (only "Server =" lines in pacman.conf, or a
+# custom layout): there is nothing hm could manage. That is not an error and must not stop an update.
 if [[ "${#MIRRORLISTS[@]}" -eq 0 ]]; then
-    die 'no existing mirrorlist files found in /etc/pacman.conf'
+    [[ "$LIST" -eq 1 ]] ||
+        printf 'hm: no mirrorlist files (Include = ...) found in /etc/pacman.conf: nothing to check\n' >&2
+    exit 0
 fi
 
 # --list: the single source of truth for which files hm updates (used by hm-setup)

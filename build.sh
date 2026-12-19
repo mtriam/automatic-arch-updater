@@ -42,7 +42,8 @@ source_key() {
 }
 
 # Compile all gettext catalogs: po/<language>.po (domain aau: the tray) and po/notify/<language>.po
-# (domain aau-notify: notifications of the service). Adding a language only requires adding the file.
+# (domain aau-notify: notifications of the service). Adding a language: add the file; for the tray catalogs also
+# list it in tests/i18n.py (the set of expected languages and the expected translation).
 build_locale() {
   local po lang domain
   mkdir -p build/locale

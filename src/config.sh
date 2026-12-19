@@ -2258,6 +2258,10 @@ cli_set() { # key=value[@service form: key@service=value] ...
       is_split "$i" || { echo "aau-config: $k has no separate service value" >&2; return 1; }
       v=$(svc_norm "$k" "$v")
     fi
+    if [ "$k" = svc.enable ]; then
+      echo "aau-config: svc.enable is the state of the systemd service, not a value of the config file: use aau --install / aau --remove (or the Automatic updates switch in aau --config)" >&2
+      return 1
+    fi
     cli_valid "$i" "$s" "$v" || { echo "aau-config: invalid value for $k: $v" >&2; return 1; }
     oi=${KIDX[au.orphans]:--1}; ri=${KIDX[pr.review]:--1}
     po=; [ "$oi" -ge 0 ] && po="${V[oi]}|${VS[oi]}"

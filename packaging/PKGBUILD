@@ -7,7 +7,7 @@ arch=(any)
 url='https://github.com/mtriam/automatic-arch-updater'
 _srcdir=automatic-arch-updater-$pkgver   # top-level directory of the GitHub archive
 license=('GPL-3.0-only')
-depends=(bash expect pacman-contrib python pyalpm python-gobject libayatana-appindicator systemd polkit sudo util-linux procps-ng curl jq)
+depends=(bash expect pacman-contrib python pyalpm python-gobject libayatana-appindicator systemd polkit sudo util-linux procps-ng iproute2 curl jq)
 makedepends=(gettext)
 optdepends=('paru: AUR updates'
             'flatpak: Flatpak updates'

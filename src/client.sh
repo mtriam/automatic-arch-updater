@@ -609,7 +609,7 @@ aau_doctor() {
     if [ "$(aurck_flag ck.scan)" = 1 ]; then dr_tool aur-scan opt "the security scan (skipped without it)"; fi
   fi
   if [ "$ab" = 1 ]; then
-    for t in git curl jq makepkg fakeroot bsdtar unshare runuser timeout vercmp pkill pgrep nice ionice chrt; do
+    for t in git curl jq makepkg fakeroot bsdtar unshare runuser timeout vercmp pkill pgrep nice ionice chrt ip; do
       dr_tool "$t" opt "AUR auto-build (it is skipped without it)"
     done
     if getent passwd aau-build >/dev/null 2>&1; then dr_ok "user aau-build"
