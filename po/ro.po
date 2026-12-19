@@ -161,6 +161,11 @@ msgstr "Actualizări automate: activate"
 msgid "Update running…"
 msgstr "Actualizare în curs…"
 
+#: src/aau-tray
+#, python-brace-format
+msgid "Building {name}…"
+msgstr "Se compilează {name}…"
+
 #: src/aau-tray:546
 msgid "Update: unknown"
 msgstr "Actualizare: necunoscut"

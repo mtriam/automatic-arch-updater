@@ -161,6 +161,11 @@ msgstr "Automaattiset päivitykset: päällä"
 msgid "Update running…"
 msgstr "Päivitys käynnissä…"
 
+#: src/aau-tray
+#, python-brace-format
+msgid "Building {name}…"
+msgstr "Rakennetaan {name}…"
+
 #: src/aau-tray:546
 msgid "Update: unknown"
 msgstr "Päivitys: tuntematon"

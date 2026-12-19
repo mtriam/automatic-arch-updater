@@ -161,6 +161,11 @@ msgstr "Аўтаабнаўленні: уключаны"
 msgid "Update running…"
 msgstr "Ідзе абнаўленне…"
 
+#: src/aau-tray
+#, python-brace-format
+msgid "Building {name}…"
+msgstr "Ідзе зборка {name}…"
+
 #: src/aau-tray:546
 msgid "Update: unknown"
 msgstr "Абнаўленне: невядома"

@@ -161,6 +161,11 @@ msgstr "Pembaruan otomatis: aktif"
 msgid "Update running…"
 msgstr "Pembaruan sedang berjalan…"
 
+#: src/aau-tray
+#, python-brace-format
+msgid "Building {name}…"
+msgstr "Membangun {name}…"
+
 #: src/aau-tray:546
 msgid "Update: unknown"
 msgstr "Pembaruan: tidak diketahui"

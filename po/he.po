@@ -161,6 +161,11 @@ msgstr "עדכונים אוטומטיים: פועלים"
 msgid "Update running…"
 msgstr "העדכון רץ…"
 
+#: src/aau-tray
+#, python-brace-format
+msgid "Building {name}…"
+msgstr "בונה את {name}…"
+
 #: src/aau-tray:546
 msgid "Update: unknown"
 msgstr "עדכון: לא ידוע"

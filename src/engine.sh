@@ -1356,11 +1356,25 @@ ab_kill_all() {
   return 0
 }
 
+# The tray shows which package is being built: $STATE_DIR/building holds the pkgbase while ab_build runs
+# (the tray only reads it while an update is running, so a marker left by a killed run is harmless).
+ab_building_set() { # pkgbase
+  [ -n "${STATE_DIR:-}" ] && [ -d "$STATE_DIR" ] || return 0
+  { printf '%s\n' "$1" > "$STATE_DIR/building.tmp" && mv -f -- "$STATE_DIR/building.tmp" "$STATE_DIR/building"; } 2>/dev/null
+  return 0
+}
+ab_building_clear() {
+  [ -n "${STATE_DIR:-}" ] || return 0
+  rm -f -- "$STATE_DIR/building" "$STATE_DIR/building.tmp" 2>/dev/null
+  return 0
+}
+
 ab_build() { # base -> 0 = built
   local d=$AB_DIR/src/$1 o=$AB_DIR/out/$1 lg=$STATE_DIR/ab-$1.log hb rc=0 f2
   ab_run rm -rf -- "$o" </dev/null >/dev/null 2>&1
   ab_run mkdir -m 700 -p -- "$o" </dev/null >/dev/null 2>&1 || return 1
   cinfo "-> AUR auto-build: $1: downloading sources and preparing (full log: $lg)"
+  ab_building_set "$1"
   ab_beat "$1" & hb=$!
   AB_LOW=1
   ab_run bash -c 'cd "$1" && exec timeout 900 makepkg --nobuild -f --noconfirm --noprogressbar' _ "$d" \
@@ -1383,6 +1397,7 @@ ab_build() { # base -> 0 = built
   fi
   kill "$hb" 2>/dev/null; { wait "$hb"; } 2>/dev/null
   AB_LOW=0
+  ab_building_clear
   # nothing of the build may survive: root reads the results next
   ab_kill_all || { ab_refuse "$1" "processes of $AB_USER survived the kill, the build was discarded"; AB_REFUSED=1; rc=1; }
   return $rc
@@ -2320,6 +2335,7 @@ core_main() {
   STATE_DIR=$(state_dir)
   ( umask 077; mkdir -p "$STATE_DIR" ) 2>/dev/null
   commit_end   # a flag left by a killed run
+  ab_building_clear   # a marker left by a killed run
   # AAU_PART: root = repo update + housekeeping (aau-run.service, root)
   #           user = AUR + Flatpak (the agent, normal user)
   #           all  = everything (a manual run)

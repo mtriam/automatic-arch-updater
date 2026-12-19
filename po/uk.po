@@ -161,6 +161,11 @@ msgstr "Автооновлення: увімкнено"
 msgid "Update running…"
 msgstr "Триває оновлення…"
 
+#: src/aau-tray
+#, python-brace-format
+msgid "Building {name}…"
+msgstr "Збирання {name}…"
+
 #: src/aau-tray:546
 msgid "Update: unknown"
 msgstr "Оновлення: невідомо"

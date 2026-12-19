@@ -28,3 +28,9 @@ eq "held_back: custom chaotic repo" "foo" "$(ATOLL_CHAOTIC_REPO=my-repo held_bac
 eq "held_back: other repo without the override" "" "$(held_back 'foo 1 -> 2')"
 AAU_HOLD=''
 unset -f pacman
+
+# the tray shows what the service is building: a marker with the pkgbase, removed when the build ends
+eq "building marker: holds the package base" "foo-git" "$( STATE_DIR="$TMPD/bld"; mkdir -p "$STATE_DIR"; ab_building_set foo-git; cat "$STATE_DIR/building" )"
+eq "building marker: removed at the end" no "$( STATE_DIR="$TMPD/bld"; ab_building_clear; [ -e "$STATE_DIR/building" ] && echo yes || echo no )"
+eq "building marker: no state dir is no error" 0 "$( STATE_DIR="$TMPD/none"; ab_building_set foo-git; echo $? )"
+

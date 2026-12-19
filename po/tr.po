@@ -161,6 +161,11 @@ msgstr "Otomatik güncellemeler: açık"
 msgid "Update running…"
 msgstr "Güncelleme çalışıyor…"
 
+#: src/aau-tray
+#, python-brace-format
+msgid "Building {name}…"
+msgstr "{name} derleniyor…"
+
 #: src/aau-tray:546
 msgid "Update: unknown"
 msgstr "Güncelleme: bilinmiyor"

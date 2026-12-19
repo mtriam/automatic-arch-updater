@@ -161,6 +161,11 @@ msgstr "Automatische updates: aan"
 msgid "Update running…"
 msgstr "Update wordt uitgevoerd…"
 
+#: src/aau-tray
+#, python-brace-format
+msgid "Building {name}…"
+msgstr "{name} wordt gebouwd…"
+
 #: src/aau-tray:546
 msgid "Update: unknown"
 msgstr "Update: onbekend"

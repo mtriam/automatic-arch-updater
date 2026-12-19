@@ -161,6 +161,11 @@ msgstr "Cập nhật tự động: bật"
 msgid "Update running…"
 msgstr "Đang chạy cập nhật…"
 
+#: src/aau-tray
+#, python-brace-format
+msgid "Building {name}…"
+msgstr "Đang biên dịch {name}…"
+
 #: src/aau-tray:546
 msgid "Update: unknown"
 msgstr "Cập nhật: không rõ"

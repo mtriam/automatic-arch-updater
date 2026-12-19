@@ -161,6 +161,11 @@ msgstr "자동 업데이트: 켜짐"
 msgid "Update running…"
 msgstr "업데이트 실행 중…"
 
+#: src/aau-tray
+#, python-brace-format
+msgid "Building {name}…"
+msgstr "{name} 빌드 중…"
+
 #: src/aau-tray:546
 msgid "Update: unknown"
 msgstr "업데이트: 알 수 없음"

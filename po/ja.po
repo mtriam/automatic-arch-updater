@@ -161,6 +161,11 @@ msgstr "自動更新: オン"
 msgid "Update running…"
 msgstr "更新を実行中…"
 
+#: src/aau-tray
+#, python-brace-format
+msgid "Building {name}…"
+msgstr "{name} をビルド中…"
+
 #: src/aau-tray:546
 msgid "Update: unknown"
 msgstr "更新: 不明"

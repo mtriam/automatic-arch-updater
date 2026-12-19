@@ -366,6 +366,42 @@ class TrayStateTests(unittest.TestCase):
 
         self.assertEqual(TRAY["current_user"](), pwd.getpwuid(os.getuid()).pw_name)
 
+    def test_building_package_is_shown_while_the_update_runs(self):
+        snapshot = TRAY["Snapshot"]
+        running = snapshot(True, True, True, None, building="foo-git")
+        self.assertEqual(TRAY["activity_text"](running, None), "Building foo-git…")
+        self.assertEqual(
+            TRAY["tooltip_text"](running, "when\nwhat"),
+            ("Building foo-git…", "Last update\nwhen\nwhat"),
+        )
+        self.assertEqual(TRAY["indicator_title"](running), "aau · Building foo-git…")
+        self.assertEqual(TRAY["tooltip_text"](snapshot(True, True, True, None), "x")[0], "Update running…")
+        idle = snapshot(True, True, False, None, building="foo-git")
+        self.assertEqual(TRAY["activity_text"](idle, None), "")
+        self.assertEqual(TRAY["tooltip_text"](idle, "x"), ("Last update", "x"))
+        self.assertEqual(TRAY["indicator_title"](idle), "aau")
+
+    def test_read_building_accepts_only_a_package_name(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "building"
+            self.assertIsNone(TRAY["read_building"](path))
+            path.write_text("foo-git\n", encoding="utf-8")
+            self.assertEqual(TRAY["read_building"](path), "foo-git")
+            for junk in ("../x\n", "a b\n", "", "x" * 101):
+                path.write_text(junk, encoding="utf-8")
+                self.assertIsNone(TRAY["read_building"](path), junk)
+
+    def test_building_is_read_only_while_an_update_runs(self):
+        def reader(_unit):
+            return {"LoadState": "loaded", "UnitFileState": "enabled", "ActiveState": "inactive"}, None
+
+        with tempfile.TemporaryDirectory() as directory:
+            last_run = Path(directory) / "last-run"
+            snapshot, _ = TRAY["read_snapshot"](reader, last_run, lambda: True, lambda: None, lambda: "foo")
+            self.assertEqual(snapshot.building, "foo")
+            snapshot, _ = TRAY["read_snapshot"](reader, last_run, lambda: False, lambda: None, lambda: "foo")
+            self.assertIsNone(snapshot.building)
+
 
 if __name__ == "__main__":
     unittest.main()

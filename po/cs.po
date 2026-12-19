@@ -161,6 +161,11 @@ msgstr "Automatické aktualizace: zapnuto"
 msgid "Update running…"
 msgstr "Probíhá aktualizace…"
 
+#: src/aau-tray
+#, python-brace-format
+msgid "Building {name}…"
+msgstr "Sestavuje se {name}…"
+
 #: src/aau-tray:546
 msgid "Update: unknown"
 msgstr "Aktualizace: neznámé"

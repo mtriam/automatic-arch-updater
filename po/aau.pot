@@ -166,6 +166,11 @@ msgstr ""
 msgid "Update running…"
 msgstr ""
 
+#: src/aau-tray
+#, python-brace-format
+msgid "Building {name}…"
+msgstr ""
+
 #: src/aau-tray:546
 msgid "Update: unknown"
 msgstr ""

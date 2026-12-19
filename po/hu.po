@@ -161,6 +161,11 @@ msgstr "Automatikus frissítések: bekapcsolva"
 msgid "Update running…"
 msgstr "Frissítés folyamatban…"
 
+#: src/aau-tray
+#, python-brace-format
+msgid "Building {name}…"
+msgstr "{name} fordítása…"
+
 #: src/aau-tray:546
 msgid "Update: unknown"
 msgstr "Frissítés: ismeretlen"

@@ -161,6 +161,11 @@ msgstr "Rojanekirinên xweber: vekirî"
 msgid "Update running…"
 msgstr "Rojanekirin dimeşe…"
 
+#: src/aau-tray
+#, python-brace-format
+msgid "Building {name}…"
+msgstr "{name} tê çêkirin…"
+
 #: src/aau-tray:546
 msgid "Update: unknown"
 msgstr "Rojanekirin: nayê zanîn"

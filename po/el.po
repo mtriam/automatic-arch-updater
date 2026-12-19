@@ -161,6 +161,11 @@ msgstr "Αυτόματες ενημερώσεις: ενεργές"
 msgid "Update running…"
 msgstr "Η ενημέρωση εκτελείται…"
 
+#: src/aau-tray
+#, python-brace-format
+msgid "Building {name}…"
+msgstr "Μεταγλώττιση του {name}…"
+
 #: src/aau-tray:546
 msgid "Update: unknown"
 msgstr "Ενημέρωση: άγνωστο"

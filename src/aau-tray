@@ -75,6 +75,8 @@ LAST_RUN = Path("/var/lib/aau/last-run")
 PACMAN_LOG = Path("/var/log/pacman.log")
 LOCK_FILE = Path("/run/aau.lock")   # held (flock) by every run: the service and a manual "aau"
 PROC_LOCKS = Path("/proc/locks")
+BUILDING_FILE = Path("/var/lib/aau/building")   # written by the root part while it builds an AUR package
+BUILD_NAME_RE = re.compile(r"^[A-Za-z0-9@_+][A-Za-z0-9@._+-]{0,99}$")
 CONFIG_FILE = Path("/etc/aau/aau.conf")
 PAUSE_FILE = Path.home() / ".local/state/aau/pause-until"   # same path as pause_end() in common.sh
 PAUSE_MAX = 7 * 86400
@@ -171,6 +173,7 @@ class Snapshot:
     installed: Optional[bool] = True
     paused_until: Optional[int] = None
     agent_failed: bool = False
+    building: Optional[str] = None
 
 
 def read_pause(path: Path = PAUSE_FILE, now: Optional[float] = None) -> Optional[int]:
@@ -408,11 +411,21 @@ def lock_held(lock_path: Path = LOCK_FILE, locks_path: Path = PROC_LOCKS) -> boo
     return False
 
 
+def read_building(path: Path = BUILDING_FILE) -> Optional[str]:
+    """name of the AUR package the service is building right now, or None"""
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace").strip()
+    except OSError:
+        return None
+    return text if BUILD_NAME_RE.fullmatch(text) else None
+
+
 def read_snapshot(
     unit_reader: Callable[[str], Tuple[Optional[Dict[str, str]], Optional[str]]] = show_unit,
     last_run_path: Path = LAST_RUN,
     lock_checker: Callable[[], bool] = lock_held,
     pause_reader: Callable[[], Optional[int]] = read_pause,
+    building_reader: Callable[[], Optional[str]] = read_building,
 ) -> Tuple[Snapshot, Optional[str]]:
     agent, agent_error = unit_reader(AGENT_UNIT)
     run, run_error = unit_reader(RUN_UNIT)
@@ -429,6 +442,7 @@ def read_snapshot(
             installed=None if agent is None else agent.get("LoadState") != "not-found",
             paused_until=pause_reader(),
             agent_failed=bool(agent and agent.get("ActiveState") == "failed"),
+            building=building_reader() if update_active else None,
         ),
         "; ".join(errors) if errors else None,
     )
@@ -538,10 +552,31 @@ def next_check(snapshot: Snapshot, interval: int, now: Optional[float] = None) -
     return due if due > (time.time() if now is None else now) else None
 
 
+def running_text(snapshot: Snapshot) -> str:
+    """what the running update is doing right now"""
+    if snapshot.building:
+        return _("Building {name}…").format(name=snapshot.building)
+    return _("Update running…")
+
+
+def tooltip_text(snapshot: Snapshot, last_update_text: str) -> Tuple[str, str]:
+    """(title, body) of the icon tooltip: the activity while an update runs, else the last update"""
+    if snapshot.update_active:
+        return running_text(snapshot), _("Last update") + "\n" + last_update_text
+    return _("Last update"), last_update_text
+
+
+def indicator_title(snapshot: Snapshot) -> str:
+    """title of the icon (hosts without a tooltip of their own show it): just "aau", it is obviously the tray"""
+    if snapshot.update_active:
+        return "aau · " + running_text(snapshot)
+    return "aau"
+
+
 def activity_text(snapshot: Snapshot, due: Optional[int]) -> str:
     """'' = hide the line"""
     if snapshot.update_active:
-        return _("Update running…")
+        return running_text(snapshot)
     if snapshot.update_active is None:
         return _("Update: unknown")
     return _("Next check: ~{when}").format(when=format_when(due)) if due else ""
@@ -645,6 +680,8 @@ class TrayApp:
             indicator_module.IndicatorCategory.APPLICATION_STATUS,
         )
         self.indicator.set_status(indicator_module.IndicatorStatus.ACTIVE)
+        self._title = None
+        self._set_title("aau")
         if ICON_DIR.is_dir():
             self.indicator.set_icon_theme_path(str(ICON_DIR))
             self.Gtk.IconTheme.get_default().append_search_path(str(ICON_DIR))
@@ -684,6 +721,12 @@ class TrayApp:
         self.indicator.set_menu(self.menu)
         self.refresh()
         glib.timeout_add_seconds(POLL_SECONDS, self.refresh)
+
+    def _set_title(self, title):
+        if title == self._title or not hasattr(self.indicator, "set_title"):
+            return
+        self._title = title
+        self.indicator.set_title(title)
 
     def _status_item(self):
         item = self.Gtk.ImageMenuItem.new_with_label("")
@@ -874,7 +917,9 @@ class TrayApp:
         last_run = format_last_run(snapshot.last_run)
         last_update_text = format_last_update(last_update)
         self.indicator.set_icon_full(icon, service)
-        self.indicator.set_tooltip_full(icon, _("Last update"), last_update_text)
+        tip_title, tip_body = tooltip_text(snapshot, last_update_text)
+        self.indicator.set_tooltip_full(icon, tip_title, tip_body)
+        self._set_title(indicator_title(snapshot))
         self.service_item.set_label(service)
         self.update_item.set_label(activity)
         self.update_item.set_visible(bool(activity))

@@ -161,6 +161,11 @@ msgstr "التحديثات التلقائية: مفعّلة"
 msgid "Update running…"
 msgstr "التحديث قيد التشغيل…"
 
+#: src/aau-tray
+#, python-brace-format
+msgid "Building {name}…"
+msgstr "جارٍ بناء {name}…"
+
 #: src/aau-tray:546
 msgid "Update: unknown"
 msgstr "التحديث: غير معروف"

@@ -161,6 +161,11 @@ msgstr "Aktualizacje automatyczne: włączone"
 msgid "Update running…"
 msgstr "Aktualizacja w toku…"
 
+#: src/aau-tray
+#, python-brace-format
+msgid "Building {name}…"
+msgstr "Budowanie {name}…"
+
 #: src/aau-tray:546
 msgid "Update: unknown"
 msgstr "Aktualizacja: stan nieznany"

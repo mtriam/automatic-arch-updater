@@ -161,6 +161,11 @@ msgstr "Automatiske oppdateringer: på"
 msgid "Update running…"
 msgstr "Oppdatering pågår …"
 
+#: src/aau-tray
+#, python-brace-format
+msgid "Building {name}…"
+msgstr "Bygger {name} …"
+
 #: src/aau-tray:546
 msgid "Update: unknown"
 msgstr "Oppdatering: ukjent"
