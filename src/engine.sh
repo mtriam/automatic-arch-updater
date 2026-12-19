@@ -103,6 +103,12 @@ apply_opts() {
       ab.vcs)      AAU_AB_VCS=${V[i]}; export AAU_AB_VCS ;;
       ab.cooldown) AAU_AB_DAYS=$((10#${V[i]})); export AAU_AB_DAYS ;;
       ab.deps)     if [ "${V[i]}" = yes ]; then AAU_AB_DEPS=1; else AAU_AB_DEPS=0; fi; export AAU_AB_DEPS ;;
+      ab.minmem)   AAU_AB_MEM_GB=${V[i]}; export AAU_AB_MEM_GB ;;
+      ab.cpuwait)  if [ "${V[i]}" = yes ]; then AAU_AB_CPUWAIT=1; else AAU_AB_CPUWAIT=0; fi; export AAU_AB_CPUWAIT ;;
+      ab.cpucore)  AAU_AB_CPU_CORE=${V[i]}; export AAU_AB_CPU_CORE ;;
+      ab.cputotal) AAU_AB_CPU_TOTAL=${V[i]}; export AAU_AB_CPU_TOTAL ;;
+      ab.cpuwin)   AAU_AB_CPU_WIN=${V[i]}; export AAU_AB_CPU_WIN ;;
+      ab.retry)    AAU_AB_RETRY=${V[i]}; export AAU_AB_RETRY ;;
       ck.scan)     if [ "${V[i]}" = yes ]; then AAU_AB_SCAN=1; else AAU_AB_SCAN=0; fi; export AAU_AB_SCAN ;;
       ck.ignore)   AAU_CK_IGNORE=${V[i]}; export AAU_CK_IGNORE ;;
       opt.summary) [ -z "${AAU_SUMMARY+x}" ] && { [ "${V[i]}" = yes ] && SUMMARY=1 || SUMMARY=0; } ;;
@@ -1553,6 +1559,75 @@ ab_deps() { # base
   return 0
 }
 
+# ---- when to build: a package is started only while the machine is quiet (menu: "when to build").
+# Waiting is not a failure: no .fail-* record, no notification; the agent looks again after ab.retry minutes.
+# 0 = less memory is available than needed (AB_WHY says how much). AAU_AB_MIN_MEM_MB (MB, set in a unit drop-in)
+# wins over the menu value (AAU_AB_MEM_GB); 0 = no check.
+ab_mem_low() {
+  local need=${AAU_AB_MIN_MEM_MB:-} gb=${AAU_AB_MEM_GB:-3} mem
+  if ! [[ $need =~ ^[0-9]+$ ]]; then
+    valid_gb "$gb" || gb=3
+    need=$((gb * 1024))
+  fi
+  [ "$need" -gt 0 ] || return 1
+  mem=$(awk '/^MemAvailable:/ { print int($2 / 1024) }' "${AAU_PROC_MEMINFO:-/proc/meminfo}" 2>/dev/null)
+  [[ ${mem:-} =~ ^[0-9]+$ ]] || return 1
+  [ "$mem" -lt "$need" ] || return 1
+  AB_WHY="only $mem MB of memory available, $need MB needed"
+  return 0
+}
+
+# "<cpu|cpuN> <busy> <total>" per CPU line of /proc/stat (busy = everything but idle and iowait)
+ab_cpu_sample() {
+  local n u ni s i io irq sirq st _
+  while read -r n u ni s i io irq sirq st _; do
+    case "$n" in cpu|cpu[0-9]*) ;; *) continue ;; esac
+    printf '%s %s %s\n' "$n" $((u + ni + s + irq + sirq + st)) $((u + ni + s + i + io + irq + sirq + st))
+  done < "${AAU_PROC_STAT:-/proc/stat}"
+}
+
+# 0 = the CPU was busy during the measuring time (AB_WHY says which limit): the busiest single core at or above
+# AAU_AB_CPU_CORE %, or the whole CPU at or above AAU_AB_CPU_TOTAL %. A limit of 0 is not checked.
+ab_cpu_busy() {
+  local win=${AAU_AB_CPU_WIN:-5} lcore=${AAU_AB_CPU_CORE:-80} ltotal=${AAU_AB_CPU_TOTAL:-40}
+  local before after n b1 t1 b2 t2 b0 t0 dt pct worst=0 worstn="" total=0
+  local -A B0=() T0=()
+  valid_win "$win" || win=5
+  valid_pct "$lcore" || lcore=80
+  valid_pct "$ltotal" || ltotal=40
+  [ "$lcore" -gt 0 ] || [ "$ltotal" -gt 0 ] || return 1
+  before=$(ab_cpu_sample)
+  sleep "$win"
+  after=$(ab_cpu_sample)
+  while read -r n b1 t1; do
+    [ -n "$n" ] || continue
+    B0[$n]=$b1; T0[$n]=$t1
+  done <<<"$before"
+  while read -r n b2 t2; do
+    [ -n "${T0[$n]-}" ] || continue
+    b0=${B0[$n]}; t0=${T0[$n]}
+    dt=$((t2 - t0))
+    [ "$dt" -gt 0 ] || continue
+    pct=$(( (b2 - b0) * 100 / dt ))
+    if [ "$n" = cpu ]; then total=$pct
+    elif [ "$pct" -gt "$worst" ]; then worst=$pct; worstn=${n#cpu}; fi
+  done <<<"$after"
+  if [ "$lcore" -gt 0 ] && [ "$worst" -ge "$lcore" ]; then
+    AB_WHY="CPU core $worstn is ${worst}% busy (limit ${lcore}%)"; return 0
+  fi
+  if [ "$ltotal" -gt 0 ] && [ "$total" -ge "$ltotal" ]; then
+    AB_WHY="the CPU is ${total}% busy (limit ${ltotal}%)"; return 0
+  fi
+  return 1
+}
+
+# 0 = wait (not now, AB_WHY says why), 1 = go. Memory first (instant), then the CPU (measures for a few seconds).
+ab_gate_wait() {
+  ab_mem_low && return 0
+  if [ "${AAU_AB_CPUWAIT:-0}" = 1 ] && ab_cpu_busy; then return 0; fi
+  return 1
+}
+
 step_autobuild() {
   [ "${AAU_PART:-all}" = root ] && [ "${AAU_AB:-0}" = 1 ] && [ "${AAU_AUR_ON:-1}" = 1 ] || return 0
   local bok t n base aver maint inst json rows rc=0 b before newer vs lbl pf aurck_done=0 AURCK_BAD=""
@@ -1611,19 +1686,14 @@ step_autobuild() {
   else
     cinfo "-> AUR auto-build mode: normal"
   fi
-  local free mem
+  local free
   free=$(df -Pm -- "$AB_DIR" 2>/dev/null | awk 'NR==2 {print $4}')
-  mem=$(awk '/^MemAvailable:/ { print int($2 / 1024) }' /proc/meminfo 2>/dev/null)
   if [[ ${free:-} =~ ^[0-9]+$ ]] && [ "$free" -lt "${AAU_AB_MIN_FREE_MB:-4096}" ]; then
     cinfo "-> AUR auto-build skipped: only $free MB free on the build disk (AAU_AB_MIN_FREE_MB=${AAU_AB_MIN_FREE_MB:-4096})"
     st aur_note "AUR auto-build skipped: only $free MB free on the build disk"
     return 0
   fi
-  if [[ ${mem:-} =~ ^[0-9]+$ ]] && [ "$mem" -lt "${AAU_AB_MIN_MEM_MB:-3072}" ]; then
-    cinfo "-> AUR auto-build skipped: only $mem MB of memory available (AAU_AB_MIN_MEM_MB=${AAU_AB_MIN_MEM_MB:-3072})"
-    st aur_note "AUR auto-build skipped: only $mem MB of memory available"
-    return 0
-  fi
+  # memory and CPU are checked before each package (ab_gate_wait), not once here
 
   for n in "${cand[@]}"; do args+=(--data-urlencode "arg[]=$n"); done
   ab_cleanup || { cerr "could not reset the AUR build directory"; return 1; }
@@ -1651,6 +1721,13 @@ step_autobuild() {
       if [ "$vs" = 2 ]; then cinfo "-> AUR auto-build: $n not checked ($AB_WHY)"; ab_note "$n: $AB_WHY"; continue; fi
       if [ "$vs" = 1 ]; then ab_refresh "$base" "$maint" "$n"; continue; fi
     elif [ "$newer" -le 0 ]; then ab_refresh "$base" "$maint" "$n"; continue; fi
+    # there is something to build: only while the machine is quiet. Not a failure and no note (that would be
+    # a notification every round); the agent sees ab_wait and looks again after ab.retry minutes.
+    if ab_gate_wait; then
+      cinfo "-> AUR auto-build: waiting ($AB_WHY); $n is built when the machine is quiet (next look in ${AAU_AB_RETRY:-5} min)"
+      st ab_wait 1
+      break
+    fi
     if [ "$aurck_done" = 0 ]; then
       aurck_done=1
       if ! step_aurck 1 0 && [ "$AURCK_INFRA" = 1 ]; then

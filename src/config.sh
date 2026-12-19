@@ -48,7 +48,7 @@ declare -A TAB_HINT=(
   [advanced]="questions you will seldom see"
 )
 TAB_SECS_general="service mirrors aur check cache restart display config desktop"
-TAB_SECS_service="run mirrors update questions cleanup autobuild"
+TAB_SECS_service="run mirrors update questions cleanup autobuild autowhen"
 TAB_SECS_notifications="notify"
 TAB_SECS_manual="update mirrors questions cleanup aur"
 TAB_SECS_advanced="rare"
@@ -69,6 +69,7 @@ declare -A SECKEYS=(
   [service.questions]="pm.pgp pm.replace pm.remove pm.delete pm.provider"
   [service.cleanup]="au.orphans au.cache au.dl au.pacnew au.flatpak"
   [service.autobuild]="ab.enable ab.mode ab.allow ab.vcs ab.cooldown ab.deps"
+  [service.autowhen]="ab.minmem ab.cpuwait ab.cpucore ab.cputotal ab.cpuwin ab.retry"
   [notifications.notify]="nt.enable nt.level nt.success nt.updated nt.waiting nt.reboot nt.restart nt.aur nt.warn nt.pacwarn nt.warnmax nt.needs nt.failed nt.refused nt.stale nt.buttons nt.icons nt.repeat"
   [manual.update]="au.update au.news pm.install au.services au.reboot fp.update"
   [manual.questions]="pm.pgp pm.replace pm.remove pm.delete pm.provider"
@@ -121,7 +122,7 @@ rowpill() {
   if [ "${T[i]}" = text ]; then
     read -ra a <<<"${V[i]}"
     if [ "${#a[@]}" -eq 0 ]; then l=none; else l=${#a[@]}; fi
-    case "${K[i]}" in svc.every|ab.cooldown|au.keepn|nt.warnmax|nt.stale|nt.repeat) l=${V[i]} ;; esac
+    case "${K[i]}" in svc.every|ab.cooldown|au.keepn|nt.warnmax|nt.stale|nt.repeat|ab.minmem|ab.cpucore|ab.cputotal|ab.cpuwin|ab.retry) l=${V[i]} ;; esac
     case "${K[i]}" in
       au.keep|au.allow|ab.allow|ab.vcs)
         list_match_count "${K[i]}" "${V[i]}"
@@ -250,7 +251,7 @@ ck_relevant() { [ "$F_AURM" = yes ] || [ "$F_AURS" = yes ] || { [ "$F_CHA" = yes
 # the row is greyed out, the option still works and applies as soon as such packages are installed.
 IDLE=""
 item_idle() {
-  local aur=0 cha=0
+  local aur=0 cha=0 w
   IDLE=""
   case "${K[$1]}" in
     au.newsfail)
@@ -258,6 +259,9 @@ item_idle() {
       if [ -n "$n" ] && [ "${VS[n]:-${V[n]}}" = skip ]; then IDLE="Arch Linux news is set to skip"; fi ;;
     aur.enable)
       has_aur_pkgs || IDLE="no AUR package is installed here" ;;
+    ab.cpucore|ab.cputotal|ab.cpuwin)
+      w=${KIDX[ab.cpuwait]-}
+      if [ -n "$w" ] && [ "${V[w]}" != yes ]; then IDLE="\"Wait for a quiet CPU\" is no"; fi ;;
     ck.chaotic)
       has_chaotic_pkgs || IDLE="no package from chaotic-aur is installed here" ;;
     ck.scan|ck.atoll)
@@ -424,7 +428,7 @@ risk_values_line() {
   local -a labs=() vals=()
   if [ "${T[i]}" = text ]; then
     case "${K[i]}" in
-      svc.every|au.keepn) labs=(any); vals=(1h); cur=any ;;
+      svc.every|au.keepn|ab.minmem|ab.cpucore|ab.cputotal|ab.cpuwin|ab.retry) labs=(any); vals=(1h); cur=any ;;
       ab.cooldown) labs=("0-2 days" "3+ days"); vals=(0 3)
                    if [[ ${V[i]} =~ ^[0-9]+$ ]] && [ "${V[i]}" -lt 3 ]; then cur="0-2 days"; else cur="3+ days"; fi ;;
       au.keep)     labs=("all kept" "some removed"); vals=("$SERVICES_KEEP_DEFAULT" "x")
@@ -520,6 +524,9 @@ pane_risk() {
       au.orphans) note="yes (manual or service) also sets Let pacman remove packages = yes in the same column" ;;
       au.keepn)   note="One value for both modes. It counts only while \"Delete old downloaded packages\" is on in a mode; 1 = no downgrade from the cache (aau --rollback needs the old files)" ;;
       au.keep)    note="One list for both modes. It counts only while a restart setting (Manual or Automatic) is smart" ;;
+      ab.minmem)  note="Postponed, not failed: while less memory is available the build waits and the service looks again after the retry interval. Memory used for caching counts as available. 0 = no check" ;;
+      ab.cpuwait) note="Postponed, not failed: nothing is recorded as a failure and no notification is sent. Builds that do start still run at idle priority" ;;
+      ab.retry)   note="Between rounds the agent only measures CPU and memory; the update round itself starts when the machine is quiet (and never later than the regular interval)" ;;
       aur.enable) note="Separate values: AUR can be on in manual runs (paru, review) and off in the service; counts only while Use AUR at all (General) is yes" ;;
     esac
   fi
@@ -547,6 +554,7 @@ section_title() {
     service.questions) echo "pacman questions   (what the service answers when pacman asks)" ;;
     service.cleanup)   echo "cleanup   (after the update: orphans, cache, pacnew, Flatpak)" ;;
     service.autobuild) echo "automatic AUR builds   (the service builds allowlisted AUR updates itself)" ;;
+    service.autowhen)  echo "when to build   (a build starts only while the machine is quiet; otherwise it waits)" ;;
     notifications.notify) echo "service notifications   (apply when saved)" ;;
     manual.update)     echo "update   (what an update run does when you run aau)" ;;
     manual.questions)  echo "pacman questions   (what aau answers when pacman asks)" ;;
@@ -658,7 +666,7 @@ item_shown() {
 # Options whose controlling switch is shown in the same section are indented beneath it.
 item_nested() {
   case "${K[$1]}" in
-    nt.enable|ab.enable|aur.enable) return 1 ;;
+    nt.enable|ab.enable|aur.enable|ab.minmem|ab.cpuwait|ab.retry) return 1 ;;
     nt.*|ab.*|pr.review|pr.accept) return 0 ;;
     *) return 1 ;;
   esac
@@ -773,7 +781,7 @@ wrap_to() {
 # list_summary IDX -> LS: short form of a text item (first entries, then "+N more")
 list_summary() {
   local i=$1 a=() n max=4 noun=entries matched
-  case "${K[i]}" in svc.every|ab.cooldown|au.keepn|nt.warnmax|nt.stale|nt.repeat) LS=${V[i]:-(none)}; return 0 ;; esac
+  case "${K[i]}" in svc.every|ab.cooldown|au.keepn|nt.warnmax|nt.stale|nt.repeat|ab.minmem|ab.cpucore|ab.cputotal|ab.cpuwin|ab.retry) LS=${V[i]:-(none)}; return 0 ;; esac
   read -ra a <<<"${V[i]}"; n=${#a[@]}
   case "${K[i]}" in
     au.keep|au.allow)
@@ -1048,7 +1056,7 @@ read_key() {
 
 # text options with a number (or interval) that left / right can change
 stepped_key() {
-  case "$1" in au.keepn|ab.cooldown|nt.warnmax|nt.stale|nt.repeat) return 0 ;; esac
+  case "$1" in au.keepn|ab.cooldown|nt.warnmax|nt.stale|nt.repeat|ab.minmem|ab.cpucore|ab.cputotal|ab.cpuwin|ab.retry) return 0 ;; esac
   return 1
 }
 
@@ -1074,6 +1082,10 @@ step_value() {
     au.keepn)    min=1; max=99 ;;
     nt.warnmax)  min=1; max=20 ;;
     ab.cooldown) max=999 ;;
+    ab.minmem)   max=128 ;;
+    ab.cpucore|ab.cputotal) max=100; s=5 ;;
+    ab.cpuwin)   min=1; max=60 ;;
+    ab.retry)    min=1; max=999; s=5 ;;
     *) return 0 ;;
   esac
   v=$((10#$v))
@@ -1229,6 +1241,10 @@ text_check() {
     nt.warnmax)  [[ $v =~ ^([1-9]|1[0-9]|20)$ ]] || TERR="invalid: warning lines (1-20)" ;;
     nt.stale)    valid_stale "$v" || TERR="invalid: e.g. 12h, 3d (min 60s, 0 = off)" ;;
     nt.repeat)   valid_interval "$v" || TERR="invalid: e.g. 1h, 6h, 1d (min 60s)" ;;
+    ab.minmem)   valid_gb "$v" || TERR="invalid: gigabytes (0-128, 0 = off)" ;;
+    ab.cpucore|ab.cputotal) valid_pct "$v" || TERR="invalid: percent (0-100, 0 = off)" ;;
+    ab.cpuwin)   valid_win "$v" || TERR="invalid: seconds (1-60)" ;;
+    ab.retry)    valid_retry "$v" || TERR="invalid: minutes (1-999)" ;;
     au.keep)     [ -n "$v" ] || TERR="the list cannot be empty (r = built-in)" ;;
   esac
   return 0
@@ -1453,7 +1469,7 @@ edit_draw_list() {
 tui_edit_text() {
   local i=$1 EB EP err="" hint new norm single=0 voff=0
   local -a a=()
-  case "${K[i]}" in svc.every|ab.cooldown|au.keepn|nt.warnmax|nt.stale|nt.repeat) single=1 ;; esac
+  case "${K[i]}" in svc.every|ab.cooldown|au.keepn|nt.warnmax|nt.stale|nt.repeat|ab.minmem|ab.cpucore|ab.cputotal|ab.cpuwin|ab.retry) single=1 ;; esac
   case "${K[i]}" in
     svc.every)   hint='Interval: 90s, 30m, 2h, 1d (at least 60s).' ;;
     ab.cooldown) hint='Days to wait after the newest AUR commit (0-999).' ;;
@@ -1461,6 +1477,11 @@ tui_edit_text() {
     nt.warnmax)  hint='Maximum warning lines in a notification (1-20).' ;;
     nt.stale)    hint='Time without a successful service run before warning: e.g. 12h, 3d (0 = never).' ;;
     nt.repeat)   hint='Repeat interval: e.g. 1h, 6h, 1d (at least 60s).' ;;
+    ab.minmem)   hint='Free memory needed before a build starts, in GB (0-128, 0 = no check).' ;;
+    ab.cpucore)  hint='A build waits when one core was at least this busy, in percent (0-100, 0 = ignore cores).' ;;
+    ab.cputotal) hint='A build waits when the whole CPU was at least this busy, in percent (0-100, 0 = ignore).' ;;
+    ab.cpuwin)   hint='How long the CPU is measured before each package, in seconds (1-60).' ;;
+    ab.retry)    hint='How often a postponed build is looked at again, in minutes (1-999).' ;;
     au.keep)     hint='Never restart these. Wildcards: docker* user@* ssh?' ;;
     au.allow)    hint='Always restart these. Wildcards: docker* user@*. Empty = none.' ;;
     *)           hint='Names separated by spaces, globs allowed (foo-git lib32-*). Empty = none.' ;;
@@ -2126,6 +2147,9 @@ item_warn() {
           if [ "$service_value" = notify ]; then m="$t is notify for the service, but Things waiting for you (nt.waiting) = no: the reminder is never shown"; break; fi
         done
       fi ;;
+    ab.cpuwait|ab.cpucore|ab.cputotal)
+      kget ab.cpuwait; a1=$KG; kget ab.cpucore; a2=$KG; kget ab.cputotal; t=$KG
+      if [ "$a1" = yes ] && [ "$a2" = 0 ] && [ "$t" = 0 ]; then m="Both CPU limits are 0: nothing is checked"; fi ;;
     nt.success)
       kget nt.level
       if [ "$value" = no ] && [ "$KG" = alert ]; then m="no is redundant at level alert: alert already hides routine reports"; fi ;;
@@ -2194,6 +2218,10 @@ cli_valid() { # idx service(0|1) value
     nt.warnmax)  [[ $v =~ ^([1-9]|1[0-9]|20)$ ]]; return ;;
     nt.stale)    valid_stale "$v"; return ;;
     nt.repeat)   valid_interval "$v"; return ;;
+    ab.minmem)   valid_gb "$v"; return ;;
+    ab.cpucore|ab.cputotal) valid_pct "$v"; return ;;
+    ab.cpuwin)   valid_win "$v"; return ;;
+    ab.retry)    valid_retry "$v"; return ;;
     au.keep)     [ -n "$v" ] && [ "$(clean_list "$v")" = "$v" ]; return ;;
   esac
   if [ "${T[i]}" = text ]; then [ "$(clean_list "$v")" = "$v" ]; return; fi

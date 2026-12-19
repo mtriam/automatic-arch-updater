@@ -436,3 +436,51 @@ setv ab.enable no; set_flags
 rc_is "menu: ab.mode is hidden while auto-build is off" 1 item_shown "$i"
 risk_of "$i" relaxed; eq "risk: ab.mode is irrelevant while auto-build is off" 0 "$RISK"
 reset_catalog; set_flags; TABID=general
+
+# ---- "when to build": memory and CPU gates of the auto-build
+fresh; set_flags
+rc_is "when to build: hidden while auto-build is off" 1 item_shown "$(idx_of ab.cpuwait)"
+fresh; setv aur.master yes; setv ab.enable yes; set_flags
+for key in ab.minmem ab.cpuwait ab.cpucore ab.cputotal ab.cpuwin ab.retry; do
+  rc_is "when to build: $key is shown with auto-build on" 0 item_shown "$(idx_of "$key")"
+  eq "when to build: $key is on exactly one tab" 1 "$(tab_count "$(idx_of "$key")")"
+done
+TABID=general; build_rows
+eq "when to build: the section follows the auto-build section" "service.autobuild service.autowhen" \
+   "$(TABID=service; build_rows; for r in "${!RTYPE[@]}"; do [ "${RTYPE[r]}" = h ] && printf '%s\n' "${RREF[r]}"; done | grep -E 'autobuild|autowhen' | j)"
+eq "when to build: defaults" "3| no| 80| 40| 5| 5|" \
+   "$(getv ab.minmem) $(getv ab.cpuwait | cut -d'|' -f1)| $(getv ab.cpucore) $(getv ab.cputotal) $(getv ab.cpuwin) $(getv ab.retry)"
+rc_is "menu: memory limit is not nested" 1 item_nested "$(idx_of ab.minmem)"
+rc_is "menu: CPU switch is not nested" 1 item_nested "$(idx_of ab.cpuwait)"
+rc_is "menu: retry interval is not nested" 1 item_nested "$(idx_of ab.retry)"
+for key in ab.cpucore ab.cputotal ab.cpuwin; do
+  rc_is "menu: $key is nested under the CPU switch" 0 item_nested "$(idx_of "$key")"
+  item_idle "$(idx_of "$key")"; eq "idle: $key while the CPU switch is no" 1 "${IDLE:+1}"
+done
+setv ab.cpuwait yes
+item_idle "$(idx_of ab.cpucore)"; eq "idle: ab.cpucore with the CPU switch on" "" "${IDLE:+1}"
+setv ab.cpucore 0; setv ab.cputotal 0
+item_warn "$(idx_of ab.cpuwait)"
+case "$IW" in *"Both CPU limits are 0"*) ok ;; *) bad "item_warn: both CPU limits 0" "warns" "$IW" ;; esac
+fresh
+rc_is "cli_valid: memory 128" 0 cli_valid "$(idx_of ab.minmem)" 0 128
+rc_is "cli_valid: memory 129" 1 cli_valid "$(idx_of ab.minmem)" 0 129
+rc_is "cli_valid: CPU limit 100" 0 cli_valid "$(idx_of ab.cpucore)" 0 100
+rc_is "cli_valid: CPU limit 101" 1 cli_valid "$(idx_of ab.cputotal)" 0 101
+rc_is "cli_valid: measuring time 0" 1 cli_valid "$(idx_of ab.cpuwin)" 0 0
+rc_is "cli_valid: measuring time 60" 0 cli_valid "$(idx_of ab.cpuwin)" 0 60
+rc_is "cli_valid: retry 5" 0 cli_valid "$(idx_of ab.retry)" 0 5
+rc_is "cli_valid: retry 0" 1 cli_valid "$(idx_of ab.retry)" 0 0
+rc_is "cli_valid: the CPU switch takes yes/no" 0 cli_valid "$(idx_of ab.cpuwait)" 0 yes
+eq "text_check: memory ok" "" "$(tc ab.minmem 8)"
+eq "text_check: CPU limit 101" "bad" "$(tc ab.cpucore 101)"
+eq "text_check: measuring time x" "bad" "$(tc ab.cpuwin x)"
+eq "text_check: retry 1000" "bad" "$(tc ab.retry 1000)"
+eq "step: CPU limit +5 / -5" "85 75" "$(sv ab.cpucore 80 1) $(sv ab.cpucore 80 -1)"
+eq "step: CPU limit stays in 0-100" "100 0" "$(sv ab.cputotal 100 1) $(sv ab.cputotal 0 -1)"
+eq "step: memory" "4 128" "$(sv ab.minmem 3 1) $(sv ab.minmem 128 1)"
+eq "step: measuring time stays in 1-60" "4 1 60" "$(sv ab.cpuwin 5 -1) $(sv ab.cpuwin 1 -1) $(sv ab.cpuwin 60 1)"
+eq "step: retry in 5 minute steps, at least 1" "10 1" "$(sv ab.retry 5 1) $(sv ab.retry 5 -1)"
+eq "apply_opts: the when-to-build settings reach the engine" "1 70 40 5 4 5" \
+   "$( fresh; setv ab.cpuwait yes; setv ab.cpucore 70; setv ab.minmem 4; apply_opts; echo "$AAU_AB_CPUWAIT $AAU_AB_CPU_CORE $AAU_AB_CPU_TOTAL $AAU_AB_CPU_WIN $AAU_AB_MEM_GB $AAU_AB_RETRY" )"
+reset_catalog; set_flags; TABID=general

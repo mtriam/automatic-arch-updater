@@ -396,6 +396,7 @@ source tests/tclrules.sh
 source tests/core.sh
 source tests/gaps.sh
 source tests/strict.sh
+source tests/when.sh
 # a syntax error would silently drop the rest of a sourced suite
 for f in tests/*.sh; do rc_is "syntax $f" 0 bash -n "$f"; done
 

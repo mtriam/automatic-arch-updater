@@ -94,6 +94,17 @@ conf_every() {
 }
 
 
+# ab.retry (minutes) from the config -> CONF_RETRY in seconds (default 5 min)
+conf_retry() {
+  local v
+  CONF_RETRY=300
+  conf_trusted || return 0
+  v=$(awk -F'\t' '$2 == "ab.retry" { print $1 }' "$CONF" 2>/dev/null | tail -n 1)
+  v=${v//[[:space:]]/}
+  if valid_retry "$v"; then CONF_RETRY=$((10#$v * 60)); fi
+  return 0
+}
+
 root_trusted_file() {
   local o m
   o=$(stat -c %u -- "$1" 2>/dev/null) && m=$(stat -c %a -- "$1" 2>/dev/null) || return 1
@@ -1101,6 +1112,7 @@ agent_cycle() {
   local before rc_root rc_user=0 rc tmp
   STATE_DIR=$(state_dir)
   ( umask 077; mkdir -p "$STATE_DIR"; : > "$STATE_DIR/run.status" ) || return 1
+  rm -f -- "$STATE_DIR/ab-retry"
   notify_load_config || return 1
 
   last_run_read; before=$LR_ID
@@ -1118,6 +1130,8 @@ agent_cycle() {
     return 1
   fi
   rc_root=$LR_RC
+  # the root part postponed an AUR build (busy CPU / little memory): agent_loop then looks at the machine more often
+  if grep -qa '^ab_wait=' "$SVC_STATE/last.status" 2>/dev/null; then : > "$STATE_DIR/ab-retry"; fi
   if [ "$rc_root" = 4 ]; then stale_watch 4; return 4; fi
   agent_sync_devel
 
@@ -1140,10 +1154,22 @@ agent_cycle() {
   return "$rc"
 }
 
+# is the machine quiet enough for the AUR build that was postponed? The same gates as the root part (memory, CPU),
+# with the settings of the config. 0 = quiet.
+agent_quiet_now() {
+  (
+    load_catalog
+    load_config || exit 1
+    AUTO=1
+    apply_opts
+    ! ab_gate_wait
+  ) >/dev/null 2>&1
+}
+
 # what aau-agent.service runs: wall-clock ticks (a resume from sleep is noticed within 30 s).
 # The interval is re-read from /etc/aau/aau.conf on every tick; --every / AAU_AUTO_INTERVAL is the fallback.
 agent_loop() {
-  local base=${EVERY:-${AAU_AUTO_INTERVAL:-1h}} cur="" new secs=3600 last=0 retry=0 prev now rc warned_bad="" paused=""
+  local base=${EVERY:-${AAU_AUTO_INTERVAL:-1h}} cur="" new secs=3600 last=0 retry=0 prev now rc warned_bad="" paused="" wait_at=0 early=0
   valid_interval "$base" || { echo "aau: bad interval '$base' (use e.g. 90s, 30m, 2h, 1d; at least 60s)" >&2; return 1; }
   trap 'exit 0' INT TERM
   echo "aau --agent: aau-run.service (with the AUR check) -> AUR/Flatpak -> notification; interval from $CONF (fallback $base)"
@@ -1172,11 +1198,21 @@ agent_loop() {
       paused=""; last=0; retry=0
       printf '%s aau --agent: pause ended\n' "$(date '+%F %T')"
     fi
-    if [ -z "$paused" ] && [ "$now" -ge $((last + secs)) ] && [ "$now" -ge "$retry" ]; then
+    # an AUR build was postponed (busy CPU / little memory): look at the machine every ab.retry minutes and start
+    # the round early as soon as it is quiet (the regular interval still applies)
+    early=0
+    if [ "$wait_at" -gt 0 ] && [ -z "$paused" ] && [ "$now" -ge "$wait_at" ] && [ "$now" -lt $((last + secs)) ]; then
+      conf_retry; wait_at=$((now + CONF_RETRY))
+      if agent_quiet_now; then early=1; fi
+    fi
+    if [ -z "$paused" ] && { [ "$now" -ge $((last + secs)) ] || [ "$early" = 1 ]; } && [ "$now" -ge "$retry" ]; then
       if wait_net 180; then
         ( agent_cycle ); rc=$?
         last=$(date +%s)
+        wait_at=0
+        if [ -e "$(state_dir)/ab-retry" ]; then conf_retry; wait_at=$((last + CONF_RETRY)); fi
         printf '%s aau --agent: round finished (code %s), next in %ss\n' "$(date '+%F %T')" "$rc" "$secs"
+        [ "$wait_at" -eq 0 ] || printf '%s aau --agent: an AUR build was postponed (busy machine): looking at it every %ss\n' "$(date '+%F %T')" "$CONF_RETRY"
       else
         retry=$(( $(date +%s) + 300 ))
         printf '%s aau --agent: no network, trying again in 300s\n' "$(date '+%F %T')"

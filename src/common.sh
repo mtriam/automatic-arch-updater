@@ -160,6 +160,12 @@ ab.allow|aur|b||text|aau|aau setting|Packages to build|List installed AUR packag
 ab.cooldown|aur|b|3|text|aau|aau setting|Wait before building (days)|Wait this many days after the newest AUR commit before building automatically. This gives others time to spot problems. 0 disables the wait. Recommended: 3.
 ab.vcs|aur|b||text|aau|aau setting|-git packages to build|List installed -git packages or globs for automatic builds. This is less safe: source code comes directly from upstream and is not reviewed; only the PKGBUILD is scanned. Only HTTPS git sources with commit hashes are accepted. List trusted projects only.
 ab.deps|aur|b|no|opt|aau|aau setting|Install what a build needs|Allows the service to install missing repository dependencies of an approved build as root, after the system is fully upgraded. The PKGBUILD can request extra packages without your review; AUR dependencies are never installed. Build-only dependencies remain as orphans. Recommended: no, unless a listed package needs this.
+ab.minmem|aur|b|3|text|aau|aau setting|Free memory needed (GB)|Free memory the machine needs before the service starts an automatic AUR build. Big packages such as browsers can use many GB while linking, and a build that runs out of memory is killed and not tried again for 6 hours. While less is available the build is postponed, not failed; memory used for caching counts as available. 0 turns the check off. Recommended: 3.
+ab.cpuwait|aur|b|no|opt|aau|aau setting|Wait for a quiet CPU|Postpones automatic AUR builds while the CPU is busy, for example while you play. The CPU is watched for a few seconds before each package. Builds already run at idle priority; this keeps them from starting at all, so they cannot cost frames, boost clocks or heat. A game that loads mostly the GPU may not raise the CPU load enough to be noticed. no starts builds whenever the other checks pass. Recommended: no.
+ab.cpucore|aur|b|80|text|aau|aau setting|Busiest core limit (%)|A build waits when any single core was at least this busy during the measuring time. Games often keep one or two cores at full load while the whole CPU stays low. 0 = do not look at single cores. Counts only with "Wait for a quiet CPU" = yes. Recommended: 80.
+ab.cputotal|aur|b|40|text|aau|aau setting|Whole CPU limit (%)|A build waits when the average load of all cores was at least this high during the measuring time. 0 = do not look at the whole CPU. Counts only with "Wait for a quiet CPU" = yes. Recommended: 40.
+ab.cpuwin|aur|b|5|text|aau|aau setting|Measuring time (seconds)|How long the CPU is watched before each package (1-60). A longer time smooths out short spikes, a shorter one reacts faster. Counts only with "Wait for a quiet CPU" = yes. Recommended: 5.
+ab.retry|aur|b|5|text|aau|aau setting|Retry interval (minutes)|After a build was postponed (busy CPU or not enough memory) the background service looks at the machine this often and starts a new round as soon as it is quiet, instead of waiting for the next regular check (Check for updates every). Between rounds it only measures CPU and memory, nothing is updated until the machine is quiet. 1-999. Recommended: 5.
 au.update|update|b|yes|yn|Arch-Update|Proceed with update?|Start the update|In Manual mode, yes starts immediately and ask lets you decide. Automatic mode always continues. The main confirmation is later, when pacman shows the package names and sizes.
 au.news|update|b|ask|list|Arch-Update|Select the news to read|Arch Linux news before updating|Appears when you have unread Arch news; some posts require manual steps. Enter continues without reading and marks it seen; 0 selects all. Automatic mode defaults to stop and notify, or can skip the news.
 au.newsfail|update|b|warn|opt|aau|aau setting|If news check fails|Automatic mode only. Used when the Arch Linux news cannot be checked (no network, feed error). warn records a warning, sends it with the report and goes on with the update, so you may not have seen a news item that needs manual steps. stop pauses the run before the update and notifies you. Has no effect while Arch Linux news is skip.
@@ -338,6 +344,12 @@ opts_of() {
   [ "${K[$1]}" = svc.every ] && { echo "interval: 90s, 30m, 2h, 1d (min 60s)"; return; }
   [ "${K[$1]}" = ab.mode ] && { echo "relaxed normal strict"; return; }
   [ "${K[$1]}" = ab.cooldown ] && { echo "days: 0-999"; return; }
+  case "${K[$1]}" in
+    ab.minmem)              echo "GB: 0-128 (0 = off)"; return ;;
+    ab.cpucore|ab.cputotal) echo "percent: 0-100 (0 = off)"; return ;;
+    ab.cpuwin)              echo "seconds: 1-60"; return ;;
+    ab.retry)               echo "minutes: 1-999"; return ;;
+  esac
   [ "${K[$1]}" = au.keepn ] && { echo "number of versions: 1-99"; return; }
   [ "${K[$1]}" = nt.level ] && { echo "alert on all"; return; }
   [ "${K[$1]}" = au.update ] && { echo "yes ask"; return; }
@@ -532,6 +544,10 @@ load_config() {
                      fi
                      valid_stale "$v" && V[i]=$v ;;
         nt.repeat)   valid_interval "$v" && V[i]=$v ;;
+        ab.minmem)   valid_gb "$v" && V[i]=$v ;;
+        ab.cpucore|ab.cputotal) valid_pct "$v" && V[i]=$v ;;
+        ab.cpuwin)   valid_win "$v" && V[i]=$v ;;
+        ab.retry)    valid_retry "$v" && V[i]=$v ;;
         au.keep)     # this list cannot be empty (the menu refuses it too); the old default (with .service) becomes the new one
                      if [ -n "$v" ]; then
                        if [ "$v" = "$(services_keep_old_default)" ]; then v=$SERVICES_KEEP_DEFAULT; fi
@@ -657,3 +673,9 @@ valid_interval() {
   s=$(parse_interval "$1") || return 1
   [ "$s" -ge 60 ]
 }
+
+# numbers of the auto-build "when to build" settings (plain decimal, no leading zero)
+valid_gb()    { [[ $1 =~ ^([0-9]|[1-9][0-9]|1[01][0-9]|12[0-8])$ ]]; }   # 0-128
+valid_pct()   { [[ $1 =~ ^(100|[1-9]?[0-9])$ ]]; }                         # 0-100
+valid_win()   { [[ $1 =~ ^([1-9]|[1-5][0-9]|60)$ ]]; }                     # 1-60
+valid_retry() { [[ $1 =~ ^[1-9][0-9]{0,2}$ ]]; }                           # 1-999
