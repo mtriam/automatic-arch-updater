@@ -152,13 +152,16 @@ ab_mark_reviewed 'pkg-git r4.1111111-1 -> r4.1111111-2' >/dev/null 2>&1
 eq "ab_mark_reviewed: paru's printed VCS version can differ from pkgver()" "r5.abc1234-1" \
    "$(cut -d' ' -f1 "$AB_STATE/.reviewed-pkg-git" 2>/dev/null)"
 
-save_fn ab_rpc_info; save_fn ab_home_reset; save_fn ab_vcs_state; save_fn have_user; save_fn aur_update_list
+save_fn ab_rpc_info; save_fn ab_home_reset; save_fn have_user; save_fn aur_update_list
 ab_saved_dir=$AB_DIR
 AB_DIR="$TMPD"; AB_STATE="$TMPD/accept-aur"; mkdir -p "$AB_STATE"
 getent() { return 0; }
 have_user() { return 0; }
-pacman() { [ "$1" = -Qm ] && printf '%s\n' 'pkg 1-1' 'split 1-1' 'pkg-git r1.g1111111-1' 'current-git r1.g1111111-1'; }
-aur_update_list() { [ "$*" = --devel ] && printf '%s\n' 'pkg 1-1 -> 2-1' 'split 1-1 -> 2-1'; }
+pacman() { [ "$1" = -Qm ] && printf '%s\n' 'pkg 1-1' 'split 1-1' 'pkg-git r1.g1111111-1' 'current-git r1.g2222222-1'; }
+aur_update_list() {
+  [ "$*" = --devel ] || return 1
+  if [ "${MOCK_AUR_CURRENT:-0}" = 0 ]; then printf '%s\n' 'pkg 1-1 -> 2-1' 'split 1-1 -> 2-1'; fi
+}
 ab_rpc_info() {
   local name
   for name in "$@"; do
@@ -169,22 +172,36 @@ ab_rpc_info() {
   done
 }
 ab_home_reset() { return 0; }
-ab_vcs_state() { [ "$1" = current-git ] && return 1; return 0; }
-ab_run() { [ "${*: -1}" = HEAD ] && printf '%s\n' "$MOCK_HEAD"; }
+ab_run() {
+  case "$*" in
+    *:.SRCINFO) printf '%s\n' 'source = git+https://example.org/upstream.git' ;;
+    *ls-remote*) printf '%s\tHEAD\n' "$MOCK_HEAD" ;;
+    */PKGBUILD) printf '%s\n' '# Reviewed recipe' 'pkgver=2' ;;
+    *) return 1 ;;
+  esac
+}
 vercmp() { printf '%s\n' -1; }
 AAU_AB_VCS="*-git"; MOCK_HEAD=$RH2; MOCK_FACT=3
-out=$(ab_accept_aur); rc=$?
+out=$(ab_accept_aur <<< $'y\ny'); rc=$?
 eq "accept-aur: pending and independently detected updates succeed" 0 "$rc"
+shas "accept-aur: displays the PKGBUILD before the prompt" "$out" $'# Reviewed recipe\npkgver=2\n\nAccept the AUR recipe'
 shas "accept-aur: split packages count once, the up-to-date package is skipped" "$out" "Accepted 2 AUR recipe(s)"
 eq "accept-aur: regular and VCS baselines are saved" $'pkg-git\nshared' "$(ls "$AB_STATE")"
-rc_is "accept-aur: explicit current package is accepted" 0 ab_accept_aur current-git
+out=$(ab_accept_aur current-git <<< ""); rc=$?
+eq "accept-aur: empty answer skips the recipe" 0 "$rc"
+shas "accept-aur: reports skipped recipes" "$out" "All displayed recipes were skipped."
+eq "accept-aur: reports no review when tracked Git packages are current" "No pending AUR updates to review" \
+   "$(AAU_AB_VCS=current-git MOCK_AUR_CURRENT=1 ab_accept_aur </dev/null)"
+rc_is "accept-aur: EOF ends the review" 1 ab_accept_aur current-git </dev/null
+eq "accept-aur: an unconfirmed recipe leaves no baseline" no "$([ -e "$AB_STATE/current-git" ] && echo yes || echo no)"
+rc_is "accept-aur: explicit current package is accepted with confirmation" 0 ab_accept_aur current-git <<< "yes"
 eq "accept-aur: records the selected AUR commit and fingerprint" "$RH2 1" \
    "$(sed -n 's/^c://p' "$AB_STATE/current-git") $(grep -cx 'z:recipe' "$AB_STATE/current-git")"
 rc_is "accept-aur: refuses an unknown installed package name" 1 ab_accept_aur missing
 AB_DIR=$ab_saved_dir
 unset ab_saved_dir
 unset -f getent vercmp
-restore_fn ab_rpc_info; restore_fn ab_home_reset; restore_fn ab_vcs_state; restore_fn have_user; restore_fn aur_update_list
+restore_fn ab_rpc_info; restore_fn ab_home_reset; restore_fn have_user; restore_fn aur_update_list
 
 unset -f pacman
 unset AAU_AB AAU_AB_ALLOW AAU_AB_VCS AAU_AB_MODE MOCK_INST MOCK_HEAD MOCK_FACT MOCK_REFUSED RH1 RH2

@@ -1154,11 +1154,18 @@ ab_hex_of() {
 # return 0 = outdated (AB_UPHEAD = upstream HEAD, empty when the source is pinned), 1 = current,
 # 2 = cannot tell. AB_WHY explains both 1 and 2. Uses git clone and git ls-remote as aau-build.
 ab_vcs_state() {
-  local d=$AB_DIR/src/$1 info line u fr hex pinned=0 br
+  local d=$AB_DIR/src/$1 info
   AB_UPHEAD=""; AB_UPREF=""; AB_UPURL=""; AB_WHY=""
   ab_sync "$1" >/dev/null || { AB_WHY="could not fetch the repository"; return 2; }
-  info=$(ab_run -n bash -c 'cd "$1" && makepkg --printsrcinfo' _ "$d" </dev/null 2>/dev/null | LC_ALL=C tr -cd '[:alnum:]:/._+@=~# \n-')
-  line=$(sed -nE 's/^[[:space:]]*source = ([^:= ]+::)?git\+(https:\/\/[^# ]+)(#(.*))?$/\2 \4/p' <<<"$info" | head -1)
+  info=$(ab_run -n bash -c 'cd "$1" && makepkg --printsrcinfo' _ "$d" </dev/null 2>/dev/null)
+  ab_vcs_compare "$2" "$3" "$info"
+}
+
+ab_vcs_compare() { # installed-version vercmp(AUR, installed) source-info
+  local line u fr hex pinned=0 br
+  AB_UPHEAD=""; AB_UPREF=""; AB_UPURL=""; AB_WHY=""
+  line=$(LC_ALL=C tr -cd '[:alnum:]:/._+@=~# \n-' <<<"$3" |
+    sed -nE 's/^[[:space:]]*source = ([^:= ]+::)?git\+(https:\/\/[^# ]+)(#(.*))?$/\2 \4/p' | head -1)
   read -r u fr <<<"$line"
   [[ ${u:-} =~ ^https://[A-Za-z0-9.-]+/[A-Za-z0-9._/+~@-]+$ ]] || { AB_WHY="no https git source in the PKGBUILD"; return 2; }
   case "${fr:-}" in
@@ -1173,12 +1180,12 @@ ab_vcs_state() {
     AB_UPHEAD=$(ab_run timeout 60 git ls-remote "$u" "$AB_UPREF" </dev/null 2>/dev/null | head -1 | cut -f1)
     [[ $AB_UPHEAD =~ ^[0-9a-f]{40,64}$ ]] || { AB_UPHEAD=""; AB_WHY="could not read the upstream HEAD"; return 2; }
   fi
-  [ "$3" -gt 0 ] && return 0                      # newer pkgver/pkgrel in AUR
+  [ "$2" -gt 0 ] && return 0                      # newer pkgver/pkgrel in AUR
   if [ "$pinned" = 1 ]; then
     AB_WHY="the source is pinned and the AUR version is not newer"
     return 1
   fi
-  hex=$(ab_hex_of "$2")
+  hex=$(ab_hex_of "$1")
   [ -n "$hex" ] || { AB_WHY="the installed version has no commit hash, cannot compare with upstream"; return 2; }
   if [[ $AB_UPHEAD == "$hex"* ]]; then
     AB_WHY="installed commit $hex matches $AB_UPREF at ${AB_UPHEAD:0:12}"
@@ -2092,10 +2099,10 @@ aur_update_list() (
 
 # Record strict baselines for pending updates, or for installed packages explicitly named by the caller.
 ab_accept_aur() {
-  local AAU_AB_MODE=strict pending="" foreign n inst base aver maint rows batch c f vs
-  local offset rc=0 accepted=0
+  local AAU_AB_MODE=strict pending="" foreign n inst base aver maint rows batch c f vs info recipe answer
+  local offset rc=0 accepted=0 review_ended=0
   local -a candidates=()
-  local -A installed=() selected=() found=() saved=()
+  local -A installed=() selected=() found=() shown=()
   [ -d "$AB_DIR" ] && [ -d "$AB_STATE" ] && getent passwd "$AB_USER" >/dev/null ||
     { cerr "AUR build user or directories missing (run: aau --install)"; return 1; }
 
@@ -2123,47 +2130,82 @@ ab_accept_aur() {
       candidates+=("$n")
     fi
   done
-  [ "${#candidates[@]}" -gt 0 ] || { cinfo "No AUR updates to accept"; return 0; }
+  [ "${#candidates[@]}" -gt 0 ] || { cinfo "No pending AUR updates to review"; return 0; }
 
   rows=""
   for ((offset = 0; offset < ${#candidates[@]}; offset += 50)); do
     batch=$(ab_rpc_info "${candidates[@]:offset:50}") || { cerr "could not read AUR package metadata"; return 1; }
     rows+="$batch"$'\n'
   done
-  while IFS=$'\t' read -r n base aver maint; do
+  while IFS=$'\t' read -r -u 3 n base aver maint; do
     [[ $n =~ $AB_NAME_RE && $base =~ $AB_NAME_RE && $aver =~ $AB_VER_RE ]] || continue
     [ -n "${installed[$n]-}" ] || continue
     found[$n]=1
-    [ -z "${saved[$base]-}" ] || continue
+    [ -z "${shown[$base]-}" ] || continue
     [[ $maint =~ ^[A-Za-z0-9._-]+$ ]] || maint="?"
     ab_home_reset || { cerr "could not reset the AUR build directory"; return 1; }
-    if [ -n "${selected[$n]-}" ]; then
-      c=$(ab_sync "$base") || c=""
-    else
-      # The service also watches allowlisted -git packages missing from paru's devel database.
-      ab_vcs_state "$base" "${installed[$n]}" "$(vercmp "$aver" "${installed[$n]}")"; vs=$?
+    if ! c=$(ab_sync "$base") || [[ ! $c =~ ^[0-9a-f]{40,64}$ ]]; then
+      cerr "$base: could not fetch the AUR recipe"
+      rc=1
+      continue
+    fi
+    if [ -z "${selected[$n]-}" ]; then
+      # Discover updates outside paru's devel database without sourcing an unreviewed PKGBUILD.
+      if ! info=$(ab_run git -C "$AB_DIR/src/$base" show "$c:.SRCINFO" </dev/null 2>/dev/null); then
+        cerr "$n: could not read the committed .SRCINFO"
+        rc=1
+        continue
+      fi
+      ab_vcs_compare "${installed[$n]}" "$(vercmp "$aver" "${installed[$n]}")" "$info"; vs=$?
       [ "$vs" != 1 ] || continue
       if [ "$vs" = 2 ]; then
         cerr "$n: $AB_WHY"
         rc=1
         continue
       fi
-      c=$(ab_run git -C "$AB_DIR/src/$base" rev-parse HEAD </dev/null 2>/dev/null) || c=""
     fi
-    if [[ $c =~ ^[0-9a-f]{40,64}$ ]] && f=$(ab_facts "$base") && ab_rec_put "$base" "$c" "$maint" <<<"$f"; then
-      saved[$base]=1
+    if ! recipe=$(ab_run sh -c '[ -f "$1" ] && [ ! -L "$1" ] && cat -- "$1"' _ "$AB_DIR/src/$base/PKGBUILD" </dev/null 2>/dev/null); then
+      cerr "$base: could not read the PKGBUILD"
+      rc=1
+      continue
+    fi
+    shown[$base]=1
+    printf '\n--- %s/PKGBUILD (%s) ---\n' "$base" "$c"
+    printf '%s\n' "$recipe" | LC_ALL=C tr -d '\000-\010\013-\037\177'
+    printf '\nAccept the AUR recipe for %s? [y/N] ' "$base"
+    if ! IFS= read -r answer; then
+      printf '\n'
+      cerr "review ended before a response was entered"
+      rc=1
+      review_ended=1
+      break
+    fi
+    case "${answer,,}" in
+      y|yes) ;;
+      *) cinfo "Skipped AUR recipe: $base"; continue ;;
+    esac
+    if f=$(ab_facts "$base") && ab_rec_put "$base" "$c" "$maint" <<<"$f"; then
       accepted=$((accepted + 1))
       cinfo "Accepted AUR recipe: $base ($c)"
     else
       cerr "$base: could not record the AUR recipe"
       rc=1
     fi
-  done <<<"$rows"
+  done 3<<<"$rows"
   ab_home_reset || { cerr "could not reset the AUR build directory"; rc=1; }
   for n in "${!selected[@]}"; do
+    [ "$review_ended" = 0 ] || break
     if [ -z "${found[$n]-}" ]; then cerr "$n: package not found in AUR"; rc=1; fi
   done
-  cinfo "Accepted $accepted AUR recipe(s)"
+  if [ "$accepted" -gt 0 ]; then
+    cinfo "Accepted $accepted AUR recipe(s)"
+  elif [ "$rc" -ne 0 ]; then
+    cinfo "No AUR recipes were saved"
+  elif [ "${#shown[@]}" -gt 0 ]; then
+    cinfo "No AUR recipes accepted. All displayed recipes were skipped."
+  else
+    cinfo "No pending AUR updates to review"
+  fi
   return "$rc"
 }
 
