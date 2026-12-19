@@ -239,7 +239,16 @@ load_catalog() {
 }
 
 # services protected by default in "smart": default of the menu item au.keep, also used by the engine (svc_keep)
-SERVICES_KEEP_DEFAULT="display-manager.service gdm.service sddm.service lightdm.service greetd.service ly.service lxdm.service systemd-logind.service user@*.service user-runtime-dir@*.service getty@*.service serial-getty@*.service NetworkManager.service systemd-networkd.service systemd-resolved.service wpa_supplicant*.service iwd.service dbus*.service polkit.service systemd-udevd.service systemd-journald.service docker.service containerd.service libvirtd.service virtqemud.service sshd.service bluetooth.service tailscaled.service openvpn*.service aau-*.service"
+SERVICES_KEEP_DEFAULT="display-manager gdm sddm lightdm greetd ly lxdm systemd-logind user@* user-runtime-dir@* getty@* serial-getty@* NetworkManager systemd-networkd systemd-resolved wpa_supplicant* iwd dbus* polkit systemd-udevd systemd-journald docker containerd libvirtd virtqemud sshd bluetooth tailscaled openvpn* aau-*"
+# the default as it was before ".service" was dropped from the names: a config that holds exactly that list is
+# migrated to the new default by load_config (both forms match the same units, see svc_matches)
+services_keep_old_default() {
+  local t out=""
+  local -a a=()
+  read -ra a <<<"$SERVICES_KEEP_DEFAULT"
+  for t in "${a[@]}"; do out+="${out:+ }$t.service"; done
+  printf '%s' "$out"
+}
 
 # hold (keyboard stays yours) only makes sense where a pager/diff opens after the answer
 HOLD_KEYS=" pr.review "
@@ -523,7 +532,11 @@ load_config() {
                      fi
                      valid_stale "$v" && V[i]=$v ;;
         nt.repeat)   valid_interval "$v" && V[i]=$v ;;
-        au.keep)     [ -n "$v" ] && V[i]=$v ;;   # this list cannot be empty (the menu refuses it too)
+        au.keep)     # this list cannot be empty (the menu refuses it too); the old default (with .service) becomes the new one
+                     if [ -n "$v" ]; then
+                       if [ "$v" = "$(services_keep_old_default)" ]; then v=$SERVICES_KEEP_DEFAULT; fi
+                       V[i]=$v
+                     fi ;;
         *)           V[i]=$v ;;
       esac
       continue

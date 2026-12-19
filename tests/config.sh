@@ -66,6 +66,14 @@ reset_catalog; load_config
 eq "config: cooldown 010 is 10 days" "10|" "$(getv ab.cooldown)"
 eq "apply_opts: the cooldown reaches the engine as a decimal number" "10" "$( i=$(idx_of ab.cooldown); V[i]=010; apply_opts; echo "$AAU_AB_DAYS" )"
 
+# the default of "Never restart these" had ".service" in every name: that exact old list becomes the new default
+printf '%s\tau.keep\n' "$(services_keep_old_default)" >> "$CONF"
+reset_catalog; load_config
+eq "config: the old default list (with .service) is migrated" "$SERVICES_KEEP_DEFAULT|" "$(getv au.keep)"
+case "$SERVICES_KEEP_DEFAULT" in *.service*) bad "default protected list has no .service" "none" "$SERVICES_KEEP_DEFAULT" ;; *) ok ;; esac
+printf 'foo.service bar-*\tau.keep\n' >> "$CONF"
+reset_catalog; load_config
+eq "config: a list of your own is left as it is" "foo.service bar-*|" "$(getv au.keep)"
 # an empty value after the tab is a value (it clears a list), not a missing one
 printf '\t%s\n' ck.ignore >> "$CONF"
 reset_catalog; load_config

@@ -66,7 +66,15 @@ eq "preview: wildcard over -git packages" "2 of 2: foo-git bar-git" "$PV_COUNT o
 preview_update ab.allow ''
 eq "preview: empty list" "0 of 1" "$PV_COUNT of $PV_TOTAL"
 preview_update au.allow '*'; preview_lines au.allow 20 4 0
-eq "preview: fits the height" 4 "${#PVL[@]}"
+if [ "${#PVL[@]}" -le 4 ]; then ok; else bad "preview: never taller than the height" "<= 4" "${#PVL[@]}"; fi
+preview_update au.keep 'sshd typo*'; preview_lines au.keep 60 10 0
+eq "preview: header counts entries and services" "Matched: 1/2 entries · 1 of 3 active services" "${PVL[0]}"
+eq "preview: matched names without .service" "sshd" "${PVL[1]}"
+eq "preview: not matched entries (count + names)" "Not matched (1): typo*" "${PVL[3]}"
+eq "preview: the rest of the services, without .service" "Other active services (2): docker user@1000" "${PVL[5]}"
+eq "preview: not matched is red, the rest is dim" "[ 3 ] [ 5 ]" "[$PV_RED] [$PV_DIM]"
+preview_update au.keep 'sshd docker user@*'; preview_lines au.keep 60 10 0
+eq "preview: nothing unmatched, nothing left" "Matched: 3/3 entries · 3 of 3 active services|sshd docker user@1000" "$(printf '%s|' "${PVL[@]}" | sed 's/|$//' | tr -d '\n' | sed 's/sshd docker user@1000|*/sshd docker user@1000/')"
 unset -f systemctl pacman
 list_match_cache_reset
 

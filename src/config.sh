@@ -238,7 +238,7 @@ keep_missing() {
   local p; local -a have=() def=()
   read -ra have <<<"$1"; read -ra def <<<"$SERVICES_KEEP_DEFAULT"
   for p in "${def[@]}"; do
-    [[ " ${have[*]} " == *" $p "* ]] || return 0
+    [[ " ${have[*]} " == *" $p "* || " ${have[*]} " == *" $p.service "* ]] || return 0
   done
   return 1
 }
@@ -1300,7 +1300,8 @@ edit_draw() {
 # ---- list items: wide editor with a live preview of what the patterns match
 PV_FOR=""; PV_TOP=0; PV_PAGE=1; PV_COUNT=0; PV_TOTAL=0; PV_NOHIT=""; EDIT_W=40
 PV_RED=" "   # indices of the PVL lines that are drawn in red ("No match: ...!"), each followed by a space
-declare -a PV_NAMES=() PVL=()
+declare -a PV_NAMES=() PV_ALL=() PVL=()
+PV_NENT=0; PV_DIM=" "   # PV_NENT = entries of the list; PV_DIM = PVL lines drawn dim (like PV_RED, each index followed by a space)
 
 preview_key() { case "$1" in au.keep|au.allow|ab.allow|ab.vcs) return 0 ;; esac; return 1; }
 
@@ -1308,13 +1309,15 @@ preview_key() { case "$1" in au.keep|au.allow|ab.allow|ab.vcs) return 0 ;; esac;
 preview_update() {
   local key=$1 clean tok name hit
   local -a toks=() miss=()
-  PV_FOR=$2; PV_TOP=0; PV_NAMES=(); PV_NOHIT=""
+  PV_FOR=$2; PV_TOP=0; PV_NAMES=(); PV_ALL=(); PV_NENT=0; PV_NOHIT=""
   clean=$(clean_list "$2")
   list_match_count "$key" '*'; PV_TOTAL=$LM_COUNT
+  read -ra PV_ALL <<<"$LM_NAMES"
   list_match_count "$key" "$clean"; PV_COUNT=$LM_COUNT
   [ "$PV_COUNT" != '?' ] || return 0
   read -ra PV_NAMES <<<"$LM_NAMES"
   read -ra toks <<<"$clean"
+  PV_NENT=${#toks[@]}
   for tok in "${toks[@]}"; do
     hit=0
     for name in "${PV_NAMES[@]}"; do
@@ -1331,46 +1334,50 @@ preview_update() {
 
 # preview_lines KEY WIDTH HEIGHT STALE(0/1) -> PVL (plain text, at most HEIGHT lines)
 preview_lines() {
-  local key=$1 w=$2 h=$3 stale=$4 noun head n cw=1 cols rows avail r c line cell name k
+  local key=$1 w=$2 h=$3 stale=$4 noun head m avail total r name k
+  local -a doc=() sty=() miss=() mshort=() rest=()
+  local -A is_m=()
   case "$key" in
     au.*)     noun="active services" ;;
     ab.allow) noun="AUR packages (non-VCS)" ;;
     *)        noun="-git packages" ;;
   esac
-  PVL=(); PV_RED=" "
+  PVL=(); PV_RED=" "; PV_DIM=" "
   if [ "$PV_TOTAL" = '?' ]; then PVL=("Preview unavailable: cannot list $noun"); return 0; fi
-  head="Matched: $PV_COUNT of $PV_TOTAL $noun"
+  read -ra miss <<<"$PV_NOHIT"
+  m=$((PV_NENT - ${#miss[@]}))
+  head="Matched: $m/$PV_NENT entries · $PV_COUNT of $PV_TOTAL $noun"
   [ "$stale" = 0 ] || head+=" …"
   PVL+=("$head")
-  if [ -n "$PV_NOHIT" ]; then
-    wrap_to "$w" "No match: $PV_NOHIT!"
-    PVL+=("${WL[@]:0:3}")
-    [ "${#WL[@]}" -le 3 ] || PVL[${#PVL[@]} - 1]="…"
-    for ((k = 1; k < ${#PVL[@]}; k++)); do PV_RED+="$k "; done   # drawn in red by edit_draw_list
+  # names are shown without ".service" (the list accepts both forms)
+  for name in "${PV_NAMES[@]}"; do is_m[$name]=1; mshort+=("${name%.service}"); done
+  for name in "${PV_ALL[@]}"; do [ -n "${is_m[$name]-}" ] || rest+=("${name%.service}"); done
+  if [ "${#mshort[@]}" -gt 0 ]; then
+    wrap_to "$w" "${mshort[*]}"
+    for k in "${WL[@]}"; do doc+=("$k"); sty+=(n); done
   fi
-  PVL+=("")
-  n=${#PV_NAMES[@]}
-  [ "$n" -gt 0 ] || return 0
-  for name in "${PV_NAMES[@]}"; do [ "${#name}" -lt "$cw" ] || cw=${#name}; done
-  cw=$((cw + 2))
-  cols=$(((w + 2) / cw)); [ "$cols" -ge 1 ] || cols=1
-  rows=$(((n + cols - 1) / cols))
-  avail=$((h - ${#PVL[@]}))
-  [ "$rows" -le "$avail" ] || avail=$((avail - 1))
+  if [ "${#miss[@]}" -gt 0 ]; then
+    if [ "${#doc[@]}" -gt 0 ]; then doc+=(""); sty+=(n); fi
+    wrap_to "$w" "Not matched (${#miss[@]}): ${miss[*]}"
+    for k in "${WL[@]}"; do doc+=("$k"); sty+=(r); done
+  fi
+  if [ "${#rest[@]}" -gt 0 ]; then
+    if [ "${#doc[@]}" -gt 0 ]; then doc+=(""); sty+=(n); fi
+    wrap_to "$w" "Other $noun (${#rest[@]}): ${rest[*]}"
+    for k in "${WL[@]}"; do doc+=("$k"); sty+=(d); done
+  fi
+  total=${#doc[@]}
+  avail=$((h - 1))
   [ "$avail" -ge 1 ] || return 0
+  if [ "$total" -gt "$avail" ]; then avail=$((avail - 1)); [ "$avail" -ge 1 ] || avail=1; fi
   PV_PAGE=$avail
-  [ "$PV_TOP" -le $((rows - avail)) ] || PV_TOP=$((rows - avail))
+  [ "$PV_TOP" -le $((total - avail)) ] || PV_TOP=$((total - avail))
   [ "$PV_TOP" -ge 0 ] || PV_TOP=0
-  for ((r = PV_TOP; r < rows && r < PV_TOP + avail; r++)); do
-    line=""
-    for ((c = 0; c < cols; c++)); do
-      name=${PV_NAMES[r * cols + c]-}
-      printf -v cell '%-*s' "$cw" "$name"
-      line+=$cell
-    done
-    PVL+=("$line")
+  for ((r = PV_TOP; r < total && r < PV_TOP + avail; r++)); do
+    case "${sty[r]}" in r) PV_RED+="${#PVL[@]} " ;; d) PV_DIM+="${#PVL[@]} " ;; esac
+    PVL+=("${doc[r]}")
   done
-  [ "$rows" -le "$avail" ] || PVL+=("PgUp/PgDn: rows $((PV_TOP + 1))-$((PV_TOP + avail)) of $rows")
+  [ "$total" -le "$avail" ] || PVL+=("PgUp/PgDn: lines $((PV_TOP + 1))-$((PV_TOP + avail)) of $total")
   return 0
 }
 
@@ -1418,12 +1425,12 @@ edit_draw_list() {
       ln=${left[r]-}
       [ -n "$ln" ] || printf -v ln '%*s' "$lw" ''
       edit_pad "${PVL[r]-}" "$rw"
-      if [[ $PV_RED == *" $r "* ]]; then EPD="${RED}${B}${EPD}${R}"; fi
+      if [[ $PV_RED == *" $r "* ]]; then EPD="${RED}${B}${EPD}${R}"; elif [[ $PV_DIM == *" $r "* ]]; then EPD="${DIM}${EPD}${R}"; fi
       ln+=" ${CYN}│${R} $EPD"
     elif [ "$r" -le "$fh" ]; then ln=${left[r]}
     else
       edit_pad "${PVL[r - fh - 1]-}" "$iw"; ln=$EPD
-      if [[ $PV_RED == *" $((r - fh - 1)) "* ]]; then ln="${RED}${B}${EPD}${R}"; fi
+      if [[ $PV_RED == *" $((r - fh - 1)) "* ]]; then ln="${RED}${B}${EPD}${R}"; elif [[ $PV_DIM == *" $((r - fh - 1)) "* ]]; then ln="${DIM}${EPD}${R}"; fi
     fi
     out+=$'\e['"$row"$';1H\e[2K  '"${CYN}│${R} ${ln} ${CYN}│${R}"
   done
