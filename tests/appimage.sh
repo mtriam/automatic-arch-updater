@@ -58,6 +58,9 @@ eq "step_appimage: ok, command (as the user, no questions)" "timeout 1800 $AIB u
 case "$AI_OUT" in *$'\033'*|*$'\r'*) bad "step_appimage: control characters are removed from the log" "none" "$AI_OUT" ;; *) ok ;; esac
 case "$AI_OUT" in *$'\n'"  Foo is up to date"*) ok ;; *) bad "step_appimage: the tool output is indented into the log" "  Foo is up to date" "$AI_OUT" ;; esac
 eq "step_appimage: ok, no warning" "" "$AI_ST"
+MOCK_AI_OUT='Foo\033]0;PWNED\007 ok\033]8;;http://x\033\\link\033]8;;\033\\\010\n'; ai_case
+case "$AI_OUT" in *$'\033'*|*$'\007'*|*$'\010'*) bad "step_appimage: OSC sequences and control characters are removed from the log" "none" "$AI_OUT" ;; *) ok ;; esac
+case "$AI_OUT" in *$'\n'"  Foo oklink"*) ok ;; *) bad "step_appimage: the text around removed sequences is kept" "  Foo oklink" "$AI_OUT" ;; esac
 MOCK_AI_RC=3; MOCK_AI_OUT='boom\n'; ai_case
 eq "step_appimage: failure, rc" 1 "$AI_RC"
 eq "step_appimage: failure is a warning for the notification" "warn=AppImage update failed (shelly upgrade appimage: code 3) - see the log" "$AI_ST"
@@ -75,6 +78,9 @@ eq "ai_pending: counted" 2 "$(count "$AI_LIST")"
 eq "ai_pending: command (as the user, with a time limit)" "timeout 120 $AIB list-updates appimage" "$(cat "$TMPD/ai.calls")"
 MOCK_AI_OUT='No appimage updates available\n'; AI_LIST=$(ai_pending)
 eq "ai_pending: nothing pending" 0 "$(count "$AI_LIST")"
+MOCK_AI_OUT='ev\033]0;PWNED\007il\010 v1.0 is available\n'; AI_LIST=$(ai_pending)
+eq "ai_pending: escape sequences and control characters are removed from the list" "evil 1.0" "$AI_LIST"
+eq "ai_clean: CSI, OSC (BEL and ST) and controls go, newline and tab stay" $'evil 1.0\tx' "$(printf 'ev\033[31mil\033]0;T\007 1\010.0\033]8;;u\033\\\t\033[0mx\n' | ai_clean)"
 MOCK_AI_RC=1; MOCK_AI_OUT=''; ai_pending >/dev/null; AI_RC=$?
 eq "ai_pending: a failing check is rc 1 (no warning of its own)" 1 "$AI_RC"
 MOCK_AI_RC=0; MOCK_AI_OUT='x v1 is available\n'

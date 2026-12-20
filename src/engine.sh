@@ -562,8 +562,14 @@ ai_pending() {
     shelly) out=$(as_user timeout "${AAU_APPIMAGE_CHECK_TIMEOUT:-120}" "${AAU_SHELLY_BIN:-shelly}" list-updates appimage 2>/dev/null </dev/null) || return 1 ;;
     *) return 0 ;;
   esac
-  printf '%s\n' "$out" | tr '\r' '\n' | sed -e 's/\x1b\[[0-9;?]*[A-Za-z]//g' | sed -nE 's/^[[:space:]]*(.+) v?([^ ]+) is available[[:space:]]*$/\1 \2/p'
+  printf '%s\n' "$out" | tr '\r' '\n' | ai_clean | sed -nE 's/^[[:space:]]*(.+) v?([^ ]+) is available[[:space:]]*$/\1 \2/p'
   return 0
+}
+
+# Text from the AppImage tool (names and versions come from upstream) is untrusted: no terminal escape sequences
+# (CSI, OSC incl. hyperlinks) and no control characters except newline and tab reach the screen or the log.
+ai_clean() {
+  sed -E -e 's/\x1b\[[0-9;?]*[A-Za-z]//g' -e 's/\x1b\][^\x07\x1b]*(\x07|\x1b\\)//g' | LC_ALL=C tr -d '\000-\010\013-\037\177'
 }
 
 # "gridcraft-0.19.1-linux-x86_64" -> "gridcraft" (the file name carries the old version and the platform)
@@ -589,9 +595,9 @@ step_appimage() {
       out=$(as_user timeout "$limit" "${AAU_SHELLY_BIN:-shelly}" upgrade appimage --no-confirm 2>&1 </dev/null); rc=$? ;;
     *) return 0 ;;
   esac
-  [ -z "$out" ] || printf '%s\n' "$out" | tr -d '\r' | sed -e 's/\x1b\[[0-9;?]*[A-Za-z]//g' -e 's/^/  /'
+  [ -z "$out" ] || printf '%s\n' "$out" | tr -d '\r' | ai_clean | sed -e 's/^/  /'
   if [ "$AI_TOOL" = shelly ]; then
-    done_=$(printf '%s\n' "$out" | tr '\r' '\n' | sed -e 's/\x1b\[[0-9;?]*[A-Za-z]//g' \
+    done_=$(printf '%s\n' "$out" | tr '\r' '\n' | ai_clean \
       | sed -nE 's/.*Updated AppImage (.+) to ([^ ]+) at .*/\1/p')
   fi
   while IFS= read -r nm; do
