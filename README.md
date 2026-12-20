@@ -124,7 +124,7 @@ The desktop applications **AAU Config** and **AAU Logs** are also available from
 
 ## Security
 
-How AAU limits what the service can do on its own, how to undo an update, and how AUR packages are checked and (optionally) auto-built: see [doc/security.md](doc/security.md).
+How AAU limits what the service can do on its own, how to undo an update, and how AUR packages are checked and (optionally) auto-built: see [docs/security.md](docs/security.md).
 
 ## Language
 
