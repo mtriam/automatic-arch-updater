@@ -1,6 +1,6 @@
 # Automatic Arch Updater (AAU)
 
-AAU automates Arch Linux system updates while keeping important decisions visible and configurable. It can update repository packages, optionally update AUR and Flatpak packages, check package and mirror health, notify you about results, and keep logs you can inspect or use to roll back a pacman transaction.
+AAU automates Arch Linux system updates while keeping important decisions visible and configurable. It can update repository packages, optionally update AUR, Flatpak and AppImage packages, check package and mirror health, notify you about results, and keep logs you can inspect or use to roll back a pacman transaction.
 
 AAU is designed for Arch Linux with systemd. Updates can be started manually or run on a schedule by the background service.
 
@@ -10,6 +10,7 @@ AAU is designed for Arch Linux with systemd. Updates can be started manually or 
 - **AUR updates:** manual runs use `paru` and let you review build files. A built-in check can hold back packages with problems.
 - **Optional AUR auto-builds:** allowlisted packages can be built by the service only when explicitly enabled. Supported checks include [aur-scanner](https://github.com/KiefStudioMA/ks-aur-scanner), verification that packages have passed [Atoll's security checks](https://atoll.seafoam-labs.org/?security=verified), and AAU's own tests after building. These safeguards reduce risk but do not replace manual review. The **Automatic AUR build mode** setting chooses how strict AAU's own gates are: `normal` (default) applies all of them; `relaxed` skips the baseline comparison and the check of the built package, but keeps aur-scanner (if enabled), the cooldown, and the version and integrity checks. `strict` additionally refuses any change of the build recipe itself (functions, variables, sources, patches, top-level commands) compared to the last accepted one. Strict can take over a changed recipe after you review and install that version with a manual `aau` run, or when you explicitly trust it with `aau --accept-aur`. Builds start only while the machine is quiet: **When to build** (Automatic tab) sets the free memory needed and, optionally, CPU limits (busiest core, whole CPU, measured over a few seconds). It also holds the AC-power and minimum-battery conditions for builds (default: AC power only). A build that has to wait is postponed, not failed, and the service looks at the machine again after the retry interval.
 - **Flatpak updates:** updates installed Flatpak applications when Flatpak is available.
+- **AppImage updates (optional):** with [Shelly](https://github.com/Seafoam-Labs/Shelly-ALPM) installed, **Update AppImages** (Manual and Automatic tabs, off by default) runs `shelly upgrade appimage` as your user after the Flatpak step. Without Shelly the setting is greyed out, but it keeps its value. The output goes to the run log; a failed update is reported as a warning. AppImages are not sandboxed and not reviewed by AAU.
 - **Service and mirror handling:** optionally checks mirror health and can smart-restart services still using old files, using protected and allowed lists.
 - **Notifications and logs:** reports results and action-needed events. Browse run history, warnings, and detailed logs in the terminal or desktop apps.
 - **Rollback:** inspect a rollback plan or undo a completed pacman transaction while the required package versions are available.
@@ -90,7 +91,7 @@ AAU has one root-owned configuration file at `/etc/aau/aau.conf`. The interactiv
 aau --config
 ```
 
-The menu separates **General**, **Automatic**, **Alerts**, **Manual**, and **Rare** settings. It lets you configure update behavior, package-manager answers, AUR and Flatpak, mirror checks, service restarts, cleanup, notifications, and desktop shortcuts. Values can differ between manual and automatic runs where that distinction matters. Saving asks for sudo because the service uses this configuration.
+The menu separates **General**, **Automatic**, **Alerts**, **Manual**, and **Rare** settings. It lets you configure update behavior, package-manager answers, AUR, Flatpak and AppImage, mirror checks, service restarts, cleanup, notifications, and desktop shortcuts. Values can differ between manual and automatic runs where that distinction matters. Saving asks for sudo because the service uses this configuration.
 
 You can also configure AAU without the menu:
 

@@ -96,6 +96,7 @@ apply_opts() {
       au.pacnew)   mode_val "$i"; AAU_PACNEW=$MV; export AAU_PACNEW ;;
       au.reboot)   mode_val "$i"; AAU_REBOOT=$MV; export AAU_REBOOT ;;
       fp.update)   mode_val "$i"; if [ "$MV" = yes ]; then AAU_FLATPAK=1; else AAU_FLATPAK=0; fi; export AAU_FLATPAK ;;
+      ai.update)   mode_val "$i"; if [ "$MV" = yes ]; then AAU_APPIMAGE=1; else AAU_APPIMAGE=0; fi; export AAU_APPIMAGE ;;
       aur.enable)  mode_val "$i"; if [ "$MV" = yes ] && [ "$(aur_master)" = yes ]; then AAU_AUR_ON=1; else AAU_AUR_ON=0; fi; export AAU_AUR_ON ;;
       ab.enable)   if [ "${V[i]}" = yes ]; then AAU_AB=1; else AAU_AB=0; fi; export AAU_AB ;;
       ab.mode)     AAU_AB_MODE=${V[i]}; export AAU_AB_MODE ;;
@@ -544,6 +545,29 @@ step_pacnew() {
   if [ -n "${AAU_DIFFPROG:-}" ]; then as_root env DIFFPROG="$AAU_DIFFPROG" pacdiff
   else as_root pacdiff; fi
   return 0
+}
+
+# AppImages: the installed AppImage tool (Shelly, see ai_backend) updates them as the normal user. There is no count:
+# the tool's own output goes to the run log. A failure is a warning (it reaches the notification) and ends the run
+# with 1, like a failed flatpak update. stdin is closed so that a question cannot hang the run.
+step_appimage() {
+  [ "${AAU_APPIMAGE:-0}" = 1 ] || return 0
+  have_user || return 0
+  ai_backend
+  [ -n "$AI_TOOL" ] || return 0
+  local out="" rc=0 msg limit=${AAU_APPIMAGE_TIMEOUT:-1800}
+  case "$AI_TOOL" in
+    shelly)
+      cinfo "AppImage (shelly upgrade appimage):"
+      out=$(as_user timeout "$limit" "${AAU_SHELLY_BIN:-shelly}" upgrade appimage --no-confirm 2>&1 </dev/null); rc=$? ;;
+    *) return 0 ;;
+  esac
+  [ -z "$out" ] || printf '%s\n' "$out" | tr -d '\r' | sed -e 's/\x1b\[[0-9;?]*[A-Za-z]//g' -e 's/^/  /'
+  if [ "$rc" -eq 0 ]; then cinfo "-> AppImage update finished ($AI_TOOL)"; return 0; fi
+  if [ "$rc" -eq 124 ]; then msg="timed out after ${limit} s"; else msg="code $rc"; fi
+  cinfo "-> $AI_TOOL stopped ($msg)"
+  st warn "AppImage update failed ($AI_TOOL upgrade appimage: $msg) - see the log"
+  return 1
 }
 
 step_flatpak_unused() {
@@ -2438,6 +2462,7 @@ core_main() {
       fi
       if [ "$do_root" = 1 ]; then step_idle; fi
       if [ "$do_root" = 1 ] && reboot_pending; then step_reboot; fi
+      if [ "$do_user" = 1 ]; then step_appimage || final=1; fi
       return $final
     fi
   else
@@ -2544,7 +2569,7 @@ core_main() {
     # another package manager is running: no removals, no merges, no reboot
     if [ "$busy" = 0 ]; then step_orphans; step_cache; step_pacnew; fi
   fi
-  if [ "$do_user" = 1 ]; then step_flatpak_unused; fi
+  if [ "$do_user" = 1 ]; then step_flatpak_unused; step_appimage || final=1; fi
   if [ "$do_root" = 1 ]; then
     if [ "$busy" = 0 ]; then step_reboot; elif reboot_pending; then st reboot 1; fi
   fi

@@ -64,7 +64,7 @@ declare -A SECKEYS=(
   [general.cache]="au.keepn"
   [general.restart]="au.keep au.allow"
   [general.desktop]="desk.aau desk.config desk.logs desk.tray"
-  [service.run]="svc.every aur.enable fp.update"
+  [service.run]="svc.every aur.enable fp.update ai.update"
   [service.update]="au.news au.newsfail pm.install au.services au.reboot"
   [service.questions]="pm.pgp pm.replace pm.remove pm.delete pm.provider"
   [service.cleanup]="au.orphans au.cache au.dl au.pacnew au.flatpak"
@@ -72,7 +72,7 @@ declare -A SECKEYS=(
   [service.autoupd]="up.ac up.minbat"
   [service.autowhen]="ab.ac ab.minbat ab.minmem ab.cpuwait ab.cpucore ab.cputotal ab.cpuwin ab.retry"
   [notifications.notify]="nt.enable nt.level nt.success nt.updated nt.waiting nt.reboot nt.restart nt.aur nt.warn nt.pacwarn nt.warnmax nt.needs nt.failed nt.refused nt.stale nt.buttons nt.icons nt.repeat"
-  [manual.update]="au.update au.news pm.install au.services au.reboot fp.update"
+  [manual.update]="au.update au.news pm.install au.services au.reboot fp.update ai.update"
   [manual.questions]="pm.pgp pm.replace pm.remove pm.delete pm.provider"
   [manual.cleanup]="au.orphans au.cache au.dl au.pacnew au.flatpak"
   [manual.aur]="aur.enable pr.review pr.accept"
@@ -101,7 +101,7 @@ COL=0   # 1 while the Automatic tab is shown, else 0
 # what is suggested for the service (only a hint in the menu; the default is "same as manual")
 declare -A SSUG=([au.news]=stop [pm.install]=yes [au.pacnew]=notify [au.orphans]=notify [au.services]=skip [au.flatpak]=no [au.reboot]=warn
                  [pm.pgp]=stop [pm.replace]=stop [pm.remove]=stop [pm.delete]=stop [pm.provider]=stop [au.cache]=yes
-                 [fp.update]=yes [aur.enable]=yes [au.dl]=yes
+                 [fp.update]=yes [ai.update]=no [aur.enable]=yes [au.dl]=yes
                  [hm.partial]=warn [hm.none]=stop [hm.api]=warn)
 
 # is the menu on the service column of a split item?
@@ -266,6 +266,9 @@ item_idle() {
     ab.cpucore|ab.cputotal|ab.cpuwin)
       w=${KIDX[ab.cpuwait]-}
       if [ -n "$w" ] && [ "${V[w]}" != yes ]; then IDLE="\"Wait for a quiet CPU\" is no"; fi ;;
+    ai.update)
+      ai_backend
+      [ -n "$AI_TOOL" ] || IDLE="Shelly is not installed (optional dependency; AppImages are updated with shelly upgrade appimage)" ;;
     ck.chaotic)
       has_chaotic_pkgs || IDLE="no package from chaotic-aur is installed here" ;;
     ck.scan|ck.atoll)
@@ -359,7 +362,7 @@ risk_of() {
       RISK=3 ;;
     ab.deps:yes|au.news:skip|pm.replace:yes|pm.remove:yes|au.orphans:yes|pm.ignore:yes|ck.chaotic:no|pr.review:yy|x.*:yes|x.*:no|hm.none:go)
       RISK=2 ;;
-    pm.delete:yes|ck.atoll:no|fp.update:yes|au.services:smart|pm.skip:yes|ck.ignore:?*|hm.partial:go|hm.api:go|hm.none:warn)
+    pm.delete:yes|ck.atoll:no|fp.update:yes|ai.update:yes|au.services:smart|pm.skip:yes|ck.ignore:?*|hm.partial:go|hm.api:go|hm.none:warn)
       RISK=1 ;;
   esac
   return 0
@@ -472,6 +475,7 @@ risk_warning() {
     au.allow)    echo "exceptions override the protected list; * restarts everything (can log you out)" ;;
     au.keep)     echo "a name removed from this list may be restarted by smart: display manager, login, network, ssh" ;;
     fp.update)   echo "yes = Flatpak apps are updated unattended" ;;
+    ai.update)   echo "yes = AppImages are replaced by newer builds unattended: no sandbox, no review by aau" ;;
     opt.hm)      echo "yes = aau changes the mirror lists (#UH#) as root before and after the update" ;;
     ck.scan)     echo "no = AUR / chaotic-aur packages are NOT security-scanned before the update" ;;
     ck.atoll)    echo "no = the Atoll mirror check is skipped: nobody checks the package still exists there" ;;
@@ -534,6 +538,7 @@ pane_risk() {
       ab.ac)      note="Postponed, not failed: nothing is recorded as a failure and no notification is sent. Repository updates are governed by When to update, not by this" ;;
       ab.minbat)  note="Matters only with Build only on AC power = no. Postponed, not failed: the service looks again after the retry interval" ;;
       ab.retry)   note="Between rounds the agent only measures CPU and memory; the update round itself starts when the machine is quiet (and never later than the regular interval)" ;;
+      ai.update)  note="Runs shelly upgrade appimage as your user after the Flatpak step; the output is in the run log, a failure is a warning in the notification. Separate values for Manual and Automatic. Shelly is the only tool for now" ;;
       aur.enable) note="Separate values: AUR can be on in manual runs (paru, review) and off in the service; counts only while Use AUR at all (General) is yes" ;;
     esac
   fi

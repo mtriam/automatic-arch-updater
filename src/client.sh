@@ -724,6 +724,8 @@ aau_plan() {
   nrepo=$(count "$repo"); naur=$(count "$aur"); nfp=$(count "$fp")
   dr_head "updates"
   printf '  repo %s · AUR %s · Flatpak %s\n' "$nrepo" "$naur" "$nfp"
+  ai_backend
+  if [ "${AAU_APPIMAGE:-0}" = 1 ] && have_user && [ -n "$AI_TOOL" ]; then printf '  AppImage: updated with %s (not counted in advance)\n' "$AI_TOOL"; fi
   [ "$nrepo" -gt 0 ] && sed 's/^/    /' <<<"$repo"
   [ "$naur" -gt 0 ] && sed 's/^/    AUR  /' <<<"$aur"
 

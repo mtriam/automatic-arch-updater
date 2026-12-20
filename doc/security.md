@@ -32,7 +32,7 @@ no restart, no other unit). `aau --install` refuses to install the units if the
 programs or their directories are not root-owned or are writable by others.
 
 When aau runs as root it does not trust its caller: the `PATH` is reset, `HOME` is
-`/root`, and anything that must run as you (AUR check, Arch news, Flatpak) is started
+`/root`, and anything that must run as you (AUR check, Arch news, Flatpak, AppImage) is started
 through `runuser` in its own session without a controlling terminal.
 
 `aau-run.service` is sandboxed as far as a package manager allows
@@ -155,7 +155,7 @@ Limits to know about:
   applied, and AAU warns about it before asking.
 - Afterwards the next run will update the same packages again. To stay on the old
   versions, add them to `IgnorePkg` in `/etc/pacman.conf`.
-- Flatpak is not covered.
+- Flatpak and AppImage updates are not covered.
 
 ## 3. AUR
 

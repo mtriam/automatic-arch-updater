@@ -49,6 +49,15 @@ probe_root() {
 # is there a normal user to run things as? (as root without one, as_user would run them as root)
 have_user() { [ "$(id -u)" != 0 ] || [ -n "$RUSER" ]; }
 
+# AppImage updates: Shelly is the only tool for now (optional dependency; AAU_SHELLY_BIN overrides its command for tests).
+# ai_backend -> AI_TOOL = the installed tool, "" = none. No subshell: the config menu calls it for every frame.
+AI_TOOL=""
+ai_backend() {
+  AI_TOOL=""
+  if command -v "${AAU_SHELLY_BIN:-shelly}" >/dev/null 2>&1; then AI_TOOL=shelly; fi
+  return 0
+}
+
 # the config is root-owned (/etc/aau): the service runs as root, so what it answers must not be
 # changeable by anything that merely runs as you
 conf_exists() { [ -e "$CONF" ] || [ -L "$CONF" ]; }
@@ -184,6 +193,7 @@ au.reboot|update|b|no|yn|Arch-Update|Would you like to reboot now?|Reboot after 
 au.pacnew|cleanup|b|yes|yn|Arch-Update|Would you like to process this file now?;;Would you like to process these files now?|Handle .pacnew / .pacsave files|These are updated config files beside your edited versions. Manual yes opens pacdiff for merging; ask prompts first; no skips. Automatic cannot merge: notify skips and reminds you; stop pauses the run until you merge them.
 au.flatpak|cleanup|b|ask|yn|Arch-Update|Would you like to remove this Flatpak unused package now?;;Would you like to remove these Flatpak unused packages now?|Remove unused Flatpak runtimes|Appears only when unused Flatpak runtimes exist. ask lets you decide; yes removes them; no keeps them.
 fp.update|update|b|yes|opt|aau|aau setting|Update Flatpak apps|Updates available Flatpak apps in Manual and Automatic modes. no skips Flatpak updates; unused runtimes are handled separately.
+ai.update|update|b|no|opt|aau|aau setting|Update AppImages|Updates your AppImages in Manual and Automatic modes by running shelly upgrade appimage as your user, after the Flatpak step. Needs Shelly (optional dependency); without it the row is greyed out, but the value is kept and applies as soon as Shelly is installed. The output goes to the run log; a failed update is a warning and is reported in the notification. AppImages are not sandboxed and not reviewed by aau. no skips them.
 pm.install|update|b|yes|yn|pacman|Proceed with installation?|Install updates|Pacman's confirmation lists packages, versions and sizes. Manual ask lets you review and decide; yes installs without asking. Automatic yes installs unattended; stop pauses and notifies you.
 pm.pgp|questions|b|ask|yn|pacman|Import PGP key %s, "%s"?;;Import PGP key %s?|Trust a new signing key|A package-signing key is missing. Import it only if you trust its source; a wrong key can let malicious packages pass verification. Recommended: ask.
 pm.replace|questions|b|ask|yn|pacman|Replace %s with %s/%s?|Let a package replace another|A repository package will replace an installed package, usually because it was renamed or merged. Check the package names. Recommended: ask.
@@ -265,7 +275,7 @@ HOLD_KEYS=" pr.review "
 
 # options with a separate value for the background service (line "<value><TAB><key>@service" in the config).
 # No such line = the service answers like a manual run.
-SPLIT_KEYS=" au.news pm.install au.pacnew au.orphans au.services au.flatpak au.reboot pm.pgp pm.replace pm.remove pm.delete pm.provider au.cache au.dl fp.update aur.enable hm.partial hm.none hm.api "
+SPLIT_KEYS=" au.news pm.install au.pacnew au.orphans au.services au.flatpak au.reboot pm.pgp pm.replace pm.remove pm.delete pm.provider au.cache au.dl fp.update ai.update aur.enable hm.partial hm.none hm.api "
 is_split() { [[ $SPLIT_KEYS == *" ${K[$1]} "* ]]; }
 
 # the service value of a split question: what a manual run calls "ask" is "stop" there (the run stops and

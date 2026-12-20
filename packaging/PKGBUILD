@@ -11,6 +11,7 @@ depends=(bash expect pacman-contrib python pyalpm python-gobject libayatana-appi
 makedepends=(gettext)
 optdepends=('paru: AUR updates'
             'flatpak: Flatpak updates'
+            'shelly: AppImage updates (shelly upgrade appimage)'
             'libnotify: desktop notifications'
             'gettext: localized pacman/paru questions'
             'git: AUR check and AUR auto-build'
