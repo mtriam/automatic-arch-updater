@@ -1,6 +1,6 @@
 
 # bump when install_service writes different units, polkit rule or tmpfiles entry
-UNIT_TEMPLATE=1
+UNIT_TEMPLATE=2
 
 usage() {
   cat <<'EOT'
@@ -249,7 +249,9 @@ ProtectControlGroups=yes
 SystemCallArchitectures=native
 UMask=0077
 # no RestrictNamespaces: pacman sandboxes hooks (snap-pac...) with unshare(CLONE_NEWNET) and refuses to run them otherwise
-CapabilityBoundingSet=~CAP_SYS_TIME CAP_SYS_PACCT CAP_WAKE_ALARM CAP_BLOCK_SUSPEND CAP_SYS_MODULE CAP_BPF CAP_SYS_TTY_CONFIG CAP_NET_ADMIN CAP_NET_RAW CAP_NET_BROADCAST CAP_AUDIT_CONTROL CAP_AUDIT_READ CAP_AUDIT_WRITE CAP_MAC_ADMIN CAP_MAC_OVERRIDE CAP_LEASE CAP_NET_BIND_SERVICE CAP_SYS_BOOT CAP_IPC_LOCK CAP_LINUX_IMMUTABLE
+# CAP_NET_ADMIN stays allowed: ab_run -n brings up lo (ip link set lo up) in the empty network namespace of the build
+# user; without it a check() that talks to 127.0.0.1 always fails. The build user itself runs without capabilities.
+CapabilityBoundingSet=~CAP_SYS_TIME CAP_SYS_PACCT CAP_WAKE_ALARM CAP_BLOCK_SUSPEND CAP_SYS_MODULE CAP_BPF CAP_SYS_TTY_CONFIG CAP_NET_RAW CAP_NET_BROADCAST CAP_AUDIT_CONTROL CAP_AUDIT_READ CAP_AUDIT_WRITE CAP_MAC_ADMIN CAP_MAC_OVERRIDE CAP_LEASE CAP_NET_BIND_SERVICE CAP_SYS_BOOT CAP_IPC_LOCK CAP_LINUX_IMMUTABLE
 SystemCallFilter=~@clock @cpu-emulation @debug @module @obsolete @raw-io @reboot @swap
 SystemCallErrorNumber=EPERM
 EOT

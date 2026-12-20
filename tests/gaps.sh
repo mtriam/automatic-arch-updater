@@ -20,6 +20,7 @@ AB_STATE="$TMPD/state"
 
 eq "root AUR check has no controlling terminal" 1 "$(grep -c -- '-- setsid -w env -i ' src/aurck.sh)"
 eq "both units carry the template version" 2 "$(grep -cx 'X-AAU-Template=$UNIT_TEMPLATE' src/client.sh)"
+eq "aau-run.service keeps CAP_NET_ADMIN (ab_run brings up lo in the build netns)" 0 "$(grep -c '^CapabilityBoundingSet=.*CAP_NET_ADMIN' src/client.sh)"
 
 # held_back follows ATOLL_CHAOTIC_REPO
 pacman() { printf 'Repository      : my-repo\n'; }
