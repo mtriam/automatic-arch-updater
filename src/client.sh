@@ -1170,6 +1170,14 @@ agent_cycle() {
   return "$rc"
 }
 
+# 0 = the root run of the service was cut off (restart, kill): its marker is still there and no run holds the lock
+agent_root_interrupted() {
+  [ -e "$SVC_STATE/running" ] || return 1
+  local lk=${AAU_LOCK:-/run/aau.lock}   # AAU_LOCK: only the tests set it
+  if [ -e "$lk" ] && command -v flock >/dev/null 2>&1 && ! flock -n "$lk" true 2>/dev/null; then return 1; fi
+  return 0
+}
+
 # is the machine quiet enough for the AUR build that was postponed? The same gates as the root part (memory, CPU),
 # with the settings of the config. 0 = quiet.
 agent_quiet_now() {
@@ -1227,7 +1235,13 @@ agent_loop() {
         last=$(date +%s)
         wait_at=0
         if [ -e "$(state_dir)/ab-retry" ]; then conf_retry; wait_at=$((last + CONF_RETRY)); fi
-        printf '%s aau --agent: round finished (code %s), next in %ss\n' "$(date '+%F %T')" "$rc" "$secs"
+        if agent_root_interrupted; then
+          # an update that was cut off is not a finished round: look again in 5 minutes, not after the whole interval
+          retry=$((last + 300)); last=0
+          printf '%s aau --agent: the last run did not finish (restart or kill), trying again in 300s\n' "$(date '+%F %T')"
+        else
+          printf '%s aau --agent: round finished (code %s), next in %ss\n' "$(date '+%F %T')" "$rc" "$secs"
+        fi
         [ "$wait_at" -eq 0 ] || printf '%s aau --agent: an AUR build was postponed (busy machine): looking at it every %ss\n' "$(date '+%F %T')" "$CONF_RETRY"
       else
         retry=$(( $(date +%s) + 300 ))

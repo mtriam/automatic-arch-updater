@@ -37,7 +37,7 @@ core_run() ( # pending-repo-updates(may be empty) package-manager-busy(0/1)
   step_cache() { call cache; }
   step_pacnew() { call pacnew; }
   step_reboot() { call reboot; }
-  core_main >/dev/null 2>&1
+  core_main >"$TMPD/core.out" 2>&1
 )
 
 core_run 'foo 1 -> 2' 0
@@ -55,3 +55,56 @@ eq "no repository updates: mirrors checked first, chaotic check skipped" "hm" "$
 core_run 'foo 1 -> 2' 0 1
 eq "new chaotic update is checked against the synchronized databases" \
   "hm pacman -Sy aurck 0 1 pacman -Su rebuild failed orphans cache pacnew reboot" "$(j < "$TMPD/core.calls")"
+
+# ---- the run marker: left behind by a run that was cut off, reported by the next one
+eq "core_main: marker removed after a finished run" "no" "$([ -e "$TMPD/core/running" ] && echo yes || echo no)"
+: > "$TMPD/core/running"
+core_run '' 0
+case "$(cat "$TMPD/core.out")" in *"previous run did not finish"*) ok ;; *) bad "core_main: a leftover marker is reported" "contains 'previous run did not finish'" "$(cat "$TMPD/core.out")" ;; esac
+eq "core_main: marker removed again after the next run" "no" "$([ -e "$TMPD/core/running" ] && echo yes || echo no)"
+core_run '' 0
+case "$(cat "$TMPD/core.out")" in *"previous run did not finish"*) bad "core_main: no leftover marker, no report" "no such line" "$(cat "$TMPD/core.out")" ;; *) ok ;; esac
+
+eval "$(sed -n '/^agent_root_interrupted() {/,/^}/p' src/client.sh)"
+SVC_STATE="$TMPD/svc"; mkdir -p "$SVC_STATE"
+AAU_LOCK="$TMPD/none.lock"   # never the real /run/aau.lock of the machine the tests run on
+rc_is "agent: no marker, the run was not cut off" 1 agent_root_interrupted
+: > "$SVC_STATE/running"
+rc_is "agent: marker left behind and no lock file: cut off" 0 agent_root_interrupted
+AAU_LOCK="$TMPD/free.lock"; : > "$AAU_LOCK"
+rc_is "agent: marker left behind and nobody holds the lock: cut off" 0 agent_root_interrupted
+if command -v flock >/dev/null 2>&1; then
+  flock "$AAU_LOCK" sleep 5 & lkpid=$!
+  sleep 0.5
+  rc_is "agent: marker left behind but a run holds the lock: not cut off" 1 agent_root_interrupted
+  kill "$lkpid" 2>/dev/null; wait "$lkpid" 2>/dev/null
+fi
+rm -f "$SVC_STATE/running"
+
+# ---- restart warnings: step_rebuild names what is still broken, step_reboot warns and the service waits for its own rebuild
+rb_out() { # RB_PENDING auto -> output of step_reboot
+  (
+    RB_PENDING=$1; AAU_AUTO=$2
+    reboot_pending() { return 0; }
+    ab_handles() { [ "$1" = foo-git ]; }
+    reboot_auto() { echo AUTO-REBOOT; }
+    ask_yn() { echo ASKED; return 1; }
+    step_reboot
+  )
+}
+o=$(rb_out "foo-git" 1)
+case "$o" in *"WARNING: a restart now leaves foo-git"*"automatic restart postponed: foo-git"*) ok ;; *) bad "step_reboot: service waits for its own rebuild" "warning + postponed" "$o" ;; esac
+case "$o" in *AUTO-REBOOT*) bad "step_reboot: no automatic restart while the auto-build must rebuild" "no restart" "$o" ;; *) ok ;; esac
+o=$(rb_out "manual-pkg" 1)
+case "$o" in *"WARNING: a restart now leaves manual-pkg"*AUTO-REBOOT*) ok ;; *) bad "step_reboot: a package only you can rebuild does not hold the restart back" "warning + restart" "$o" ;; esac
+o=$(rb_out "" 1)
+case "$o" in *WARNING*) bad "step_reboot: nothing pending, no warning" "no warning" "$o" ;; *AUTO-REBOOT*) ok ;; *) bad "step_reboot: nothing pending, restart goes on" "AUTO-REBOOT" "$o" ;; esac
+o=$(rb_out "foo-git" 0)
+case "$o" in *"WARNING: a restart now leaves foo-git"*ASKED*) ok ;; *) bad "step_reboot: manual run is warned before it is asked" "warning, then the question" "$o" ;; esac
+
+o=$(
+  checkrebuild() { :; }
+  probe_root() { printf 'foreign\tumbriel-git\n'; }
+  step_rebuild; echo "PENDING=$RB_PENDING"
+)
+case "$o" in *"do not restart before they are rebuilt"*"PENDING=umbriel-git"*) ok ;; *) bad "step_rebuild: names the pending packages and warns" "warning + PENDING=umbriel-git" "$o" ;; esac

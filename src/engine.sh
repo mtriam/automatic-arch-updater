@@ -710,7 +710,21 @@ step_reboot() {
   reboot_pending || return 0
   st reboot 1
   cinfo "The running kernel ($(uname -r)) was replaced: a reboot is needed"
-  if [ "${AAU_AUTO:-0}" = 1 ]; then reboot_auto; return 0; fi
+  local rb_wait="" rb_n
+  for rb_n in $RB_PENDING; do
+    ! ab_handles "$rb_n" || rb_wait+="${rb_wait:+ }$rb_n"
+  done
+  if [ -n "$RB_PENDING" ]; then
+    cinfo "-> WARNING: a restart now leaves $RB_PENDING without the libraries they were built against: they may not start until they are rebuilt"
+  fi
+  if [ "${AAU_AUTO:-0}" = 1 ]; then
+    if [ -n "$rb_wait" ]; then
+      # the auto-build of the service still has to rebuild them: restarting now would leave them broken
+      cinfo "-> automatic restart postponed: $rb_wait still need a rebuild (the next round does it, then the restart follows)"
+      return 0
+    fi
+    reboot_auto; return 0
+  fi
   ask_yn "Would you like to reboot now?" || return 0
   local s
   for s in 5 4 3 2 1; do printf 'Rebooting in %s s (Ctrl-C = cancel)\n' "$s"; sleep 1; done
@@ -820,6 +834,8 @@ AB_FILE_RE='^[A-Za-z0-9@_+][A-Za-z0-9@._+:~-]*$'   # package file names: an epoc
 AB_NOTE=""; AB_FILES=(); AB_NAMES=(); AB_COMMIT=""; AB_FACTS=""; AB_WHY=""
 AB_ISVCS=0; AB_UPHEAD=""; AB_UPREF=""; AB_UPURL=""; AB_REFUSED=0; AB_DB_FRESH=0
 AB_REBUILD=0   # 1 = the package in work is current but linked against changed libraries: the same version is built again
+AB_RB_WARN=""  # allowlisted packages that wait for a rebuild in this run (named in the "do not restart" warnings)
+RB_PENDING=""  # packages that still need a rebuild at the end of the run (step_rebuild); step_reboot warns about them
 # paths whose NEW appearance in a built package makes the auto-build refuse it (root-run hooks, units, rules, config...)
 AB_SENS_RE='^(etc/|boot/|usr/share/libalpm/|usr/local/|usr/lib/systemd/(system|system-generators|system-sleep|system-shutdown|system-environment-generators|network)/|usr/lib/(modules|NetworkManager|elogind|pm-utils)/|usr/lib/udev/|usr/lib/(sysusers|tmpfiles|modules-load|sysctl|binfmt|modprobe)\.d/|usr/share/polkit-1/|usr/share/dbus-1/(system|system-services|system\.d)/|usr/lib/security/|usr/lib/initcpio/|usr/lib/dracut/)'
 
@@ -1419,6 +1435,7 @@ ab_beat() { # base: shows the last line of the build log every minute (untrusted
     wait "$sp" 2>/dev/null || break
     m=$((m + 1))
     cinfo "-> still building $1 (${m} min)"
+    [ -z "${AB_RB_WARN:-}" ] || cinfo "-> do not restart yet: $AB_RB_WARN will not start until it is rebuilt"
     last=$(tail -n 1 -- "$lg" 2>/dev/null | LC_ALL=C sed -E 's/\r$//; s/.*\r//; s/\x1b\[[0-9;?]*[A-Za-z]//g' | cut -c1-160 | news_clean)
     [ -z "$last" ] || printf '\002     %s\n\003' "$last"
   done
@@ -1865,6 +1882,13 @@ step_autobuild() {
   while read -r n; do
     [[ $n =~ $AB_NAME_RE ]] && NEEDRB[$n]=1
   done < <(ab_rebuild_names)
+  AB_RB_WARN=""
+  for n in "${cand[@]}"; do
+    [ -z "${NEEDRB[$n]-}" ] || AB_RB_WARN+="${AB_RB_WARN:+ }$n"
+  done
+  if [ -n "$AB_RB_WARN" ]; then
+    cinfo "-> WARNING: do not restart until this run has finished: $AB_RB_WARN will not start until it is rebuilt (linked against changed libraries)"
+  fi
 
   while IFS=$'\t' read -r -u 3 n base aver maint; do
     [[ $n =~ $AB_NAME_RE && $base =~ $AB_NAME_RE && $aver =~ $AB_VER_RE ]] || continue
@@ -1995,6 +2019,7 @@ step_autobuild() {
       for b in "${okb[@]}"; do date +%s > "$AB_STATE/.fail-$b"; done
     fi
   fi
+  AB_RB_WARN=""
   ab_cleanup || { cerr "could not reset the AUR build directory"; return 1; }
   if [ -n "$AB_NOTE" ]; then st aur_note "AUR auto-build: ${AB_NOTE:0:300}"; fi
   [ "$rc" -eq 0 ]
@@ -2426,9 +2451,12 @@ step_rebuild() {
   command -v checkrebuild >/dev/null 2>&1 || return 0
   local out n names
   out=$(ab_rebuild_names) || true
+  RB_PENDING=""
   n=$(count "$out"); [ "$n" -gt 0 ] || return 0
   names=$(printf '%s\n' "$out" | paste -sd' ' -)
+  RB_PENDING=$names
   cinfo "Package(s) linked against changed or missing libraries (rebuild them: paru -S ...): $names"
+  cinfo "-> do not restart before they are rebuilt: they may not start"
   st rebuild "$n"; st rebuild_names "$names"
   return 0
 }
@@ -2455,7 +2483,7 @@ step_idle() {
   return 0
 }
 
-core_main() {
+core_main_run() {
   set -u
   if [ "${AAU_HM:-0}" = 1 ]; then trap hm_clean EXIT; trap 'exit 130' INT; trap 'exit 143' TERM; fi
   STATE_DIR=$(state_dir)
@@ -2664,6 +2692,21 @@ core_main() {
     if [ "$busy" = 0 ]; then step_reboot; elif reboot_pending; then st reboot 1; fi
   fi
   return $final
+}
+
+# $STATE_DIR/running exists while a run is in progress: a run that is cut off (restart, kill) leaves it behind.
+# The next run says so, and the agent does not wait for the whole interval after it (agent_root_interrupted).
+core_main() {
+  local rc sd
+  sd=$(state_dir)
+  ( umask 077; mkdir -p "$sd" ) 2>/dev/null
+  if [ -e "$sd/running" ]; then
+    cinfo "-> the previous run did not finish (restart or kill?): carrying on now"
+  fi
+  ( umask 077; : > "$sd/running" ) 2>/dev/null
+  core_main_run; rc=$?
+  rm -f -- "$sd/running"
+  return "$rc"
 }
 
 # run status written by the steps (core) and by expect: key=value lines
