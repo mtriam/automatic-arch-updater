@@ -819,6 +819,7 @@ AB_VER_RE='^[A-Za-z0-9._+:~-]+$'
 AB_FILE_RE='^[A-Za-z0-9@_+][A-Za-z0-9@._+:~-]*$'   # package file names: an epoch gives "name-1:1.0-1-x86_64.pkg.tar.zst"
 AB_NOTE=""; AB_FILES=(); AB_NAMES=(); AB_COMMIT=""; AB_FACTS=""; AB_WHY=""
 AB_ISVCS=0; AB_UPHEAD=""; AB_UPREF=""; AB_UPURL=""; AB_REFUSED=0; AB_DB_FRESH=0
+AB_REBUILD=0   # 1 = the package in work is current but linked against changed libraries: the same version is built again
 # paths whose NEW appearance in a built package makes the auto-build refuse it (root-run hooks, units, rules, config...)
 AB_SENS_RE='^(etc/|boot/|usr/share/libalpm/|usr/local/|usr/lib/systemd/(system|system-generators|system-sleep|system-shutdown|system-environment-generators|network)/|usr/lib/(modules|NetworkManager|elogind|pm-utils)/|usr/lib/udev/|usr/lib/(sysusers|tmpfiles|modules-load|sysctl|binfmt|modprobe)\.d/|usr/share/polkit-1/|usr/share/dbus-1/(system|system-services|system\.d)/|usr/lib/security/|usr/lib/initcpio/|usr/lib/dracut/)'
 
@@ -1311,7 +1312,12 @@ ab_vcs_verok() { # pkgname built-version
   local inst hex
   inst=$(pacman -Q -- "$1" 2>/dev/null | awk '{print $2}')
   [ -n "$inst" ] || { AB_WHY="not installed"; return 1; }
-  [ "$(vercmp "$2" "$inst")" -gt 0 ] || { AB_WHY="built version $2 is not newer than the installed $inst"; return 1; }
+  if [ "${AB_REBUILD:-0}" = 1 ]; then
+    # a rebuild against changed libraries: the same version is fine, an older one never
+    [ "$(vercmp "$2" "$inst")" -ge 0 ] || { AB_WHY="built version $2 is older than the installed $inst"; return 1; }
+  else
+    [ "$(vercmp "$2" "$inst")" -gt 0 ] || { AB_WHY="built version $2 is not newer than the installed $inst"; return 1; }
+  fi
   [ -n "$AB_UPHEAD" ] || return 0
   hex=$(ab_hex_of "$2" any)
   [ -n "$hex" ] || { AB_WHY="the built version $2 has no commit hash to compare with upstream ${AB_UPHEAD:0:7}"; return 1; }
@@ -1599,7 +1605,10 @@ ab_collect() { # base version
       # the clone is fetched after the RPC answer, so it may be newer than $2: that commit went through every gate
       # (cooldown, facts, aur-scan), so a version >= $2 that is newer than the installed one is fine
       inst=$(pacman -Q -- "$nm" 2>/dev/null | awk '{print $2}')
-      if [ "$(vercmp "$ver" "$2")" -lt 0 ] || [ -z "$inst" ] || [ "$(vercmp "$ver" "$inst")" -le 0 ]; then
+      # (a rebuild against changed libraries, AB_REBUILD=1, may produce the installed version again)
+      if [ "$(vercmp "$ver" "$2")" -lt 0 ] || [ -z "$inst" ] \
+         || { [ "${AB_REBUILD:-0}" = 1 ] && [ "$(vercmp "$ver" "$inst")" -lt 0 ]; } \
+         || { [ "${AB_REBUILD:-0}" != 1 ] && [ "$(vercmp "$ver" "$inst")" -le 0 ]; }; then
         ab_skip "$nm" "the build produced version $ver (expected at least $2, installed ${inst:-none})"; continue
       fi
     fi
@@ -1768,11 +1777,19 @@ ab_gate_wait() {
   return 1
 }
 
+# names (one per line) of the foreign (AUR) packages that are linked against libraries which changed or disappeared
+# (checkrebuild from rebuild-detector; nothing when it is not installed)
+ab_rebuild_names() {
+  command -v checkrebuild >/dev/null 2>&1 || return 0
+  probe_root checkrebuild 2>/dev/null | awk 'NF { print $NF }' | tr -cd 'A-Za-z0-9@._+\n-'
+  return 0
+}
+
 step_autobuild() {
   [ "${AAU_PART:-all}" = root ] && [ "${AAU_AB:-0}" = 1 ] && [ "${AAU_AUR_ON:-1}" = 1 ] || return 0
   local bok t n base aver maint inst rows rc=0 b before newer vs lbl pf aurck_done=0 AURCK_BAD=""
   local -a cand=() okb=()
-  local -A seen=() NB_COMMIT=() NB_MAINT=() NB_FACTS=() NB_UP=() ISVCS=()
+  local -A seen=() NB_COMMIT=() NB_MAINT=() NB_FACTS=() NB_UP=() ISVCS=() NEEDRB=()
   AB_NOTE=""; AB_FILES=(); AB_NAMES=()
 
   [ -n "${AAU_AB_ALLOW:-}${AAU_AB_VCS:-}" ] || { cinfo "-> AUR auto-build is on but the allowlists are empty"; return 0; }
@@ -1843,6 +1860,12 @@ step_autobuild() {
   update_preflight; pf=$?
   [ "$pf" = 0 ] || return "$pf"
 
+  # packages that are current but linked against changed libraries (a library update of this very run included)
+  # are built again from the same recipe: pacman cannot do it and an old binary may not even start
+  while read -r n; do
+    [[ $n =~ $AB_NAME_RE ]] && NEEDRB[$n]=1
+  done < <(ab_rebuild_names)
+
   while IFS=$'\t' read -r -u 3 n base aver maint; do
     [[ $n =~ $AB_NAME_RE && $base =~ $AB_NAME_RE && $aver =~ $AB_VER_RE ]] || continue
     [[ $maint =~ ^[A-Za-z0-9._-]+$ ]] || maint="?"
@@ -1851,7 +1874,7 @@ step_autobuild() {
     inst=$(pacman -Q -- "$n" 2>/dev/null | awk '{print $2}')
     [ -n "$inst" ] || continue
     ab_home_reset || { cerr "could not reset the AUR build directory"; return 1; }
-    AB_ISVCS=0; AB_UPHEAD=""; [ -z "${ISVCS[$n]-}" ] || AB_ISVCS=1
+    AB_ISVCS=0; AB_UPHEAD=""; AB_REBUILD=0; [ -z "${ISVCS[$n]-}" ] || AB_ISVCS=1
     if [ "$AB_ISVCS" = 1 ] && [ "${AAU_AB_MODE:-normal}" = strict ] && ab_reviewed_ok "$n"; then
       ab_refresh "$base" "$maint" "$n"
     fi
@@ -1860,14 +1883,26 @@ step_autobuild() {
       ab_vcs_state "$base" "$inst" "$newer"; vs=$?
       if [ "$vs" = 2 ]; then cinfo "-> AUR auto-build: $n not checked ($AB_WHY)"; ab_note "$n: $AB_WHY"; continue; fi
       if [ "$vs" = 1 ]; then
-        cinfo "-> AUR auto-build: $n is up to date ($AB_WHY)"
+        if [ -n "${NEEDRB[$n]-}" ]; then
+          AB_REBUILD=1
+          cinfo "-> AUR auto-build: $n is current ($AB_WHY) but linked against changed libraries: it is built again"
+          ab_refresh "$base" "$maint" "$n"
+        else
+          cinfo "-> AUR auto-build: $n is up to date ($AB_WHY)"
+          ab_refresh "$base" "$maint" "$n"
+          continue
+        fi
+      fi
+    elif [ "$newer" -le 0 ]; then
+      if [ "$newer" -eq 0 ] && [ -n "${NEEDRB[$n]-}" ]; then
+        AB_REBUILD=1
+        cinfo "-> AUR auto-build: $n is current (installed $inst) but linked against changed libraries: it is built again"
+        ab_refresh "$base" "$maint" "$n"
+      else
+        cinfo "-> AUR auto-build: $n is up to date (installed $inst, AUR $aver)"
         ab_refresh "$base" "$maint" "$n"
         continue
       fi
-    elif [ "$newer" -le 0 ]; then
-      cinfo "-> AUR auto-build: $n is up to date (installed $inst, AUR $aver)"
-      ab_refresh "$base" "$maint" "$n"
-      continue
     fi
     # there is something to build: only while the machine is quiet. Not a failure and no note (that would be
     # a notification every round); the agent sees ab_wait and looks again after ab.retry minutes.
@@ -1918,6 +1953,7 @@ step_autobuild() {
       before=${#AB_FILES[@]}
       ab_collect "$base" "$aver"
       if [ "${#AB_FILES[@]}" -gt "$before" ]; then
+        [ "$AB_REBUILD" != 1 ] || cinfo "-> AUR auto-build: $n was built again against the current libraries (same version)"
         okb+=("$base"); NB_COMMIT[$base]=$AB_COMMIT; NB_MAINT[$base]=$maint; NB_FACTS[$base]=$AB_FACTS
         if [ "$AB_ISVCS" = 1 ] && [ -n "$AB_UPHEAD" ] && [ -n "$AB_UPURL" ]; then NB_UP[$base]="$AB_UPURL $AB_UPHEAD"; fi
       else
@@ -1936,6 +1972,7 @@ step_autobuild() {
       date +%s > "$AB_STATE/.fail-$base"
     fi
   done 3<<<"$rows"
+  AB_REBUILD=0
 
   if [ "${#AB_FILES[@]}" -gt 0 ]; then
     update_preflight; pf=$?
@@ -2388,7 +2425,7 @@ step_failed() {
 step_rebuild() {
   command -v checkrebuild >/dev/null 2>&1 || return 0
   local out n names
-  out=$(probe_root checkrebuild 2>/dev/null | awk 'NF { print $NF }' | tr -cd 'A-Za-z0-9@._+\n-') || true
+  out=$(ab_rebuild_names) || true
   n=$(count "$out"); [ "$n" -gt 0 ] || return 0
   names=$(printf '%s\n' "$out" | paste -sd' ' -)
   cinfo "Package(s) linked against changed or missing libraries (rebuild them: paru -S ...): $names"

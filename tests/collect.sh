@@ -8,6 +8,7 @@ vercmp() {
   case "$1:$2" in
     0.8-1:1.0-1|0.9-1:1.0-1) echo -1 ;;
     1.0-1:0.8-1|1.0-1:0.9-1|2.0-1:1.0-1) echo 1 ;;
+    1.0-1:2.0-1) echo -1 ;;
     1.0-1:1.0-1) echo 0 ;;
     *) echo "unexpected test version comparison: $1 vs $2" >&2; return 2 ;;
   esac
@@ -61,6 +62,19 @@ defaults; MOCK_CORRUPT=1; col "file changed while checked" 0 1; refused_with "fi
 defaults; MOCK_GATE_WHY="new setuid/setgid file usr/bin/x"; AAU_AB_MODE=relaxed; col "relaxed skips the package gate" 1 0; unset AAU_AB_MODE
 defaults; MOCK_FOREIGN=""; AAU_AB_MODE=relaxed; col "relaxed still refuses a non-foreign package" 0 1; unset AAU_AB_MODE
 defaults; MOCK_CORRUPT=1; AAU_AB_MODE=relaxed; col "relaxed still checks integrity" 0 1; unset AAU_AB_MODE
+
+# rebuild against changed libraries (AB_REBUILD=1): the installed version may be built again, never an older one
+defaults; MOCK_INSTVER=1.0-1; AB_REBUILD=1; col "rebuild: same version as installed" 1 0; AB_REBUILD=0
+defaults; MOCK_INSTVER=2.0-1; AB_REBUILD=1; col "rebuild: older than installed" 0 0; AB_REBUILD=0
+eq "ab_collect rebuild older than installed: reason reported" 1 "$AB_REPORTED"
+defaults; MOCK_INSTVER=1.0-1; AB_REBUILD=0; col "no rebuild flag: same version stays refused" 0 0
+
+# ab_rebuild_names: names from checkrebuild (last column), unsafe characters dropped
+save_fn probe_root
+checkrebuild() { :; }
+probe_root() { printf 'foreign\tumbriel-git\nforeign\tfoo$(id)\n\n'; }
+eq "ab_rebuild_names: names only, unsafe characters dropped" "umbriel-git fooid" "$(ab_rebuild_names | j)"
+unset -f checkrebuild; restore_fn probe_root
 
 unset -f pacman install vercmp
 restore_fn ab_pkg_gate; restore_fn ab_run

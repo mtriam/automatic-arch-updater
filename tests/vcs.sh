@@ -31,6 +31,15 @@ if command -v vercmp >/dev/null 2>&1; then
   case "$AB_WHY" in *"upstream moved"*) ok ;; *) bad "verok: reason for other HEAD" "contains 'upstream moved'" "$AB_WHY" ;; esac
   AB_UPHEAD=""
   rc_is "verok: pinned source (no HEAD)" 0 ab_vcs_verok foo-git r101.1234567-1
+  # rebuild against changed libraries: the installed version again is fine, an older one is not
+  AB_UPHEAD=abcdef1234567890abcdef1234567890abcdef12
+  AB_REBUILD=1
+  rc_is "verok rebuild: same version, same HEAD" 0 ab_vcs_verok foo-git r100.abcdef1-1
+  rc_is "verok rebuild: older version" 1 ab_vcs_verok foo-git r99.abcdef1-1
+  case "$AB_WHY" in *"older than the installed"*) ok ;; *) bad "verok rebuild: reason for an older version" "contains 'older than the installed'" "$AB_WHY" ;; esac
+  AB_REBUILD=0
+  rc_is "verok: same version without the rebuild flag" 1 ab_vcs_verok foo-git r100.abcdef1-1
+  AB_UPHEAD=""
   unset -f pacman
 fi
 
