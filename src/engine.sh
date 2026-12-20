@@ -592,11 +592,11 @@ step_appimage() {
   [ -z "$out" ] || printf '%s\n' "$out" | tr -d '\r' | sed -e 's/\x1b\[[0-9;?]*[A-Za-z]//g' -e 's/^/  /'
   if [ "$AI_TOOL" = shelly ]; then
     done_=$(printf '%s\n' "$out" | tr '\r' '\n' | sed -e 's/\x1b\[[0-9;?]*[A-Za-z]//g' \
-      | sed -nE 's/.*Updated AppImage ([^ ]+) to ([^ ]+) at .*/\1/p')
+      | sed -nE 's/.*Updated AppImage (.+) to ([^ ]+) at .*/\1/p')
   fi
   while IFS= read -r nm; do
     [ -n "$nm" ] || continue
-    n=$((n + 1)); names+="${names:+$'\n'}$(ai_short "$nm")"
+    n=$((n + 1)); names+="${names:+$'\n'}$(ai_short "$nm" | tr ' ' '_')"
   done <<<"$done_"
   if [ "$n" -gt 0 ]; then st appimage_updated "$n"; st appimage_names "$(names_of "$names")"; fi
   if [ "$rc" -eq 0 ]; then

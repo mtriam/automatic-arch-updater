@@ -98,6 +98,8 @@ MOCK_AI_OUT='Found 0 AppImage update(s).\nNo updates available for any AppImage.
 eq "step_appimage: nothing to update = nothing recorded" "0|" "$AI_RC|$AI_ST"
 MOCK_AI_OUT='AppImage gridcraft-0.19.1-linux-x86_64 is already up to date (v0.20.0).\n'; ai_case
 eq "step_appimage: 'already up to date' is not an update" "" "$AI_ST"
+MOCK_AI_OUT='Updated AppImage Foo Bar-1.0.0-x86_64 to 2.0 at x.AppImage.\nUpdated AppImage Foo Baz-1.0.0-x86_64 to 2.0 at y.AppImage.\n'; ai_case
+eq "step_appimage: names with a space are counted and kept apart" $'appimage_updated=2\nappimage_names=Foo_Bar Foo_Baz' "$AI_ST"
 MOCK_AI_RC=3; MOCK_AI_OUT='Updated AppImage gridcraft-0.19.1-linux-x86_64 to 0.20.0 at x.AppImage.\nerror: wordcraft download failed\n'; ai_case
 eq "step_appimage: half done = what worked is recorded, plus the warning" $'appimage_updated=1\nappimage_names=gridcraft\nwarn=AppImage update failed (shelly upgrade appimage: code 3) - see the log' "$AI_ST"
 eq "step_appimage: half done, rc" 1 "$AI_RC"
