@@ -25,6 +25,10 @@ msgstr "עודכנו %s חבילות AUR"
 
 msgid "Updated %s Flatpak package(s)"
 msgstr "עודכנו %s חבילות Flatpak"
+msgid "Updated %s AppImage(s): %s"
+msgstr "עודכנו %s חבילות AppImage: %s"
+msgid "Updated %s AppImage(s)"
+msgstr "עודכנו %s חבילות AppImage"
 
 msgid "Updated %s repo package(s)"
 msgstr "עודכנו %s חבילות מהמאגר"

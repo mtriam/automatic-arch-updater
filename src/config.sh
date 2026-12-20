@@ -538,7 +538,7 @@ pane_risk() {
       ab.ac)      note="Postponed, not failed: nothing is recorded as a failure and no notification is sent. Repository updates are governed by When to update, not by this" ;;
       ab.minbat)  note="Matters only with Build only on AC power = no. Postponed, not failed: the service looks again after the retry interval" ;;
       ab.retry)   note="Between rounds the agent only measures CPU and memory; the update round itself starts when the machine is quiet (and never later than the regular interval)" ;;
-      ai.update)  note="Runs shelly upgrade appimage as your user after the Flatpak step; the output is in the run log, a failure is a warning in the notification. Separate values for Manual and Automatic. Shelly is the only tool for now" ;;
+      ai.update)  note="Runs shelly upgrade appimage as your user after the Flatpak step; pending updates are counted, the notification lists what was updated, the output is in the run log, a failure is a warning in the notification. Separate values for Manual and Automatic. Shelly is the only tool for now" ;;
       aur.enable) note="Separate values: AUR can be on in manual runs (paru, review) and off in the service; counts only while Use AUR at all (General) is yes" ;;
     esac
   fi

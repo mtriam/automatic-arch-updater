@@ -25,6 +25,10 @@ msgstr "تم تحديث %s من حزم AUR"
 
 msgid "Updated %s Flatpak package(s)"
 msgstr "تم تحديث %s من حزم Flatpak"
+msgid "Updated %s AppImage(s): %s"
+msgstr "تم تحديث %s من حزم AppImage: %s"
+msgid "Updated %s AppImage(s)"
+msgstr "تم تحديث %s من حزم AppImage"
 
 msgid "Updated %s repo package(s)"
 msgstr "تم تحديث %s من حزم المستودع"

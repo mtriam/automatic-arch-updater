@@ -701,7 +701,7 @@ pl_val() { local i; i=$(idx_of "$1"); [ "$i" -ge 0 ] || return 0; mode_val "$i";
 # What a run would do now, without doing it: pending updates, the AUR check, what would be held back and the
 # questions on which the service would stop. Read-only (the AUR check and checkupdates are what aau runs anyway).
 aau_plan() {
-  local prof=service repo aur fp nrepo naur nfp held t v rc n o names tdir last out lbl
+  local prof=service repo aur fp ai nai nrepo naur nfp held t v rc n o names tdir last out lbl
   local -a stops=() notes=() blocked=()
   case "${1:-}" in --manual) prof=manual ;; "") ;; *) echo "usage: aau --plan [--manual]" >&2; return 1 ;; esac
   conf_exists || { echo "aau: $CONF does not exist (create it: aau --config)" >&2; return 1; }
@@ -723,11 +723,16 @@ aau_plan() {
   fi
   nrepo=$(count "$repo"); naur=$(count "$aur"); nfp=$(count "$fp")
   dr_head "updates"
-  printf '  repo %s · AUR %s · Flatpak %s\n' "$nrepo" "$naur" "$nfp"
+  ai=""; nai=""
   ai_backend
-  if [ "${AAU_APPIMAGE:-0}" = 1 ] && have_user && [ -n "$AI_TOOL" ]; then printf '  AppImage: updated with %s (not counted in advance)\n' "$AI_TOOL"; fi
+  if [ "${AAU_APPIMAGE:-0}" = 1 ] && have_user && [ -n "$AI_TOOL" ]; then
+    if ai=$(ai_pending); then nai=$(count "$ai"); else nai="?"; fi
+  fi
+  if [ -n "$nai" ]; then printf '  repo %s · AUR %s · Flatpak %s · AppImage %s (%s)\n' "$nrepo" "$naur" "$nfp" "$nai" "$AI_TOOL"
+  else printf '  repo %s · AUR %s · Flatpak %s\n' "$nrepo" "$naur" "$nfp"; fi
   [ "$nrepo" -gt 0 ] && sed 's/^/    /' <<<"$repo"
   [ "$naur" -gt 0 ] && sed 's/^/    AUR  /' <<<"$aur"
+  [ -z "$ai" ] || awk 'NF { printf "    AppImage  %s -> %s\n", $1, $2 }' <<<"$ai"
 
   dr_head "AUR check"
   AAU_HOLD=""; AAU_HOLD_INFRA=0

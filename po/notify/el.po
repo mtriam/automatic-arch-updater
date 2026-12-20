@@ -25,6 +25,10 @@ msgstr "Ενημερώθηκαν %s πακέτα AUR"
 
 msgid "Updated %s Flatpak package(s)"
 msgstr "Ενημερώθηκαν %s πακέτα Flatpak"
+msgid "Updated %s AppImage(s): %s"
+msgstr "Ενημερώθηκαν %s πακέτα AppImage: %s"
+msgid "Updated %s AppImage(s)"
+msgstr "Ενημερώθηκαν %s πακέτα AppImage"
 
 msgid "Updated %s repo package(s)"
 msgstr "Ενημερώθηκαν %s πακέτα αποθετηρίου"

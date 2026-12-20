@@ -547,15 +547,42 @@ step_pacnew() {
   return 0
 }
 
-# AppImages: the installed AppImage tool (Shelly, see ai_backend) updates them as the normal user. There is no count:
-# the tool's own output goes to the run log. A failure is a warning (it reaches the notification) and ends the run
-# with 1, like a failed flatpak update. stdin is closed so that a question cannot hang the run.
+# AppImages: the installed AppImage tool (Shelly, see ai_backend) updates them as the normal user.
+# ai_pending prints the pending updates, one "name version" per line (Shelly: "list-updates appimage" prints
+# "<name> v<version> is available", or "No appimage updates available"). rc 1 = the check did not work: that is not
+# a warning by itself (the update step still runs and reports what it did). Nothing is printed when AppImage
+# updates are off or no tool is installed.
+ai_pending() {
+  [ "${AAU_APPIMAGE:-0}" = 1 ] || return 0
+  have_user || return 0
+  ai_backend
+  [ -n "$AI_TOOL" ] || return 0
+  local out=""
+  case "$AI_TOOL" in
+    shelly) out=$(as_user timeout "${AAU_APPIMAGE_CHECK_TIMEOUT:-120}" "${AAU_SHELLY_BIN:-shelly}" list-updates appimage 2>/dev/null </dev/null) || return 1 ;;
+    *) return 0 ;;
+  esac
+  printf '%s\n' "$out" | tr '\r' '\n' | sed -e 's/\x1b\[[0-9;?]*[A-Za-z]//g' | sed -nE 's/^[[:space:]]*(.+) v?([^ ]+) is available[[:space:]]*$/\1 \2/p'
+  return 0
+}
+
+# "gridcraft-0.19.1-linux-x86_64" -> "gridcraft" (the file name carries the old version and the platform)
+ai_short() {
+  local n
+  n=$(printf '%s' "$1" | sed -E 's/[-_.]?v?[0-9]+(\.[0-9]+)+.*$//')
+  printf '%s' "${n:-$1}"
+}
+
+# The update itself. Its output goes to the run log. What was updated is counted from the tool's own report
+# ("Updated AppImage <name> to <version> at ...") and recorded for the notification (appimage_updated / _names),
+# also when the tool fails half way. A failure is a warning (it reaches the notification) and ends the run with 1,
+# like a failed flatpak update. stdin is closed so that a question cannot hang the run.
 step_appimage() {
   [ "${AAU_APPIMAGE:-0}" = 1 ] || return 0
   have_user || return 0
   ai_backend
   [ -n "$AI_TOOL" ] || return 0
-  local out="" rc=0 msg limit=${AAU_APPIMAGE_TIMEOUT:-1800}
+  local out="" rc=0 msg limit=${AAU_APPIMAGE_TIMEOUT:-1800} done_="" nm n=0 names=""
   case "$AI_TOOL" in
     shelly)
       cinfo "AppImage (shelly upgrade appimage):"
@@ -563,7 +590,20 @@ step_appimage() {
     *) return 0 ;;
   esac
   [ -z "$out" ] || printf '%s\n' "$out" | tr -d '\r' | sed -e 's/\x1b\[[0-9;?]*[A-Za-z]//g' -e 's/^/  /'
-  if [ "$rc" -eq 0 ]; then cinfo "-> AppImage update finished ($AI_TOOL)"; return 0; fi
+  if [ "$AI_TOOL" = shelly ]; then
+    done_=$(printf '%s\n' "$out" | tr '\r' '\n' | sed -e 's/\x1b\[[0-9;?]*[A-Za-z]//g' \
+      | sed -nE 's/.*Updated AppImage ([^ ]+) to ([^ ]+) at .*/\1/p')
+  fi
+  while IFS= read -r nm; do
+    [ -n "$nm" ] || continue
+    n=$((n + 1)); names+="${names:+$'\n'}$(ai_short "$nm")"
+  done <<<"$done_"
+  if [ "$n" -gt 0 ]; then st appimage_updated "$n"; st appimage_names "$(names_of "$names")"; fi
+  if [ "$rc" -eq 0 ]; then
+    if [ "$n" -gt 0 ]; then cinfo "-> AppImage update finished ($AI_TOOL): $n updated"
+    else cinfo "-> AppImage update finished ($AI_TOOL)"; fi
+    return 0
+  fi
   if [ "$rc" -eq 124 ]; then msg="timed out after ${limit} s"; else msg="code $rc"; fi
   cinfo "-> $AI_TOOL stopped ($msg)"
   st warn "AppImage update failed ($AI_TOOL upgrade appimage: $msg) - see the log"
@@ -2384,7 +2424,7 @@ core_main() {
   #           all  = everything (a manual run)
   local part=${AAU_PART:-all} do_root=1 do_user=1 _try
   case "$part" in root) do_user=0 ;; user) do_root=0 ;; esac
-  local repo="" aur="" fp="" nrepo naur nfp rc=0 final=0 aur_ok=1 aur_why=""
+  local repo="" aur="" fp="" ai="" nrepo naur nfp nai rc=0 final=0 aur_ok=1 aur_why=""
   local -a devel=()
   [ "${AAU_DEVEL:-0}" = 1 ] && devel=(--devel)
   local held="" hb repo_done ndone rb busy=0 plan chaotic dbbak=""
@@ -2444,15 +2484,19 @@ core_main() {
         final=1
       fi
     fi
+    if ! ai=$(ai_pending); then
+      ai=""
+      cinfo "Could not check for AppImage updates (the update step still runs)"
+    fi
   fi
   if [ -n "$aur" ] && [ "$part" = all ] && ! step_aurck 1 0; then
     cinfo "AUR updates skipped because the AUR check failed"
     aur=""
     final=1
   fi
-  nrepo=$(count "$repo"); naur=$(count "$aur"); nfp=$(count "$fp")
+  nrepo=$(count "$repo"); naur=$(count "$aur"); nfp=$(count "$fp"); nai=$(count "$ai")
 
-  if [ $((nrepo + naur + nfp)) -eq 0 ]; then
+  if [ $((nrepo + naur + nfp + nai)) -eq 0 ]; then
     [ "$final" = 0 ] && cinfo "No update available"
     if [ "${AAU_AUTO:-0}" = 1 ] && [ "${AAU_AUTO_HOUSEKEEPING:-0}" != 1 ]; then
       if [ "$do_root" = 1 ]; then
@@ -2469,6 +2513,7 @@ core_main() {
     [ "$nrepo" -gt 0 ] && { cinfo "Packages ($nrepo):"; sed 's/^/  /' <<<"$repo"; }
     [ "$naur" -gt 0 ] && { cinfo "AUR ($naur):"; sed 's/^/  /' <<<"$aur"; }
     [ "$nfp" -gt 0 ] && { cinfo "Flatpak ($nfp):"; sed 's/^/  /' <<<"$fp"; }
+    [ "$nai" -gt 0 ] && { cinfo "AppImage ($nai):"; awk 'NF { printf "  %s -> %s\n", $1, $2 }' <<<"$ai"; }
     if [ "$do_root" = 1 ]; then
       step_news || return 1
       # manual runs only: the service never asks (au.update has no effect there)

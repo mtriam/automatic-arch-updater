@@ -200,8 +200,8 @@ notify_add() { # class line
   return 0
 }
 
-notify_update_ran() { # true when this round installed something (repo, AUR or Flatpak)
-  [ -n "$(st_get repo_updated)$(st_get aur_updated)$(st_get flatpak_updated)" ]
+notify_update_ran() { # true when this round installed something (repo, AUR, Flatpak or AppImage)
+  [ -n "$(st_get repo_updated)$(st_get aur_updated)$(st_get flatpak_updated)$(st_get appimage_updated)" ]
 }
 
 # One line per notification in $STATE_DIR/notifications.log (the agent runs as you, so this is your state dir):
@@ -255,18 +255,20 @@ notify_send() {
   return "$rc"
 }
 
-# "Updated N <what> package(s)" plus names when they fit in the notification. $3 = repo | AUR | Flatpak.
+# "Updated N <what> package(s)" plus names when they fit in the notification. $3 = repo | AUR | Flatpak | AppImage.
 aau_line() {
   if [ -n "$2" ] && [ "${#2}" -le "${AAU_NOTIFY_LIST_MAX:-160}" ]; then
     case "$3" in
       AUR)     T "Updated %s AUR package(s): %s" "$1" "$2" ;;
       Flatpak) T "Updated %s Flatpak package(s): %s" "$1" "$2" ;;
+      AppImage) T "Updated %s AppImage(s): %s" "$1" "$2" ;;
       *)       T "Updated %s repo package(s): %s" "$1" "$2" ;;
     esac
   else
     case "$3" in
       AUR)     T "Updated %s AUR package(s)" "$1" ;;
       Flatpak) T "Updated %s Flatpak package(s)" "$1" ;;
+      AppImage) T "Updated %s AppImage(s)" "$1" ;;
       *)       T "Updated %s repo package(s)" "$1" ;;
     esac
   fi
@@ -427,6 +429,7 @@ auto_notify() {
   v=$(st_get repo_updated);    [ -n "$v" ] && { notify_add updated "$(aau_line "$v" "$(st_get repo_names)" repo)"; notify_class_visible updated && updated=1; }
   v=$(st_get aur_updated);     [ -n "$v" ] && { notify_add updated "$(aau_line "$v" "$(st_get aur_names)" AUR)"; notify_class_visible updated && updated=1; }
   v=$(st_get flatpak_updated); [ -n "$v" ] && { notify_add updated "$(aau_line "$v" "$(st_get flatpak_names)" Flatpak)"; notify_class_visible updated && updated=1; }
+  v=$(st_get appimage_updated); [ -n "$v" ] && { notify_add updated "$(aau_line "$v" "$(st_get appimage_names)" AppImage)"; notify_class_visible updated && updated=1; }
   v=$(st_get aur_pending)
   if [ -n "$v" ]; then
     w=$(st_get aur_pending_names)

@@ -15,6 +15,10 @@ msgstr "Aktualizované balíčky AUR: %s"
 
 msgid "Updated %s Flatpak package(s)"
 msgstr "Aktualizované balíčky Flatpak: %s"
+msgid "Updated %s AppImage(s): %s"
+msgstr "Aktualizované balíčky AppImage (%s): %s"
+msgid "Updated %s AppImage(s)"
+msgstr "Aktualizované balíčky AppImage: %s"
 
 msgid "Updated %s repo package(s)"
 msgstr "Aktualizované balíčky z repozitářů: %s"

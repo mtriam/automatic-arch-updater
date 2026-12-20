@@ -25,6 +25,10 @@ msgstr "Đã cập nhật %s gói AUR"
 
 msgid "Updated %s Flatpak package(s)"
 msgstr "Đã cập nhật %s gói Flatpak"
+msgid "Updated %s AppImage(s): %s"
+msgstr "Đã cập nhật %s gói AppImage: %s"
+msgid "Updated %s AppImage(s)"
+msgstr "Đã cập nhật %s gói AppImage"
 
 msgid "Updated %s repo package(s)"
 msgstr "Đã cập nhật %s gói kho lưu trữ"

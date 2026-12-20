@@ -25,6 +25,10 @@ msgstr "Opdaterede %s AUR-pakke(r)"
 
 msgid "Updated %s Flatpak package(s)"
 msgstr "Opdaterede %s Flatpak-pakke(r)"
+msgid "Updated %s AppImage(s): %s"
+msgstr "Opdaterede %s AppImage-pakke(r): %s"
+msgid "Updated %s AppImage(s)"
+msgstr "Opdaterede %s AppImage-pakke(r)"
 
 msgid "Updated %s repo package(s)"
 msgstr "Opdaterede %s repository-pakke(r)"

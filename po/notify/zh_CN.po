@@ -15,6 +15,10 @@ msgstr "已更新的 AUR 软件包：%s"
 
 msgid "Updated %s Flatpak package(s)"
 msgstr "已更新的 Flatpak 软件包：%s"
+msgid "Updated %s AppImage(s): %s"
+msgstr "已更新的 AppImage 软件包（%s）：%s"
+msgid "Updated %s AppImage(s)"
+msgstr "已更新的 AppImage 软件包：%s"
 
 msgid "Updated %s repo package(s)"
 msgstr "已更新的仓库软件包：%s"

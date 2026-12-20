@@ -15,6 +15,10 @@ msgstr "업데이트된 AUR 패키지: %s"
 
 msgid "Updated %s Flatpak package(s)"
 msgstr "업데이트된 Flatpak 패키지: %s"
+msgid "Updated %s AppImage(s): %s"
+msgstr "업데이트된 AppImage 패키지 (%s): %s"
+msgid "Updated %s AppImage(s)"
+msgstr "업데이트된 AppImage 패키지: %s"
 
 msgid "Updated %s repo package(s)"
 msgstr "업데이트된 저장소 패키지: %s"

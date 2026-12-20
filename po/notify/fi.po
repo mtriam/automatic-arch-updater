@@ -25,6 +25,10 @@ msgstr "Päivitettiin %s AUR-pakettia"
 
 msgid "Updated %s Flatpak package(s)"
 msgstr "Päivitettiin %s Flatpak-pakettia"
+msgid "Updated %s AppImage(s): %s"
+msgstr "Päivitettiin %s AppImage-pakettia: %s"
+msgid "Updated %s AppImage(s)"
+msgstr "Päivitettiin %s AppImage-pakettia"
 
 msgid "Updated %s repo package(s)"
 msgstr "Päivitettiin %s ohjelmistovaraston pakettia"

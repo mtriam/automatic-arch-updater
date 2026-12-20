@@ -15,6 +15,10 @@ msgstr "Frissített AUR-csomagok: %s"
 
 msgid "Updated %s Flatpak package(s)"
 msgstr "Frissített Flatpak-csomagok: %s"
+msgid "Updated %s AppImage(s): %s"
+msgstr "Frissített AppImage-csomagok (%s): %s"
+msgid "Updated %s AppImage(s)"
+msgstr "Frissített AppImage-csomagok: %s"
 
 msgid "Updated %s repo package(s)"
 msgstr "Frissített tárolócsomagok: %s"
