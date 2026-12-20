@@ -732,6 +732,89 @@ step_reboot() {
   return 0
 }
 
+# ---- "Restart when done": a restart from the desktop menu cannot be stopped from here, so while AUR packages wait
+# for their rebuild the user gets a notification with a button. The button leaves a time stamp in
+# $STATE_DIR/reboot.after; when the run has finished and nothing the service rebuilds is left, it restarts (rb_after_go).
+rb_after_wanted() { # 0 = the button was pressed less than 6 h ago
+  local f=$STATE_DIR/reboot.after at
+  [ -f "$f" ] || return 1
+  at=$(cat -- "$f" 2>/dev/null)
+  if [[ $at =~ ^[0-9]+$ ]] && [ $(( $(date +%s) - at )) -lt 21600 ]; then return 0; fi
+  rm -f -- "$f"
+  return 1
+}
+
+# runs in the background (rb_after_ask): shows the notification, waits for the button, records the press
+rb_after_notify() { # names of the packages that wait for a rebuild
+  local o=$STATE_DIR/reboot.ask.out secs=1800 np="" c
+  local -a ue=(env HOME="$RHOME" XDG_RUNTIME_DIR="/run/user/$RUID" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$RUID/bus")
+  trap '[ -z "${np:-}" ] || kill "$np" 2>/dev/null; exit 0' TERM
+  timeout -k 3 "$secs" runuser -u "$RUSER" -- "${ue[@]}" notify-send -u normal -a aau -i system-reboot \
+    -t $((secs * 1000)) -A after="Restart when done" --wait \
+    -- "aau: rebuilding AUR packages" "Do not restart yet: $1 will not start until it is rebuilt. The button restarts the computer as soon as this run has finished." \
+    >"$o" 2>/dev/null </dev/null & np=$!
+  wait "$np" 2>/dev/null
+  c=$(head -n 1 -- "$o" 2>/dev/null | tr -cd 'a-z')
+  rm -f -- "$o"
+  [ "$c" = after ] || return 0
+  ( umask 077; date +%s > "$STATE_DIR/reboot.after.tmp" && mv -f -- "$STATE_DIR/reboot.after.tmp" "$STATE_DIR/reboot.after" ) 2>/dev/null
+  cinfo "-> restart requested (button): it follows when this run has finished and everything is rebuilt"
+  return 0
+}
+
+rb_after_ask() { # names of the packages that wait for a rebuild
+  local sock="/run/user/$RUID/bus" caps
+  RB_ASK_PID=""
+  if rb_after_wanted; then
+    cinfo "-> a restart after this run was already requested (button): it follows when everything is rebuilt"
+    return 0
+  fi
+  [ -n "$RUSER" ] && [ -S "$sock" ] && command -v notify-send >/dev/null 2>&1 && command -v gdbus >/dev/null 2>&1 || return 0
+  caps=$(timeout 5 runuser -u "$RUSER" -- env HOME="$RHOME" XDG_RUNTIME_DIR="/run/user/$RUID" DBUS_SESSION_BUS_ADDRESS="unix:path=$sock" \
+    gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications \
+    --method org.freedesktop.Notifications.GetCapabilities 2>/dev/null </dev/null)
+  case "$caps" in *"'actions'"*) ;; *) return 0 ;; esac
+  rb_after_notify "$1" & RB_ASK_PID=$!
+  return 0
+}
+
+rb_after_stop() {
+  if [ -n "${RB_ASK_PID:-}" ]; then
+    kill "$RB_ASK_PID" 2>/dev/null
+    wait "$RB_ASK_PID" 2>/dev/null
+  fi
+  RB_ASK_PID=""
+  [ -z "${STATE_DIR:-}" ] || rm -f -- "$STATE_DIR/reboot.ask.out"
+  return 0
+}
+
+# end of the run of the service: restart if the button was pressed and nothing is left that the service still has to rebuild
+rb_after_go() { # $1 = exit code of the run
+  [ "${AAU_PART:-all}" = root ] && [ -n "${STATE_DIR:-}" ] && rb_after_wanted || return 0
+  local n wait="" d=${AAU_REBOOT_DELAY:-20}
+  [[ $d =~ ^[0-9]+$ ]] || d=20
+  case "$1" in
+    0|1) ;;
+    *) cinfo "-> restart requested (button): this run ended with code $1, the restart waits for the next one"; return 0 ;;
+  esac
+  if pm_busy; then
+    cinfo "-> restart requested (button): another package manager is running, the restart waits"
+    return 0
+  fi
+  for n in $RB_PENDING; do
+    ! ab_handles "$n" || wait+="${wait:+ }$n"
+  done
+  if [ -n "$wait" ]; then
+    cinfo "-> restart requested (button): $wait still need a rebuild, the restart waits for the next round"
+    return 0
+  fi
+  rm -f -- "$STATE_DIR/reboot.after"
+  cinfo "-> restart requested (button) and the run has finished: restarting in ${d}s (stop it with: systemctl stop aau-reboot.timer)"
+  as_root systemd-run --quiet --on-active="$d" --unit=aau-reboot -- systemctl reboot \
+    || { cinfo "-> systemd-run failed, restarting directly"; as_root systemctl reboot; }
+  return 0
+}
+
 # ---- mirror check (hm) before checking for repository updates
 # aau-hm is a root-owned copy of the hm script (installed by the package). It runs as root, before
 # checkupdates, to verify mirror health and synchronization before checking for available updates.
@@ -836,6 +919,7 @@ AB_ISVCS=0; AB_UPHEAD=""; AB_UPREF=""; AB_UPURL=""; AB_REFUSED=0; AB_DB_FRESH=0
 AB_REBUILD=0   # 1 = the package in work is current but linked against changed libraries: the same version is built again
 AB_RB_WARN=""  # allowlisted packages that wait for a rebuild in this run (named in the "do not restart" warnings)
 RB_PENDING=""  # packages that still need a rebuild at the end of the run (step_rebuild); step_reboot warns about them
+RB_ASK_PID="" # the notification with the button "Restart when done" (background job while the auto-build runs)
 # paths whose NEW appearance in a built package makes the auto-build refuse it (root-run hooks, units, rules, config...)
 AB_SENS_RE='^(etc/|boot/|usr/share/libalpm/|usr/local/|usr/lib/systemd/(system|system-generators|system-sleep|system-shutdown|system-environment-generators|network)/|usr/lib/(modules|NetworkManager|elogind|pm-utils)/|usr/lib/udev/|usr/lib/(sysusers|tmpfiles|modules-load|sysctl|binfmt|modprobe)\.d/|usr/share/polkit-1/|usr/share/dbus-1/(system|system-services|system\.d)/|usr/lib/security/|usr/lib/initcpio/|usr/lib/dracut/)'
 
@@ -1802,7 +1886,15 @@ ab_rebuild_names() {
   return 0
 }
 
+# the auto-build with the "Restart when done" notification (started by step_autobuild_run) stopped on every way out
 step_autobuild() {
+  local rc
+  step_autobuild_run; rc=$?
+  rb_after_stop
+  return "$rc"
+}
+
+step_autobuild_run() {
   [ "${AAU_PART:-all}" = root ] && [ "${AAU_AB:-0}" = 1 ] && [ "${AAU_AUR_ON:-1}" = 1 ] || return 0
   local bok t n base aver maint inst rows rc=0 b before newer vs lbl pf aurck_done=0 AURCK_BAD=""
   local -a cand=() okb=()
@@ -1888,6 +1980,7 @@ step_autobuild() {
   done
   if [ -n "$AB_RB_WARN" ]; then
     cinfo "-> WARNING: do not restart until this run has finished: $AB_RB_WARN will not start until it is rebuilt (linked against changed libraries)"
+    rb_after_ask "$AB_RB_WARN"
   fi
 
   while IFS=$'\t' read -r -u 3 n base aver maint; do
@@ -2706,6 +2799,7 @@ core_main() {
   ( umask 077; : > "$sd/running" ) 2>/dev/null
   core_main_run; rc=$?
   rm -f -- "$sd/running"
+  rb_after_go "$rc"
   return "$rc"
 }
 

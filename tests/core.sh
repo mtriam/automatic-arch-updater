@@ -108,3 +108,68 @@ o=$(
   step_rebuild; echo "PENDING=$RB_PENDING"
 )
 case "$o" in *"do not restart before they are rebuilt"*"PENDING=umbriel-git"*) ok ;; *) bad "step_rebuild: names the pending packages and warns" "warning + PENDING=umbriel-git" "$o" ;; esac
+
+# ---- "Restart when done": the button in the notification, the restart when the run has finished
+rbd=$TMPD/rb; mkdir -p "$rbd"
+rb_go() { # run-code pending-names busy(0/1) part -> what the end of the run does
+  (
+    STATE_DIR=$rbd; AAU_PART=${4:-root}; RB_PENDING=$2; rb_busy=$3
+    pm_busy() { [ "$rb_busy" = 1 ]; }
+    ab_handles() { [ "$1" = foo-git ]; }
+    as_root() { echo "AS_ROOT $*"; }
+    rb_after_go "$1"
+  )
+}
+rm -f "$rbd/reboot.after"
+o=$(rb_go 0 "" 0); eq "restart when done: no button pressed, nothing happens" "" "$o"
+date +%s > "$rbd/reboot.after"
+o=$(rb_go 0 "" 0)
+case "$o" in *"AS_ROOT systemd-run"*"systemctl reboot"*) ok ;; *) bad "restart when done: finished run restarts" "systemd-run ... reboot" "$o" ;; esac
+eq "restart when done: the flag is used up" "no" "$([ -e "$rbd/reboot.after" ] && echo yes || echo no)"
+date +%s > "$rbd/reboot.after"
+o=$(rb_go 0 "foo-git" 0)
+case "$o" in *"foo-git still need a rebuild"*) case "$o" in *AS_ROOT*) bad "restart when done: waits for the rebuild of the service" "no restart" "$o" ;; *) ok ;; esac ;; *) bad "restart when done: waits for the rebuild of the service" "still need a rebuild" "$o" ;; esac
+eq "restart when done: the flag stays while a rebuild is left" "yes" "$([ -e "$rbd/reboot.after" ] && echo yes || echo no)"
+o=$(rb_go 0 "manual-pkg" 0)
+case "$o" in *AS_ROOT*) ok ;; *) bad "restart when done: a package only you can rebuild does not hold it back" "restart" "$o" ;; esac
+date +%s > "$rbd/reboot.after"
+o=$(rb_go 4 "" 0)
+case "$o" in *AS_ROOT*) bad "restart when done: a postponed run does not restart" "no restart" "$o" ;; *"ended with code 4"*) ok ;; *) bad "restart when done: a postponed run says why" "ended with code 4" "$o" ;; esac
+o=$(rb_go 0 "" 1)
+case "$o" in *AS_ROOT*) bad "restart when done: busy package manager, no restart" "no restart" "$o" ;; *"another package manager"*) ok ;; *) bad "restart when done: busy package manager says why" "another package manager" "$o" ;; esac
+o=$(rb_go 0 "" 0 user); eq "restart when done: only the root part restarts" "" "$o"
+echo $(( $(date +%s) - 30000 )) > "$rbd/reboot.after"
+o=$(rb_go 0 "" 0)
+eq "restart when done: an old press (over 6 h) is dropped" "|no" "$o|$([ -e "$rbd/reboot.after" ] && echo yes || echo no)"
+
+# the notification: a shim for runuser and notify-send answers like a daemon would
+mkdir -p "$TMPD/rbbin"
+printf '%s\n' '#!/bin/sh' 'while [ "$1" != -- ]; do shift; done; shift; exec "$@"' > "$TMPD/rbbin/runuser"
+printf '%s\n' '#!/bin/sh' 'echo "$@" > "$RB_ARGS"; printf "%s\n" "$RB_ANSWER"' > "$TMPD/rbbin/notify-send"
+chmod +x "$TMPD/rbbin/runuser" "$TMPD/rbbin/notify-send"
+rb_notify() { # answer of the notification daemon
+  ( PATH="$TMPD/rbbin:$PATH"; STATE_DIR=$rbd; RUSER=tester; RHOME=$TMPD; RUID=1000
+    RB_ANSWER=$1; RB_ARGS=$TMPD/rb.args; export RB_ANSWER RB_ARGS
+    rb_after_notify foo-git ) >/dev/null 2>&1
+}
+rm -f "$rbd/reboot.after"
+rb_notify after
+eq "restart when done: the button leaves a time stamp" "yes" "$([ -s "$rbd/reboot.after" ] && echo yes || echo no)"
+case "$(cat "$TMPD/rb.args")" in *"-A after=Restart when done"*"foo-git"*) ok ;; *) bad "restart when done: notification has the button and names the package" "-A after=... foo-git" "$(cat "$TMPD/rb.args")" ;; esac
+rm -f "$rbd/reboot.after"; rb_notify ""
+eq "restart when done: dismissed, no time stamp" "no" "$([ -e "$rbd/reboot.after" ] && echo yes || echo no)"
+rb_notify "something else"
+eq "restart when done: another answer, no time stamp" "no" "$([ -e "$rbd/reboot.after" ] && echo yes || echo no)"
+
+date +%s > "$rbd/reboot.after"
+o=$( STATE_DIR=$rbd; RUSER=""; rb_after_ask foo-git; echo "pid=[$RB_ASK_PID]" )
+case "$o" in *"already requested"*"pid=[]"*) ok ;; *) bad "restart when done: button already pressed, no second notification" "already requested, no job" "$o" ;; esac
+rm -f "$rbd/reboot.after"
+o=$( STATE_DIR=$rbd; RUSER=""; rb_after_ask foo-git; echo "pid=[$RB_ASK_PID]" )
+eq "restart when done: no user session, no notification, no job" "pid=[]" "$o"
+
+# the auto-build keeps its exit code and the notification is stopped when it ends
+o=$( STATE_DIR=$rbd; step_autobuild_run() { sleep 30 & RB_ASK_PID=$!; echo "$RB_ASK_PID" > "$TMPD/rb.pid"; return 4; }
+     step_autobuild; echo "rc=$?" )
+eq "step_autobuild: exit code of the build is kept" "rc=4" "$o"
+if kill -0 "$(cat "$TMPD/rb.pid")" 2>/dev/null; then bad "step_autobuild: the notification job is stopped" "not running" "still running"; kill "$(cat "$TMPD/rb.pid")" 2>/dev/null; else ok; fi
