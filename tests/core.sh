@@ -169,7 +169,7 @@ o=$( STATE_DIR=$rbd; RUSER=""; rb_after_ask foo-git; echo "pid=[$RB_ASK_PID]" )
 eq "restart when done: no user session, no notification, no job" "pid=[]" "$o"
 
 # the auto-build keeps its exit code and the notification is stopped when it ends
-o=$( STATE_DIR=$rbd; step_autobuild_run() { sleep 5 & RB_ASK_PID=$!; echo "$RB_ASK_PID" > "$TMPD/rb.pid"; return 4; }
+o=$( STATE_DIR=$rbd; step_autobuild_run() { sleep 1 & RB_ASK_PID=$!; echo "$RB_ASK_PID" > "$TMPD/rb.pid"; return 4; }
      step_autobuild; echo "rc=$?" )
 eq "step_autobuild: exit code of the build is kept" "rc=4" "$o"
 if kill -0 "$(cat "$TMPD/rb.pid")" 2>/dev/null; then bad "step_autobuild: the notification job is stopped" "not running" "still running"; kill "$(cat "$TMPD/rb.pid")" 2>/dev/null; else ok; fi
