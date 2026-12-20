@@ -732,7 +732,7 @@ aau_plan() {
   else printf '  repo %s · AUR %s · Flatpak %s\n' "$nrepo" "$naur" "$nfp"; fi
   [ "$nrepo" -gt 0 ] && sed 's/^/    /' <<<"$repo"
   [ "$naur" -gt 0 ] && sed 's/^/    AUR  /' <<<"$aur"
-  [ -z "$ai" ] || awk 'NF { printf "    AppImage  %s -> %s\n", $1, $2 }' <<<"$ai"
+  [ -z "$ai" ] || awk 'NF { v = $NF; $NF = ""; sub(/ +$/, ""); printf "    AppImage  %s -> %s\n", $0, v }' <<<"$ai"
 
   dr_head "AUR check"
   AAU_HOLD=""; AAU_HOLD_INFRA=0

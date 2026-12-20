@@ -2189,7 +2189,7 @@ power_wait() {
 
 # before pacman -Syu: 0 = go on, 1 = stop (error), 2 = postpone quietly
 preflight() {
-  local m free min bat bst cap db lk
+  local m free min db lk
   local minf=${AAU_MIN_FREE_MB:-2048} minb=${AAU_MIN_BATTERY:-${AAU_UP_MINBAT:-30}}
   # a /boot or ESP that is in fstab but not mounted: the kernel would land on the root filesystem
   for m in /boot /efi /boot/efi; do
@@ -2513,7 +2513,7 @@ core_main() {
     [ "$nrepo" -gt 0 ] && { cinfo "Packages ($nrepo):"; sed 's/^/  /' <<<"$repo"; }
     [ "$naur" -gt 0 ] && { cinfo "AUR ($naur):"; sed 's/^/  /' <<<"$aur"; }
     [ "$nfp" -gt 0 ] && { cinfo "Flatpak ($nfp):"; sed 's/^/  /' <<<"$fp"; }
-    [ "$nai" -gt 0 ] && { cinfo "AppImage ($nai):"; awk 'NF { printf "  %s -> %s\n", $1, $2 }' <<<"$ai"; }
+    [ "$nai" -gt 0 ] && { cinfo "AppImage ($nai):"; awk 'NF { v = $NF; $NF = ""; sub(/ +$/, ""); printf "  %s -> %s\n", $0, v }' <<<"$ai"; }
     if [ "$do_root" = 1 ]; then
       step_news || return 1
       # manual runs only: the service never asks (au.update has no effect there)

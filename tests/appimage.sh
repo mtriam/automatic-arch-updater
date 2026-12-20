@@ -180,6 +180,8 @@ AI_RUN=$(core_ai_list '' 0)
 case "$AI_RUN" in *"No update available"*"step-appimage-ran"*) ok ;; *) bad "core_main: nothing pending, the step still runs" "No update available + step" "$AI_RUN" ;; esac
 AI_RUN=$(core_ai_list 'gridcraft-0.19.1-linux-x86_64 0.20.0\n' 1)
 case "$AI_RUN" in *"AppImage (1):"*"step-appimage-ran"*) ok ;; *) bad "core_main: agent (auto) lists and updates AppImages" "AppImage (1): + step" "$AI_RUN" ;; esac
+AI_RUN=$(core_ai_list 'Foo Bar 2.0\n' 0)
+case "$AI_RUN" in *"AppImage (1):"*"Foo Bar -> 2.0"*) ok ;; *) bad "core_main: AppImage name with a space is not cut" "Foo Bar -> 2.0" "$AI_RUN" ;; esac
 
 restore_fn as_user
 unset AAU_APPIMAGE AAU_APPIMAGE_TIMEOUT AAU_SHELLY_BIN AAU_STATUS MOCK_AI_RC MOCK_AI_OUT AI_OUT AI_RC AI_CALLS AI_ST
