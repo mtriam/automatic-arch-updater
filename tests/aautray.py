@@ -372,10 +372,13 @@ class TrayStateTests(unittest.TestCase):
         self.assertEqual(TRAY["activity_text"](running, None), "Building foo-git…")
         self.assertEqual(
             TRAY["tooltip_text"](running, "when\nwhat"),
-            ("Building foo-git…", "Last update\nwhen\nwhat"),
+            ("Building foo-git…", "when\nwhat"),
         )
-        self.assertEqual(TRAY["indicator_title"](running), "aau · Building foo-git…")
-        self.assertEqual(TRAY["tooltip_text"](snapshot(True, True, True, None), "x")[0], "Update running…")
+        self.assertEqual(TRAY["indicator_title"](running), "Building foo-git…")
+        self.assertEqual(
+            TRAY["tooltip_text"](snapshot(True, True, True, None), "x"),
+            ("Update running…", "x"),
+        )
         idle = snapshot(True, True, False, None, building="foo-git")
         self.assertEqual(TRAY["activity_text"](idle, None), "")
         self.assertEqual(TRAY["tooltip_text"](idle, "x"), ("Last update", "x"))

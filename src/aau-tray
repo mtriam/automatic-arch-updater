@@ -560,17 +560,15 @@ def running_text(snapshot: Snapshot) -> str:
 
 
 def tooltip_text(snapshot: Snapshot, last_update_text: str) -> Tuple[str, str]:
-    """(title, body) of the icon tooltip: the activity while an update runs, else the last update"""
+    """(title, body): show the current activity and keep the last-update details on separate lines."""
     if snapshot.update_active:
-        return running_text(snapshot), _("Last update") + "\n" + last_update_text
+        return running_text(snapshot), last_update_text
     return _("Last update"), last_update_text
 
 
 def indicator_title(snapshot: Snapshot) -> str:
-    """title of the icon (hosts without a tooltip of their own show it): just "aau", it is obviously the tray"""
-    if snapshot.update_active:
-        return "aau · " + running_text(snapshot)
-    return "aau"
+    """Show activity while running; retain the short app name as the idle fallback for hosts without tooltips."""
+    return running_text(snapshot) if snapshot.update_active else "aau"
 
 
 def activity_text(snapshot: Snapshot, due: Optional[int]) -> str:
