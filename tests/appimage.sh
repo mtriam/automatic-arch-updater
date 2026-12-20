@@ -134,9 +134,9 @@ esac
 eq "notify: AppImage update counts as 'an update ran' (trouble-free filter)" "0" \
    "$( ( AAU_STATUS="$TMPD/nur"; printf 'appimage_updated=1\n' > "$AAU_STATUS"; source src/notify.sh; notify_update_ran; echo $? ) )"
 
-# ---- core_main: the user part runs the step on every path (nothing to update, Flatpak updates, a manual run)
-core_user() ( # appimage-step-rc  flatpak-updates-pending(0/1)  auto(0/1)
-  mock_rc=$1; mock_fp=$2
+# ---- core_main: the user part runs the step only when AppImage updates are pending or the check failed
+core_user() ( # appimage-step-rc  flatpak-updates-pending(0/1)  auto(0/1)  pending-list  check-rc
+  mock_rc=$1; mock_fp=$2; mock_list=${4:-}; mock_chk=${5:-0}
   AAU_PART=user; AAU_AUTO=${3:-1}; AAU_HM=0; AAU_FLATPAK=1; AAU_AUR_ON=0
   AAU_STATE_DIR="$TMPD/core-ai"; AAU_STATUS="$TMPD/core-ai.status"
   : > "$AAU_STATUS"; : > "$TMPD/core-ai.calls"
@@ -147,19 +147,24 @@ core_user() ( # appimage-step-rc  flatpak-updates-pending(0/1)  auto(0/1)
   aur_update_list() { :; }
   failed_units() { :; }
   step_flatpak_unused() { call flatpak-unused; }
+  ai_pending() { printf '%b' "$mock_list"; return "$mock_chk"; }
   step_appimage() { call appimage; return "$mock_rc"; }
   core_main >/dev/null 2>&1
 )
 core_user 0 0
-eq "core_main user part: nothing to update, the AppImage step still runs (rc)" "0|appimage" "$?|$(j < "$TMPD/core-ai.calls")"
-core_user 1 0
-eq "core_main user part: a failed AppImage step ends the run with 1" "1|appimage" "$?|$(j < "$TMPD/core-ai.calls")"
+eq "core_main user part: nothing pending, no AppImage call (rc)" "0|" "$?|$(j < "$TMPD/core-ai.calls")"
+core_user 1 0 1 'x 2\n'
+eq "core_main user part: a failed AppImage step ends the run with 1" "1|flatpak-unused appimage" "$?|$(j < "$TMPD/core-ai.calls")"
+core_user 0 0 1 '' 1
+eq "core_main user part: the check failed, the AppImage step still runs" "0|appimage" "$?|$(j < "$TMPD/core-ai.calls")"
 core_user 0 1
+eq "core_main user part: Flatpak update only, no AppImage call" "0|flatpak-unused" "$?|$(j < "$TMPD/core-ai.calls")"
+core_user 0 1 1 'x 2\n'
 eq "core_main user part: after the Flatpak update and its cleanup" "0|flatpak-unused appimage" "$?|$(j < "$TMPD/core-ai.calls")"
-core_user 1 1
+core_user 1 1 1 'x 2\n'
 eq "core_main user part: failed AppImage step after Flatpak updates (rc)" "1|flatpak-unused appimage" "$?|$(j < "$TMPD/core-ai.calls")"
 core_user 0 0 0
-eq "core_main user part: manual run with nothing to update" "0|flatpak-unused appimage" "$?|$(j < "$TMPD/core-ai.calls")"
+eq "core_main user part: manual run with nothing to update" "0|flatpak-unused" "$?|$(j < "$TMPD/core-ai.calls")"
 
 # a pending AppImage update is an update: listed, not "No update available" (manual run, nothing else pending)
 core_ai_list() ( # pending-list  auto(0/1)
@@ -179,7 +184,7 @@ AI_RUN=$(core_ai_list 'gridcraft-0.19.1-linux-x86_64 0.20.0\nwordcraft-0.20.2-li
 case "$AI_RUN" in *"AppImage (2):"*"gridcraft-0.19.1-linux-x86_64 -> 0.20.0"*"step-appimage-ran"*) ok ;; *) bad "core_main: pending AppImage updates are listed with a count" "AppImage (2): ... step ran" "$AI_RUN" ;; esac
 case "$AI_RUN" in *"No update available"*) bad "core_main: AppImage updates pending, not 'No update available'" "no such line" "$AI_RUN" ;; *) ok ;; esac
 AI_RUN=$(core_ai_list '' 0)
-case "$AI_RUN" in *"No update available"*"step-appimage-ran"*) ok ;; *) bad "core_main: nothing pending, the step still runs" "No update available + step" "$AI_RUN" ;; esac
+case "$AI_RUN" in *"No update available"*) case "$AI_RUN" in *"step-appimage-ran"*) bad "core_main: nothing pending, no AppImage step" "no step" "$AI_RUN" ;; *) ok ;; esac ;; *) bad "core_main: nothing pending" "No update available" "$AI_RUN" ;; esac
 AI_RUN=$(core_ai_list 'gridcraft-0.19.1-linux-x86_64 0.20.0\n' 1)
 case "$AI_RUN" in *"AppImage (1):"*"step-appimage-ran"*) ok ;; *) bad "core_main: agent (auto) lists and updates AppImages" "AppImage (1): + step" "$AI_RUN" ;; esac
 AI_RUN=$(core_ai_list 'Foo Bar 2.0\n' 0)

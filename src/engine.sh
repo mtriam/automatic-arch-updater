@@ -2424,7 +2424,7 @@ core_main() {
   #           all  = everything (a manual run)
   local part=${AAU_PART:-all} do_root=1 do_user=1 _try
   case "$part" in root) do_user=0 ;; user) do_root=0 ;; esac
-  local repo="" aur="" fp="" ai="" nrepo naur nfp nai rc=0 final=0 aur_ok=1 aur_why=""
+  local repo="" aur="" fp="" ai="" ai_run=run ai_chk=1 nrepo naur nfp nai rc=0 final=0 aur_ok=1 aur_why=""
   local -a devel=()
   [ "${AAU_DEVEL:-0}" = 1 ] && devel=(--devel)
   local held="" hb repo_done ndone rb busy=0 plan chaotic dbbak=""
@@ -2485,7 +2485,7 @@ core_main() {
       fi
     fi
     if ! ai=$(ai_pending); then
-      ai=""
+      ai=""; ai_chk=0
       cinfo "Could not check for AppImage updates (the update step still runs)"
     fi
   fi
@@ -2495,6 +2495,8 @@ core_main() {
     final=1
   fi
   nrepo=$(count "$repo"); naur=$(count "$aur"); nfp=$(count "$fp"); nai=$(count "$ai")
+  # like Flatpak: nothing pending = no call; a failed check does not say, so then the step still runs
+  if [ "$nai" -gt 0 ] || [ "$ai_chk" = 0 ]; then ai_run=run; else ai_run=skip; fi
 
   if [ $((nrepo + naur + nfp + nai)) -eq 0 ]; then
     [ "$final" = 0 ] && cinfo "No update available"
@@ -2506,7 +2508,7 @@ core_main() {
       fi
       if [ "$do_root" = 1 ]; then step_idle; fi
       if [ "$do_root" = 1 ] && reboot_pending; then step_reboot; fi
-      if [ "$do_user" = 1 ]; then step_appimage || final=1; fi
+      if [ "$do_user" = 1 ] && [ "$ai_run" = run ]; then step_appimage || final=1; fi
       return $final
     fi
   else
@@ -2614,7 +2616,7 @@ core_main() {
     # another package manager is running: no removals, no merges, no reboot
     if [ "$busy" = 0 ]; then step_orphans; step_cache; step_pacnew; fi
   fi
-  if [ "$do_user" = 1 ]; then step_flatpak_unused; step_appimage || final=1; fi
+  if [ "$do_user" = 1 ]; then step_flatpak_unused; [ "$ai_run" != run ] || step_appimage || final=1; fi
   if [ "$do_root" = 1 ]; then
     if [ "$busy" = 0 ]; then step_reboot; elif reboot_pending; then st reboot 1; fi
   fi
