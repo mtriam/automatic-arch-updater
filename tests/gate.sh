@@ -5,7 +5,9 @@ save_fn ab_run
 ab_run() { [ "${1:-}" = -n ] && shift; "$@"; }
 bsdtar() {
   case "$1" in
-    -tf)  find "$2/files" -type f -printf '%P\n' 2>/dev/null | sort ;;
+    -cf)  # "bsdtar -cf - --format=pax @pkg": the package as a pax stream (a prepared one when a test wants xattrs)
+          if [ -f "$PK/_caps.tar" ]; then cat -- "$PK/_caps.tar"; else tar -cf - --files-from /dev/null; fi ;;
+    -tf)  if [ -f "$PK/_lst" ]; then cat -- "$PK/_lst"; else find "$2/files" -type f -printf '%P\n' 2>/dev/null | sort; fi ;;
     -tvf) find "$2/files" -type f -printf '%M 1 root root %s Jan 1 00:00 %P\n' 2>/dev/null ;;
     -xOf) cat -- "$2/files/$3" 2>/dev/null ;;
   esac
@@ -28,6 +30,15 @@ addf() { # path [mode] [content]  - a file in the package being built
   chmod "${2:-644}" "$PK/files/$1"
 }
 oldf() { printf 'pkg /%s\n' "$1" >> "$PK/_ql"; }   # a file that is already installed
+capf() { # path - the package carries a file capability on that path (a pax xattr header, as bsdtar reads it)
+  python3 - "$PK/_caps.tar" "$1" <<'PY'
+import io, sys, tarfile
+t = tarfile.open(sys.argv[1], "w", format=tarfile.PAX_FORMAT)
+ti = tarfile.TarInfo(sys.argv[2]); ti.mode = 0o755; ti.size = 4
+ti.pax_headers = {"SCHILY.xattr.security.capability": "\x01\x00\x00\x02" + "\x00" * 16}
+t.addfile(ti, io.BytesIO(b"ELF\n")); t.close()
+PY
+}
 
 mkpkg() {
   rm -rf "$PK" "$GDB"; mkdir -p "$PK/files" "$GDB/local/pkg-1.0-1"
@@ -74,6 +85,28 @@ mkpkg; addf etc/evil.conf; oldf etc/evil.conf;      _mt etc/evil.conf aa aa; acc
 mkpkg; addf usr/share/doc/pkg/etc/readme;           accept "etc/ in the middle of a path does not count"
 mkpkg; addf usr/share/dbus-1/system.d/x.conf;       refuse "new dbus policy" "sensitive"
 mkpkg; addf usr/share/dbus-1/system-services/x.service; refuse "new dbus service" "sensitive"
+
+# --- file capabilities (xattr security.capability): setuid one level down, invisible in bsdtar -tv
+mkpkg; addf usr/bin/evil-cap 755; capf usr/bin/evil-cap;  refuse "new file capability" "new file capability on usr/bin/evil-cap"
+mkpkg; addf usr/bin/evil-cap 755; capf usr/bin/evil-cap; oldf usr/bin/evil-cap; refuse "capability on a file the system does not have capable" "new file capability"
+mkpkg; accept "no capability anywhere (empty pax stream is fine)"
+
+# --- paths spelled in a way the regexes do not expect
+mkpkg; printf 'usr/bin/foo\n./etc/cron.d/x\n' > "$PK/_lst";    refuse "./ prefix" "unusual path"
+mkpkg; printf 'usr/bin/foo\nusr/../etc/cron.d/x\n' > "$PK/_lst"; refuse ".. component" "unusual path"
+mkpkg; printf 'usr/bin/foo\n/etc/cron.d/x\n' > "$PK/_lst";      refuse "absolute path" "unusual path"
+mkpkg; addf usr/share/doc/pkg/.hidden-notes;                      accept "a dot at the start of a file name is not a dot component"
+mkpkg; addf usr/share/doc/pkg/a..b;                               accept "two dots inside a file name are fine"
+
+# --- files that run by themselves when a program starts (new ones only)
+mkpkg; addf usr/lib/python3.13/site-packages/evil.pth;            refuse "new .pth in site-packages" "sensitive"
+mkpkg; addf usr/lib/python3.13/site-packages/sitecustomize.py;    refuse "new sitecustomize.py" "sensitive"
+mkpkg; addf usr/lib/python3.13/site-packages/usercustomize.py;    refuse "new usercustomize.py" "sensitive"
+mkpkg; addf usr/share/fish/vendor_conf.d/x.fish;                  refuse "new fish vendor_conf.d snippet" "sensitive"
+mkpkg; addf usr/lib/python3.13/site-packages/mod/__init__.py;     accept "a normal new python module"
+mkpkg; addf usr/lib/python3.13/site-packages/mod/x.pth;           accept ".pth deeper in a module directory is data, not startup code"
+mkpkg; addf usr/lib/python3.13/site-packages/old.pth; oldf usr/lib/python3.13/site-packages/old.pth; accept "a .pth the package already had"
+mkpkg; addf usr/share/fish/vendor_completions.d/x.fish;           accept "fish completions are loaded on demand"
 
 # --- changed hook/unit (on a real system file)
 dbf=$(find /usr/share/dbus-1/system.d -maxdepth 1 -type f 2>/dev/null | head -n 1)

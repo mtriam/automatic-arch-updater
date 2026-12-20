@@ -135,6 +135,13 @@ install_service() {
   }
   uid=$(id -u "$u"); g=${AAU_LOG_GROUP:-$(id -gn "$u")}
   getent group "$g" >/dev/null || { echo "aau: unknown group: $g" >&2; return 1; }
+  # both names end up inside a polkit rule (JavaScript), unit files and a tmpfiles line, written as root: only the
+  # characters useradd allows by default (a name with a quote or a newline could add rules or unit settings)
+  local nre='^[A-Za-z_][A-Za-z0-9_.-]*[$]?$'
+  [[ $u =~ $nre ]] && [[ $g =~ $nre ]] || {
+    echo "aau: unusual user or group name ('$u' / '$g'): not written into the polkit rule and the units" >&2
+    return 1
+  }
   if [ -n "$(getent group "$g" | cut -d: -f4)" ]; then
     echo "aau: note: group '$g' has other members: they can read the aau logs in /var/lib/aau." >&2
     echo "     a group of its own: sudo groupadd -f aau && sudo usermod -aG aau $u, then: AAU_LOG_GROUP=aau aau --install" >&2

@@ -207,8 +207,16 @@ do_build() {
   [ "$tests_rc" = 0 ] || { echo "build: tests failed" >&2; exit 1; }
   [ "$lint_rc" = 0 ] || { echo "build: shellcheck reports problems" >&2; exit 1; }
 
-  printf '%s\n%s\n%s\n' "$key" "$VER" "$lint_status" > build/.ok
+  printf '%s\n%s\n%s\n%s\n' "$key" "$VER" "$lint_status" "$(outputs_key)" > build/.ok
   echo "built and tested: build/ (nothing installed), version: $VER"
+}
+
+# What is in build/ right now (the files that get installed, and that root runs). build/.ok binds the sources to the
+# result of the build; this binds the result itself, so a build/ that was edited afterwards (a stale or tampered
+# build/aau-root next to a valid .ok) is rebuilt instead of being packaged.
+outputs_key() {
+  ( cd build 2>/dev/null && find . -type f ! -name '.ok' ! -name '.ok.tmp' -print0 \
+      | LC_ALL=C sort -z | xargs -0 -r sha256sum | sha256sum | cut -d' ' -f1 )
 }
 
 # build only when the sources changed since the last successful build
@@ -225,7 +233,8 @@ ensure_built() {
     lang=${po##*/}; lang=${lang%.po}
     [ -f "build/locale/$lang/LC_MESSAGES/$domain.mo" ] || ok=0
   done
-  if [ "$ok" = 1 ] && [ -f build/.ok ] && [ "$(sed -n 1p build/.ok)" = "$key" ]; then
+  if [ "$ok" = 1 ] && [ -f build/.ok ] && [ "$(sed -n 1p build/.ok)" = "$key" ] \
+     && [ "$(sed -n 4p build/.ok)" = "$(outputs_key)" ]; then
     echo "build/ is current ($(sed -n 2p build/.ok)): checks and tests skipped"
   else
     BUILD_REBUILT=1
@@ -274,7 +283,7 @@ do_install() {
     echo "ShellCheck already passed for this build"
   elif [ "$BUILD_REBUILT" = 0 ] && command -v shellcheck >/dev/null 2>&1; then
     run_shellcheck_parallel
-    { sed -n '1,2p' build/.ok; printf '%s\n' clean; } > build/.ok.tmp
+    { sed -n '1,2p' build/.ok; printf '%s\n' clean; sed -n '4p' build/.ok; } > build/.ok.tmp
     mv -f build/.ok.tmp build/.ok
     echo "shellcheck: clean"
   fi

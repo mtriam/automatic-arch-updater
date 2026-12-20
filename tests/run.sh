@@ -56,6 +56,10 @@ echo $((1000 + PAUSE_MAX + 1)) > "$AAU_PAUSE_FILE"
 rc_is "pause: too far ahead is ignored" 1 paused_until 1000
 echo 'x[$(id)]' > "$AAU_PAUSE_FILE"
 eq "pause: junk is ignored" "" "$(pause_end)"
+head -c 2000000 /dev/zero | tr '\0' 1 > "$AAU_PAUSE_FILE"   # one 2 MB line without a newline: root must not read all of it
+eq "pause: an endless line is ignored" "" "$(pause_end)"
+printf '%s' "$((1000 + 5))" > "$AAU_PAUSE_FILE"
+eq "pause: a value without a newline still works" "1005" "$(pause_end)"
 rm -f "$AAU_PAUSE_FILE"
 
 # ---------------------------------------------------------------- pick / count / names_of
@@ -103,6 +107,9 @@ eq "hex abcdef0"      "abcdef0"  "$(ab_hex_of 20240101.gabcdef0-1)"
 eq "news_clean control chars" "ab (Y/n)" "$(printf 'a\001b [Y/n]\n' | news_clean)"
 eq "news_clean y/N"       "(y/N)"    "$(printf '[y/N]\n' | news_clean)"
 eq "news_clean multi"     "(v/s/r/o/q)" "$(printf '[v/s/r/o/q]\n' | news_clean)"
+eq "news_clean drops C1 controls (CSI/OSC/ST as UTF-8)" "a31m0;xb" "$(printf 'a\xc2\x9b31m\xc2\x9d0;x\xc2\x9cb\n' | news_clean)"
+eq "news_clean keeps UTF-8 text (e-acute, em dash)" $'\xc3\xa9 \xe2\x80\x94 ok' "$(printf '\xc3\xa9 \xe2\x80\x94 ok\n' | news_clean)"
+eq "news_clean drops the raw-block markers" "ab" "$(printf 'a\002b\003\n' | news_clean)"
 
 # ---------------------------------------------------------------- ab_field
 qi=$'Name            : x\nProvides        : libfoo.so=1-64  bar>=2\nDepends On      : None\n'
@@ -181,14 +188,22 @@ AUTO=0; mode_val "$i"; eq "mode_val manual"  ask  "$MV"
 AUTO=1; mode_val "$i"; eq "mode_val service" stop "$MV"
 AUTO=0
 
+# ---------------------------------------------------------------- root: PATH is reset before the first command runs
+# (tests never run as root, so the order is checked in the source: no command substitution may come first)
+cm_first=$(grep -nE '\$\(|`' src/common.sh | grep -vE '^[0-9]+:[[:space:]]*#' | head -n 1 | cut -d: -f1)
+cm_path=$(grep -n 'export PATH=/usr/local/sbin:/usr/local/bin:/usr/bin' src/common.sh | head -n 1 | cut -d: -f1)
+if [ -n "$cm_path" ] && [ -n "$cm_first" ] && [ "$cm_path" -lt "$cm_first" ]; then ok; else bad "common.sh resets PATH as root before the first command substitution" "PATH line < first \$(...) line" "PATH line ${cm_path:-none}, first command at ${cm_first:-none}"; fi
+grep -qE 'if \[ "\$\{EUID:-1\}" = 0 \]; then export PATH=' src/common.sh && ok || bad "the early PATH reset uses EUID (no command needed)" "EUID test" "not found"
+
 # ---------------------------------------------------------------- AB_SENS_RE
 printf 'x\n' | grep -E "$AB_SENS_RE" >/dev/null 2>&1; r=$?
 if [ "$r" -le 1 ]; then ok; else bad "AB_SENS_RE is a valid regex (grep rc)" "0 or 1" "$r"; fi
 for p in etc/passwd boot/vmlinuz usr/share/libalpm/hooks/x.hook usr/lib/systemd/system/a.service \
-         usr/lib/udev/rules.d/70-x.rules usr/lib/sysusers.d/x.conf usr/share/polkit-1/rules.d/x.rules usr/share/dbus-1/system.d/x.conf usr/share/dbus-1/system-services/x.service; do
+         usr/lib/udev/rules.d/70-x.rules usr/lib/sysusers.d/x.conf usr/share/polkit-1/rules.d/x.rules usr/share/dbus-1/system.d/x.conf usr/share/dbus-1/system-services/x.service \
+         usr/lib/python3.13/site-packages/x.pth usr/lib/python3.9/site-packages/sitecustomize.py usr/lib/python3/site-packages/usercustomize.py usr/share/fish/vendor_conf.d/x.fish; do
   printf '%s\n' "$p" | grep -qE "$AB_SENS_RE" && ok || bad "AB_SENS_RE matches: $p" match "no match"
 done
-for p in usr/bin/foo usr/share/doc/etc/x usr/lib/libfoo.so; do
+for p in usr/bin/foo usr/share/doc/etc/x usr/lib/libfoo.so usr/lib/python3.13/site-packages/mod/x.pth usr/lib/python3.13/site-packages/mod.py usr/share/fish/vendor_completions.d/x.fish; do
   printf '%s\n' "$p" | grep -qE "$AB_SENS_RE" && bad "AB_SENS_RE does not match: $p" "no match" match || ok
 done
 

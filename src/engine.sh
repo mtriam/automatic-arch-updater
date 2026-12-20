@@ -318,10 +318,15 @@ keep_user_ticket() {
 }
 stop_user_ticket() { [ -n "$TICKET_PID" ] && kill "$TICKET_PID" 2>/dev/null; TICKET_PID=""; return 0; }
 
+# The C1 control characters (U+0080..U+009F, UTF-8 bytes C2 80..C2 9F) include CSI (U+009B) and OSC (U+009D): some
+# terminals act on them like on ESC [ and ESC ]. tr cannot drop a two-byte sequence, so this is a separate step.
+# Only that exact pair goes: the other bytes 80..9F are continuation bytes of ordinary UTF-8 text.
+strip_c1() { LC_ALL=C sed -E 's/\xc2[\x80-\x9f]//g'; }
+
 # text from the network -> printable text: control characters removed, and anything that looks like
 # a [Y/n] prompt is defused, so news text can never pass for a question that aau answers
 news_clean() {
-  LC_ALL=C tr -d '\000-\010\013-\037\177' | sed -E 's/\[([A-Za-z](\/[A-Za-z])+)\]/(\1)/g'
+  LC_ALL=C tr -d '\000-\010\013-\037\177' | strip_c1 | sed -E 's/\[([A-Za-z](\/[A-Za-z])+)\]/(\1)/g'
 }
 
 # the Arch news could not be checked. $1 = how a manual run reports it (cinfo/cwarn), $2 = reason.
@@ -569,7 +574,7 @@ ai_pending() {
 # Text from the AppImage tool (names and versions come from upstream) is untrusted: no terminal escape sequences
 # (CSI, OSC incl. hyperlinks) and no control characters except newline and tab reach the screen or the log.
 ai_clean() {
-  sed -E -e 's/\x1b\[[0-9;?]*[A-Za-z]//g' -e 's/\x1b\][^\x07\x1b]*(\x07|\x1b\\)//g' | LC_ALL=C tr -d '\000-\010\013-\037\177'
+  sed -E -e 's/\x1b\[[0-9;?]*[A-Za-z]//g' -e 's/\x1b\][^\x07\x1b]*(\x07|\x1b\\)//g' | LC_ALL=C tr -d '\000-\010\013-\037\177' | strip_c1
 }
 
 # "gridcraft-0.19.1-linux-x86_64" -> "gridcraft" (the file name carries the old version and the platform)
@@ -595,7 +600,9 @@ step_appimage() {
       out=$(as_user timeout "$limit" "${AAU_SHELLY_BIN:-shelly}" upgrade appimage --no-confirm 2>&1 </dev/null); rc=$? ;;
     *) return 0 ;;
   esac
-  [ -z "$out" ] || printf '%s\n' "$out" | tr -d '\r' | ai_clean | sed -e 's/^/  /'
+  # untrusted text (upstream controls it): in a raw block (\002..\003), so the expect part applies no rule to it.
+  # Otherwise a line like "... [Y/n]" in a release name would be taken for a question and answered.
+  [ -z "$out" ] || { printf '\002'; printf '%s\n' "$out" | tr -d '\r' | ai_clean | sed -e 's/^/  /'; printf '\003'; }
   if [ "$AI_TOOL" = shelly ]; then
     done_=$(printf '%s\n' "$out" | tr '\r' '\n' | ai_clean \
       | sed -nE 's/.*Updated AppImage (.+) to ([^ ]+) at .*/\1/p')
@@ -921,7 +928,16 @@ AB_RB_WARN=""  # allowlisted packages that wait for a rebuild in this run (named
 RB_PENDING=""  # packages that still need a rebuild at the end of the run (step_rebuild); step_reboot warns about them
 RB_ASK_PID="" # the notification with the button "Restart when done" (background job while the auto-build runs)
 # paths whose NEW appearance in a built package makes the auto-build refuse it (root-run hooks, units, rules, config...)
-AB_SENS_RE='^(etc/|boot/|usr/share/libalpm/|usr/local/|usr/lib/systemd/(system|system-generators|system-sleep|system-shutdown|system-environment-generators|network)/|usr/lib/(modules|NetworkManager|elogind|pm-utils)/|usr/lib/udev/|usr/lib/(sysusers|tmpfiles|modules-load|sysctl|binfmt|modprobe)\.d/|usr/share/polkit-1/|usr/share/dbus-1/(system|system-services|system\.d)/|usr/lib/security/|usr/lib/initcpio/|usr/lib/dracut/)'
+# members of a pax archive (stdin) that carry a file capability, one name per line. Reads the stream only, extracts nothing.
+read -r -d '' AB_XATTR_PY <<'PYEOF2'
+import sys, tarfile
+with tarfile.open(fileobj=sys.stdin.buffer, mode="r|") as t:
+    for m in t:
+        if any(k.endswith("xattr.security.capability") for k in m.pax_headers):
+            print(m.name)
+PYEOF2
+
+AB_SENS_RE='^(etc/|boot/|usr/share/libalpm/|usr/local/|usr/lib/systemd/(system|system-generators|system-sleep|system-shutdown|system-environment-generators|network)/|usr/lib/(modules|NetworkManager|elogind|pm-utils)/|usr/lib/udev/|usr/lib/(sysusers|tmpfiles|modules-load|sysctl|binfmt|modprobe)\.d/|usr/share/polkit-1/|usr/share/dbus-1/(system|system-services|system\.d)/|usr/lib/security/|usr/lib/initcpio/|usr/lib/dracut/|usr/lib/python3[0-9.]*/site-packages/([^/]+\.pth|sitecustomize\.py|usercustomize\.py)$|usr/share/fish/vendor_conf\.d/)'
 
 # files that root reads or runs on its own and that must stay byte-identical when the package already ships them
 # (no etc/ and no boot/: those are config files that you legitimately edit)
@@ -1608,10 +1624,13 @@ ab_mtree_cfg() {
 # what the built package does that the installed one did not: the review the service cannot do by eye.
 # 0 = ok, 1 = refused (AB_WHY). Runs on the package as built by aau-build; compares with what root has installed.
 ab_pkg_gate() { # package-file name
-  local f=$1 nm=$2 lst old p cur new fld a b t qo qn re='^[A-Za-z0-9@._+ -]+$' ni iv oi newf odirs ivv co cn
+  local f=$1 nm=$2 lst old p cur new fld a b t qo qn re='^[A-Za-z0-9@._+ -]+$' ni iv oi newf odirs ivv co cn xa
   local -a arr=()
   lst=$(ab_run bsdtar -tf "$f" </dev/null 2>/dev/null | grep -vE '^\.(PKGINFO|BUILDINFO|MTREE|INSTALL|CHANGELOG)$' | grep -v '/$')
   [ -n "$lst" ] || { AB_WHY="cannot list the package files"; return 1; }
+  # makepkg never writes an absolute path, a "./" prefix or a ".." component. The checks below match on the path as
+  # spelled, so a package that spells it differently is refused instead of being matched against the wrong string.
+  if grep -qE '(^|/)\.\.?(/|$)|^/' <<<"$lst"; then AB_WHY="unusual path in the package (absolute, ./ or ..)"; return 1; fi
   old=$(pacman -Ql -- "$nm" 2>/dev/null | sed 's/^[^ ]* \///' | grep -v '/$')
   # setuid / setgid files must already be setuid / setgid on the system
   while IFS= read -r p; do
@@ -1619,6 +1638,17 @@ ab_pkg_gate() { # package-file name
     if [ -e "/$p" ] && { [ -u "/$p" ] || [ -g "/$p" ]; }; then continue; fi
     AB_WHY="new setuid/setgid file $p"; return 1
   done < <(ab_run bsdtar -tvf "$f" </dev/null 2>/dev/null | awk '$1 ~ /^.{3}[sS]/ || $1 ~ /^.{6}[sS]/ { p = $0; for (i = 1; i <= 8; i++) sub(/^[^ ]+ +/, "", p); print p }')
+  # file capabilities (xattr security.capability) are what setuid is for, one level down: a new binary that carries one
+  # gives its power to every local user. bsdtar -tv does not show xattrs, pacman applies them. Like setuid, a
+  # capability is accepted only on a file that already has one on this system. A package that cannot be inspected is refused.
+  if ! xa=$( set -o pipefail; ab_run bsdtar -cf - --format=pax "@$f" </dev/null 2>/dev/null | ab_run python3 -I -c "$AB_XATTR_PY" 2>/dev/null ); then
+    AB_WHY="cannot inspect the extended attributes of the package"; return 1
+  fi
+  while IFS= read -r p; do
+    [ -n "$p" ] || continue
+    if [ -e "/$p" ] && command -v getcap >/dev/null 2>&1 && [ -n "$(getcap -- "/$p" 2>/dev/null)" ]; then continue; fi
+    AB_WHY="new file capability on $p"; return 1
+  done <<<"$xa"
   # new files in places that root executes or reads on its own
   t=$(comm -13 <(sort <<<"$old") <(sort <<<"$lst") | grep -E "$AB_SENS_RE" | head -3 | paste -sd' ' -)
   [ -z "$t" ] || { AB_WHY="new file(s) in sensitive locations: $t"; return 1; }
@@ -2489,7 +2519,7 @@ ab_accept_aur() {
     fi
     shown[$base]=1
     printf '\n--- %s/PKGBUILD (%s) ---\n' "$base" "$c"
-    printf '%s\n' "$recipe" | LC_ALL=C tr -d '\000-\010\013-\037\177'
+    printf '%s\n' "$recipe" | LC_ALL=C tr -d '\000-\010\013-\037\177' | strip_c1   # the screen the person decides on
     printf '\nAccept the AUR recipe for %s? [y/N] ' "$base"
     if ! IFS= read -r answer; then
       printf '\n'
@@ -2679,7 +2709,7 @@ core_main_run() {
     [ "$nrepo" -gt 0 ] && { cinfo "Packages ($nrepo):"; sed 's/^/  /' <<<"$repo"; }
     [ "$naur" -gt 0 ] && { cinfo "AUR ($naur):"; sed 's/^/  /' <<<"$aur"; }
     [ "$nfp" -gt 0 ] && { cinfo "Flatpak ($nfp):"; sed 's/^/  /' <<<"$fp"; }
-    [ "$nai" -gt 0 ] && { cinfo "AppImage ($nai):"; awk 'NF { v = $NF; $NF = ""; sub(/ +$/, ""); printf "  %s -> %s\n", $0, v }' <<<"$ai"; }
+    [ "$nai" -gt 0 ] && { cinfo "AppImage ($nai):"; printf '\002'; awk 'NF { v = $NF; $NF = ""; sub(/ +$/, ""); printf "  %s -> %s\n", $0, v }' <<<"$ai"; printf '\003'; }
     if [ "$do_root" = 1 ]; then
       step_news || return 1
       # manual runs only: the service never asks (au.update has no effect there)

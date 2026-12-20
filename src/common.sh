@@ -1,5 +1,10 @@
 set -u
 
+# As root never trust the caller's PATH ("sudo env PATH=$PATH aau" would hand root your ~/.local/bin).
+# This has to come BEFORE the first external command (id, getent, cut below): $EUID is a shell variable, so
+# nothing is looked up through the caller's PATH to find out who we are.
+if [ "${EUID:-1}" = 0 ]; then export PATH=/usr/local/sbin:/usr/local/bin:/usr/bin; fi
+
 # ----------------------------------------------------------- who is who
 # As root (the service, sudo aau) config/logs/AUR still belong to the invoking user.
 RUSER=""; RHOME=${HOME:-/root}; RUID=$(id -u)
@@ -14,9 +19,6 @@ if [ "$(id -u)" = 0 ]; then
     unset XDG_CONFIG_HOME XDG_STATE_HOME XDG_CACHE_HOME XDG_DATA_HOME
   fi
 fi
-
-# as root never trust the caller's PATH ("sudo env PATH=$PATH aau" would hand root your ~/.local/bin)
-[ "$(id -u)" = 0 ] && export PATH=/usr/local/sbin:/usr/local/bin:/usr/bin
 
 # run a command as the normal user (when aau runs as root) / as root (when it does not)
 as_user() {
@@ -79,7 +81,7 @@ PAUSE_MAX=604800
 pause_end() { # prints the stored epoch, or nothing
   local f=${AAU_PAUSE_FILE:-$HOME/.local/state/aau/pause-until} v=""
   [ -f "$f" ] && [ -r "$f" ] || return 0
-  read -r v < "$f" || true
+  read -r -n 32 v < "$f" || true   # bounded: the file belongs to the user, root reads it
   [[ $v =~ ^[0-9]{1,12}$ ]] && printf '%s' "$((10#$v))"
   return 0
 }

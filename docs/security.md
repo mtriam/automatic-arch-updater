@@ -232,9 +232,13 @@ Pipeline for each package, stopping at the first "no":
    with time limits. When it ends, every process of the build user is killed and the
    result is read by root only afterwards.
 6. **Check of the built package** (normal and strict), by comparing it with what is
-   installed: no new setuid/setgid file; no new file in sensitive places (`etc/`,
+   installed: no new setuid/setgid file and no new file capability (`security.capability`
+   extended attribute; like setuid, only on a file that already has one); no
+   absolute, `./` or `..` path; no new file in sensitive places (`etc/`,
    `boot/`, pacman hooks, systemd units, udev, polkit, D-Bus policy, sysusers/tmpfiles,
-   modules ...); new files only in harmless locations or in directories the package
+   modules ..., and files that run by themselves when a program starts: a new `*.pth`,
+   `sitecustomize.py` or `usercustomize.py` in Python's `site-packages`, a new fish
+   `vendor_conf.d` snippet); new files only in harmless locations or in directories the package
    already used; hooks, units and rules that already exist must be byte-identical;
    config files compared through the package's own mtree (your own edits do not
    count as a change); a `.INSTALL` scriptlet must be **identical** to the installed
@@ -286,6 +290,18 @@ reported as notes and are not security refusals.
 - Code that runs when you start the new program. The gates restrict what the
   package may install into root-run places; they do not make an unreviewed program
   safe to execute.
+- **A recipe that lies about itself.** The facts behind the baseline and the strict
+  fingerprint (the hashes of `build()`, `package()`, variables, sources) are computed by
+  *running* the PKGBUILD in a shell and asking that shell about its own functions. A
+  PKGBUILD can define functions named like the shell commands used for that
+  (`declare`, `compgen`, `sha256sum` ...) and so report the fingerprint of the recipe
+  you accepted while its `package()` does something else. This was reproduced for the
+  function fingerprints; commands run at top level do show up in the trace and are
+  not hidden that way. The check of the **built package** (gate 6) and the
+  cooldown do not rely on what the recipe says about itself, so they still apply, but
+  **strict mode is a review aid against careless changes, not a guarantee against a
+  maintainer who is working to evade it.** Only list packages whose maintainers you
+  trust.
 
 ### A sensible setup
 

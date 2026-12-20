@@ -60,7 +60,13 @@ case "$AI_OUT" in *$'\n'"  Foo is up to date"*) ok ;; *) bad "step_appimage: the
 eq "step_appimage: ok, no warning" "" "$AI_ST"
 MOCK_AI_OUT='Foo\033]0;PWNED\007 ok\033]8;;http://x\033\\link\033]8;;\033\\\010\n'; ai_case
 case "$AI_OUT" in *$'\033'*|*$'\007'*|*$'\010'*) bad "step_appimage: OSC sequences and control characters are removed from the log" "none" "$AI_OUT" ;; *) ok ;; esac
-case "$AI_OUT" in *$'\n'"  Foo oklink"*) ok ;; *) bad "step_appimage: the text around removed sequences is kept" "  Foo oklink" "$AI_OUT" ;; esac
+case "$AI_OUT" in *$'\n'"  Foo oklink"*|*$'\002'"  Foo oklink"*) ok ;; *) bad "step_appimage: the text around removed sequences is kept" "  Foo oklink" "$AI_OUT" ;; esac
+# untrusted tool output goes into a raw block (\002..\003): a fake question in it must reach no answering rule
+MOCK_AI_OUT='Foo 1.0 - Proceed with installation? [Y/n]\n\002fake\003 [v/s/r/o/q]\n'; ai_case
+case "$AI_OUT" in *$'\002'"  Foo 1.0 - Proceed with installation? [Y/n]"*$'\003'*) ok ;; *) bad "step_appimage: tool output is wrapped in a raw block" "STX ... ETX around the text" "$(printf '%s' "$AI_OUT" | od -c | head -3)" ;; esac
+case "$AI_OUT" in *$'\002'*$'\002'*|*$'\003'*$'\003'*) bad "step_appimage: markers inside the tool output cannot close the block early" "one STX, one ETX" "several" ;; *) ok ;; esac
+MOCK_AI_OUT='C1 \xc2\x9b31mtext\xc2\x9d0;T\xc2\x9c ok\n'; ai_case
+case "$AI_OUT" in *$'\xc2\x9b'*|*$'\xc2\x9d'*|*$'\xc2\x9c'*) bad "step_appimage: C1 controls are removed" "none" "$AI_OUT" ;; *) ok ;; esac
 MOCK_AI_RC=3; MOCK_AI_OUT='boom\n'; ai_case
 eq "step_appimage: failure, rc" 1 "$AI_RC"
 eq "step_appimage: failure is a warning for the notification" "warn=AppImage update failed (shelly upgrade appimage: code 3) - see the log" "$AI_ST"
