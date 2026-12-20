@@ -58,6 +58,23 @@ eq "update_preflight: records postponement" 1 "$(st_get postponed)"
 eq "update_preflight: low battery reason" "low battery (10%, limit 30%)" "$(st_get postpone_reason)"
 LOG="$STATE_DIR/aau-20260101-100000-1.log" record_history 4
 eq "history preserves the reason for postponement" "low battery (10%, limit 30%)" "$(cut -f10 "$STATE_DIR/history.log")"
+eq "history: no AppImage update = 0 in the 11th field" 0 "$(cut -f11 "$STATE_DIR/history.log")"
+st appimage_updated 2
+LOG="$STATE_DIR/aau-20260101-110000-2.log" record_history 0
+eq "history: AppImage updates are the 11th field" 2 "$(tail -n 1 "$STATE_DIR/history.log" | cut -f11)"
+eq "history: the reason stays the 10th field" "-" "$(tail -n 1 "$STATE_DIR/history.log" | cut -f10)"
+# aau --history: AI column; a line from before the column counts as 0 and -q still hides it
+printf '2026-01-01 12:00:00\tmanual\t0\t0\t0\t0\t0\t-\taau-20260101-120000-3.log\t-\n' >> "$STATE_DIR/history.log"
+eval "$(sed -n '/^show_history() {/,/^}/p' src/client.sh)"
+read_state_file() { cat -- "$STATE_DIR/$1"; }
+HIST=$(show_history 2>&1 | sed 's/\x1b\[[0-9;]*m//g')
+case "$HIST" in *"REPO  AUR   FP   AI  WARN"*) ok ;; *) bad "history view: AI column in the header" "REPO AUR FP AI WARN" "$HIST" ;; esac
+case "$HIST" in *"   0    0    0    2     0"*) ok ;; *) bad "history view: AppImage count in its column" "0 0 0 2 0" "$HIST" ;; esac
+case "$HIST" in *"2026-01-01 12:00:00"*) ok ;; *) bad "history view: an old line is still listed" "listed" "$HIST" ;; esac
+HISTQ=$(show_history -q 2>&1 | sed 's/\x1b\[[0-9;]*m//g')
+case "$HISTQ" in *"   0    0    0    2     0"*) ok ;; *) bad "history -q: a run that updated an AppImage is kept" "kept" "$HISTQ" ;; esac
+case "$HISTQ" in *"2026-01-01 12:00:00"*) bad "history -q: an old line with nothing done is hidden" "hidden" "$HISTQ" ;; *) ok ;; esac
+unset -f show_history read_state_file
 eq "preflight: low battery, manual run goes on" 0 "$(AAU_AUTO=0 pf)"
 echo 80 > "$TMPD/pw/BAT0/capacity"
 eq "preflight: battery fine" 0 "$(AAU_AUTO=1 pf)"

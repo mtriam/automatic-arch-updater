@@ -86,8 +86,8 @@ eq("LG_RE rejects ../", False, bool(m.LG_RE.match("../aau-20250101-120000-123.lo
 eq("LG_RE rejects a path", False, bool(m.LG_RE.match("keep/aau-20250101-120000-123.log")))
 
 
-def run(rc=0, warn=0, repo=0, aur=0, fp=0, mode="service", start=None, ts=None):
-    return NS(rc=rc, warn=warn, repo=repo, aur=aur, fp=fp, mode=mode, start=start, ts=ts, stop="", lg="x", dir="")
+def run(rc=0, warn=0, repo=0, aur=0, fp=0, mode="service", start=None, ts=None, ai=0):
+    return NS(rc=rc, warn=warn, repo=repo, aur=aur, fp=fp, ai=ai, mode=mode, start=start, ts=ts, stop="", lg="x", dir="")
 
 
 eq("run_sev failed", 4, m.run_sev(run(rc=1)))
@@ -102,6 +102,9 @@ eq("run_sev rc 2", 2, m.run_sev(run(rc=2)))
 eq("run_sev warnings", 2, m.run_sev(run(warn=1)))
 eq("run_sev updated", 1, m.run_sev(run(repo=1)))
 eq("run_sev nothing", 0, m.run_sev(run()))
+eq("run_sev AppImage update", 1, m.run_sev(run(ai=1)))
+eq("run_info AppImage update", ("ai2", "add"), m.run_info([run(ai=2)]))
+eq("run_info all kinds", ("repo2 aur1 fp3 ai4", "add"), m.run_info([run(repo=2, aur=1, fp=3, ai=4)]))
 eq("run_info changes", ("repo2 fp1", "add"), m.run_info([run(repo=2, fp=1)]))
 eq("run_info failed", ("failed", "err"), m.run_info([run(rc=1)]))
 eq("run_info stopped", ("needs you", "stop"), m.run_info([run(rc=3)]))
@@ -185,6 +188,19 @@ with tempfile.TemporaryDirectory() as d:
     eq("run_sev unfinished", 2, m.run_sev(got[old_n]))
     eq("run_info running", ("running...", "warn"), m.run_info([got[fresh_n]]))
     eq("run_info unfinished", ("unfinished", "warn"), m.run_info([got[old_n]]))
+
+# ---- history.log: the AppImage column is the 11th field; older lines (10 fields) mean 0
+with tempfile.TemporaryDirectory() as d, patch.object(m, "USER_STATE", d), patch.object(m, "SVC_STATE", d):
+    lg1, lg2, lg3 = ("aau-20260101-%s0000-%d.log" % (h, i) for i, h in ((1, "10"), (2, "11"), (3, "12")))
+    with open(os.path.join(d, "history.log"), "w") as f:
+        f.write("2026-01-01 10:05:00\tmanual\t0\t0\t0\t0\t0\t-\t%s\t-\t2\n" % lg1)
+        f.write("2026-01-01 11:05:00\tmanual\t0\t1\t0\t0\t0\t-\t%s\t-\n" % lg2)
+        f.write("2026-01-01 12:05:00\tmanual\t0\t0\t0\t0\t0\t-\t%s\t-\tx\n" % lg3)
+    got = {r.lg: r for r in m.load_runs()[0]}
+    eq("load_runs: AppImage column", 2, got[lg1].ai)
+    eq("load_runs: a line from before the column", (1, 0), (got[lg2].repo, got[lg2].ai))
+    eq("load_runs: junk in the AppImage column = 0", 0, got[lg3].ai)
+    eq("run_info: a run with only AppImage updates", ("ai2", "add"), m.run_info([got[lg1]]))
 
 # ---- left pane layout: fitted to the longest entry, with a minimum and a cap
 it_ = NS(ts=t0, sev=1, tx=None, runs=[run(mode="manual")])

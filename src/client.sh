@@ -401,7 +401,7 @@ view_log() {
 
 # aau --history [-q] [N]
 show_history() {
-  local n=30 quiet=0 a data d m rc r au fp w s l c
+  local n=30 quiet=0 a data d m rc r au fp ai w s l c
   for a in "$@"; do
     case "$a" in
       -q|--quiet) quiet=1 ;;
@@ -411,12 +411,13 @@ show_history() {
   done
   setup_colors
   data=$(read_state_file history.log | LC_ALL=C sort -t$'\t' -k1,1)
-  [ "$quiet" = 1 ] && data=$(printf '%s\n' "$data" | awk -F'\t' '!($3==0&&$4==0&&$5==0&&$6==0&&$7==0&&$8=="-")')
+  [ "$quiet" = 1 ] && data=$(printf '%s\n' "$data" | awk -F'\t' '!($3==0&&$4==0&&$5==0&&$6==0&&$7==0&&$11+0==0&&$8=="-")')
   [ -n "$data" ] || { echo "No history yet (it is written at the end of every run)."; return 0; }
-  printf '%s%-19s  %-7s  %-4s  %4s %4s %4s  %4s  %s%s\n' "$DIM" DATE MODE EXIT REPO AUR FP WARN "STOPPED / NOTE" "$R"
-  while IFS=$'\t' read -r d m rc r au fp w s l reason; do
+  printf '%s%-19s  %-7s  %-4s  %4s %4s %4s %4s  %4s  %s%s\n' "$DIM" DATE MODE EXIT REPO AUR FP AI WARN "STOPPED / NOTE" "$R"
+  while IFS=$'\t' read -r d m rc r au fp w s l reason ai; do
+    ai=${ai:-0}   # lines from before the AppImage column have no 11th field
     c=$GRN
-    if [ "$rc" = 0 ] && [ "$r$au$fp$w" = 0000 ] && [ "$s" = - ]; then c=$DIM
+    if [ "$rc" = 0 ] && [ "$r$au$fp$ai$w" = 00000 ] && [ "$s" = - ]; then c=$DIM
     elif [ "$rc" = 2 ] || [ "$rc" = 4 ]; then c=$YEL
     elif [ "$rc" != 0 ]; then c=$RED; fi
     [ "$s" = - ] && s=""
@@ -424,7 +425,7 @@ show_history() {
       s="Postponed"
       [ -z "$reason" ] || [ "$reason" = - ] || s+=": $reason"
     fi
-    printf '%s%-19s  %-7s  %-4s  %4s %4s %4s  %4s  %s%s\n' "$c" "$d" "$m" "$rc" "$r" "$au" "$fp" "$w" "$s" "$R"
+    printf '%s%-19s  %-7s  %-4s  %4s %4s %4s %4s  %4s  %s%s\n' "$c" "$d" "$m" "$rc" "$r" "$au" "$fp" "$ai" "$w" "$s" "$R"
   done < <(printf '%s\n' "$data" | tail -n "$n")
   echo "${DIM}exit: 0 ok · 1 a step failed · 2 finished with warnings · 3 stopped (needs you) · 4 postponed   |   details: aau --log [-k]${R}"
 }
@@ -701,7 +702,7 @@ pl_val() { local i; i=$(idx_of "$1"); [ "$i" -ge 0 ] || return 0; mode_val "$i";
 # What a run would do now, without doing it: pending updates, the AUR check, what would be held back and the
 # questions on which the service would stop. Read-only (the AUR check and checkupdates are what aau runs anyway).
 aau_plan() {
-  local prof=service repo aur fp ai nai nrepo naur nfp held t v rc n o names tdir last out lbl
+  local prof=service repo aur fp ai nai nrepo naur nfp nupd held t v rc n o names tdir last out lbl
   local -a stops=() notes=() blocked=()
   case "${1:-}" in --manual) prof=manual ;; "") ;; *) echo "usage: aau --plan [--manual]" >&2; return 1 ;; esac
   conf_exists || { echo "aau: $CONF does not exist (create it: aau --config)" >&2; return 1; }
@@ -734,6 +735,11 @@ aau_plan() {
   [ "$naur" -gt 0 ] && sed 's/^/    AUR  /' <<<"$aur"
   [ -z "$ai" ] || awk 'NF { v = $NF; $NF = ""; sub(/ +$/, ""); printf "    AppImage  %s -> %s\n", $0, v }' <<<"$ai"
 
+  # what makes a run "have updates" (news, "Proceed with update?"): a manual run counts pending AppImage updates too,
+  # like core_main; the service's root part never sees them (the agent updates them without asking)
+  nupd=$((nrepo + naur + nfp))
+  if [ "$prof" = manual ] && [[ $nai =~ ^[0-9]+$ ]]; then nupd=$((nupd + nai)); fi
+
   dr_head "AUR check"
   AAU_HOLD=""; AAU_HOLD_INFRA=0
   if [ "${AAU_AURCK:-1}" = 0 ] || ! aurck_wanted; then
@@ -758,7 +764,7 @@ aau_plan() {
     notes+=("held back from pacman -Syu (partial upgrade): $held")
   fi
 
-  if [ $((nrepo + naur + nfp)) -gt 0 ]; then
+  if [ "$nupd" -gt 0 ]; then
     if command -v python3 >/dev/null 2>&1 && tdir=$(mktemp -d); then
       last=0; [ -r "$NEWS_LAST" ] && last=$(<"$NEWS_LAST")
       case "$last" in ''|*[!0-9]*) last=0 ;; esac

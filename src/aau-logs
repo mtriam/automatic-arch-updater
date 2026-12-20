@@ -386,6 +386,7 @@ RUNNING_SECS = 1800
 class Run:
     running = False      # the log is still being written (the history line is added at the END of a run)
     unfinished = False   # a log without a history line, untouched for a long time: was the run killed?
+    ai = 0               # AppImages updated (11th history field; older lines have none)
 
 
 def list_dir(d):
@@ -448,7 +449,7 @@ def unrecorded_runs(dirs, recorded):
                 r.start = dt.datetime.strptime(m.group(1) + m.group(2), "%Y%m%d%H%M%S")
             except (ValueError, AttributeError):
                 r.start = mt
-            r.rc = r.repo = r.aur = r.fp = r.warn = 0
+            r.rc = r.repo = r.aur = r.fp = r.ai = r.warn = 0
             r.stop = ""
             r.running = now - mt < dt.timedelta(seconds=RUNNING_SECS)
             r.unfinished = not r.running
@@ -484,6 +485,7 @@ def load_runs():
                 r.stop = "" if p[7] == "-" else p[7]
                 r.lg = p[8]
                 r.postpone_reason = p[9] if r.rc == 4 and len(p) > 9 and p[9] != "-" else ""
+                r.ai = int(p[10]) if len(p) > 10 and p[10].isdigit() else 0
                 r.dir = d
                 if not LG_RE.match(r.lg):
                     continue
@@ -513,7 +515,7 @@ def run_sev(r):
         return 3
     if r.rc == 2 or r.warn > 0:
         return 2
-    if r.repo or r.aur or r.fp:
+    if r.repo or r.aur or r.fp or getattr(r, "ai", 0):
         return 1
     return 0
 
@@ -744,9 +746,9 @@ def run_info(runs):
     if any(r.rc == 4 for r in runs):
         reason = next((r.postpone_reason for r in runs if r.rc == 4 and getattr(r, "postpone_reason", "")), "")
         return ("postponed: " + reason if reason else "postponed"), "dim"
-    repo, aur, fp = (sum(getattr(r, k) for r in runs) for k in ("repo", "aur", "fp"))
-    if repo or aur or fp:
-        return " ".join("%s%d" % (k, v) for k, v in (("repo", repo), ("aur", aur), ("fp", fp)) if v), "add"
+    repo, aur, fp, ai = (sum(getattr(r, k, 0) for r in runs) for k in ("repo", "aur", "fp", "ai"))
+    if repo or aur or fp or ai:
+        return " ".join("%s%d" % (k, v) for k, v in (("repo", repo), ("aur", aur), ("fp", fp), ("ai", ai)) if v), "add"
     return "no change", "dim"
 
 
@@ -883,7 +885,7 @@ def build_doc(it, width, data, ver=True, script=False):
             add("── %s · exit %d · %s → %s ──" % (name, r.rc, r.start.strftime("%H:%M:%S"),
                                                   r.ts.strftime("%H:%M:%S")),
                 {4: "err", 3: "stop", 2: "warn"}.get(sev, "sep"))
-            add("repo %d · aur %d · flatpak %d · warnings %d" % (r.repo, r.aur, r.fp, r.warn), "dim")
+            add("repo %d · aur %d · flatpak %d · appimage %d · warnings %d" % (r.repo, r.aur, r.fp, r.ai, r.warn), "dim")
         add("log: " + os.path.join(r.dir, r.lg), "dim")
         if r.stop:
             add("stopped: " + r.stop, "stop")

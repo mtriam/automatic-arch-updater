@@ -3197,17 +3197,19 @@ rollback_tx() { # N or exact transaction start timestamp
 }
 
 # ============================================================ logs: history / warnings / viewer
-# history.log   one line per run: date mode exit repo aur flatpak warnings stop logfile postpone-reason (TAB, no empty fields)
+# history.log   one line per run: date mode exit repo aur flatpak warnings stop logfile postpone-reason appimage
+#               (TAB, no empty fields; lines written before the AppImage column end after postpone-reason = 0 AppImages)
 # warnings.log  one line per warning/error/stop: date mode exit logfile text
 # keep/         links to the logs of runs with a warning/error/exit != 0 (the 30 newest)
 # All written at the end of a run into the state dir (service: /var/lib/aau, manual: ~/.local/state/aau).
 
 record_history() {
-  local rc=$1 mode=manual d lg nw stop prev r a fp w f reason
+  local rc=$1 mode=manual d lg nw stop prev r a fp ai w f reason
   case "${AAU_PART:-all}" in root) mode=service ;; user) mode=agent ;; *) ;; esac
   [ -n "${STATE_DIR:-}" ] && [ -d "$STATE_DIR" ] || return 0
   d=$(date '+%F %T'); lg=${LOG##*/}
-  r=$(st_get repo_updated); a=$(st_get aur_updated); fp=$(st_get flatpak_updated)
+  r=$(st_get repo_updated); a=$(st_get aur_updated); fp=$(st_get flatpak_updated); ai=$(st_get appimage_updated)
+  [[ $ai =~ ^[0-9]+$ ]] || ai=0
   nw=$(st_all warn | grep -c .)
   stop=$(st_get stop); stop=${stop//$'\t'/ }; stop=${stop:0:200}; stop=${stop:--}
   reason=$(st_get postpone_reason)
@@ -3215,8 +3217,8 @@ record_history() {
   prev=$(tail -n 1 -- "$STATE_DIR/history.log" 2>/dev/null | cut -f8)
   (
     umask "${HIST_UMASK:-077}"
-    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$d" "$mode" "$rc" "${r:-0}" "${a:-0}" "${fp:-0}" \
-      "$nw" "$stop" "$lg" "${reason:--}" >> "$STATE_DIR/history.log"
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$d" "$mode" "$rc" "${r:-0}" "${a:-0}" "${fp:-0}" \
+      "$nw" "$stop" "$lg" "${reason:--}" "$ai" >> "$STATE_DIR/history.log"
     {
       while IFS= read -r w; do
         [ -n "$w" ] && printf '%s\t%s\t%s\t%s\t%s\n' "$d" "$mode" "$rc" "$lg" "${w//$'\t'/ }"
