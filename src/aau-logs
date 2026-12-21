@@ -16,12 +16,12 @@ Keys  : Up/Down change the entry, Shift+Up/Down (or K/J) jump 10 entries,
         PgUp/PgDn/Home/End scroll the right pane faster, the mouse wheel scrolls
         (over the list it moves the entry),
         [ ] previous/next warning (wraps around, the current one is marked), f filter (all / changes / problems),
-        m source (all / service / aau), c collapse repeated entries (xN),
+        m source (all / service / aau), e expand / collapse repeated entries (xN),
         v versions, s scriptlets, / search (package, pacman notes, log text; Esc clears it, a second Esc quits),
         u undo the selected transaction (runs "aau --rollback" with its start timestamp); a ↺ in the list marks the transactions
         that can be undone. Green = the package dependency check passed; yellow = the check is incomplete.
         Tab notifications (what the service sent; a = show / hide filtered entries; Tab or Esc = back),
-        r reload (keeps the selected entry), ? show / hide the legend
+        r reload (keeps the selected entry), c copy the log of the entry to the clipboard, ? show / hide the legend
         (shown at start on terminals of 30+ rows and 80+ columns), q quit
         While an aau run is still going the data is reloaded every 5 seconds.
 Other : aau-logs --dump [N]  print the N newest entries as plain text (no TUI)
@@ -867,7 +867,7 @@ def build_doc(it, width, data, ver=True, script=False):
             add("no matching transaction in pacman.log (older than the log, or rotated?)", "dim")
         if getattr(it, "count", 1) > 1:
             times = [x.ts.strftime(DATE_FMT) for x in [it] + list(it.older)]
-            add("repeated ×%d with the same result (c = show every entry):" % it.count, "warn")
+            add("repeated ×%d with the same result (e = show every entry):" % it.count, "warn")
             more = " … (+%d more)" % (len(times) - 12) if len(times) > 12 else ""
             add(", ".join(times[:12]) + more, "dim")
 
@@ -1000,8 +1000,8 @@ KEYS_SCROLL = KEYS_SCROLL_UP | KEYS_SCROLL_DOWN
 BTN_UP = curses.BUTTON4_PRESSED
 BTN_DOWN = getattr(curses, "BUTTON5_PRESSED", 0)
 HINTS = [
-    [("↑ ↓", "entry"), ("S-↑ S-↓", "jump 10"), ("f", "filter"), ("m", "source"), ("c", "collapse"), ("/", "search")],
-    [("← →", "scroll"), ("S-← S-→", "scroll 10"), ("PgUp PgDn", "page"), ("Home End", "top / bottom"), ("?", "legend")],
+    [("↑ ↓", "entry"), ("S-↑ S-↓", "jump 10"), ("f", "filter"), ("m", "source"), ("e", "expand"), ("/", "search"), ("?", "legend")],
+    [("← →", "scroll"), ("S-← S-→", "scroll 10"), ("PgUp PgDn", "page"), ("Home End", "top/bottom"), ("c", "copy log")],
     [("[ ]", "warnings"), ("v", "versions"), ("s", "scriptlets"), ("u", "undo"), ("r", "reload"), ("Tab", "notices"), ("q", "quit")],
 ]
 
@@ -1017,8 +1017,9 @@ def put_segs(win, y, x, segs, limit):
 
 def hint_line(win, y, w, hints):
     segs = [(" ", 0)]
-    # 3 spaces between keys, 2 where the terminal is too narrow for that
-    gap = 3 if 1 + sum(len(k) + 1 + len(d) for k, d in hints) + 3 * (len(hints) - 1) <= w - 1 else 2
+    # 3 spaces between keys, fewer where the terminal is too narrow for that
+    used = 1 + sum(len(k) + 1 + len(d) for k, d in hints)
+    gap = max(1, min(3, (w - 1 - used) // max(1, len(hints) - 1)))
     for k, d in hints:
         segs += [(k, S["key"]), (" " + d + " " * gap, S["dim"])]
     put_segs(win, y, 0, segs, w - 1)
@@ -1056,6 +1057,25 @@ def read_query(win, y, x, limit):
             del chars[-1:]
         elif isinstance(k, str) and k.isprintable() and len(chars) < limit:
             chars.append(k)
+
+
+def copy_text(text):
+    """put text on the clipboard -> True when a clipboard tool took it"""
+    tools = []
+    if os.environ.get("WAYLAND_DISPLAY"):
+        tools.append(["wl-copy"])
+    if os.environ.get("DISPLAY"):
+        tools += [["xclip", "-selection", "clipboard"], ["xsel", "--clipboard", "--input"]]
+    for cmd in tools:
+        if not shutil.which(cmd[0]):
+            continue
+        try:  # no pipes: wl-copy stays in the background and would hold them open
+            subprocess.run(cmd, input=text.encode("utf-8", "replace"), stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL, check=True, timeout=5)
+            return True
+        except (OSError, subprocess.SubprocessError):
+            continue
+    return False
 
 
 def run_rollback(stdscr, timestamp):
@@ -1141,22 +1161,21 @@ def notifications_view(stdscr, days, show_all=False):
         h, w = stdscr.getmaxyx()
         stdscr.erase()
         doc = notif_doc(items, w - 3, show_all)
-        rows = max(1, h - 4)
+        rows = max(1, h - 5)
         maxtop = max(0, len(doc) - rows)
         top = max(0, min(top, maxtop))
         if h >= 8 and w >= 40:
-            put(stdscr, 0, 0, " aau · notifications", S["title"], w - 1)
-            put(stdscr, 0, 22, "notification activity, newest first", S["dim"], w - 23)
-            hint_line(stdscr, 1, w, [("Tab", "back to logs"), ("↑ ↓", "scroll"), ("PgUp PgDn", "page"),
-                                     ("Home End", "top / bottom"), ("a", "all / filtered"), ("r", "reload"),
-                                     ("q", "quit")])
-            put(stdscr, 2, 0, "─" * (w - 1), S["dim"], w - 1)
+            put(stdscr, 0, 0, " AAU Notifications", S["title"], w - 1)
+            put(stdscr, 0, 21, "notification activity, newest first", S["dim"], w - 22)
+            hint_line(stdscr, 1, w, [("↑ ↓", "scroll"), ("PgUp PgDn", "page"), ("Home End", "top/bottom")])
+            hint_line(stdscr, 2, w, [("Tab", "back to logs"), ("a", "all / filtered"), ("r", "reload"), ("q", "quit")])
+            put(stdscr, 3, 0, "─" * (w - 1), S["dim"], w - 1)
             for r in range(rows):
                 i = top + r
                 if i >= len(doc):
                     break
                 t, sty = doc[i]
-                put(stdscr, 3 + r, 1, t, S.get(sty, 0), w - 2)
+                put(stdscr, 4 + r, 1, t, S.get(sty, 0), w - 2)
             pct = 100 if maxtop == 0 else int(100 * top / maxtop)
             segs = [(" %d notification(s)" % len(items), S["dim"]),
                     ("  %s" % ("all" if show_all else "visible"), S["dim"]), ("  %d%%" % pct, S["dim"])]
@@ -1423,6 +1442,15 @@ def ui(stdscr, filt, mouse=True, start_notifications=False):
             st["src"] = (st["src"] + 1) % len(SRC)
             st["sel"] = st["ltop"] = 0
         elif k == ord("c"):
+            if not cur:
+                msg = "nothing to copy"
+            else:   # the whole right pane (with v / s as shown), not cut to its width
+                lines = [ln for ln, _ in build_doc(cur, 100000, data, st["ver"], st["script"])]
+                if copy_text("\n".join(lines) + "\n"):
+                    msg = "log copied (%d lines)" % len(lines)
+                else:
+                    msg = "not copied: needs wl-clipboard (Wayland) or xclip / xsel (X11)"
+        elif k == ord("e"):
             keep = ident(cur) if cur else None
             st["coll"] = not st["coll"]
             st["sel"] = st["ltop"] = 0

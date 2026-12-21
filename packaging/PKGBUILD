@@ -17,7 +17,8 @@ optdepends=('paru: AUR updates'
             'git: AUR check and AUR auto-build'
             'base-devel: AUR auto-build (makepkg, fakeroot)'
             'aur-scanner: security scan of AUR packages'
-            'rebuild-detector: list AUR packages to rebuild')
+            'rebuild-detector: list AUR packages to rebuild'
+            'wl-clipboard: copy a log in aau logs (c)')
 install=aau.install
 source=("$pkgname-$pkgver.tar.gz::$url/archive/v$pkgver.tar.gz")
 sha256sums=('SKIP')                 # after a release: updpkgsums
