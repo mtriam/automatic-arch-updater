@@ -1161,7 +1161,7 @@ def notifications_view(stdscr, days, show_all=False):
         h, w = stdscr.getmaxyx()
         stdscr.erase()
         doc = notif_doc(items, w - 3, show_all)
-        rows = max(1, h - 5)
+        rows = max(1, h - 6)
         maxtop = max(0, len(doc) - rows)
         top = max(0, min(top, maxtop))
         if h >= 8 and w >= 40:
@@ -1176,6 +1176,8 @@ def notifications_view(stdscr, days, show_all=False):
                     break
                 t, sty = doc[i]
                 put(stdscr, 4 + r, 1, t, S.get(sty, 0), w - 2)
+            # footer rule above the status line, as in the logs view
+            put(stdscr, h - 2, 0, "─" * (w - 1), S["dim"], w - 1)
             pct = 100 if maxtop == 0 else int(100 * top / maxtop)
             segs = [(" %d notification(s)" % len(items), S["dim"]),
                     ("  %s" % ("all" if show_all else "visible"), S["dim"]), ("  %d%%" % pct, S["dim"])]

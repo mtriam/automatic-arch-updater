@@ -361,6 +361,18 @@ with tempfile.TemporaryDirectory() as d:
     eq("load_notifications: a missing file is not an error", ([], None), m.load_notifications(90))
     m.USER_STATE = old_state
 
+screen = Mock()
+screen.getmaxyx.return_value = (12, 80)
+screen.getch.return_value = ord("q")
+long_list = [NS(ts=dt.datetime(2026, 1, 1), urg="normal", state="sent", title="n", body=["text"])] * 10
+with patch.object(m, "S", dict.fromkeys(("title", "dim", "key", "warn", "sep", "err"), 0)), \
+     patch.object(m, "load_notifications", return_value=(long_list, None)):
+    m.notifications_view(screen, 90)
+drawn = {c.args[0]: c.args[2] for c in screen.addnstr.call_args_list if c.args[1] == 0}
+eq("notifications view: a rule above the status line", "─" * 79, drawn.get(10))
+eq("notifications view: the text stops above the rule", 9,
+   max(c.args[0] for c in screen.addnstr.call_args_list if c.args[1] == 1))
+
 # A pending pacman check must not delay the first render or notifications.
 released = Event()
 tx_i.ts = dt.datetime.now()
