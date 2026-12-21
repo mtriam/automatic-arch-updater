@@ -870,17 +870,6 @@ pane_lines() { # idx cols
     PANE+=("")
   elif [ "${T[i]}" = text ]; then
     list_summary "$i"; PANE+=("  Current: $LS")
-    if [ "${K[i]}" = svc.every ]; then
-      PANE+=("  ${YEL}${B}← →${R} common values   ${YEL}${B}Enter${R} type any (90s, 30m, 2h, 1d)   ${YEL}${B}r${R} back to 1h")
-    else
-      if stepped_key "${K[i]}"; then
-        PANE+=("  ${YEL}${B}← →${R} change   ${YEL}${B}Enter${R} type a value   ${YEL}${B}r${R} back to ${D[i]}")
-      elif [ "${K[i]}" = au.keep ]; then
-        PANE+=("  ${YEL}${B}Enter${R} edit the list (delete names, add your own)   ${YEL}${B}r${R} back to the built-in list")
-      else
-        PANE+=("  ${YEL}${B}Enter${R} edit the list   ${YEL}${B}r${R} clear")
-      fi
-    fi
   elif [ "${T[i]}" = list ]; then
     if on_service "$i"; then PANE+=("  ${YEL}${B}stop${R} the service stops and notifies you   ${BLU}${B}skip${R} the service presses Enter (nothing chosen)"); else PANE+=("  ${YEL}${B}ask${R} you choose   ${BLU}${B}skip${R} aau presses Enter (you choose nothing)"); fi
     if [ "${K[i]}" = au.services ]; then PANE+=("  ${RED}${B}all${R} restart every service (also display manager, network)   ${CYN}${B}smart${R} (m) uses the lists in General"); else PANE+=(""); fi
@@ -924,6 +913,11 @@ build_keylines() { # [idx]
       out+="${out:+   }$(ky "$k") ${DIM}$o${R}"
     done
     KL1=" $(ky '↑ ↓') ${DIM}move${R}   $(ky '← →') ${DIM}change${R}    ${DIM}set:${R}  $out   $(ky r) ${DIM}recommended${R}"
+  fi
+  if [ -n "$i" ]; then   # what "r" sets, right after its name
+    recv "$i"
+    case "${K[i]}" in au.keep) RV="built-in list" ;; esac
+    KL1+="  ${DIM}(${RV:-empty})${R}"
   fi
   KLC[$key]=$KL1
 }
