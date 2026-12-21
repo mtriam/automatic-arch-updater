@@ -3,7 +3,7 @@
 
 ky() { printf '%s%s%s' "$YEL$B" "$1" "$R"; }
 
-# fit STRING MAX -> $FIT: STRING cut to MAX visible columns (color codes are free)
+# fit STRING MAX [MARK] -> $FIT: STRING cut to MAX visible columns (color codes are free); MARK replaces the "…"
 fit() {
   local s=$1 max=$2 p=$1 pre rest ch out="" vis=0 i=0 n=${#1} esc
   while [[ $p == *$'\e['* ]]; do
@@ -23,7 +23,7 @@ fit() {
     [ "$vis" -ge $((max - 1)) ] && break
     out+=$ch; vis=$((vis + 1)); i=$((i + 1))
   done
-  FIT=$out…$R
+  FIT=$out${3:-…}$R
 }
 
 # pill_v VALUE [dim] -> PV (no subshell: the menu draws many of these per frame)
@@ -94,7 +94,7 @@ declare -a FOUND=()                  # matches of the last search: "<tab> <index
 # shown options, not an average: one red option must not be diluted by many safe ones.
 RISK_LABEL=(safe low medium high)
 RISK=0; RCOL=""; RBAR=""; RLAB=""; RT=(0 0 0 0); RTMAX=0
-RHDR=""; RVL=""; RREASON=""
+RHDR=""; RVL=""; RREASON=""; RVMAX=0; PLVL=0; PHINT=0   # highest risk among the values / risk of the current one
 
 # ============================================================ manual / service columns
 COL=0   # 1 while the Automatic tab is shown, else 0
@@ -447,8 +447,10 @@ risk_values_line() {
     opts_arr "$i"; labs=("${OPT[@]}"); vals=("${OPT[@]}")
     colv "$i"; cur=$CV
   fi
+  RVMAX=0
   for ((j = 0; j < ${#labs[@]}; j++)); do
     risk_of "$i" "${vals[j]}"; risk_set "$RISK"
+    [ "$RISK" -le "$RVMAX" ] || RVMAX=$RISK
     b=""; [ "${labs[j]}" = "$cur" ] && b=$B
     out+="${out:+   }${b}${labs[j]}${R} ${RBAR} ${RCOL}${RLAB}${R}"
   done
@@ -504,7 +506,7 @@ pane_risk() {
   local i=$1 k w note="" abi ab=yes lvl
   k=${K[i]}
   risk_values_line "$i"
-  colv "$i"; risk_of "$i" "$CV"; lvl=$RISK
+  colv "$i"; risk_of "$i" "$CV"; lvl=$RISK; PLVL=$lvl
   risk_set "$lvl"
   if [ -z "${RWC[$i]+x}" ]; then RWC[$i]=$(risk_warning "$k"); fi
   w=${RWC[$i]}
@@ -809,14 +811,14 @@ list_summary() {
   if [ "$noun" != entries ]; then
     if [ "$matched" = "?" ]; then LS="?/$n $noun: count unavailable"
     elif [ "$n" -eq 0 ]; then LS="0/0 $noun match: (none)"
-    elif [ "$n" -gt "$max" ]; then LS="$matched/$n $noun match: ${a[*]:0:max} … (+$((n - max)) more, Enter = edit)"
+    elif [ "$n" -gt "$max" ]; then LS="$matched/$n $noun match: ${a[*]:0:max} ${ELL:-…} (+$((n - max)) more, Enter = edit)"
     else LS="$matched/$n $noun match: ${a[*]}"
     fi
     return 0
   fi
   if [ "$n" -eq 0 ]; then LS="(none)"; return 0; fi
   if [ "$n" -gt "$max" ]; then
-    LS="$n $noun: ${a[*]:0:max} … (+$((n - max)) more, Enter = edit)"
+    LS="$n $noun: ${a[*]:0:max} ${ELL:-…} (+$((n - max)) more, Enter = edit)"
   else
     LS="$n $noun: ${a[*]}"
   fi
@@ -824,6 +826,7 @@ list_summary() {
 
 pane_lines() { # idx cols
   local i=$1 w=$(($2 - 4)) txt l n=0 first rd sg="" qhint="" room
+  ELL="$R$YEL$B…$R"   # the one mark of cut text in the panel (the status line then offers "i")
   local maxd=5; [[ "${K[$1]}" = pr.review || "${K[$1]}" = au.pacnew ]] && maxd=4
   PANE=("${B}${TI[i]}${R}")
   if is_split "$i"; then
@@ -837,7 +840,7 @@ pane_lines() { # idx cols
   [ -n "$txt" ] || txt="No description yet. This question comes from the ${DOM[i]} translation file and is rarely seen. If you do not know what it does, leave it on \"ask\": then you decide every time it appears."
   wrap_to "$w" "$txt"
   for l in "${WL[@]:0:maxd}"; do PANE+=("  $l"); n=$((n + 1)); done
-  [ "${#WL[@]}" -gt "$maxd" ] && PANE[maxd]="${PANE[maxd]} ${YEL}${B}… (i) more${R}"
+  [ "${#WL[@]}" -gt "$maxd" ] && PANE[maxd]="${PANE[maxd]} $ELL"
   while [ "$n" -lt "$maxd" ]; do PANE+=(""); n=$((n + 1)); done
   first=${IDS[i]%%;;*}
   recv "$i"; rd=$RV
@@ -846,10 +849,11 @@ pane_lines() { # idx cols
   if [ "$first" != "aau setting" ]; then
     room=$((w - 22 - ${#rd} - ${#sg}))
     [ "$room" -lt 8 ] && room=8
-    [ "${#first}" -gt "$room" ] && first="${first:0:$((room - 1))}…"
+    [ "${#first}" -gt "$room" ] && first="${first:0:$((room - 1))}$ELL$DIM"
     qhint="   Question: \"$first\""
   fi
   PANE+=("${DIM}  Recommended: ${rd}${sg}${qhint}${R}")
+  PHINT=${#PANE[@]}   # first line of the key hints (the "i" popup shows them in full too)
   case "${K[i]}" in au.keep|au.allow) PANE[-1]="${DIM}  Service names, wildcards: docker*  user@*  ssh?  (\".service\" is optional)${R}" ;; esac
   if [[ ${K[i]} == hm.* ]]; then
     PANE+=("  ${GRN}${B}go${R} (g) continue   ${YEL}${B}warn${R} (W) continue + warning")
@@ -889,29 +893,26 @@ pane_lines() { # idx cols
       PANE+=("")
     fi
   fi
+  if [ "${K[i]}" = au.pacnew ] && [ "$COL" != 1 ]; then PANE[6]="  ${YEL}${B}ask${R} you type the answer (y + Enter), then you keep the keyboard"; PANE[7]="  ${GRN}${B}yes${R} aau answers yes, then you keep the keyboard   ${RED}${B}no${R} answers no"; PANE[8]="  Ctrl-] = back to automatic mode"; fi
 }
 
 declare -A KLC=()
 # line 1 depends on the row: only the keys that work for it, with full names. Line 2 is fixed.
 build_keylines() { # [idx]
   local i=${1:-} key o k out=""
-  # the number of visible tabs changes (Service and Notifications hide with the service off): rebuilt when it does
-  if [ "${KL2N:-}" != "${#TABLIST[@]}" ]; then
-    KL2N=${#TABLIST[@]}
-    KL2=" $(ky Tab) ${DIM}tab${R}  $(ky "1-$KL2N") ${DIM}jump${R}  $(ky '[ ]') ${DIM}section${R}  $(ky 'f /') ${DIM}find${R}  $(ky '. ,') ${DIM}match${R}  $(ky i) ${DIM}full text${R}  $(ky '?') ${DIM}panel${R}"
-  fi
-  [ -n "$KL3" ] || KL3=" $(ky w) ${DIM}save${R}  $(ky x) ${DIM}save & quit${R}  $(ky 'q/Esc') ${DIM}quit${R}  $(ky d) ${DIM}diff${R}  $(ky u) ${DIM}undo${R}  $(ky R) ${DIM}reset all${R}  $(ky '!') ${DIM}risks only${R}"
+  [ -n "$KL2" ] || KL2=" $(ky 'f /') ${DIM}find${R}   $(ky '. ,') ${DIM}match${R}     $(ky i) ${DIM}full text${R}   $(ky '?') ${DIM}panel${R}    $(ky '!') ${DIM}risks only${R}"
+  [ -n "$KL3" ] || KL3=" $(ky w) ${DIM}save${R}   $(ky x) ${DIM}save & quit${R}   $(ky 'q/Esc') ${DIM}quit${R}   $(ky d) ${DIM}diff${R}   $(ky u) ${DIM}undo${R}   $(ky R) ${DIM}reset all${R}"
   key="$i|${COL:-0}"
   if [ -n "${KLC[$key]+x}" ]; then KL1=${KLC[$key]}; return 0; fi
   if [ -z "$i" ]; then
-    KL1=" $(ky '↑ ↓') ${DIM}move${R}  $(ky '← →') ${DIM}change${R}  $(ky r) ${DIM}recommended${R}"
+    KL1=" $(ky '↑ ↓') ${DIM}move${R}   $(ky '← →') ${DIM}change${R}   $(ky r) ${DIM}recommended${R}"
   elif [ "${T[i]}" = text ]; then
     if [ "${K[i]}" = svc.every ]; then
-      KL1=" $(ky '↑ ↓') ${DIM}move${R}  $(ky '← →') ${DIM}common values${R}  $(ky Enter) ${DIM}type any${R}  $(ky r) ${DIM}recommended${R}"
+      KL1=" $(ky '↑ ↓') ${DIM}move${R}   $(ky '← →') ${DIM}common values${R}   $(ky Enter) ${DIM}type any${R}   $(ky r) ${DIM}recommended${R}"
     elif stepped_key "${K[i]}"; then
-      KL1=" $(ky '↑ ↓') ${DIM}move${R}  $(ky '← →') ${DIM}change${R}  $(ky Enter) ${DIM}type${R}  $(ky r) ${DIM}recommended${R}"
+      KL1=" $(ky '↑ ↓') ${DIM}move${R}   $(ky '← →') ${DIM}change${R}   $(ky Enter) ${DIM}type${R}   $(ky r) ${DIM}recommended${R}"
     else
-      KL1=" $(ky '↑ ↓') ${DIM}move${R}  $(ky Enter) ${DIM}edit${R}  $(ky r) ${DIM}reset${R}"
+      KL1=" $(ky '↑ ↓') ${DIM}move${R}   $(ky Enter) ${DIM}edit${R}   $(ky r) ${DIM}reset${R}"
     fi
   else
     opts_arr "$i"
@@ -920,17 +921,30 @@ build_keylines() { # [idx]
         yes) k=y ;; no) k=n ;; ask) k=a ;; yy) k=Y ;; skip) k=e ;; all) k=A ;;
         go) k=g ;; warn) k=W ;; smart) k=m ;; stop) k=S ;; notify) k=N ;; *) continue ;;
       esac
-      out+="${out:+  }$(ky "$k") ${DIM}$o${R}"
+      out+="${out:+   }$(ky "$k") ${DIM}$o${R}"
     done
-    KL1=" $(ky '↑ ↓') ${DIM}move${R}  $(ky '← →') ${DIM}change${R}  ${DIM}set:${R} $out  $(ky r) ${DIM}recommended${R}"
+    KL1=" $(ky '↑ ↓') ${DIM}move${R}   $(ky '← →') ${DIM}change${R}    ${DIM}set:${R}  $out   $(ky r) ${DIM}recommended${R}"
   fi
   KLC[$key]=$KL1
 }
 
-# layout: 5 header lines (title+tabs, 2 key lines, risk line, rule) + list + rule + 12 pane lines + status = rows
+# panel_tail: the 4 risk lines of pane_risk (PANE[-4..-1]) -> 3 lines; nothing about risk when there is none
+# (the "i" popup still shows everything). A warning goes before the note; a note with no room is marked "…".
+panel_tail() {
+  local n=$((${#PANE[@]} - 4)) l
+  local -a tail=()
+  [ "$RVMAX" -eq 0 ] || tail+=("${PANE[n]}")
+  [ "$PLVL" -eq 0 ] || tail+=("${PANE[n + 1]}")
+  for l in "${PANE[n + 3]}" "${PANE[n + 2]}"; do [ -z "$l" ] || tail+=("$l"); done
+  [ "${#tail[@]}" -le 3 ] || tail[2]+=" $ELL"
+  tail+=("" "" "")
+  PANE=("${PANE[@]:0:n}" "${tail[@]:0:3}")
+}
+
+# layout: 6 header lines (title+tabs, 3 key lines, risk line, column titles) + list + rule + 12 pane lines + status = rows
 render() {
-  local vp nrows crow idx r tw line out maxw plain rest mk pv l more dm pad
-  if [ "$COMPACT" = 1 ] || [ "$ROWS" -lt 28 ]; then CPT=1; PANEH=5; else CPT=0; PANEH=13; fi
+  local vp nrows crow idx r tw line out maxw plain rest mk pv l dm pad warn cut=0
+  if [ "$COMPACT" = 1 ] || [ "$ROWS" -lt 28 ]; then CPT=1; PANEH=4; else CPT=0; PANEH=12; fi
   vp=$((ROWS - 8 - PANEH)); [ "$vp" -lt 5 ] && vp=5
   nrows=${#RTYPE[@]}
   crow=${ITEMROWS[CUR]}
@@ -953,7 +967,7 @@ render() {
 
   tabbar
   build_keylines "${RREF[crow]}"
-  line="${B}${CYN} aau · configuration${R}  ${TB}"
+  line="${B}${CYN} AAU Config${R}  ${TB}"
   fit "$line" "$maxw"; out=$FIT$'\e[K\n'
   fit "$KL1" "$maxw"; out+=$FIT$'\e[K\n'
   fit "$KL2" "$maxw"; out+=$FIT$'\e[K\n'
@@ -1005,14 +1019,23 @@ render() {
 
   out+="${DIM}${RULE}${R}"$'\e[K\n'
   pane_lines "${RREF[crow]}" "$COLS"
-  if [ "${K[${RREF[crow]}]}" = au.pacnew ] && [ "$COL" != 1 ]; then PANE[6]="  ${YEL}${B}ask${R} you type the answer (y + Enter), then you keep the keyboard"; PANE[7]="  ${GRN}${B}yes${R} aau answers yes, then you keep the keyboard   ${RED}${B}no${R} answers no"; PANE[8]="  Ctrl-] = back to automatic mode"; fi
+  while [ "${#PANE[@]}" -lt 9 ]; do PANE+=(""); done   # the risk lines start at the same row for every option
   pane_risk "${RREF[crow]}"
   if [ "$CPT" = 1 ]; then
-    more=""; [ "${#WL[@]}" -gt 2 ] && more=" ${YEL}${B}… (i) more${R}"
-    PANE=("${PANE[0]}" "${PANE[1]}" "${PANE[2]}$more" "$RREASON" "${PANE[-1]}")
+    l=""; [ "$PLVL" -eq 0 ] || l=$RREASON
+    warn=${PANE[-1]}
+    if [ -n "$warn" ]; then [ -z "$l" ] || warn+=" $ELL"; l=$warn; fi
+    [ "${#WL[@]}" -le 2 ] || PANE[2]+=" $ELL"
+    PANE=("${PANE[0]}" "${PANE[1]}" "${PANE[2]}" "$l")
+  else
+    panel_tail
   fi
-  for l in "${PANE[@]}"; do fit "$l" "$maxw"; out+=$FIT$'\e[K\n'; done
+  for l in "${PANE[@]}"; do
+    fit "$l" "$maxw" "$ELL"; out+=$FIT$'\e[K\n'
+    [[ $FIT != *"$ELL"* ]] || cut=1
+  done
   line="${DIM} $((CUR + 1))/${#ITEMROWS[@]}${R}"
+  [ "$cut" = 0 ] || line+="  $ELL $(ky i) ${DIM}full text${R}"
   [ "$DIRTY" = 1 ] && line+="  ${YEL}${B}[modified: ${NMOD}]${R}"
   [ -n "$SEARCH_Q" ] && line+="  ${CYN}${B}[find: ${SEARCH_Q}, ${#FOUND[@]}]${R}"
   [ "${RONLY:-0}" = 1 ] && line+="  ${CYN}${B}[risks only]${R}"
@@ -1986,6 +2009,8 @@ tui_info() {
   [ -n "$txt" ] || txt="No description yet. This question comes from the ${DOM[i]} translation file and is rarely seen. If you do not know what it does, leave it on \"ask\": then you decide every time it appears."
   out=$(
     printf '%s(%s)%s\n\n' "$DIM" "${K[i]}" "$R"
+    pane_lines "$i" 500   # wide: nothing cut; popup_wrap folds the lines
+    ! is_split "$i" || printf '%s\n\n' "${PANE[0]}"
     wrap "$w" "$txt" | sed 's/ *$//'
     printf '\n'
     if [ "${T[i]}" = text ]; then
@@ -1999,6 +2024,7 @@ tui_info() {
       printf '%s\n' "${IDS[i]//;;/$'\n'}" | sed 's/^/  "/; s/$/"/'
     fi
     printf '\n'
+    for w in "${PANE[@]:PHINT}"; do [[ -z $w || $w == "  Current: "* ]] || printf '%s\n' "$w"; done
     PANE=(); pane_risk "$i"
     printf '%s\n' "${PANE[@]}"
   )
