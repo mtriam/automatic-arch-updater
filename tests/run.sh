@@ -433,6 +433,9 @@ MOCK_RC=0; MOCK_OUT='warning: aur-scan not found; scan skipped'
 aurck_verdict; eq "aurck_verdict: rc 0" 0 "$?"
 eq "aurck_verdict: warning of a passing check" "warning: aur-scan not found; scan skipped" "$AURCK_WARN"
 
+eq "aurck_clean: colors survive" $'\e[31mmissing\e[0m' "$(printf '\033[31mmissing\033[0m\n' | aurck_clean)"
+eq "aurck_clean: other sequences and controls go" "[2Jab]0;x (Y/n)31m" "$(printf '\033[2Ja\002b\003\033]0;x\007 [Y/n]\03431m\n' | aurck_clean)"
+
 # ---------------------------------------------------------------- stubbed suites
 source tests/gate.sh
 source tests/collect.sh

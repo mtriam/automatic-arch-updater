@@ -415,6 +415,13 @@ run_aurck() {
     AURCK_COLOR="${AURCK_COLOR:-}" bash -c "$AURCK_SH" aurck "$@"
 }
 
+# the check's table for the raw block of the run log: like news_clean, but its colors (ESC [ n;n m) survive.
+# \034 marks a color while the control characters are removed; a \034 that came with the text is dropped first.
+aurck_clean() {
+  LC_ALL=C tr -d '\034' | LC_ALL=C sed -E 's/\x1b\[([0-9;]*)m/\x1c\1m/g' | LC_ALL=C tr -d '\000-\010\013-\033\035-\037\177' |
+    strip_c1 | sed -E 's/\[([A-Za-z](\/[A-Za-z])+)\]/(\1)/g' | LC_ALL=C sed -E 's/\x1c/\x1b[/g'
+}
+
 # run the check and judge it. Sets AURCK_RC, AURCK_OUT (colors kept), AURCK_BAD (names that failed) and
 # AURCK_HOLD (what held_back must hold back: names, "*" = every chaotic-aur package, "" = nothing).
 # Returns 0 = check passed.
@@ -451,11 +458,17 @@ step_aurck() {
       [ -z "$AURCK_WARN" ] || st warn "AUR check: $AURCK_WARN"
       return 0
     fi
-    st warn "AUR check failed (exit $AURCK_RC): ${AURCK_BAD:-see the log}"
-    cinfo "AUR check failed (exit $AURCK_RC)"
+    # "failed" = no verdict; a verdict against some packages is not a failure of the check
+    if [ "$AURCK_INFRA" = 1 ] || [ -z "${AURCK_BAD// }" ]; then
+      st warn "AUR check failed (exit $AURCK_RC): ${AURCK_BAD:-see the log}"
+      cinfo "AUR check failed (exit $AURCK_RC)"
+    else
+      st warn "AUR check found problems: ${AURCK_BAD% }"
+      cinfo "AUR check found problems: ${AURCK_BAD% }"
+    fi
     if [ -n "${AAU_RULES:-}" ]; then
       printf '\002'
-      printf '%s\n' "$AURCK_OUT" | news_clean
+      printf '%s\n' "$AURCK_OUT" | aurck_clean
       printf '\003'
     else
       printf '%s\n' "$AURCK_OUT"
