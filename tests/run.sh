@@ -68,6 +68,20 @@ eq "pick commas"     "1 2"   "$(pick 5 '1,2' | j)"
 eq "pick 0 = all"    "1 2 3" "$(pick 3 0 | j)"
 eq "pick out of range and junk" "2" "$(pick 3 '4 x 2' | j)"
 eq "pick empty"      ""      "$(pick 3 '' | j)"
+# the numbers are used in arithmetic afterwards ("${units[i - 1]}"): a typed 08 must not be an octal error (it ended the
+# whole run), 010 is ten and not eight
+eq "pick 08 is decimal"      "8"  "$(pick 10 08 | j)"
+eq "pick 09 is decimal"      "9"  "$(pick 10 09 | j)"
+eq "pick 010 is ten"         "10" "$(pick 10 010 | j)"
+eq "pick 00 is nothing"      ""   "$(pick 10 00 | j)"
+eq "pick absurdly long number" ""  "$(pick 10 99999999999999999999999 | j)"
+mkdir -p "$TMPD/pickglob" && : > "$TMPD/pickglob/1" && : > "$TMPD/pickglob/2"
+eq "pick: a typed ? or * is not a file name pattern" "" "$(cd "$TMPD/pickglob" && { pick 5 '?'; pick 5 '*'; } | j)"
+# the real consumer: every chosen number has to be usable as an array index
+units=(u1 u2 u3 u4 u5 u6 u7 u8 u9 u10)
+chosen=""; for i in $(pick "${#units[@]}" "08 010 3" | sort -nu); do chosen+="${units[i - 1]} "; done
+eq "pick: chosen numbers index the array" "u3 u8 u10 " "$chosen"
+unset units chosen i
 eq "count empty"     0 "$(count '')"
 eq "count 1"         1 "$(count 'a')"
 eq "count 2"         2 "$(count $'a\nb')"
@@ -200,11 +214,30 @@ printf 'x\n' | grep -E "$AB_SENS_RE" >/dev/null 2>&1; r=$?
 if [ "$r" -le 1 ]; then ok; else bad "AB_SENS_RE is a valid regex (grep rc)" "0 or 1" "$r"; fi
 for p in etc/passwd boot/vmlinuz usr/share/libalpm/hooks/x.hook usr/lib/systemd/system/a.service \
          usr/lib/udev/rules.d/70-x.rules usr/lib/sysusers.d/x.conf usr/share/polkit-1/rules.d/x.rules usr/share/dbus-1/system.d/x.conf usr/share/dbus-1/system-services/x.service \
-         usr/lib/python3.13/site-packages/x.pth usr/lib/python3.9/site-packages/sitecustomize.py usr/lib/python3/site-packages/usercustomize.py usr/share/fish/vendor_conf.d/x.fish; do
+         usr/lib/python3.13/site-packages/x.pth usr/lib/python3.9/site-packages/sitecustomize.py usr/lib/python3/site-packages/usercustomize.py usr/share/fish/vendor_conf.d/x.fish \
+         usr/bin/checkrebuild usr/bin/msgunfmt usr/bin/gettext; do
   printf '%s\n' "$p" | grep -qE "$AB_SENS_RE" && ok || bad "AB_SENS_RE matches: $p" match "no match"
 done
-for p in usr/bin/foo usr/share/doc/etc/x usr/lib/libfoo.so usr/lib/python3.13/site-packages/mod/x.pth usr/lib/python3.13/site-packages/mod.py usr/share/fish/vendor_completions.d/x.fish; do
+for p in usr/bin/foo usr/bin/gettext-helper usr/bin/checkrebuild-x usr/share/doc/etc/x usr/lib/libfoo.so usr/lib/python3.13/site-packages/mod/x.pth usr/lib/python3.13/site-packages/mod.py usr/share/fish/vendor_completions.d/x.fish; do
   printf '%s\n' "$p" | grep -qE "$AB_SENS_RE" && bad "AB_SENS_RE does not match: $p" "no match" match || ok
+done
+
+# a command that the root part looks up by name (command -v X) and then runs is a place where a NEW file usr/bin/X in an
+# auto-built package would run as root (root's PATH ends in /usr/bin). New files there are refused through AB_SENS_RE,
+# unless X cannot be taken over: a hard dependency is installed already (pacman refuses to overwrite the file of another
+# package), or it is only ever run as the normal user / the build user. A new "command -v" in the root code fails here
+# until it is added to AB_SENS_RE or to the list below with the reason.
+#   hard dependencies: checkupdates pacdiff paccache (pacman-contrib), expect, flock (util-linux), systemd-inhibit
+#   loginctl (systemd), sudo, python3, getcap (libcap)
+#   run as the normal user / build user, never as root: paru flatpak notify-send gdbus aur-scan
+root_cmd_safe=" checkupdates pacdiff paccache expect flock systemd-inhibit loginctl sudo python3 getcap paru flatpak notify-send gdbus aur-scan "
+root_cmds=$(grep -hE 'command -v [A-Za-z0-9_.-]+' src/engine.sh src/common.sh src/root-main.sh | grep -vE '^[[:space:]]*#' \
+  | grep -oE 'command -v [A-Za-z0-9_.-]+' | awk '{ print $3 }' | sort -u)
+eq "the root code looks up some commands by name (the list is not empty)" 1 "$([ -n "$root_cmds" ] && echo 1 || echo 0)"
+for c in $root_cmds; do
+  case "$root_cmd_safe" in *" $c "*) ok; continue ;; esac
+  printf 'usr/bin/%s\n' "$c" | grep -qE "$AB_SENS_RE" && ok \
+    || bad "root runs '$c' by name: a new usr/bin/$c must be refused (AB_SENS_RE) or '$c' listed as safe in tests/run.sh" match "no match"
 done
 
 # ---------------------------------------------------------------- AB_HASH_RE

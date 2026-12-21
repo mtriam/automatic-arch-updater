@@ -284,13 +284,20 @@ ask_yn() {
 }
 
 # $1 = number of items, $2 = typed answer -> chosen numbers, one per line (0 = all)
+# The numbers come out as plain decimals: callers use them in arithmetic ("${units[i - 1]}"), where a typed 08 is an octal
+# error that ends the whole run and 010 would be item 8. The answer is split without globbing: a typed * or ? is not a
+# pattern for the file names of the current directory.
 pick() {
   local max=$1 r=${2//,/ } t
-  for t in $r; do
+  local -a toks=()
+  read -ra toks <<<"$r"
+  for t in "${toks[@]}"; do
     case "$t" in
       0) seq 1 "$max"; return ;;
       *[!0-9]*) ;;
-      *) if [ "$t" -ge 1 ] && [ "$t" -le "$max" ]; then echo "$t"; fi ;;
+      *) [ "${#t}" -le 6 ] || continue   # no item number is that long, and it keeps the arithmetic in range
+         t=$((10#$t))
+         if [ "$t" -ge 1 ] && [ "$t" -le "$max" ]; then echo "$t"; fi ;;
     esac
   done
 }
@@ -937,7 +944,13 @@ with tarfile.open(fileobj=sys.stdin.buffer, mode="r|") as t:
             print(m.name)
 PYEOF2
 
-AB_SENS_RE='^(etc/|boot/|usr/share/libalpm/|usr/local/|usr/lib/systemd/(system|system-generators|system-sleep|system-shutdown|system-environment-generators|network)/|usr/lib/(modules|NetworkManager|elogind|pm-utils)/|usr/lib/udev/|usr/lib/(sysusers|tmpfiles|modules-load|sysctl|binfmt|modprobe)\.d/|usr/share/polkit-1/|usr/share/dbus-1/(system|system-services|system\.d)/|usr/lib/security/|usr/lib/initcpio/|usr/lib/dracut/|usr/lib/python3[0-9.]*/site-packages/([^/]+\.pth|sitecustomize\.py|usercustomize\.py)$|usr/share/fish/vendor_conf\.d/)'
+# New files that must be refused (everything else of a package that is built automatically is judged by the allowlist
+# below). The last alternative: the root part looks up checkrebuild, msgunfmt and gettext by name (command -v) and runs
+# them as root when they exist; they are optional dependencies, root's PATH ends in /usr/bin, so a NEW file of that name
+# in an auto-built package would be run as root by the next round. A command that is installed already cannot be taken
+# over like this (pacman refuses to overwrite the file of another package). tests/run.sh checks that every command
+# that the root code looks up by name is either listed here or marked as safe there.
+AB_SENS_RE='^(etc/|boot/|usr/share/libalpm/|usr/local/|usr/lib/systemd/(system|system-generators|system-sleep|system-shutdown|system-environment-generators|network)/|usr/lib/(modules|NetworkManager|elogind|pm-utils)/|usr/lib/udev/|usr/lib/(sysusers|tmpfiles|modules-load|sysctl|binfmt|modprobe)\.d/|usr/share/polkit-1/|usr/share/dbus-1/(system|system-services|system\.d)/|usr/lib/security/|usr/lib/initcpio/|usr/lib/dracut/|usr/lib/python3[0-9.]*/site-packages/([^/]+\.pth|sitecustomize\.py|usercustomize\.py)$|usr/share/fish/vendor_conf\.d/|usr/bin/(checkrebuild|msgunfmt|gettext)$)'
 
 # files that root reads or runs on its own and that must stay byte-identical when the package already ships them
 # (no etc/ and no boot/: those are config files that you legitimately edit)

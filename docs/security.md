@@ -238,7 +238,8 @@ Pipeline for each package, stopping at the first "no":
    `boot/`, pacman hooks, systemd units, udev, polkit, D-Bus policy, sysusers/tmpfiles,
    modules ..., and files that run by themselves when a program starts: a new `*.pth`,
    `sitecustomize.py` or `usercustomize.py` in Python's `site-packages`, a new fish
-   `vendor_conf.d` snippet); new files only in harmless locations or in directories the package
+   `vendor_conf.d` snippet, and a new `usr/bin/checkrebuild`, `msgunfmt` or `gettext`: the root part
+   runs those by name when they exist); new files only in harmless locations or in directories the package
    already used; hooks, units and rules that already exist must be byte-identical;
    config files compared through the package's own mtree (your own edits do not
    count as a change); a `.INSTALL` scriptlet must be **identical** to the installed

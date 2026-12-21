@@ -86,6 +86,14 @@ mkpkg; addf usr/share/doc/pkg/etc/readme;           accept "etc/ in the middle o
 mkpkg; addf usr/share/dbus-1/system.d/x.conf;       refuse "new dbus policy" "sensitive"
 mkpkg; addf usr/share/dbus-1/system-services/x.service; refuse "new dbus service" "sensitive"
 
+# --- commands that the root part runs by name when they exist (optional dependencies): root's PATH ends in /usr/bin
+mkpkg; addf usr/bin/checkrebuild 755;                  refuse "new usr/bin/checkrebuild (root runs it by name)" "usr/bin/checkrebuild"
+mkpkg; addf usr/bin/msgunfmt 755;                      refuse "new usr/bin/msgunfmt (root runs it by name)" "usr/bin/msgunfmt"
+mkpkg; addf usr/bin/gettext 755;                       refuse "new usr/bin/gettext (root runs it by name)" "usr/bin/gettext"
+mkpkg; addf usr/bin/checkrebuild 755; oldf usr/bin/checkrebuild; accept "a checkrebuild that the package already shipped"
+mkpkg; addf usr/bin/pkg-helper 755;                    accept "an ordinary new program in usr/bin"
+mkpkg; addf usr/bin/gettext-tool 755;                  accept "a name that only starts like one of them"
+
 # --- file capabilities (xattr security.capability): setuid one level down, invisible in bsdtar -tv
 mkpkg; addf usr/bin/evil-cap 755; capf usr/bin/evil-cap;  refuse "new file capability" "new file capability on usr/bin/evil-cap"
 mkpkg; addf usr/bin/evil-cap 755; capf usr/bin/evil-cap; oldf usr/bin/evil-cap; refuse "capability on a file the system does not have capable" "new file capability"
