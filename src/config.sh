@@ -175,6 +175,18 @@ load_foreign_package_names() {
   FOREIGN_PACKAGE_QUERY=ok
 }
 
+# installed chaotic-aur packages (the package check looks at them too, so an ignore entry may name one)
+chaotic_installed_names() {
+  local name
+  local -A here=()
+  has_chaotic || return 0
+  command -v pacman >/dev/null 2>&1 || return 0
+  while IFS= read -r name; do [[ -z $name ]] || here[$name]=1; done < <(pacman -Qq 2>/dev/null)
+  while IFS= read -r name; do
+    [[ -z $name || -z ${here[$name]-} ]] || printf '%s\n' "$name"
+  done < <(pacman -Slq "${ATOLL_CHAOTIC_REPO:-chaotic-aur}" 2>/dev/null)
+}
+
 # list_match_count KEY PATTERNS -> LM_COUNT ("?" if the live inventory is unavailable)
 list_match_count() {
   local key=$1 patterns=$2 cache_key matched_total=0 name
@@ -213,6 +225,22 @@ list_match_count() {
           elif [[ $name != *-git ]]; then
             continue
           fi
+          if list_matches_name "$name" "$patterns"; then
+            matched_total=$((matched_total + 1)); matched_names+=("$name")
+          fi
+        done
+        LM_COUNT=$matched_total
+        LM_NAMES="${matched_names[*]}"
+      fi ;;
+    ck.ignore)
+      load_foreign_package_names
+      if [ "$FOREIGN_PACKAGE_QUERY" != ok ]; then LM_COUNT='?'; LM_NAMES=""; else
+        names=("${FOREIGN_PACKAGE_NAMES[@]}")
+        # '*' is the inventory shown in the editor: foreign packages only
+        if [ "$patterns" != '*' ]; then
+          while IFS= read -r name; do [ -z "$name" ] || names+=("$name"); done < <(chaotic_installed_names)
+        fi
+        for name in "${names[@]}"; do
           if list_matches_name "$name" "$patterns"; then
             matched_total=$((matched_total + 1)); matched_names+=("$name")
           fi
@@ -1352,7 +1380,7 @@ PV_RED=" "   # indices of the PVL lines that are drawn in red ("No match: ...!")
 declare -a PV_NAMES=() PV_ALL=() PVL=()
 PV_NENT=0; PV_DIM=" "   # PV_NENT = entries of the list; PV_DIM = PVL lines drawn dim (like PV_RED, each index followed by a space)
 
-preview_key() { case "$1" in au.keep|au.allow|ab.allow|ab.vcs) return 0 ;; esac; return 1; }
+preview_key() { case "$1" in au.keep|au.allow|ab.allow|ab.vcs|ck.ignore) return 0 ;; esac; return 1; }
 
 # preview_update KEY TEXT: matched names, their number, and the entries that match nothing
 preview_update() {
@@ -1389,6 +1417,7 @@ preview_lines() {
   case "$key" in
     au.*)     noun="active services" ;;
     ab.allow) noun="AUR packages (non-VCS)" ;;
+    ck.ignore) noun="foreign packages" ;;
     *)        noun="-git packages" ;;
   esac
   PVL=(); PV_RED=" "; PV_DIM=" "
@@ -1396,6 +1425,8 @@ preview_lines() {
   read -ra miss <<<"$PV_NOHIT"
   m=$((PV_NENT - ${#miss[@]}))
   head="Matched: $m/$PV_NENT entries · $PV_COUNT of $PV_TOTAL $noun"
+  # an ignore entry may name a chaotic-aur package too, so "x of y foreign" would not add up
+  [ "$key" != ck.ignore ] || head="Matched: $m/$PV_NENT entries · $PV_TOTAL $noun"
   [ "$stale" = 0 ] || head+=" …"
   PVL+=("$head")
   # names are shown without ".service" (the list accepts both forms)

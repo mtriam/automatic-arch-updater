@@ -75,8 +75,21 @@ eq "preview: the rest of the services, without .service" "Other active services 
 eq "preview: not matched is red, the rest is dim" "[ 3 ] [ 5 ]" "[$PV_RED] [$PV_DIM]"
 preview_update au.keep 'sshd docker user@*'; preview_lines au.keep 60 10 0
 eq "preview: nothing unmatched, nothing left" "Matched: 3/3 entries · 3 of 3 active services|sshd docker user@1000" "$(printf '%s|' "${PVL[@]}" | sed 's/|$//' | tr -d '\n' | sed 's/sshd docker user@1000|*/sshd docker user@1000/')"
+pacman() {
+  case $1 in
+    -Qmq) printf '%s\n' plain-bin foo-git bar-git ;;
+    -Qq)  printf '%s\n' plain-bin foo-git bar-git chao ;;
+    -Slq) printf '%s\n' chao not-installed ;;
+  esac
+}
+HAS_CHAOTIC=1; list_match_cache_reset
+preview_update ck.ignore 'foo-git chao typo'; preview_lines ck.ignore 60 10 0
+eq "preview: ignore list matches foreign and chaotic-aur packages" "foo-git chao|typo" "${PV_NAMES[*]}|$PV_NOHIT"
+eq "preview: ignore list header" "Matched: 2/3 entries · 3 foreign packages" "${PVL[0]}"
+eq "preview: ignore list shows the other foreign packages" "Other foreign packages (2): plain-bin bar-git" "${PVL[5]}"
+rc_is "preview: the ignore list has a preview" 0 preview_key ck.ignore
 unset -f systemctl pacman
-list_match_cache_reset
+HAS_CHAOTIC=; list_match_cache_reset
 
 # ---- a default config has nothing of high risk
 reset_catalog; init_svc_item; setv svc.enable yes; set_flags; RONLY=0; HAS_CHAOTIC=0
