@@ -239,8 +239,8 @@ fi
 eq "aur_note_text: English without a language" \
    "AUR auto-build: foo: cooling down; bar: build failed (log ab-bar.log)" \
    "$(NT_LANGS="" aur_note_text "AUR auto-build: foo: cooling down; bar: build failed (log ab-bar.log)")"
-eq "aur_note_text: another prefix is left alone" "AUR auto-build skipped: 'git' is missing" \
-   "$(NT_LANGS=pl aur_note_text "AUR auto-build skipped: 'git' is missing")"
+eq "aur_note_text: another prefix is left alone" "AUR auto-build skipped: something else" \
+   "$(NT_LANGS=pl aur_note_text "AUR auto-build skipped: something else")"
 if command -v msgfmt >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1; then
   mkdir -p "$TMPD/ntloc2/pl/LC_MESSAGES"
   msgfmt -o "$TMPD/ntloc2/pl/LC_MESSAGES/aau-notify.mo" po/notify/pl.po
@@ -253,6 +253,20 @@ else
   echo "skipping the aur_note_text translation test (no msgfmt or python3)"
 fi
 
+
+eq "warn_text: English without a language" "AUR check found problems: umbriel-git" \
+   "$(NT_LANGS="" warn_text "AUR check found problems: umbriel-git")"
+eq "warn_text: an unknown warning stays" "warning: something else" "$(NT_LANGS="" warn_text "warning: something else")"
+if command -v msgfmt >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1; then
+  old_locale_dir=$LOCALE_DIR; LOCALE_DIR="$TMPD/ntloc2"
+  eq "warn_text: Polish, check result" "Kontrola AUR wykryła problemy: umbriel-git" \
+     "$(NT_LANGS=pl warn_text "AUR check found problems: umbriel-git")"
+  eq "warn_text: Polish, ignored upgrade" "umbriel-git: pominięto aktualizację (1-1 => 2-1)" \
+     "$(NT_LANGS=pl warn_text "warning: umbriel-git: ignoring package upgrade (1-1 => 2-1)")"
+  eq "aur_note_text: Polish, missing tool" "Pominięto automatyczną budowę AUR: brakuje 'git'" \
+     "$(NT_LANGS=pl aur_note_text "AUR auto-build skipped: 'git' is missing")"
+  LOCALE_DIR=$old_locale_dir
+fi
 
 # ---- the note of a postponed auto-build and the strict-mode refusal reasons are translated
 eq "aur_note_text: postponed, English" "AUR auto-build postponed: low battery (28%, limit 30%)" \

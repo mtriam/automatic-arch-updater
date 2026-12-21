@@ -343,6 +343,37 @@ notify_test() {
   AAU_NOTIFY_WAIT=300 notify_wait_action "${nargs[@]}" "${aa[@]}" -- "$(T "aau: test")" "$(T "Buttons: Show logs, Run update")"
 }
 
+# The warnings of aau itself (st warn, English) are translated; a warning that is not listed stays as it is.
+warn_text() {
+  local s=$1 why
+  local check='^AUR check failed \(exit ([0-9]+)\): (.*)$' missing="^AUR check could not run: '(.*)' is missing$"
+  local hm='^hm: (mirror lists left unchanged|no healthy mirror found|mirror status unavailable) \(exit ([0-9]+)\)$'
+  local ign='^warning: ([^ ]+): ignoring package upgrade \((.*)\)$'
+  local appimage='^AppImage update failed \(.* upgrade appimage: (.*)\) - see the log$'
+  if [[ $s == "AUR check found problems: "* ]]; then T "AUR check found problems: %s" "${s#*: }"
+  elif [[ $s =~ $check ]]; then
+    why=${BASH_REMATCH[2]}
+    [ "$why" != "see the log" ] || why=$(T "see the log")
+    T "AUR check failed (exit %s): %s" "${BASH_REMATCH[1]}" "$why"
+  elif [ "$s" = "AUR check could not run: no normal user" ]; then T "AUR check could not run: no normal user"
+  elif [[ $s =~ $missing ]]; then T "AUR check could not run: '%s' is missing" "${BASH_REMATCH[1]}"
+  elif [[ $s == "AUR check: "* ]]; then T "AUR check: %s" "${s#*: }"
+  elif [ "$s" = "Could not check for AUR updates (paru -Qua)" ]; then T "Could not check for AUR updates (paru -Qua)"
+  elif [ "$s" = "Could not check for Flatpak updates (flatpak remote-ls)" ]; then T "Could not check for Flatpak updates (flatpak remote-ls)"
+  elif [ "$s" = "reboot needed, but the notification with buttons could not be shown: not restarting" ]; then
+    T "Reboot needed, but the notification with buttons could not be shown: not restarting"
+  elif [[ $s == "Arch news could not be checked: "* ]]; then T "Arch news could not be checked: %s" "${s#*: }"
+  elif [[ $s =~ $appimage ]]; then T "AppImage update failed: %s" "${BASH_REMATCH[1]}"
+  elif [[ $s =~ $hm ]]; then
+    case ${BASH_REMATCH[1]} in
+      "mirror lists left unchanged") T "Mirror check: mirror lists left unchanged (exit %s)" "${BASH_REMATCH[2]}" ;;
+      "no healthy mirror found") T "Mirror check: no healthy mirror found (exit %s)" "${BASH_REMATCH[2]}" ;;
+      *) T "Mirror check: mirror status unavailable (exit %s)" "${BASH_REMATCH[2]}" ;;
+    esac
+  elif [[ $s =~ $ign ]]; then T "%s: upgrade skipped (%s)" "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"
+  else printf '%s' "$s"; fi
+}
+
 # The note of the AUR auto-build ("AUR auto-build: name: reason; name2: reason2") comes from the engine in English.
 # The prefix and the fixed reasons are translated here; a reason with names, versions or text of other programs
 # (and a note cut at 300 characters) stays as it is.
@@ -353,6 +384,16 @@ aur_note_text() {
     "AUR auto-build postponed: "*)
       T "AUR auto-build postponed: %s" "$(postpone_reason_text "${s#"AUR auto-build postponed: "}")"
       return 0 ;;
+    "AUR auto-build skipped: aur-scan is missing")
+      T "AUR auto-build skipped: '%s' is missing" aur-scan; return 0 ;;
+    "AUR auto-build skipped: '"*"' is missing")
+      name=${s#*\'}; T "AUR auto-build skipped: '%s' is missing" "${name%%\'*}"; return 0 ;;
+    "AUR auto-build skipped: run aau --install")
+      T "AUR auto-build skipped: run aau --install"; return 0 ;;
+    "AUR auto-build skipped: only "*" MB free on the build disk")
+      name=${s#*only }; T "AUR auto-build skipped: only %s MB free on the build disk" "${name%% *}"; return 0 ;;
+    "AUR auto-build skipped: the AUR check failed")
+      T "AUR auto-build skipped: the AUR check failed"; return 0 ;;
     "AUR auto-build: "*) ;;
     *) printf '%s' "$s"; return 0 ;;
   esac
@@ -455,7 +496,7 @@ auto_notify() {
     [[ $w == "AUR auto-build refused "* ]] && continue
     nw=$((nw + 1))
     notify_class_visible warn && has_warn=1
-    [ "$nw" -le "$maxw" ] && notify_add warn "⚠ ${w:0:200}"
+    [ "$nw" -le "$maxw" ] && { w=$(warn_text "$w"); notify_add warn "⚠ ${w:0:200}"; }
   done < <(st_all warn | awk '!seen[$0]++')
   [ "$nw" -gt "$maxw" ] && notify_add warn "$(T "… and %s more warning(s): aau --warnings" "$((nw - maxw))")"
 
