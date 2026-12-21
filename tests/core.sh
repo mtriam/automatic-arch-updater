@@ -18,8 +18,8 @@ core_run() ( # pending-repo-updates(may be empty) package-manager-busy(0/1)
   step_news() { :; }
   update_preflight() { return 0; }
   held_back() { :; }
-  hm_before() { call hm; }
-  hm_clean() { :; }
+  hm_before() { HM_DIRTY=1; call hm; }
+  hm_clean() { [ "${HM_DIRTY:-0}" = 1 ] || return 0; HM_DIRTY=0; call clean; }
   aurck_flag() { echo "$mock_chaotic"; }
   step_aurck() { call "aurck $*"; }
   pacman() { printf '%s\n' 'core foo' 'chaotic-aur late-package'; }
@@ -30,7 +30,7 @@ core_run() ( # pending-repo-updates(may be empty) package-manager-busy(0/1)
   pm_busy() { [ "$mock_busy" = 1 ]; }
   reboot_pending() { return 1; }
   step_services() { :; }
-  step_autobuild() { return 4; }
+  step_autobuild() { call autobuild; return 4; }
   step_rebuild() { call rebuild; }
   step_failed() { call failed; }
   step_orphans() { call orphans; }
@@ -42,19 +42,20 @@ core_run() ( # pending-repo-updates(may be empty) package-manager-busy(0/1)
 
 core_run 'foo 1 -> 2' 0
 eq "postponed auto-build after an upgrade: not a postponed run" 0 "$?"
-eq "postponed auto-build after an upgrade: housekeeping runs" "hm rebuild failed orphans cache pacnew reboot" "$(j < "$TMPD/core.calls")"
+eq "postponed auto-build after an upgrade: housekeeping runs" "hm autobuild clean rebuild failed orphans cache pacnew reboot" "$(j < "$TMPD/core.calls")"
 eq "postponed auto-build after an upgrade: update is recorded" 1 "$(AAU_STATUS="$TMPD/core.status" st_get repo_updated)"
 core_run 'foo 1 -> 2' 1
 eq "busy package manager after an upgrade: not a postponed run" 0 "$?"
-eq "busy package manager after an upgrade: nothing is changed" "hm rebuild failed" "$(j < "$TMPD/core.calls")"
+eq "busy package manager after an upgrade: nothing is changed" "hm autobuild clean rebuild failed" "$(j < "$TMPD/core.calls")"
 core_run '' 0
 eq "postponed auto-build with nothing upgraded: postponed run" 4 "$?"
+eq "postponed run: the mirror lists are restored on the way out" "hm autobuild clean" "$(j < "$TMPD/core.calls")"
 
 core_run '' 0 1
-eq "no repository updates: mirrors checked first, chaotic check skipped" "hm" "$(j < "$TMPD/core.calls")"
+eq "no repository updates: mirrors checked first, chaotic check skipped" "hm autobuild clean" "$(j < "$TMPD/core.calls")"
 core_run 'foo 1 -> 2' 0 1
 eq "new chaotic update is checked against the synchronized databases" \
-  "hm pacman -Sy aurck 0 1 pacman -Su rebuild failed orphans cache pacnew reboot" "$(j < "$TMPD/core.calls")"
+  "hm pacman -Sy aurck 0 1 pacman -Su autobuild clean rebuild failed orphans cache pacnew reboot" "$(j < "$TMPD/core.calls")"
 
 # ---- the run marker: left behind by a run that was cut off, reported by the next one
 eq "core_main: marker removed after a finished run" "no" "$([ -e "$TMPD/core/running" ] && echo yes || echo no)"

@@ -2608,7 +2608,7 @@ step_idle() {
 
 core_main_run() {
   set -u
-  if [ "${AAU_HM:-0}" = 1 ]; then trap hm_clean EXIT; trap 'exit 130' INT; trap 'exit 143' TERM; fi
+  if [ "${AAU_HM:-0}" = 1 ]; then trap hm_clean EXIT; trap 'exit 130' INT; trap 'exit 143' TERM; trap 'exit 129' HUP; fi
   STATE_DIR=$(state_dir)
   ( umask 077; mkdir -p "$STATE_DIR" ) 2>/dev/null
   commit_end   # a flag left by a killed run
@@ -2656,7 +2656,7 @@ core_main_run() {
     fi
     case "$rc" in
       0) ;;
-      2) repo=""; hm_clean ;;
+      2) repo="" ;;
       *) cerr "checkupdates failed (code $rc) - no network?"; return 1 ;;
     esac
   fi
@@ -2700,6 +2700,7 @@ core_main_run() {
         [ "$rc" != 4 ] || return 4
         [ "$rc" = 0 ] || final=1
       fi
+      hm_clean
       if [ "$do_root" = 1 ]; then step_idle; fi
       if [ "$do_root" = 1 ] && reboot_pending; then step_reboot; fi
       if [ "$do_user" = 1 ] && [ "$ai_run" = run ]; then step_appimage || final=1; fi
@@ -2754,7 +2755,6 @@ core_main_run() {
         if [ "$rc" -eq 0 ]; then printf '\004ok\004\n'
         else printf '\004failed\004\n'; fi
       fi
-      hm_clean
       if [ "$rc" -ne 0 ]; then cinfo "-> pacman stopped (code $rc), nothing else was done"; return 1; fi
       AB_DB_FRESH=1   # this run refreshed the sync database and completed the upgrade
       repo_done=$(printf '%s\n' "$repo" | awk -v h=" $held " 'NF && index(h, " " $1 " ") == 0')
@@ -2805,6 +2805,8 @@ core_main_run() {
       *) final=1 ;;
     esac
   fi
+  # only now: paru and the auto-build (its dependencies) still download. Before the .pacnew step and a restart.
+  hm_clean
   if [ "$do_root" = 1 ]; then
     step_rebuild; step_failed
     # another package manager is running: no removals, no merges, no reboot
@@ -2828,6 +2830,7 @@ core_main() {
   fi
   ( umask 077; : > "$sd/running" ) 2>/dev/null
   core_main_run; rc=$?
+  hm_clean   # every way out of the run, before a requested restart
   rm -f -- "$sd/running"
   rb_after_go "$rc"
   return "$rc"
