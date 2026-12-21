@@ -889,19 +889,19 @@ declare -A KLC=()
 # line 1 depends on the row: only the keys that work for it, with full names. Line 2 is fixed.
 build_keylines() { # [idx]
   local i=${1:-} key o k out=""
-  [ -n "$KL2" ] || KL2=" $(ky 'f /') ${DIM}find${R}   $(ky '. ,') ${DIM}match${R}     $(ky i) ${DIM}full text${R}   $(ky '?') ${DIM}panel${R}    $(ky '!') ${DIM}risks only${R}"
-  [ -n "$KL3" ] || KL3=" $(ky w) ${DIM}save${R}   $(ky x) ${DIM}save & quit${R}   $(ky 'q/Esc') ${DIM}quit${R}   $(ky d) ${DIM}diff${R}   $(ky u) ${DIM}undo${R}   $(ky R) ${DIM}reset all${R}"
+  [ -n "$KL2" ] || KL2=" $(ky 'f /') ${DIM}find${R}    $(ky '. ,') ${DIM}match${R}      $(ky i) ${DIM}full text${R}    $(ky '?') ${DIM}panel${R}     $(ky '!') ${DIM}risks only${R}"
+  [ -n "$KL3" ] || KL3=" $(ky w) ${DIM}save${R}    $(ky x) ${DIM}save & quit${R}    $(ky 'q/Esc') ${DIM}quit${R}    $(ky d) ${DIM}diff${R}    $(ky u) ${DIM}undo${R}    $(ky R) ${DIM}reset all${R}"
   key="$i|${COL:-0}"
   if [ -n "${KLC[$key]+x}" ]; then KL1=${KLC[$key]}; return 0; fi
   if [ -z "$i" ]; then
-    KL1=" $(ky '↑ ↓') ${DIM}move${R}   $(ky '← →') ${DIM}change${R}   $(ky r) ${DIM}recommended${R}"
+    KL1=" $(ky '↑ ↓') ${DIM}move${R}    $(ky '← →') ${DIM}change${R}    $(ky r) ${DIM}recommended${R}"
   elif [ "${T[i]}" = text ]; then
     if [ "${K[i]}" = svc.every ]; then
-      KL1=" $(ky '↑ ↓') ${DIM}move${R}   $(ky '← →') ${DIM}common values${R}   $(ky Enter) ${DIM}type any${R}   $(ky r) ${DIM}recommended${R}"
+      KL1=" $(ky '↑ ↓') ${DIM}move${R}    $(ky '← →') ${DIM}common values${R}    $(ky Enter) ${DIM}type any${R}    $(ky r) ${DIM}recommended${R}"
     elif stepped_key "${K[i]}"; then
-      KL1=" $(ky '↑ ↓') ${DIM}move${R}   $(ky '← →') ${DIM}change${R}   $(ky Enter) ${DIM}type${R}   $(ky r) ${DIM}recommended${R}"
+      KL1=" $(ky '↑ ↓') ${DIM}move${R}    $(ky '← →') ${DIM}change${R}    $(ky Enter) ${DIM}type${R}    $(ky r) ${DIM}recommended${R}"
     else
-      KL1=" $(ky '↑ ↓') ${DIM}move${R}   $(ky Enter) ${DIM}edit${R}   $(ky r) ${DIM}reset${R}"
+      KL1=" $(ky '↑ ↓') ${DIM}move${R}    $(ky Enter) ${DIM}edit${R}    $(ky r) ${DIM}reset${R}"
     fi
   else
     opts_arr "$i"
@@ -910,9 +910,9 @@ build_keylines() { # [idx]
         yes) k=y ;; no) k=n ;; ask) k=a ;; yy) k=Y ;; skip) k=e ;; all) k=A ;;
         go) k=g ;; warn) k=W ;; smart) k=m ;; stop) k=S ;; notify) k=N ;; *) continue ;;
       esac
-      out+="${out:+   }$(ky "$k") ${DIM}$o${R}"
+      out+="${out:+    }$(ky "$k") ${DIM}$o${R}"
     done
-    KL1=" $(ky '↑ ↓') ${DIM}move${R}   $(ky '← →') ${DIM}change${R}    ${DIM}set:${R}  $out   $(ky r) ${DIM}recommended${R}"
+    KL1=" $(ky '↑ ↓') ${DIM}move${R}    $(ky '← →') ${DIM}change${R}     ${DIM}set:${R}  $out    $(ky r) ${DIM}recommended${R}"
   fi
   if [ -n "$i" ]; then   # what "r" sets, right after its name
     recv "$i"
@@ -963,9 +963,11 @@ render() {
   build_keylines "${RREF[crow]}"
   line="${B}${CYN} AAU Config${R}  ${TB}"
   fit "$line" "$maxw"; out=$FIT$'\e[K\n'
-  fit "$KL1" "$maxw"; out+=$FIT$'\e[K\n'
-  fit "$KL2" "$maxw"; out+=$FIT$'\e[K\n'
-  fit "$KL3" "$maxw"; out+=$FIT$'\e[K\n'
+  for l in "$KL1" "$KL2" "$KL3"; do
+    fit "$l" "$maxw"
+    [[ $FIT != *…* ]] || fit "${l//    /  }" "$maxw"   # narrow terminal: narrower gaps, so no key is lost
+    out+=$FIT$'\e[K\n'
+  done
   if [ "$RHDR_OK" != 1 ]; then risk_header; RHDR_OK=1; fi
   fit "$RHDR" "$maxw"; out+=$FIT$'\e[K\n'
   plain="   answer      risk  ${TAB_HINT[$TABID]}"
@@ -993,10 +995,11 @@ render() {
           line="   ${pad}${pv} ${mk} ${RBAR}  ${line}"
         fi
         case "${K[idx]}" in
-          au.keep|au.allow)
+          au.keep|au.allow|ck.ignore)
+            l="none (e.g. user@*.service)"; [ "${K[idx]}" != ck.ignore ] || l=none
             printf -v pad '%*s' $((26 - ${#TI[idx]})) ''
             [ "$r" = "$crow" ] || pad=" $pad"
-            line+="${R}:${pad}${DIM}${V[idx]:-none (e.g. user@*.service)}${R}" ;;
+            line+="${R}:${pad}${DIM}${V[idx]:-$l}${R}" ;;
           ab.allow|ab.vcs)
             list_match_count "${K[idx]}" "${V[idx]}"
             if [ "$LM_COUNT" = "?" ]; then LM_NAMES="unavailable"

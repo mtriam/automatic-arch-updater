@@ -17,7 +17,7 @@ Keys  : Up/Down change the entry, Shift+Up/Down (or K/J) jump 10 entries,
         (over the list it moves the entry),
         [ ] previous/next warning (wraps around, the current one is marked), f filter (all / changes / problems),
         m source (all / service / aau), c collapse repeated entries (xN),
-        v versions, s scriptlets, / search (package, pacman notes, log text),
+        v versions, s scriptlets, / search (package, pacman notes, log text; Esc clears it, a second Esc quits),
         u undo the selected transaction (runs "aau --rollback" with its start timestamp); a ↺ in the list marks the transactions
         that can be undone. Green = the package dependency check passed; yellow = the check is incomplete.
         Tab notifications (what the service sent; a = show / hide filtered entries; Tab or Esc = back),
@@ -1001,8 +1001,8 @@ BTN_UP = curses.BUTTON4_PRESSED
 BTN_DOWN = getattr(curses, "BUTTON5_PRESSED", 0)
 HINTS = [
     [("↑ ↓", "entry"), ("S-↑ S-↓", "jump 10"), ("f", "filter"), ("m", "source"), ("c", "collapse"), ("/", "search")],
-    [("← →", "scroll"), ("S-← S-→", "scroll 10"), ("PgUp PgDn", "page"), ("Home End", "top / bottom")],
-    [("[ ]", "warnings"), ("v", "versions"), ("s", "scriptlets"), ("u", "undo"), ("r", "reload"), ("Tab", "notices"), ("?", "legend"), ("q", "quit")],
+    [("← →", "scroll"), ("S-← S-→", "scroll 10"), ("PgUp PgDn", "page"), ("Home End", "top / bottom"), ("?", "legend")],
+    [("[ ]", "warnings"), ("v", "versions"), ("s", "scriptlets"), ("u", "undo"), ("r", "reload"), ("Tab", "notices"), ("q", "quit")],
 ]
 
 
@@ -1017,8 +1017,10 @@ def put_segs(win, y, x, segs, limit):
 
 def hint_line(win, y, w, hints):
     segs = [(" ", 0)]
+    # 3 spaces between keys, 2 where the terminal is too narrow for that
+    gap = 3 if 1 + sum(len(k) + 1 + len(d) for k, d in hints) + 3 * (len(hints) - 1) <= w - 1 else 2
     for k, d in hints:
-        segs += [(k, S["key"]), (" " + d + "  ", S["dim"])]
+        segs += [(k, S["key"]), (" " + d + " " * gap, S["dim"])]
     put_segs(win, y, 0, segs, w - 1)
 
 
@@ -1034,6 +1036,26 @@ def legend_line(win, y, w):
 def legend_line2(win, y, w):
     put_segs(win, y, 0, [(" ", 0), (UNDO, S["ok"]), (" undo possible (u)  ", S["dim"]),
                          (UNDO, S["warn"]), (" dependency check incomplete", S["dim"])], w - 1)
+
+
+def read_query(win, y, x, limit):
+    """one line of search text: Enter -> the text, Esc (or a resize) -> "" (no search)"""
+    chars = []
+    while True:
+        put(win, y, x, "".join(chars) + " " * (limit - len(chars)), 0, limit)
+        win.move(y, x + len(chars))
+        try:
+            k = win.get_wch()
+        except curses.error:
+            return ""
+        if k in ("\n", "\r", curses.KEY_ENTER):
+            return "".join(chars)
+        if k in ("\x1b", curses.KEY_RESIZE):
+            return ""
+        if k in ("\x7f", "\b", curses.KEY_BACKSPACE):
+            del chars[-1:]
+        elif isinstance(k, str) and k.isprintable() and len(chars) < limit:
+            chars.append(k)
 
 
 def run_rollback(stdscr, timestamp):
@@ -1249,7 +1271,7 @@ def ui(stdscr, filt, mouse=True, start_notifications=False):
             if cur:
                 doc = build_doc(cur, rw - 1, data, st["ver"], st["script"])
             else:
-                doc = [("No entries for this filter (f = filter, m = source, / = clear the search)."
+                doc = [("No entries for this filter (f = filter, m = source, Esc = clear the search)."
                         + ("  " + "; ".join(data.errs) if data.errs else ""), "dim")]
             if dkey is None or dkey[0] != key[0]:
                 st["top"] = 0
@@ -1261,8 +1283,8 @@ def ui(stdscr, filt, mouse=True, start_notifications=False):
 
         # header: same look as aau-config
         pct = 100 if maxtop == 0 else int(100 * st["top"] / maxtop)
-        put(stdscr, 0, 0, " aau · logs", S["title"], w - 1)
-        put(stdscr, 0, 13, "pacman transactions + aau runs", S["dim"], w - 14)
+        put(stdscr, 0, 0, " AAU Logs", S["title"], w - 1)
+        put(stdscr, 0, 12, "pacman transactions + aau runs", S["dim"], w - 13)
         for n, hints in enumerate(HINTS, 1):
             hint_line(stdscr, n, w, hints)
         if legend:
@@ -1326,6 +1348,13 @@ def ui(stdscr, filt, mouse=True, start_notifications=False):
             continue
         msg = ""
         if k == curses.KEY_RESIZE:
+            continue
+        if k == 27 and st["query"]:      # the first Esc ends the search, the next one quits
+            keep = ident(cur) if cur else None
+            st["query"] = ""
+            st["sel"] = st["ltop"] = 0
+            reselect(keep)
+            msg = "search cleared"
             continue
         if k in (ord("q"), 27):
             return
@@ -1423,14 +1452,8 @@ def ui(stdscr, filt, mouse=True, start_notifications=False):
             stdscr.timeout(-1)
             put(stdscr, h - 1, 0, " " * (w - 1), 0, w - 1)
             put(stdscr, h - 1, 0, prompt, S["warn"], w - 1)
-            curses.echo()
             curses.curs_set(1)
-            try:
-                q = stdscr.getstr(h - 1, len(prompt), min(40, max(1, w - len(prompt) - 1))
-                                  ).decode("utf-8", "replace").strip().lower()
-            except curses.error:
-                q = ""
-            curses.noecho()
+            q = read_query(stdscr, h - 1, len(prompt), min(40, max(1, w - len(prompt) - 1))).strip().lower()
             curses.curs_set(0)
             st["query"] = q
             st["sel"] = st["ltop"] = 0
