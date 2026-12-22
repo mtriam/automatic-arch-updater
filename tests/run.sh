@@ -230,7 +230,7 @@ done
 #   hard dependencies: checkupdates pacdiff paccache (pacman-contrib), expect, flock (util-linux), systemd-inhibit
 #   loginctl (systemd), sudo, python3, getcap (libcap)
 #   run as the normal user / build user, never as root: paru flatpak notify-send gdbus aur-scan
-root_cmd_safe=" checkupdates pacdiff paccache expect flock systemd-inhibit loginctl sudo python3 getcap paru flatpak notify-send gdbus aur-scan "
+root_cmd_safe=" checkupdates pacdiff paccache expect flock systemd-inhibit systemd-run loginctl sudo python3 getcap paru flatpak notify-send gdbus aur-scan "
 root_cmds=$(grep -hE 'command -v [A-Za-z0-9_.-]+' src/engine.sh src/common.sh src/root-main.sh | grep -vE '^[[:space:]]*#' \
   | grep -oE 'command -v [A-Za-z0-9_.-]+' | awk '{ print $3 }' | sort -u)
 eq "the root code looks up some commands by name (the list is not empty)" 1 "$([ -n "$root_cmds" ] && echo 1 || echo 0)"
@@ -448,6 +448,7 @@ source tests/pending.sh
 source tests/deps.sh
 source tests/tclrules.sh
 source tests/core.sh
+source tests/sandbox.sh
 source tests/audit.sh
 source tests/stopped.sh
 source tests/gaps.sh

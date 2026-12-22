@@ -962,22 +962,47 @@ AB_NEW_OK_RE='^usr/(bin/|include/|share/(doc|man|licenses|icons|applications|loc
 
 # run a command as the build user: clean environment, own session (no tty), -n = no network
 # (AAU_AB_NET=1 in the unit allows the network for the compile phase too)
+# the sandbox of the build user: a transient systemd unit. $1 = 1: with network (but not localhost / LAN)
+ab_sandbox() {
+  local p r ns _
+  AB_UNIT=(--quiet --pipe --wait --collect --expand-environment=no --uid="$AB_USER")
+  local -a props=("WorkingDirectory=$AB_DIR" UMask=0022 NoNewPrivileges=yes CapabilityBoundingSet=
+    ProtectSystem=strict "ReadWritePaths=$AB_DIR" ProtectHome=yes "InaccessiblePaths=-/var/lib/aau"
+    PrivateTmp=yes PrivateDevices=yes ProtectProc=invisible ProtectKernelTunables=yes ProtectKernelModules=yes
+    ProtectKernelLogs=yes ProtectControlGroups=yes ProtectHostname=yes ProtectClock=yes RestrictRealtime=yes
+    RemoveIPC=yes TasksMax=8192 MemoryMax=80% LimitFSIZE=16G
+    "TemporaryFileSystem=/run:ro" "BindReadOnlyPaths=-/run/systemd/resolve")
+  # /run is empty (no D-Bus, no user sockets); only the resolver configuration comes back
+  r=$(readlink -f /etc/resolv.conf 2>/dev/null)
+  [[ $r != /run/* ]] || props+=("BindReadOnlyPaths=-${r%/*}")
+  if [ "$1" = 1 ]; then
+    props+=("IPAddressDeny=127.0.0.0/8 ::1/128 169.254.0.0/16 fe80::/64 224.0.0.0/4 ff00::/8 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 fc00::/7")
+    while read -r p ns _; do
+      ns=${ns%\%*}
+      [ "$p" = nameserver ] && [[ $ns =~ ^[0-9A-Fa-f.:]+$ ]] && props+=("IPAddressAllow=$ns")
+    done < /etc/resolv.conf
+  else
+    props+=(PrivateNetwork=yes)
+  fi
+  # stopping the service stops the build too
+  [ "${AAU_AUTO:-0}" != 1 ] || props+=(PartOf=aau-run.service)
+  for p in "${props[@]}"; do AB_UNIT+=(-p "$p"); done
+}
+
+# run a command as the build user: sandbox, clean environment, no tty, -n = no network
+# (AAU_AB_NET=1 in the unit allows the network for the compile phase too)
 ab_run() {
-  local -a net=() pri=()
+  local net=1
+  local -a pri=() AB_UNIT=()
   # AB_LOW=1 (set by ab_build): the compile runs at idle priority (CPU: nice 19 + SCHED_IDLE, disk: ionice idle)
   [ "${AB_LOW:-0}" = 1 ] && pri=(nice -n 19 ionice -c 3 chrt -i 0)
   if [ "${1:-}" = -n ]; then
     shift
-    # a new network namespace starts with the loopback down: bring it up (as root, before runuser), or a check() that
-    # talks to 127.0.0.1 always fails. It is only the loopback of an empty namespace: there is still no way out.
-    [ "${AAU_AB_NET:-0}" = 1 ] || net=(unshare -n sh -c 'ip link set lo up >/dev/null 2>&1; exec "$@"' aau-netns)
+    [ "${AAU_AB_NET:-0}" = 1 ] || net=0
   fi
-  # in a subshell: the cwd of the root process itself must not stay in the (700, aau-build) build directory
-  (
-    cd -- "$AB_DIR" 2>/dev/null || exit 1
-    exec "${net[@]}" runuser -u "$AB_USER" -- env -i PATH=/usr/local/bin:/usr/bin LC_ALL=C HOME="$AB_DIR" \
-      GIT_TERMINAL_PROMPT=0 setsid -w "${pri[@]}" "$@"
-  )
+  ab_sandbox "$net"
+  systemd-run "${AB_UNIT[@]}" -- /usr/bin/env -i PATH=/usr/local/bin:/usr/bin LC_ALL=C HOME="$AB_DIR" \
+    GIT_TERMINAL_PROMPT=0 "${pri[@]}" "$@"
 }
 
 ab_note() { AB_NOTE+="${AB_NOTE:+; }$1"; }
@@ -1587,7 +1612,7 @@ ab_build() { # base -> 0 = built
   ab_building_set "$1"
   ab_beat "$1" & hb=$!
   AB_LOW=1
-  ab_run bash -c 'cd "$1" && exec timeout 900 makepkg --nobuild -f --noconfirm --noprogressbar' _ "$d" \
+  ab_run bash -c 'cd "$1" && export BUILDDIR="$1" SRCDEST="$1" PKGDEST="$1" SRCPKGDEST="$1" LOGDEST="$1" && exec timeout 900 makepkg --nobuild -f --noconfirm --noprogressbar' _ "$d" \
     </dev/null >"$lg" 2>&1 || rc=1
   if [ "$rc" = 0 ] && [ "${AAU_AB_MODE:-normal}" != relaxed ]; then
     # the same facts again, now WITH network and after the download and prepare() phase: a PKGBUILD that shows
@@ -1602,7 +1627,7 @@ ab_build() { # base -> 0 = built
   fi
   if [ "$rc" = 0 ]; then
     cinfo "-> AUR auto-build: $1: compiling and packaging (no network), progress every minute"
-    ab_run -n bash -c 'cd "$1" && export PKGDEST="$2" && exec timeout 7200 makepkg --noprepare --noextract -f --noconfirm --noprogressbar' _ "$d" "$o" \
+    ab_run -n bash -c 'cd "$1" && export BUILDDIR="$1" SRCDEST="$1" PKGDEST="$2" SRCPKGDEST="$1" LOGDEST="$1" && exec timeout 7200 makepkg --noprepare --noextract -f --noconfirm --noprogressbar' _ "$d" "$o" \
       </dev/null >>"$lg" 2>&1 || rc=1
   fi
   kill "$hb" 2>/dev/null; { wait "$hb"; } 2>/dev/null
@@ -1621,8 +1646,14 @@ ab_field() {
 }
 
 # "path<TAB>sha256 (or link target)" of the etc/ and boot/ entries of a gzip-compressed mtree (stdin), sorted
-ab_mtree_cfg() {
-  gzip -dc 2>/dev/null | awk '
+# unpack the .MTREE (stdin) inside the sandbox, at most 32 MB (more = no output = refused)
+AB_MTREE_SH='t=$(mktemp) || exit 1
+gzip -dc 2>/dev/null | head -c 33554433 >"$t"
+[ "$(wc -c <"$t")" -le 33554432 ] && cat -- "$t"
+rc=$?; rm -f -- "$t"; exit $rc'
+ab_mtree_cfg() { gzip -dc 2>/dev/null | ab_mtree_filter; }
+ab_mtree_filter() {
+  awk '
     $1 ~ /^\.\/(etc|boot)\// {
       d = "-"; skip = 0
       for (i = 2; i <= NF; i++) {
@@ -1691,7 +1722,7 @@ ab_pkg_gate() { # package-file name
   if grep -qE '^(etc|boot)/' < <(LC_ALL=C comm -12 <(LC_ALL=C sort <<<"$old") <(LC_ALL=C sort <<<"$lst")); then
     ivv=$(pacman -Q -- "$nm" 2>/dev/null | awk '{print $2}')
     co=$(ab_mtree_cfg 2>/dev/null < "$(pacman-conf DBPath 2>/dev/null)local/$nm-$ivv/mtree")
-    cn=$(ab_run bsdtar -xOf "$f" .MTREE </dev/null 2>/dev/null | ab_mtree_cfg)
+    cn=$(ab_run bsdtar -xOf "$f" .MTREE </dev/null 2>/dev/null | ab_run sh -c "$AB_MTREE_SH" 2>/dev/null | ab_mtree_filter)
     [ -n "$co" ] && [ -n "$cn" ] || { AB_WHY="cannot compare the config files (etc/, boot/) with the installed package"; return 1; }
     t=$(LC_ALL=C comm -13 <(printf '%s\n' "$co") <(printf '%s\n' "$cn") | cut -f1 | head -3 | paste -sd' ' -)
     [ -z "$t" ] || { AB_WHY="changed config file(s): $t"; return 1; }
@@ -1945,7 +1976,7 @@ step_autobuild_run() {
   AB_NOTE=""; AB_FILES=(); AB_NAMES=()
 
   [ -n "${AAU_AB_ALLOW:-}${AAU_AB_VCS:-}" ] || { cinfo "-> AUR auto-build is on but the allowlists are empty"; return 0; }
-  for t in git curl jq makepkg fakeroot unshare runuser timeout vercmp pkill pgrep nice ionice chrt; do
+  for t in git curl jq makepkg fakeroot systemd-run runuser timeout vercmp pkill pgrep nice ionice chrt; do
     command -v "$t" >/dev/null 2>&1 || { cinfo "-> AUR auto-build skipped: '$t' is missing"; st aur_note "AUR auto-build skipped: '$t' is missing"; return 0; }
   done
   if [ "${AAU_AB_SCAN:-1}" = 1 ] && ! command -v aur-scan >/dev/null 2>&1; then

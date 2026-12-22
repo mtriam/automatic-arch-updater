@@ -235,6 +235,13 @@ Pipeline for each package, stopping at the first "no":
    runs in an **empty network namespace** (loopback only), at idle CPU/IO priority,
    with time limits. When it ends, every process of the build user is killed and the
    result is read by root only afterwards.
+   Every command of the build user (git, makepkg, aur-scan, unpacking) runs in its
+   own transient systemd unit: read-only system, no `/home`, no `/var/lib/aau`, an
+   empty `/run` (no D-Bus) apart from the resolver files, no capabilities, limits
+   for memory (80 %), tasks and file size. With network, localhost and private
+   IPv4 / ULA IPv6 ranges are blocked, except the name servers of
+   `/etc/resolv.conf` (all ports of those). Not covered: the total disk use, hosts
+   of your LAN with public IPv6 addresses, and the world-readable rest of the system.
 6. **Check of the built package** (normal and strict), by comparing it with what is
    installed: no new setuid/setgid file and no new file capability (`security.capability`
    extended attribute; like setuid, only on a file that already has one); no
