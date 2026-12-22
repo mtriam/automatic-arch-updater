@@ -28,6 +28,8 @@ msgstr "Zobrazit protokoly"
 
 msgid "Run update"
 msgstr "Spustit aktualizaci"
+msgid "Restart services"
+msgstr "Restartovat služby"
 
 msgid "aau: test"
 msgstr "aau: test"

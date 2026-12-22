@@ -324,6 +324,7 @@ notify_wait_action() {
   case "$c" in
     logs)   launch_gui /usr/bin/aau-logs ;;
     update) launch_gui bash -c '"$1"; printf "\n"; read -r -p "aau finished: Enter closes this window " _' _ "$INSTALL_BIN" ;;
+    restart) launch_gui bash -c '"$1" --restart-services; printf "\n"; read -r -p "Enter closes this window " _' _ "$INSTALL_BIN" ;;
   esac
   return 0
 }
@@ -589,6 +590,7 @@ auto_notify() {
     [ -n "$(st_get "$k")" ] && notify_class_visible waiting && need=1
   done
   [ "$uptodate" = 1 ] || acts+=("logs=$(T "Show logs")")
+  [ -z "$(st_get stale)" ] || ! notify_class_visible restart || acts+=("restart=$(T "Restart services")")
   [ "$need" = 0 ] || acts+=("update=$(T "Run update")")
   if [ "${#acts[@]}" -gt 0 ] && notify_has_actions; then
     for a in "${acts[@]}"; do aa+=(-A "$a"); done

@@ -38,6 +38,8 @@ msgstr "Vis logfiler"
 
 msgid "Run update"
 msgstr "Kør opdatering"
+msgid "Restart services"
+msgstr "Genstart tjenester"
 
 msgid "aau: test"
 msgstr "aau: test"

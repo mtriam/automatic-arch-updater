@@ -28,6 +28,8 @@ msgstr "Показать журналы"
 
 msgid "Run update"
 msgstr "Запустить обновление"
+msgid "Restart services"
+msgstr "Перезапустить службы"
 
 msgid "aau: test"
 msgstr "aau: проверка"

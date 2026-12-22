@@ -38,6 +38,8 @@ msgstr "הצג יומנים"
 
 msgid "Run update"
 msgstr "הרץ עדכון"
+msgid "Restart services"
+msgstr "הפעלת השירותים מחדש"
 
 msgid "aau: test"
 msgstr "aau: בדיקה"

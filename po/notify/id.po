@@ -38,6 +38,8 @@ msgstr "Tampilkan log"
 
 msgid "Run update"
 msgstr "Jalankan pembaruan"
+msgid "Restart services"
+msgstr "Mulai ulang layanan"
 
 msgid "aau: test"
 msgstr "aau: uji"

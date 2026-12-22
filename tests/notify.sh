@@ -295,3 +295,39 @@ if command -v msgfmt >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1; then
 else
   echo "skipping the postponed/refusal translation tests (no msgfmt or python3)"
 fi
+
+# ---- services on old code: the notification button and what it runs (aau --restart-services)
+NT_ENABLED=yes; NT_LEVEL=on; NT_RESTART=yes; NT_WAITING=yes; NT_LANGS=""; NT_REPEAT_SECONDS=86400
+save_fn notify_wait_action
+notify_has_actions() { return 0; }
+notify_wait_action() { printf '%s\n' "$*" >> "$TMPD/notify-actions"; }
+rm -f "$STATE_DIR/notify.last"; : > "$TMPD/notify-actions"
+printf 'stale=a.service b.service\n' > "$AAU_STATUS"
+auto_notify 0 >/dev/null; wait
+grep -qF 'restart=Restart services' "$TMPD/notify-actions" &&
+  ok || bad "stale services get a restart button" "restart action" "$(cat "$TMPD/notify-actions")"
+rm -f "$STATE_DIR/notify.last"; : > "$TMPD/notify-actions"
+printf 'orphans=1\n' > "$AAU_STATUS"
+auto_notify 0 >/dev/null; wait
+grep -qF 'restart=' "$TMPD/notify-actions" && bad "no restart button without stale services" absent present || ok
+restore_fn notify_wait_action
+notify_has_actions() { return 1; }
+
+restart_case() { # answer -> the units handed to systemctl restart
+  (
+    AAU_SERVICES_PROT="dbus*"; AAU_SERVICES_KEEP=""; AAU_SERVICES_ALLOW=""
+    : > "$TMPD/restarted"
+    as_root() {
+      if [ "$1" = systemctl ]; then shift 3; printf '%s\n' "$*" > "$TMPD/restarted"
+      elif [ ! -s "$TMPD/restarted" ]; then printf 'a.service\ndbus.service\nb.service\n'; fi
+    }
+    systemctl() { return 0; }
+    sleep() { :; }
+    restart_services_now <<<"$1" >/dev/null
+    cat "$TMPD/restarted"
+  )
+}
+eq "restart: Enter = all but the protected" "a.service b.service" "$(restart_case '')"
+eq "restart: 0 = all" "a.service dbus.service b.service" "$(restart_case 0)"
+eq "restart: a protected unit when picked" "dbus.service" "$(restart_case 2)"
+eq "restart: n = nothing" "" "$(restart_case n)"

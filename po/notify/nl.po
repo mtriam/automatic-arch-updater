@@ -28,6 +28,8 @@ msgstr "Logboeken tonen"
 
 msgid "Run update"
 msgstr "Update uitvoeren"
+msgid "Restart services"
+msgstr "Diensten herstarten"
 
 msgid "aau: test"
 msgstr "aau: test"

@@ -38,6 +38,8 @@ msgstr "Εμφάνιση αρχείων καταγραφής"
 
 msgid "Run update"
 msgstr "Εκτέλεση ενημέρωσης"
+msgid "Restart services"
+msgstr "Επανεκκίνηση υπηρεσιών"
 
 msgid "aau: test"
 msgstr "aau: δοκιμή"

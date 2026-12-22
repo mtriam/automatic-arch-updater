@@ -38,6 +38,8 @@ msgstr "Arată jurnalele"
 
 msgid "Run update"
 msgstr "Rulează actualizarea"
+msgid "Restart services"
+msgstr "Repornește serviciile"
 
 msgid "aau: test"
 msgstr "aau: test"

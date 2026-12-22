@@ -28,6 +28,8 @@ msgstr "로그 표시"
 
 msgid "Run update"
 msgstr "업데이트 실행"
+msgid "Restart services"
+msgstr "서비스 다시 시작"
 
 msgid "aau: test"
 msgstr "aau: 테스트"

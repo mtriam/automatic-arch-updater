@@ -109,6 +109,7 @@ See `aau-config --help` for advanced options, including setting values specific 
 
 ```bash
 aau --doctor          # check installation and service status
+aau --restart-services  # restart services still running old code
 aau --history         # recent update runs
 aau --log             # open the latest detailed log
 aau --warnings        # recent warnings, errors, and stops (● = unread; --no-mark keeps them unread)

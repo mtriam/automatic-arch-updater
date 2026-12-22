@@ -38,6 +38,8 @@ msgstr "عرض السجلات"
 
 msgid "Run update"
 msgstr "تشغيل التحديث"
+msgid "Restart services"
+msgstr "إعادة تشغيل الخدمات"
 
 msgid "aau: test"
 msgstr "aau: اختبار"

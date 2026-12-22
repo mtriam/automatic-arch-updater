@@ -438,6 +438,38 @@ step_services() {
   return 0
 }
 
+# aau --restart-services (also the notification button): look again what runs old code NOW (the notification may be
+# hours old) and restart your choice. Enter = all but the protected ones; a protected one only when you pick it.
+restart_services_now() {
+  local list i u sel mark rc=0
+  local -a units=() chosen=()
+  list=$(as_root bash -c "$STALE_SH") || { echo "aau: cannot check the services (sudo needed)" >&2; return 1; }
+  [ -n "$list" ] || { cinfo "No service is running old code."; return 0; }
+  mapfile -t units <<<"$list"
+  cinfo "Service(s) still running old code:"
+  for ((i = 0; i < ${#units[@]}; i++)); do
+    u=${units[i]}; mark=""
+    if svc_keep "$u"; then mark="   [protected: restarting may log you out or cut the network]"; else chosen+=("$u"); fi
+    printf '  %d) %s%s\n' "$((i + 1))" "$u" "$mark"
+  done
+  # no answer at all (closed input) restarts nothing
+  IFS= read -r -p "-> Restart: Enter = all not protected, numbers (e.g. 1 3), 0 = all, n = none: " sel || sel=n
+  if [ -n "$sel" ]; then
+    chosen=()
+    for i in $(pick "${#units[@]}" "$sel" | sort -nu); do chosen+=("${units[i - 1]}"); done
+  fi
+  [ "${#chosen[@]}" -gt 0 ] || { cinfo "Nothing restarted."; return 0; }
+  as_root systemctl restart -- "${chosen[@]}" || { cinfo "-> systemctl restart returned an error"; rc=1; }
+  sleep 3
+  list=$(as_root bash -c "$STALE_SH") || { echo "aau: cannot check the services again" >&2; return 1; }
+  for u in "${chosen[@]}"; do
+    if grep -qxF -- "$u" <<<"$list"; then cinfo "Still running old code: $u"; rc=1
+    elif ! systemctl is-active --quiet "$u"; then cinfo "Not active after the restart: $u (systemctl status $u)"; rc=1
+    else cinfo "Restarted: $u"; fi
+  done
+  return "$rc"
+}
+
 step_orphans() {
   local o n q
   local -a arr=()

@@ -38,6 +38,8 @@ msgstr "Näytä lokit"
 
 msgid "Run update"
 msgstr "Suorita päivitys"
+msgid "Restart services"
+msgstr "Käynnistä palvelut uudelleen"
 
 msgid "aau: test"
 msgstr "aau: testi"
