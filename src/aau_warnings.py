@@ -88,16 +88,17 @@ def summary(entries, mark):
 def rows(entries, mark, merge=True):
     """oldest first: dicts date, mode, count, first, text, level, new. merge: identical (mode, text) is one row."""
     if not merge:
-        return [{"date": d, "mode": m, "count": 1, "first": d, "text": t, "level": classify(t), "new": d > mark}
-                for d, m, _rc, _lg, t in entries]
+        return [{"date": d, "mode": m, "count": 1, "first": d, "text": t, "level": classify(t), "new": d > mark,
+                 "log": lg}
+                for d, m, _rc, lg, t in entries]
     seen = {}
-    for date, mode, _rc, _lg, text in entries:
+    for date, mode, _rc, logfile, text in entries:
         row = seen.get((mode, text))
         if row is None:
             row = seen[(mode, text)] = {"mode": mode, "text": text, "count": 0, "first": date,
                                         "level": classify(text)}
         row["count"] += 1
-        row["date"], row["new"] = date, date > mark
+        row["date"], row["new"], row["log"] = date, date > mark, logfile
     return sorted(seen.values(), key=lambda r: (r["date"], r["mode"], r["text"]))
 
 

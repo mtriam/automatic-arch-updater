@@ -142,7 +142,12 @@ with tempfile.TemporaryDirectory() as tmp:
     screen.getch.return_value = 9
     with patch.object(curses, "color_pair", return_value=0), patch.dict(
             logs.S, {k: 0 for k in ("title", "dim", "key", "warn", "err")}):
-        eq("view: Tab goes back to the logs", "logs", logs.warnings_view(screen))
+        eq("view: Tab opens the selected row", ("aau-b.log", "STOP: new"), logs.warnings_view(screen))
+        screen.getch.side_effect = [curses.KEY_DOWN, 10]
+        eq("view: Down + Enter opens the next row", ("aau-a.log", "warning: old"), logs.warnings_view(screen))
+        screen.getch.side_effect = [27]
+        eq("view: Esc goes back without a jump", "logs", logs.warnings_view(screen))
+        screen.getch.side_effect = None
     eq("view: marked", "2026-03-01 10:01:00", w.read_mark(logs.USER_STATE))
     rows, _latest, err = logs.load_warnings()
     eq("view: newest first, still ● in this session", ([True, False], None), ([r["new"] for r in rows], err))
@@ -154,6 +159,16 @@ with tempfile.TemporaryDirectory() as tmp:
     with patch.object(logs, "notifications_view", return_value=False), \
             patch.object(logs, "warnings_view") as view:
         eq("Esc in notices: back to the logs", (False, 0), (logs.tab_views(screen), view.call_count))
+
+doc = logs.Doc([("── run ──", "sep"), ("log: /x/aau-b.log", "dim"), ("==> WARNING: a very ", "warn"),
+                ("    long one", "warn"), ("other", "norm")])
+doc.cont, doc.runs = {3}, {"aau-b.log": (0, 5)}
+eq("jump: a wrapped line is found and marked whole", (2, [2, 3]),
+   (logs.warning_line(doc, "aau-b.log", "WARNING: a very long one"), list(doc.span(2))))
+eq("jump: STOP text without the prefix", 4, logs.warning_line(doc, "aau-b.log", "STOP: other"))
+eq("jump: no matching line = run header", 0, logs.warning_line(doc, "aau-b.log", "exit code 1 (see the log)"))
+eq("the mark follows its line after a rebuild", 3,
+   logs.keep_line(doc, [("new", "norm")] + list(doc), 2))
 
 # ---- tray: label and icon
 tray = runpy.run_path(str(ROOT / "src" / "aau-tray"))

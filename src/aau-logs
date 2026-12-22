@@ -15,7 +15,7 @@ Keys  : Up/Down change the entry, Shift+Up/Down (or K/J) jump 10 entries,
         Left/Right scroll the right pane, Shift+Left/Right (or H/L) scroll it 10 lines,
         PgUp/PgDn/Home/End scroll the right pane faster, the mouse wheel scrolls
         (over the list it moves the entry),
-        [ ] previous/next warning (wraps around, the current one is marked), f filter (all / changes / problems),
+        [ ] previous/next warning (wraps around, the whole current line is highlighted), f filter (all / changes / problems),
         m source (all / service / aau), e expand / collapse repeated entries (xN),
         v versions, s scriptlets, / search (package, pacman notes, log text; Esc clears it, a second Esc quits),
         u undo the selected transaction (runs "aau --rollback" with its start timestamp); a ↺ in the list marks the transactions
@@ -29,6 +29,7 @@ Other : aau-logs --dump [N]  print the N newest entries as plain text (no TUI)
         aau-logs --all       start with every entry (default filter: changes)
         aau-logs --notifications  open notification activity, including filtered entries
         aau-logs --warnings  open the warnings view (Tab: logs -> notices -> warnings); looking marks them read
+        (Up/Down select a warning, Enter or Tab open it in the log of its run, Esc goes back)
         aau-logs --no-color  --dump without colors
         aau-logs --no-mouse  do not grab the mouse (the terminal keeps its text selection)
         Mouse-wheel navigation follows opt.mouse in AAU Config. AAU_CONFIG_MOUSE=0 disables it for this run.
@@ -824,12 +825,52 @@ def wrapl(t, w):
                          break_on_hyphens=False, drop_whitespace=False) or [""]
 
 
+class Doc(list):
+    """[(text, style)] plus: cont = indexes of wrapped continuation lines, runs = {log name: (first, end)}"""
+
+    def __init__(self, *args):
+        super().__init__(*args)
+        self.cont, self.runs = set(), {}
+
+    def span(self, i):
+        """indexes of the whole logical line that starts at i"""
+        end = i + 1
+        while end in self.cont:
+            end += 1
+        return range(i, end)
+
+    def logical(self, i):
+        return "".join(self[j][0][4:] if j in self.cont else self[j][0] for j in self.span(i))
+
+
+def warning_line(doc, log, text):
+    """index of the line a warnings.log entry came from: in the section of its run, else the run header"""
+    first, end = doc.runs.get(log, (0, 0))
+    needle = text[6:] if text.startswith("STOP: ") else text
+    needle = " ".join(needle.split())
+    if needle:
+        for i in range(first, end):
+            if i not in doc.cont and needle in " ".join(doc.logical(i).split()):
+                return i
+    return first
+
+
+def keep_line(old, doc, i):
+    """where line i of the old document is in the rebuilt one (-1 = gone)"""
+    if not 0 <= i < len(old):
+        return -1
+    same = [j for j, line in enumerate(doc) if line == old[i]]
+    return min(same, key=lambda j: abs(j - i)) if same else -1
+
+
 def build_doc(it, width, data, ver=True, script=False):
-    out = []
+    out = Doc()
     width = max(width, 20)
 
     def add(t, st="norm"):
-        for ln in wrapl(t, width):
+        for n, ln in enumerate(wrapl(t, width)):
+            if n:
+                out.cont.add(len(out))
             out.append((ln, st))
 
     if it.tx:
@@ -882,6 +923,7 @@ def build_doc(it, width, data, ver=True, script=False):
         out.append(("", "norm"))
         sev = run_sev(r)
         name = mode_name(r.mode)
+        first = len(out)
         if getattr(r, "running", False):
             add("── %s · RUNNING since %s (the history line is written at the end of the run) ──"
                 % (name, r.start.strftime("%H:%M:%S")), "warn")
@@ -906,6 +948,7 @@ def build_doc(it, width, data, ver=True, script=False):
             add(lines, "warn")
         else:
             add("(log removed: aau keeps only the newest runs; problem runs are kept longer)", "dim")
+        out.runs[r.lg] = (first, len(out))
     return out
 
 
@@ -1255,7 +1298,8 @@ def load_warnings():
     return rows, aau_warnings.newest(entries), "; ".join(errs) or None
 
 
-def warnings_doc(rows, width):
+def warnings_doc(rows, width, spans=None):
+    """spans (a list) gets (first, end) screen lines of every row"""
     out = []
     width = max(width, 20)
     if not rows:
@@ -1264,39 +1308,49 @@ def warnings_doc(rows, width):
         extra = "  (×%d, since %s)" % (row["count"], row["first"]) if row["count"] > 1 else ""
         line = "%s %s  %-7s  %s%s" % ("●" if row["new"] else " ", row["date"], row["mode"], row["text"], extra)
         style = "warn" if row["level"] == "warn" else "err"
+        first = len(out)
         out.extend((ln, style) for ln in wrapl(line, width))
+        if spans is not None:
+            spans.append((first, len(out)))
     return out
 
 
 def warnings_view(stdscr):
-    """the Tab view: warnings.log, newest first. Showing it marks everything as read.
-    Returns "quit" or "logs"."""
+    """the Tab view: warnings.log, newest first, one row selected. Showing it marks everything as read.
+    Returns "quit", "logs" (Esc) or (log name, text) of the row to open in the logs (Enter / Tab)."""
     rows, latest, err = load_warnings()
-    top, msg, unmarked = 0, err or "", True
+    sel, top, msg, unmarked = 0, 0, err or "", True
     while True:
         h, w = stdscr.getmaxyx()
         stdscr.erase()
-        doc = warnings_doc(rows, w - 3)
+        spans = []
+        doc = warnings_doc(rows, w - 3, spans)
         page = max(1, h - 6)
         maxtop = max(0, len(doc) - page)
-        top = max(0, min(top, maxtop))
+        sel = max(0, min(sel, len(rows) - 1))
+        first, end = spans[sel] if spans else (0, 0)
+        if end > top + page:
+            top = end - page
+        top = max(0, min(top, first, maxtop))
         shown = h >= 8 and w >= 40
         if shown:
             put(stdscr, 0, 0, " AAU Warnings", S["title"], w - 1)
             put(stdscr, 0, 21, "warnings and stops, newest first", S["dim"], w - 22)
-            hint_line(stdscr, 1, w, [("↑ ↓", "scroll"), ("PgUp PgDn", "page"), ("Home End", "top/bottom")])
-            hint_line(stdscr, 2, w, [("Tab", "back to logs"), ("r", "reload"), ("q", "quit")])
+            hint_line(stdscr, 1, w, [("↑ ↓", "select"), ("PgUp PgDn", "page"), ("Home End", "first/last")])
+            hint_line(stdscr, 2, w, [("Enter Tab", "open in log"), ("Esc", "back"), ("r", "reload"), ("q", "quit")])
             put(stdscr, 3, 0, "─" * (w - 1), S["dim"], w - 1)
             for r, (t, sty) in enumerate(doc[top:top + page]):
-                put(stdscr, 4 + r, 1, t, S.get(sty, 0), w - 2)
+                attr = S.get(sty, 0)
+                if first <= top + r < end:
+                    t, attr = t.ljust(w - 2), attr | curses.A_REVERSE
+                put(stdscr, 4 + r, 1, t, attr, w - 2)
             put(stdscr, h - 2, 0, "─" * (w - 1), S["dim"], w - 1)
-            pct = 100 if maxtop == 0 else int(100 * top / maxtop)
-            segs = [(" %d warning(s)" % len(rows), S["dim"]), ("  %d%%" % pct, S["dim"])]
+            segs = [(" %d/%d warning(s)" % (sel + 1 if rows else 0, len(rows)), S["dim"])]
             if msg:
                 segs.append(("  " + msg, S["warn"]))
             put_segs(stdscr, h - 1, 0, segs, w - 1)
         else:
-            put(stdscr, 0, 0, "terminal too small, Tab = back, q = quit", 0, w - 1)
+            put(stdscr, 0, 0, "terminal too small, Esc = back, q = quit", 0, w - 1)
         stdscr.refresh()
         if shown and unmarked:   # only what was really on the screen counts as seen
             aau_warnings.write_mark(USER_STATE, latest)
@@ -1304,40 +1358,44 @@ def warnings_view(stdscr):
         stdscr.timeout(-1)
         k = stdscr.getch()
         msg = ""
-        if k in (9, 27):
+        if k == 27:
             return "logs"
+        if k in (9, 10, 13, curses.KEY_ENTER):
+            return (rows[sel]["log"], rows[sel]["text"]) if shown and rows else "logs"
         if k == ord("q"):
             return "quit"
         if k == curses.KEY_UP:
-            top -= 1
+            sel -= 1
         elif k == curses.KEY_DOWN:
-            top += 1
+            sel += 1
         elif k == curses.KEY_PPAGE:
-            top -= page - 1
+            sel = min([i for i, s in enumerate(spans) if s[0] > first - page][:1] + [sel - 1])
         elif k == curses.KEY_NPAGE:
-            top += page - 1
+            sel = max([i for i, s in enumerate(spans) if s[0] < first + page][-1:] + [sel + 1])
         elif k == curses.KEY_HOME:
-            top = 0
+            sel = 0
         elif k == curses.KEY_END:
-            top = maxtop
+            sel = len(rows) - 1
         elif k == ord("r"):
             rows, latest, err = load_warnings()
-            top, msg, unmarked = 0, err or "reloaded", True
+            sel, top, msg, unmarked = 0, 0, err or "reloaded", True
         elif k == curses.KEY_MOUSE:
             try:
                 _, _mx, _, _, bs = curses.getmouse()
             except curses.error:
                 continue
-            top += -WHEEL if bs & BTN_UP else WHEEL if bs & BTN_DOWN else 0
+            sel += -WHEEL if bs & BTN_UP else WHEEL if bs & BTN_DOWN else 0
 
 
 def tab_views(stdscr, warnings_first=False, show_all=False):
-    """the views behind Tab: Notices -> Warnings -> Logs. True = quit the program."""
+    """the views behind Tab: Notices -> Warnings -> Logs. True = quit the program, False = back to the logs,
+    (log name, text) = back to the logs at that warning."""
     if not warnings_first:
         result = notifications_view(stdscr, DAYS, show_all)
         if result != "warnings":
             return result
-    return warnings_view(stdscr) == "quit"
+    result = warnings_view(stdscr)
+    return result if isinstance(result, tuple) else result == "quit"
 
 
 def ui(stdscr, filt, mouse=True, start_notifications=False):
@@ -1349,8 +1407,11 @@ def ui(stdscr, filt, mouse=True, start_notifications=False):
             curses.mousemask(curses.ALL_MOUSE_EVENTS)
         except curses.error:
             pass
-    if start_notifications and tab_views(stdscr, start_notifications == "warnings", show_all=True):
-        return
+    jump = False   # (log name, text) picked in the warnings view
+    if start_notifications:
+        jump = tab_views(stdscr, start_notifications == "warnings", show_all=True)
+        if jump is True:
+            return
     data = Data(DAYS, background=True)
     st = {"sel": 0, "ltop": 0, "top": 0, "anchor": -1, "filt": filt, "query": "", "ver": True,
           "script": False, "src": 0, "coll": True, "legend": None, "gen": 0, "hl": -1}
@@ -1379,7 +1440,24 @@ def ui(stdscr, filt, mouse=True, start_notifications=False):
         st["gen"] += 1
         reselect(keep)
 
+    def open_warning(log):
+        """select the entry of the run that wrote this log; filters that hide it are cleared"""
+        def has(it_):
+            return any(r.lg == log for r in it_.runs)
+
+        if not any(map(has, data.items)):
+            reload()   # the warning is newer than what was loaded
+        for change in ({}, {"filt": 0, "src": 0, "query": ""}, {"coll": False}):
+            st.update(change)
+            for n, it_ in enumerate(view()):
+                if has(it_):
+                    st["sel"] = n
+                    return True
+        return False
+
     while True:
+        if jump and not open_warning(jump[0]):
+            msg, jump = "the run of this warning is not in the logs any more", False
         if data.apply_rollback():
             st["gen"] += 1
         h, w = stdscr.getmaxyx()
@@ -1406,6 +1484,7 @@ def ui(stdscr, filt, mouse=True, start_notifications=False):
         cur = vis[st["sel"]] if vis else None
         key = (ident(cur) if cur else None, rw, st["ver"], st["script"], st["gen"], getattr(cur, "count", 1))
         if key != dkey:
+            old = doc
             if cur:
                 doc = build_doc(cur, rw - 1, data, st["ver"], st["script"])
             else:
@@ -1413,9 +1492,17 @@ def ui(stdscr, filt, mouse=True, start_notifications=False):
                         + ("  " + "; ".join(data.errs) if data.errs else ""), "dim")]
             if dkey is None or dkey[0] != key[0]:
                 st["top"] = 0
-                st["anchor"] = -1
-            st["hl"] = -1
+                st["anchor"] = st["hl"] = -1
+            elif st["hl"] >= 0:   # same entry, rebuilt (rollback check, reload): the mark stays on its line
+                new = keep_line(old, doc, st["hl"])
+                if new >= 0:
+                    st["top"] += new - st["hl"]
+                    st["anchor"] = new
+                st["hl"] = new
             dkey = key
+        if jump:
+            tgt = warning_line(doc, *jump)
+            st["anchor"], st["hl"], st["top"], jump = tgt, tgt, tgt - 3, False
         maxtop = max(0, len(doc) - rows)
         st["top"] = max(0, min(st["top"], maxtop))
 
@@ -1448,14 +1535,15 @@ def ui(stdscr, filt, mouse=True, start_notifications=False):
             put(stdscr, head + r, lw, "│", S["dim"], 1)
 
         # right pane
+        marked = doc.span(st["hl"]) if st["hl"] >= 0 and isinstance(doc, Doc) else ()
         for r in range(rows):
             i = st["top"] + r
             if i >= len(doc):
                 break
             t, sty = doc[i]
-            if i == st["hl"]:
-                put(stdscr, head + r, lw + 1, "▸", S["ok"], 1)
-                put(stdscr, head + r, lw + 2, t, S.get(sty, 0) | curses.A_BOLD, rw - 1)
+            if i in marked:
+                put(stdscr, head + r, lw + 1, "▸" if i == st["hl"] else " ", S["ok"], 1)
+                put(stdscr, head + r, lw + 2, t.ljust(rw - 1), S.get(sty, 0) | curses.A_REVERSE, rw - 1)
             else:
                 put(stdscr, head + r, lw + 2, t, S.get(sty, 0), rw - 1)
 
@@ -1497,7 +1585,8 @@ def ui(stdscr, filt, mouse=True, start_notifications=False):
         if k in (ord("q"), 27):
             return
         elif k == 9:
-            if tab_views(stdscr):
+            jump = tab_views(stdscr)
+            if jump is True:
                 return
         elif k == curses.KEY_UP:
             st["sel"] -= 1
@@ -1534,7 +1623,8 @@ def ui(stdscr, filt, mouse=True, start_notifications=False):
             elif d:
                 st["top"] += d
         elif k in (ord("["), ord("]")):
-            marks = [i for i, (_, s) in enumerate(doc) if s in ("warn", "err", "stop")]
+            cont = getattr(doc, "cont", ())
+            marks = [i for i, (_, s) in enumerate(doc) if s in ("warn", "err", "stop") and i not in cont]
             ref = st["anchor"] if st["anchor"] >= 0 else st["top"]
             if not marks:
                 msg = "no warnings in this entry"
