@@ -1315,11 +1315,20 @@ def warnings_doc(rows, width, spans=None):
     return out
 
 
+_WARN_POS = (None, 0)   # ((mode, text) of the selected warning, first screen line), kept until quit
+
+
+def warning_row(rows, key):
+    return next((i for i, r in enumerate(rows) if (r["mode"], r["text"]) == key), 0)
+
+
 def warnings_view(stdscr):
     """the Tab view: warnings.log, newest first, one row selected. Showing it marks everything as read.
     Returns "quit", "logs" (Esc) or (log name, text) of the row to open in the logs (Enter / Tab)."""
+    global _WARN_POS
     rows, latest, err = load_warnings()
-    sel, top, msg, unmarked = 0, 0, err or "", True
+    key, top = _WARN_POS
+    sel, msg, unmarked = warning_row(rows, key), err or "", True
     while True:
         h, w = stdscr.getmaxyx()
         stdscr.erase()
@@ -1332,6 +1341,8 @@ def warnings_view(stdscr):
         if end > top + page:
             top = end - page
         top = max(0, min(top, first, maxtop))
+        if rows:
+            _WARN_POS = ((rows[sel]["mode"], rows[sel]["text"]), top)
         shown = h >= 8 and w >= 40
         if shown:
             put(stdscr, 0, 0, " AAU Warnings", S["title"], w - 1)
@@ -1378,7 +1389,7 @@ def warnings_view(stdscr):
             sel = len(rows) - 1
         elif k == ord("r"):
             rows, latest, err = load_warnings()
-            sel, top, msg, unmarked = 0, 0, err or "reloaded", True
+            sel, msg, unmarked = warning_row(rows, _WARN_POS[0]), err or "reloaded", True
         elif k == curses.KEY_MOUSE:
             try:
                 _, _mx, _, _, bs = curses.getmouse()

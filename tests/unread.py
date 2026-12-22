@@ -145,6 +145,8 @@ with tempfile.TemporaryDirectory() as tmp:
         eq("view: Tab opens the selected row", ("aau-b.log", "STOP: new"), logs.warnings_view(screen))
         screen.getch.side_effect = [curses.KEY_DOWN, 10]
         eq("view: Down + Enter opens the next row", ("aau-a.log", "warning: old"), logs.warnings_view(screen))
+        screen.getch.side_effect = [10]
+        eq("view: the selected row is remembered", ("aau-a.log", "warning: old"), logs.warnings_view(screen))
         screen.getch.side_effect = [27]
         eq("view: Esc goes back without a jump", "logs", logs.warnings_view(screen))
         screen.getch.side_effect = None
