@@ -1,7 +1,58 @@
 # src/config.sh
 # the menu of aau-config: four tabs (General, Service, Manual, Advanced)
 
-ky() { printf '%s%s%s' "$YEL$B" "$1" "$R"; }
+ky() { printf '\e[22m%s%s%s\e[39m' "$YEL$B" "$1" "$R"; }
+
+# $PLAIN: the string without color codes
+plain() {
+  PLAIN=$1
+  while [[ $PLAIN =~ $'\e'\[[0-9\;]*m ]]; do PLAIN=${PLAIN//"${BASH_REMATCH[0]}"/}; done
+}
+
+# $CLEN: characters in a UTF-8 string, in every locale (continuation bytes are not counted)
+clen() {
+  local LC_ALL=C
+  local t=${1//[$'\x80'-$'\xbf']/}
+  CLEN=${#t}
+}
+
+# a left press on a key or its description (lines 2-4, as drawn: KDRAW) turns $KEY into that key.
+# On the description of two keys it is the second (forward) one, for ". ," the first (next match).
+key_click() { # key
+  [[ $1 == $'\e[<0;'*M ]] || return 0
+  local s=${1#*<} b x y rest keys d col=1 at tok hit="" toks kw
+  IFS=';' read -r b x y <<<"${s%M}"
+  [[ $x =~ ^[0-9]+$ && $y =~ ^[234]$ ]] || return 0
+  rest=${KDRAW[y - 2]-}
+  while [[ $rest == *$'\e[22m'* ]]; do
+    plain "${rest%%$'\e[22m'*}"; clen "$PLAIN"; col=$((col + CLEN))
+    rest=${rest#*$'\e[22m'}
+    plain "${rest%%$'\e[39m'*}"; keys=$PLAIN
+    rest=${rest#*$'\e[39m'}
+    plain "${rest%%$'\e[22m'*}"; d=${PLAIN%%  *}
+    clen "$keys"; kw=$CLEN; clen "$d"
+    if [ "$x" -ge "$col" ] && [ "$x" -lt $((col + kw + CLEN)) ]; then
+      read -ra toks <<<"$keys"
+      at=$col
+      for tok in "${toks[@]}"; do
+        clen "$tok"
+        [ "$x" -ge "$at" ] && [ "$x" -lt $((at + CLEN)) ] && hit=$tok
+        at=$((at + CLEN + 1))
+      done
+      if [ -z "$hit" ]; then
+        hit=${toks[${#toks[@]} - 1]}
+        [ "$keys" != ". ," ] || hit=.
+      fi
+      case $hit in
+        '↑') KEY=$'\e[A' ;; '↓') KEY=$'\e[B' ;; '→') KEY=$'\e[C' ;; '←') KEY=$'\e[D' ;;
+        Enter) KEY="" ;; q/Esc) KEY=q ;; *) KEY=$hit ;;
+      esac
+      return 0
+    fi
+    col=$((col + kw))
+  done
+  return 0
+}
 
 # fit STRING MAX [MARK] -> $FIT: STRING cut to MAX visible columns (color codes are free); MARK replaces the "…"
 fit() {
@@ -993,10 +1044,12 @@ render() {
   build_keylines "${RREF[crow]}"
   line="${B}${CYN} AAU Config${R}  ${TB}"
   fit "$line" "$maxw"; out=$FIT$'\e[K\n'
+  KDRAW=()
   for l in "$KL1" "$KL2" "$KL3"; do
     fit "$l" "$maxw"
     [[ $FIT != *…* ]] || fit "${l//    /  }" "$maxw"   # narrow terminal: narrower gaps, so no key is lost
     out+=$FIT$'\e[K\n'
+    KDRAW+=("$FIT")
   done
   if [ "$RHDR_OK" != 1 ]; then risk_header; RHDR_OK=1; fi
   fit "$RHDR" "$maxw"; out+=$FIT$'\e[K\n'
@@ -1713,6 +1766,7 @@ tui() {
     ri_=${KIDX[pr.review]:--1}; prev_rev=; [ "$ri_" -ge 0 ] && prev_rev=${V[ri_]}
     oi_=${KIDX[au.orphans]:--1}; prev_orph=; [ "$oi_" -ge 0 ] && prev_orph="${V[oi_]}|${VS[oi_]}"
     oflags=$F_AM$F_AURM$F_AURS$F_SVC$F_CHA$F_AB$F_HM$F_SM$F_NT
+    key_click "$KEY"
     case "$KEY" in
       $'\e[A') CUR=$((CUR - 1)) ;;
       $'\e[B') CUR=$((CUR + 1)) ;;
@@ -1792,6 +1846,7 @@ tui() {
         if [ "$DIRTY" = 1 ]; then
           MSG="${YEL}${B}Unsaved changes - save? [y]es / [n]o / [c]ancel${R}"
           render; read_key
+          while [[ $KEY == $'\e[<'*m ]]; do read_key; done
           case "$KEY" in
             y|Y) if tui_save; then SAVED=1; break; else MSG="${RED}${B}${SAVE_ERROR}${R}"; fi ;;
             n|N) break ;;

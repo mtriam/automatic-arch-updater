@@ -37,3 +37,25 @@ with patch.object(m, "notifications_view", return_value="warnings"), \
 print(*hits, m.tab_hit(100, 0), m.tab_key(ord("4")), view.call_count, quit_)
 PY
 )"
+# clickable key hints: the config key lines
+KL2="" KL3="" COL=0; KLC=(); build_keylines
+KDRAW=("$KL1" "$KL2" "$KL3")
+kc() { # column, line -> the resulting key
+  KEY=$'\e[<0;'"$1;$2M"; key_click "$KEY"; printf '%q ' "$KEY"
+}
+got=$(kc 2 2; kc 4 2; kc 3 3; kc 7 3)
+plain "$KL3"; p=" $PLAIN"   # ASCII only
+for word in "save & quit" diff "reset all"; do pre=${p%%"$word"*}; got+=$(kc "${#pre}" 4); done
+want=$(printf '%q ' $'\e[A' $'\e[B' / / x d R)
+eq "mouse: key hints in config" "$want" "$got"
+unset -f kc
+# and in aau-logs
+eq "logs: key hints" "True True True None" "$(python3 - <<'PY'
+import importlib.machinery, importlib.util, curses
+l = importlib.machinery.SourceFileLoader("logs", "src/aau-logs")
+m = importlib.util.module_from_spec(importlib.util.spec_from_loader("logs", l)); l.exec_module(m)
+m.HITS[1] = m.hint_areas([("↑ ↓", "entry"), ("f", "filter")], 3)
+print(m.hint_hit(1, 1) == curses.KEY_UP, m.hint_hit(6, 1) == curses.KEY_DOWN,
+      m.hint_hit(15, 1) == ord("f"), m.hint_hit(11, 1))
+PY
+)"

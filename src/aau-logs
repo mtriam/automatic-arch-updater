@@ -1091,6 +1091,7 @@ def tab_key(k):
 
 
 def tab_bar(win, w, active):
+    HITS.clear()
     spans = tab_spans(w)
     if spans[0][0]:
         put(win, 0, 0, " AAU", S["title"], w - 1)
@@ -1100,11 +1101,39 @@ def tab_bar(win, w, active):
                              (" %s " % name, (S["title"] if on else S["dim"]) | on)], w - 1)
 
 
+HITS = {}   # line -> [(first, end, key code)], filled while the key hints are drawn
+KEY_NAMES = {"↑": curses.KEY_UP, "↓": curses.KEY_DOWN, "←": curses.KEY_LEFT, "→": curses.KEY_RIGHT,
+             "S-↑": curses.KEY_SR, "S-↓": curses.KEY_SF, "S-←": curses.KEY_SLEFT, "S-→": curses.KEY_SRIGHT,
+             "PgUp": curses.KEY_PPAGE, "PgDn": curses.KEY_NPAGE, "Home": curses.KEY_HOME, "End": curses.KEY_END,
+             "Tab": 9, "Enter": 10, "Esc": 27}
+
+
+def hint_areas(hints, gap):
+    """clickable columns of a hint line: each key by itself; the rest means the last (forward) key"""
+    x, areas = 1, []
+    for k, d in hints:
+        at, codes = x, []
+        for tok in k.split(" "):
+            codes.append(KEY_NAMES.get(tok) or ord(tok))
+            areas.append((at, at + len(tok), codes[-1]))
+            at += len(tok) + 1
+        end = x + len(k) + 1 + len(d)
+        areas.append((x, end, codes[-1]))   # listed after the keys, so a key wins
+        x = end + gap
+    return areas
+
+
+def hint_hit(mx, my):
+    """the key code of the hint at column mx, line my, or None"""
+    return next((code for a, b, code in HITS.get(my, ()) if a <= mx < b), None)
+
+
 def hint_line(win, y, w, hints):
     segs = [(" ", 0)]
     # 3 spaces between keys, fewer where the terminal is too narrow for that
     used = 1 + sum(len(k) + 1 + len(d) for k, d in hints)
     gap = max(1, min(3, (w - 1 - used) // max(1, len(hints) - 1)))
+    HITS[y] = hint_areas(hints, gap)
     for k, d in hints:
         segs += [(k, S["key"]), (" " + d + " " * gap, S["dim"])]
     put_segs(win, y, 0, segs, w - 1)
@@ -1309,6 +1338,10 @@ def notifications_view(stdscr, days, show_all=False):
                 _, mx, my, _, bs = curses.getmouse()
             except curses.error:
                 continue
+            code = hint_hit(mx, my) if bs & BTN_LEFT else None
+            if code is not None:
+                curses.ungetch(code)
+                continue
             tab = tab_hit(w, mx) if bs & BTN_LEFT and my == 0 else 0
             if bs & BTN_RIGHT or tab == 1:
                 return False
@@ -1436,6 +1469,10 @@ def warnings_view(stdscr):
             try:
                 _, mx, my, _, bs = curses.getmouse()
             except curses.error:
+                continue
+            code = hint_hit(mx, my) if bs & BTN_LEFT else None
+            if code is not None:
+                curses.ungetch(code)
                 continue
             tab = tab_hit(w, mx) if bs & BTN_LEFT and my == 0 else 0
             if bs & BTN_RIGHT or tab == 1:
@@ -1685,6 +1722,10 @@ def ui(stdscr, filt, mouse=True, start_notifications=False):
             try:
                 _, mx, my, _, bs = curses.getmouse()
             except curses.error:
+                continue
+            code = hint_hit(mx, my) if bs & BTN_LEFT else None
+            if code is not None:
+                curses.ungetch(code)
                 continue
             if bs & BTN_LEFT and my == 0:
                 tab = tab_hit(w, mx)
