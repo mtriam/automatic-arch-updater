@@ -191,6 +191,12 @@ in a clean environment with an empty temporary `HOME`, so your dotfiles cannot b
 
 - **Atoll check** (`ck.atoll`): the package must exist on the Atoll mirror and be
   served with content.
+- **Local packages**: a foreign package that neither Atoll nor the AUR knows, and
+  that was never seen there, is shown as `local` and is not checked (it is reported
+  once). One that disappears from the AUR, or a local name that later appears there,
+  is a problem. The history is in `/var/lib/aau-aur-seen` (service) and
+  `~/.local/state/aau/aur-seen` (manual runs); delete a line to start over for that
+  name. A package removed from the AUR before the first run looks local.
 - **aur-scanner** (`ck.scan`, command `aur-scan`, fails on `high` findings): scans
   the package.
 - **chaotic-aur** (`ck.chaotic`): installed chaotic-aur packages are included.

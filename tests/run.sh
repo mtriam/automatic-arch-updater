@@ -403,6 +403,9 @@ eq "ab_refuse: but it is reported again (status lines)" 2 "$(st_all ab_refused |
 ab_refuse foo "maintainer alice -> bob" >/dev/null
 eq "ab_refuse: a different reason is logged" 2 "$(wc -l < "$STATE_DIR/ab-refused.log")"
 
+# shellcheck disable=SC1091
+source tests/local.sh
+
 # ---------------------------------------------------------------- aurck_verdict (run_aurck stubbed)
 # shellcheck disable=SC1091
 source src/aurck.sh

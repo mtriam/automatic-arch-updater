@@ -20,6 +20,8 @@ read -r -d '' AURCK_SH <<'AURCKEOF'
 #   AURCK_SCAN_FAIL_ON=lvl  critical|high|medium|low|info (default: high)
 #   AURCK_SCAN_TIMEOUT=S    per-package aur-scan timeout in seconds (default: 90)
 #   NO_COLOR=1              disable colors
+#   AURCK_AUR_URL=url       the real AUR, asked about foreign packages that Atoll does not have
+#   AURCK_SEEN=lines        history, "aur NAME" or "local NAME" (AURCK_SEEN_FD=1: new lines go to fd 3)
 # exit: 0 all fine, 1 problems found, 2 usage/tool/RPC error,
 #       3 nothing wrong found but aur-scan could not reach AUR (packages not scanned)
 set -u
@@ -211,34 +213,7 @@ fi
 mapfile -t names < <(printf '%s\n' "${!inst[@]}" | sort)
 printf '%s\n' "${names[@]}" > "$tmp/names"
 
-git_pid=""; : > "$tmp/srv"
-if [ "$ATOLL_ON" != 0 ]; then
-# 2) is the repository served (at least one ref): start now, in the background
-setsid xargs -a "$tmp/names" -P "$JOBS" -I{} bash -c '
-  refs=$(timeout "$GIT_TIMEOUT" git ls-remote "$BASE/$1.git" 2>/dev/null < /dev/null) \
-    && [ -n "$refs" ] && echo "$1 1" || echo "$1 0"' _ {} > "$tmp/srv" &
-git_pid=$!
-bg_pids+=("$git_pid")
-fi
-
-# 4) aur-scan security scan of the SAME list (all packages at once, in the background)
-scan_pid=""
-if [ "$SCAN_ON" != 0 ]; then
-  if command -v "$SCAN_BIN" >/dev/null 2>&1; then
-    mkdir -p "$tmp/scan"
-    setsid xargs -a "$tmp/names" -P "$SCAN_JOBS" -I{} bash -c '
-      timeout "$SCAN_TIMEOUT" "$SCAN_BIN" check --no-deps --no-confirm \
-        --fail-on "$SCAN_FAIL_ON" "$1" > "$tmp/scan/$1.out" 2>&1 < /dev/null
-      echo "$?" > "$tmp/scan/$1.rc"' _ {} &
-    scan_pid=$!
-    bg_pids+=("$scan_pid")
-  else
-    echo "warning: '$SCAN_BIN' not found; security scan skipped (AURCK_SCAN=0 silences this)" >&2
-    SCAN_ON=0
-  fi
-fi
-
-# 1) index (RPC) in chunks, validated; git and aur-scan keep running meanwhile
+# 1) index (RPC) in chunks, validated
 : > "$tmp/idx"
 for ((off = 0; ATOLL_ON && off < ${#names[@]}; off += RPC_CHUNK)); do
   args=(); for n in "${names[@]:off:RPC_CHUNK}"; do args+=(--data-urlencode "arg[]=$n"); done
@@ -252,6 +227,73 @@ for ((off = 0; ATOLL_ON && off < ${#names[@]}; off += RPC_CHUNK)); do
 done
 while IFS=$'\t' read -r n v; do idx[$n]=$v; done < "$tmp/idx"
 
+# foreign packages: what the history says, and what the real AUR says about those Atoll does not have
+declare -A hist foreign asked inaur is_local
+while read -r k n; do
+  [[ $k =~ ^(aur|local)$ && -n $n ]] && [ -z "${hist[$n]:-}" ] && hist[$n]=$k
+done <<<"${AURCK_SEEN:-}"
+while read -r n; do [ -n "$n" ] && foreign[$n]=1; done < <(pacman -Qmq 2>/dev/null)
+ask=()
+for n in "${names[@]}"; do
+  [ -n "${foreign[$n]:-}" ] && [ -z "${src[$n]:-}" ] && [ -z "${idx[$n]:-}" ] && ask+=("$n")
+done
+AUR_URL="${AURCK_AUR_URL:-https://aur.archlinux.org}"; AUR_URL="${AUR_URL%/}"
+if command -v curl >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
+  for ((off = 0; off < ${#ask[@]}; off += RPC_CHUNK)); do
+    chunk=("${ask[@]:off:RPC_CHUNK}")
+    args=(); for n in "${chunk[@]}"; do args+=(--data-urlencode "arg[]=$n"); done
+    # no usable answer (also an RPC error with empty results): these stay "not recognised"
+    out=$(curl -gfsS -m 20 -G "$AUR_URL/rpc" -d v=5 -d type=info "${args[@]}") \
+      && found=$(jq -r 'if .type == "multiinfo" and (.results | type) == "array" then .results[].Name else error("bad") end' <<<"$out" 2>/dev/null) \
+      || { echo "warning: the AUR did not answer; local packages cannot be recognised" >&2; break; }
+    for n in "${chunk[@]}"; do asked[$n]=1; done
+    while read -r n; do [ -n "$n" ] && inaur[$n]=1; done <<<"$found"
+  done
+fi
+
+: > "$tmp/check"; new_local=()
+for n in "${names[@]}"; do
+  if [ -n "${asked[$n]:-}" ] && [ -z "${inaur[$n]:-}" ] && [ "${hist[$n]:-}" != aur ]; then
+    is_local[$n]=1
+    [ -n "${hist[$n]:-}" ] || new_local+=("$n")
+  else
+    printf '%s\n' "$n" >> "$tmp/check"
+  fi
+  # the first kind recorded for a name stays (the caller keeps the older line)
+  if [ "${AURCK_SEEN_FD:-0}" = 1 ] && [ -n "${foreign[$n]:-}" ] && [ -z "${src[$n]:-}" ]; then
+    if [ -n "${is_local[$n]:-}" ]; then echo "local $n" >&3
+    elif [ -n "${idx[$n]:-}${inaur[$n]:-}" ]; then echo "aur $n" >&3; fi
+  fi
+done
+[ "${#new_local[@]}" -eq 0 ] || echo "warning: new local packages (not in the AUR, not checked): ${new_local[*]}"
+
+git_pid=""; : > "$tmp/srv"
+if [ "$ATOLL_ON" != 0 ]; then
+# 2) is the repository served (at least one ref): start now, in the background
+setsid xargs -a "$tmp/check" -P "$JOBS" -I{} bash -c '
+  refs=$(timeout "$GIT_TIMEOUT" git ls-remote "$BASE/$1.git" 2>/dev/null < /dev/null) \
+    && [ -n "$refs" ] && echo "$1 1" || echo "$1 0"' _ {} > "$tmp/srv" &
+git_pid=$!
+bg_pids+=("$git_pid")
+fi
+
+# 4) aur-scan security scan of the SAME list (all packages at once, in the background)
+scan_pid=""
+if [ "$SCAN_ON" != 0 ]; then
+  if command -v "$SCAN_BIN" >/dev/null 2>&1; then
+    mkdir -p "$tmp/scan"
+    setsid xargs -a "$tmp/check" -P "$SCAN_JOBS" -I{} bash -c '
+      timeout "$SCAN_TIMEOUT" "$SCAN_BIN" check --no-deps --no-confirm \
+        --fail-on "$SCAN_FAIL_ON" "$1" > "$tmp/scan/$1.out" 2>&1 < /dev/null
+      echo "$?" > "$tmp/scan/$1.rc"' _ {} &
+    scan_pid=$!
+    bg_pids+=("$scan_pid")
+  else
+    echo "warning: '$SCAN_BIN' not found; security scan skipped (AURCK_SCAN=0 silences this)" >&2
+    SCAN_ON=0
+  fi
+fi
+
 [ -n "$git_pid" ] && wait "$git_pid"
 while read -r n s; do srv[$n]=$s; done < "$tmp/srv"
 [ -n "$scan_pid" ] && wait "$scan_pid"
@@ -262,7 +304,7 @@ src_short=${CHAOTIC_REPO%%-*}
 wn=7; wf=${#src_short}; [ "$wf" -lt 4 ] && wf=4; wa=10
 for n in "${names[@]}"; do [ "${#n}" -gt "$wn" ] && wn=${#n}; done
 
-bad=0; n_diff=0; n_unscanned=0; scan_failed=(); net_failed=(); rows=()
+bad=0; n_diff=0; n_local=0; n_unscanned=0; scan_failed=(); net_failed=(); rows=()
 for n in "${names[@]}"; do
   note=""
   [ -z "${inst[$n]}" ] && add_note "(not installed)"
@@ -272,10 +314,18 @@ for n in "${names[@]}"; do
   else frm=aur; fi
 
   prob=0
-  if [ "$ATOLL_ON" = 0 ]; then
+  gone=0
+  [ -n "${asked[$n]:-}" ] && [ -z "${inaur[$n]:-}" ] && [ "${hist[$n]:-}" = aur ] && gone=1
+  if [ "${hist[$n]:-}" = local ] && [ -n "${foreign[$n]:-}" ] && [ -n "${idx[$n]:-}${inaur[$n]:-}" ]; then
+    at_c=$C_BAD; at_t="taken"; at_v=${#at_t}; prob=1
+    add_note "(was local, now in the AUR: do not update blindly; if it is yours, add it to 'Packages not to check')"
+  elif [ -n "${is_local[$n]:-}" ]; then
+    at_c=$C_DIM; at_t="local"; at_v=${#at_t}; n_local=$((n_local + 1))
+  elif [ "$ATOLL_ON" = 0 ] && [ "$gone" = 0 ]; then
     at_c=$C_DIM; at_t="-"; at_v=${#at_t}
   elif [ -z "${idx[$n]:-}" ]; then
     at_c=$C_BAD; at_t="missing"; at_v=${#at_t}; prob=1
+    [ "$gone" = 0 ] || add_note "(was in the AUR, now gone: removed or renamed)"
     pacman -Si -- "$n" &>/dev/null && add_note "(in pacman repos, not AUR)"
   elif [ "${srv[$n]:-0}" != 1 ]; then
     at_c=$C_BAD; at_t="no content"; at_v=${#at_t}; prob=1
@@ -288,7 +338,7 @@ for n in "${names[@]}"; do
   fi
 
   sc_t="-"; sc_c=""; sc_bad=0; sc_net=0
-  if [ "$SCAN_ON" != 0 ]; then
+  if [ "$SCAN_ON" != 0 ] && [ -z "${is_local[$n]:-}" ]; then
     rc=$(cat "$tmp/scan/$n.rc" 2>/dev/null); rc=${rc:-?}
     case $rc in
       0)   sc_t="ok"; sc_c=$C_OK ;;
@@ -352,7 +402,7 @@ done
 total=${#names[@]}
 [ "$total" -eq 1 ] && foot="1 package" || foot="$total packages"
 [ "$n_chaotic" -gt 0 ] && foot+=" ($n_chaotic chaotic)"
-foot+=" · $((total - bad - n_unscanned)) OK · "
+foot+=" · $((total - bad - n_unscanned - n_local)) OK · "
 if [ "$bad" -eq 0 ]; then
   foot+="0 problems"
 else
@@ -360,6 +410,7 @@ else
   foot+="${C_BAD}${bad} ${pw}${C_OFF}"
 fi
 [ "$n_diff" -gt 0 ] && foot+=" · $n_diff differ from Atoll"
+[ "$n_local" -gt 0 ] && foot+=" · $n_local local"
 if [ "$SCAN_ON" != 0 ]; then
   foot+=" · aur-scan ×$SCAN_JOBS"
   [ "${#net_failed[@]}" -gt 0 ] && foot+=" (${C_WARN}${#net_failed[@]} not scanned${C_OFF})"
@@ -394,25 +445,54 @@ aurck_missing() {
   return 0
 }
 
+# history of foreign packages ("aur NAME" / "local NAME"). The service writes the world-readable shared
+# file; manual runs read it and keep their own additions in the user's state directory.
+AUR_SEEN_SHARED="${AAU_AUR_SEEN:-/var/lib/aau-aur-seen}"
+aur_seen_file() { if [ "$(id -u)" = 0 ]; then echo "$AUR_SEEN_SHARED"; else echo "$(state_dir)/aur-seen"; fi; }
+aur_seen_read() {
+  cat -- "$AUR_SEEN_SHARED" 2>/dev/null
+  [ "$(id -u)" = 0 ] || cat -- "$(state_dir)/aur-seen" 2>/dev/null
+  return 0
+}
+# add the valid lines of file $1; a name that is already recorded keeps its first kind
+aur_seen_add() {
+  local f t
+  [ -s "$1" ] || return 0
+  f=$(aur_seen_file)
+  mkdir -p -- "${f%/*}" 2>/dev/null && t=$(mktemp "$f.XXXXXX" 2>/dev/null) || return 0
+  { cat -- "$f" 2>/dev/null; LC_ALL=C grep -aE '^(aur|local) [A-Za-z0-9@_+][A-Za-z0-9@._+-]*$' "$1"; } |
+    awk '!s[$2]++' > "$t"
+  chmod 644 -- "$t" && mv -f -- "$t" "$f" || rm -f -- "$t"
+  return 0
+}
+
 # the check as the normal user; the ignore list and switches come from the root-owned config.
 # As root (service, sudo aau) it runs in a fresh empty HOME with a clean environment: none of your
 # dotfiles (~/.gitconfig, ~/.curlrc, ...) can bend it, and it works under ProtectHome=yes.
 run_aurck() {
-  local ig sc at ch au home rc
+  local ig sc at ch au home rc seen new
   ig=$(aurck_ignore_value); sc=$(aurck_flag ck.scan); at=$(aurck_flag ck.atoll); ch=$(aurck_flag ck.chaotic); au=$(aurck_flag aur.enable)
   ch=${check_chaotic:-$ch}; au=${check_aur:-$au}
+  seen=$(aur_seen_read)
+  new=$(mktemp) || return 2   # ours, not in the user's HOME: the check only gets it as fd 3
   if [ "$(id -u)" = 0 ] && [ -n "$RUSER" ]; then
-    home=$(mktemp -d) || return 2
-    chown -- "$RUSER:" "$home" && chmod 700 -- "$home" || { rm -rf -- "$home"; return 2; }
+    home=$(mktemp -d) || { rm -f -- "$new"; return 2; }
+    chown -- "$RUSER:" "$home" && chmod 700 -- "$home" || { rm -rf -- "$home" "$new"; return 2; }
     runuser -u "$RUSER" -- setsid -w env -i PATH="$PATH" HOME="$home" USER="$RUSER" LOGNAME="$RUSER" \
       AAU_AURCK_IGNORE="$ig" ATOLL_IGNORE=/dev/null AURCK_SCAN="$sc" AURCK_ATOLL="$at" ATOLL_CHAOTIC="$ch" AURCK_AUR="$au" \
-      AURCK_COLOR="${AURCK_COLOR:-}" ATOLL_CHAOTIC_REPO="${ATOLL_CHAOTIC_REPO:-chaotic-aur}" bash -c "$AURCK_SH" aurck "$@"
+      AURCK_SEEN="$seen" AURCK_SEEN_FD=1 \
+      AURCK_COLOR="${AURCK_COLOR:-}" ATOLL_CHAOTIC_REPO="${ATOLL_CHAOTIC_REPO:-chaotic-aur}" bash -c "$AURCK_SH" aurck "$@" 3>"$new"
     rc=$?
-    rm -rf -- "$home"
+    aur_seen_add "$new"
+    rm -rf -- "$home" "$new"
     return $rc
   fi
   as_user env AAU_AURCK_IGNORE="$ig" ATOLL_IGNORE=/dev/null AURCK_SCAN="$sc" AURCK_ATOLL="$at" ATOLL_CHAOTIC="$ch" AURCK_AUR="$au" \
-    AURCK_COLOR="${AURCK_COLOR:-}" bash -c "$AURCK_SH" aurck "$@"
+    AURCK_SEEN="$seen" AURCK_SEEN_FD=1 AURCK_COLOR="${AURCK_COLOR:-}" bash -c "$AURCK_SH" aurck "$@" 3>"$new"
+  rc=$?
+  aur_seen_add "$new"
+  rm -f -- "$new"
+  return $rc
 }
 
 # the check's table for the raw block of the run log: like news_clean, but its colors (ESC [ n;n m) survive.

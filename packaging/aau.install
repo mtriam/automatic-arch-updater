@@ -34,6 +34,6 @@ pre_remove() {
 
 post_remove() {
   echo "aau: the config and the state were left in place. Remove them by hand if you do not need them:"
-  echo "  sudo rm -r /etc/aau /var/lib/aau /var/lib/aau-news-last /var/cache/aau-build /etc/sysusers.d/aau-build.conf"
+  echo "  sudo rm -r /etc/aau /var/lib/aau /var/lib/aau-news-last /var/lib/aau-aur-seen /var/cache/aau-build /etc/sysusers.d/aau-build.conf"
   echo "  sudo userdel aau-build"
 }
