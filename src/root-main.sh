@@ -64,6 +64,8 @@ export AAU_TRACE="$STATE_DIR/aau.trace"; ( umask 077; : > "$AAU_TRACE" )
 echo "aau-root $AAU_VERSION: one run; stops on any warning/error and on any question that needs you (config: $CONF)"
 expect -c "$EXPECT_SCRIPT"
 rc=$?
+# stopped at a question is not a cut-off run: no early retry by the agent
+[ "$rc" != 3 ] || rm -f -- "$STATE_DIR/running"
 record_history "$rc"
 # the agent reads these two files: status first, the run marker last
 cp -f -- "$AAU_STATUS" "$STATE_DIR/last.status.tmp" && mv -f -- "$STATE_DIR/last.status.tmp" "$STATE_DIR/last.status"

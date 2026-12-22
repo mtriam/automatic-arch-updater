@@ -1,0 +1,57 @@
+# tests/stopped.sh - sourced by tests/run.sh: a service run that stopped at a question, and the manual run after it
+st_run() ( # auto part pending-update stop-at(none|services|pacman) packages-changed
+  AAU_AUTO=$1; AAU_PART=$2; upd=$3; stop=$4; changed=${5:-0}
+  AAU_HM=0; AAU_AUR_ON=0; AAU_FLATPAK=0; AAU_AURCK=1; AAU_ORPHANS=no; AAU_PACNEW=no
+  AAU_STATE_DIR="$TMPD/st"; AAU_STATUS="$TMPD/st.status"; SVC_STATE="$TMPD/stsvc"
+  : > "$AAU_STATUS"; : > "$TMPD/st.calls"
+  call() { echo "$1" >> "$TMPD/st.calls"; }
+  sudo() { :; }; checkupdates() { :; }; have_user() { return 1; }; ai_pending() { :; }
+  as_user() { [ -n "$upd" ] || return 2; echo "$upd"; }
+  as_root() { "$@"; }; probe_root() { echo NetworkManager.service; }
+  failed_units() { [ ! -f "$TMPD/st.failed" ] || echo bad.service; }
+  step_news() { :; }; ask_yn() { return 0; }; update_preflight() { return 0; }
+  hm_before() { :; }; hm_clean() { :; }; rb_after_go() { :; }
+  aurck_flag() { echo 1; }; step_aurck() { :; }
+  db_sync_save() { echo "$TMPD/bak"; }; db_sync_restore() { call restore; }; db_sync_drop() { :; }
+  pacman() { if [ "$1" = -Q ]; then cat "$TMPD/st.pkgs" 2>/dev/null; else echo 'chaotic-aur foo'; fi; }
+  pm_run() {
+    if [ "$stop" = pacman ] && [ "$*" = "pacman -Su" ]; then
+      [ "$changed" = 0 ] || echo new > "$TMPD/st.pkgs"
+      kill -INT "$BASHPID"
+    fi
+  }
+  reboot_pending() { return 1; }
+  step_services() { call services; [ "$stop" != services ] || { : > "$TMPD/st.failed"; kill -INT "$BASHPID"; }; }
+  step_autobuild() { :; }; step_rebuild() { :; }; step_orphans() { :; }; step_cache() { :; }
+  step_pacnew() { :; }; step_reboot() { :; }; step_flatpak_unused() { :; }
+  core_main > "$TMPD/st.out" 2>&1
+)
+calls() { j < "$TMPD/st.calls"; }
+mkdir -p "$TMPD/stsvc"
+
+st_run 0 all '' none
+eq "manual run, nothing to update: services are asked" "services" "$(calls)"
+
+st_run 1 root 'foo 1 -> 2' services
+rm -f "$TMPD/st/running"   # root-main does this after exit 3
+st_run 1 root '' none
+eq "idle round after a stop: the failed unit is reported" "bad.service" "$(AAU_STATUS="$TMPD/st.status" st_get failed_units)"
+eq "idle round: stale services are reported" "NetworkManager.service" "$(AAU_STATUS="$TMPD/st.status" st_get stale)"
+eq "idle round: nothing is restarted or asked" "" "$(calls)"
+eq "finished run: the failed units baseline is removed" "no" "$([ -e "$TMPD/st/failed.before" ] && echo yes || echo no)"
+
+st_run 1 root 'foo 1 -> 2' pacman
+eq "stopped before the upgrade: databases are put back" "restore" "$(calls)"
+rm -f "$TMPD/st.pkgs"
+st_run 1 root 'foo 1 -> 2' pacman 1
+eq "stopped after packages changed: databases stay" "" "$(calls)"
+rm -f "$TMPD/st.pkgs" "$TMPD/st/running" "$TMPD/st/failed.before"
+
+echo '123 3 456' > "$TMPD/stsvc/last-run"
+st_run 0 all '' none
+eq "finished manual run clears needs you" "123 0 456" "$(cat "$TMPD/stsvc/last-run")"
+echo '123 1 456' > "$TMPD/stsvc/last-run"
+st_run 0 all '' none
+eq "a failed service run stays failed" "123 1 456" "$(cat "$TMPD/stsvc/last-run")"
+
+eq "exit 3 removes the run marker" 1 "$(grep -cF '[ "$rc" != 3 ] || rm -f -- "$STATE_DIR/running"' src/root-main.sh)"

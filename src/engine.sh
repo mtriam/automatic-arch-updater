@@ -2616,12 +2616,44 @@ step_remind() {
 step_idle() {
   if [ "${AAU_ORPHANS:-}" = yes ]; then step_orphans; fi
   step_remind
+  step_failed
+  reboot_pending || remind_stale
+  return 0
+}
+
+remind_stale() {
+  local list
+  list=$(probe_root bash -c "$STALE_SH" 2>/dev/null) || true
+  [ -n "$list" ] || return 0
+  list=$(printf '%s\n' "$list" | paste -sd' ' -)
+  cinfo "Service(s) still running old code: $list"
+  st stale "$list"
+}
+
+# a run that was cut off between "pacman -Sy" and the upgrade: put the databases back, unless packages changed
+db_sync_abort() {
+  [ -n "${DB_PENDING:-}" ] || return 0
+  if [ "$(pacman -Q 2>/dev/null)" = "$DB_PKGS" ]; then db_sync_restore "$DB_PENDING"; else db_sync_drop "$DB_PENDING"; fi
+  DB_PENDING=""
+}
+
+# a finished manual run answers the "needs you" of the service (tray icon)
+service_ack() {
+  local id rc epoch rest tmp f="$SVC_STATE/last-run"
+  [ "${AAU_PART:-all}" = all ] && [ "${AAU_AUTO:-0}" != 1 ] || return 0
+  case "$1" in 0|2) ;; *) return 0 ;; esac
+  [ -r "$f" ] && read -r id rc epoch rest < "$f" || return 0
+  [ "$rc" = 3 ] || return 0
+  tmp=$(mktemp) || return 0
+  printf '%s %s %s\n' "$id" "$1" "$epoch" > "$tmp" && as_root cp -- "$tmp" "$f"
+  rm -f -- "$tmp"
   return 0
 }
 
 core_main_run() {
   set -u
-  if [ "${AAU_HM:-0}" = 1 ]; then trap hm_clean EXIT; trap 'exit 130' INT; trap 'exit 143' TERM; trap 'exit 129' HUP; fi
+  DB_PENDING=""; DB_PKGS=""; RUN_COMPLETE=0
+  trap 'db_sync_abort; hm_clean' EXIT; trap 'exit 130' INT; trap 'exit 143' TERM; trap 'exit 129' HUP
   STATE_DIR=$(state_dir)
   ( umask 077; mkdir -p "$STATE_DIR" ) 2>/dev/null
   commit_end   # a flag left by a killed run
@@ -2656,7 +2688,11 @@ core_main_run() {
     [ "$hb" -eq 0 ] || { [ "$hb" -eq 2 ] && return 0; return 1; }
   fi
   cinfo "Checking for updates..."
-  FAILED_BEFORE=""; [ "$do_root" = 1 ] && FAILED_BEFORE=$(failed_units)
+  FAILED_BEFORE=""
+  if [ "$do_root" = 1 ]; then
+    if [ -f "$STATE_DIR/failed.before" ]; then FAILED_BEFORE=$(cat -- "$STATE_DIR/failed.before")
+    else FAILED_BEFORE=$(failed_units); printf '%s\n' "$FAILED_BEFORE" > "$STATE_DIR/failed.before"; fi
+  fi
   if [ "$do_root" = 1 ]; then
     repo=$(as_user checkupdates 2>/dev/null); rc=$?
     if [ "$rc" -ne 0 ] && [ "$rc" -ne 2 ] && [ "${AAU_AUTO:-0}" = 1 ]; then
@@ -2738,6 +2774,7 @@ core_main_run() {
       if [ "${AAU_AURCK:-1}" != 0 ] && [ "$(aurck_flag ck.chaotic)" = 1 ]; then
         # Inspect the transaction against the same sync databases used for installation.
         dbbak=$(db_sync_save)
+        DB_PENDING=$dbbak; DB_PKGS=$(pacman -Q 2>/dev/null)
         pm_run pacman -Sy || { db_sync_restore "$dbbak"; [ -z "${AAU_RULES:-}" ] || printf '\004failed\004\n'; return 1; }
         upgrade=(-Su)
         if ! plan=$(pacman -Sup --noconfirm --print-format '%r %n'); then
@@ -2763,7 +2800,7 @@ core_main_run() {
       else
         pm_run pacman "${upgrade[@]}"; rc=$?
       fi
-      db_sync_drop "$dbbak"
+      db_sync_drop "$dbbak"; DB_PENDING=""
       if [ -n "${AAU_RULES:-}" ]; then
         if [ "$rc" -eq 0 ]; then printf '\004ok\004\n'
         else printf '\004failed\004\n'; fi
@@ -2803,9 +2840,10 @@ core_main_run() {
       as_user flatpak update -y; rc=$?
       if [ "$rc" -ne 0 ]; then cinfo "-> flatpak stopped (code $rc)"; final=1; else st flatpak_updated "$nfp"; st flatpak_names "$(names_of "$fp")"; fi
     fi
-    # services only matter when no reboot is pending anyway
-    if [ "$do_root" = 1 ]; then reboot_pending || step_services; fi
   fi
+
+  # services only matter when no reboot is pending anyway; also with nothing to update (a stopped run may have upgraded)
+  if [ "$do_root" = 1 ]; then reboot_pending || step_services; fi
 
   if [ "$do_root" = 1 ]; then
     step_autobuild; rc=$?
@@ -2829,6 +2867,7 @@ core_main_run() {
   if [ "$do_root" = 1 ]; then
     if [ "$busy" = 0 ]; then step_reboot; elif reboot_pending; then st reboot 1; fi
   fi
+  RUN_COMPLETE=1
   return $final
 }
 
@@ -2844,7 +2883,8 @@ core_main() {
   ( umask 077; : > "$sd/running" ) 2>/dev/null
   core_main_run; rc=$?
   hm_clean   # every way out of the run, before a requested restart
-  rm -f -- "$sd/running"
+  rm -f -- "$sd/running" "$sd/failed.before"
+  [ "${RUN_COMPLETE:-0}" != 1 ] || service_ack "$rc"
   rb_after_go "$rc"
   return "$rc"
 }

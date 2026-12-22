@@ -448,6 +448,7 @@ source tests/pending.sh
 source tests/deps.sh
 source tests/tclrules.sh
 source tests/core.sh
+source tests/stopped.sh
 source tests/gaps.sh
 source tests/strict.sh
 source tests/when.sh
