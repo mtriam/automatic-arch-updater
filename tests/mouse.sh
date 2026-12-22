@@ -72,3 +72,12 @@ FEED=($'\e[<35;80;20M' $'\e[<35;2;3M'); HOVER=""; HOVERABLE=1; read_key; got+=" 
 HOVERABLE=0; HOVER=""
 restore_fn read_raw
 eq "mouse: motion is swallowed, the menu hears of a change" "x __hover k:3:0" "$got"
+# the question on leaving
+HOVER=""; ask_msg; plain "$MSG"; q=$PLAIN
+PY=30; ask_spans 1; got=""
+for e in "${PSPAN[@]}"; do
+  read -r a z k <<<"$e"; got+="${q:a-1:z-a+1} "
+done
+ask_hit "${PSPAN[1]%% *}" 30 && got+=$HITKEY
+ask_hit "${PSPAN[1]%% *}" 29 || got+=" miss"
+eq "mouse: answers on leaving" "[y]es [n]o [c]ancel n miss" "$got"

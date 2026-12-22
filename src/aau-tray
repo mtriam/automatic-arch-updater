@@ -108,8 +108,8 @@ ICON_FOR_STATE = {
 }
 TRAY_ACTIONS = (
     (N_("Logs"), "aau-tray-logs.desktop"),
-    (N_("Warnings"), "aau-tray-warnings.desktop"),
     (N_("Notifications"), "aau-tray-notifications.desktop"),
+    (N_("Warnings"), "aau-tray-warnings.desktop"),
     (N_("Config"), "aau-tray-config.desktop"),
     (N_("Update now"), "aau-update.desktop"),
 )

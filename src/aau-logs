@@ -5,7 +5,7 @@ Main source : /var/log/pacman.log   (every transaction, with versions)
 Addition    : history.log + run logs of aau (~/.local/state/aau and /var/lib/aau)
 
 Left  : one entry per pacman transaction (or per aau run that changed nothing in pacman.log);
-        mode column: service (background run, service+agent in one entry), aau (you ran aau),
+        mode column: srv (background run, service+agent in one entry), aau (you ran aau), mix (both),
         empty = pacman run directly, without aau
         red = error, magenta = stopped (needs you), yellow = warnings,
         gray = normal update, dark = no change
@@ -17,7 +17,7 @@ Keys  : 1 2 3 the tabs Logs, Notifications, Warnings (or click them),
         PgUp/PgDn/Home/End scroll the right pane faster, the mouse wheel scrolls
         (over the list it moves the entry),
         [ ] previous/next warning (wraps around, the whole current line is highlighted), f filter (all / changes / problems),
-        m source (all / service / aau), e expand / collapse repeated entries (xN),
+        m source (all / srv / aau), e expand / collapse repeated entries (xN),
         v versions, s scriptlets, / search (package, pacman notes, log text; Esc clears it, a second Esc quits),
         u undo the selected transaction (runs "aau --rollback" with its start timestamp); a ↺ in the list marks the transactions
         that can be undone. Green = the package dependency check passed; yellow = the check is incomplete.
@@ -789,7 +789,7 @@ def left_text(it, mw=MODE_W):
 
 def left_segments(it, mw=MODE_W):
     """list entry as (text, style) pieces: date, mode column, then =N yellow, +N green, -N red, a note, xN"""
-    tag = tag_of(it)
+    tag = TAG_SHORT.get(tag_of(it), tag_of(it))
     segs = [(it.ts.strftime(DATE_FMT), "norm" if it.sev else "dim"), ("  ", "norm"),
             ("%-*s" % (mw, tag), "sep" if tag else "norm"), ("  ", "norm"),
             (UNDO if undoable(it) else " ", undo_style(it)), (" ", "norm")]
@@ -814,7 +814,7 @@ LIST_MIN = 30
 def list_layout(vis, w):
     """(mode column width, width of the left pane), fitted to the longest entry of the whole list
     (so it does not jump while scrolling); one blank column on the right mirrors the one on the left"""
-    mw = max([len(tag_of(i)) for i in vis] + [3])
+    mw = max([len(TAG_SHORT.get(tag_of(i), tag_of(i))) for i in vis] + [3])
     tw = max([sum(len(t) for t, _ in left_segments(i, mw)) for i in vis] + [0])
     return mw, max(LIST_MIN, min(LIST_X + tw + 1, w // 2))
 
@@ -1006,6 +1006,7 @@ def init_styles():
 SEV_STYLE = {4: "err", 3: "stop", 2: "warn", 1: "gray", 0: "dim"}
 
 
+TAG_SHORT = {"service": "srv", "mixed": "mix"}   # as shown; the logic keeps the long names
 SRC = ["all", "service", "aau"]
 SRC_TAGS = [None, ("service", "mixed"), ("aau", "mixed")]
 
@@ -1446,7 +1447,7 @@ def warnings_doc(rows, width, spans=None):
         return [(ln, "dim") for ln in wrapl("No warnings or errors recorded. Good.", width)]
     for row in rows:
         extra = "  (×%d, since %s)" % (row["count"], row["first"]) if row["count"] > 1 else ""
-        line = "%s %s  %-7s  %s%s" % ("●" if row["new"] else " ", row["date"], row["mode"], row["text"], extra)
+        line = "%s %s  %-3s  %s%s" % ("●" if row["new"] else " ", row["date"], TAG_SHORT.get(row["mode"], row["mode"]), row["text"], extra)
         style = "warn" if row["level"] == "warn" else "err"
         first = len(out)
         out.extend((ln, style) for ln in wrapl(line, width))
@@ -1728,7 +1729,7 @@ def ui(stdscr, filt, mouse=True, start_notifications=False):
         if st["filt"] != 0:
             segs.append(("  [filter: %s]" % FILTERS[st["filt"]], S["key"]))
         if st["src"]:
-            segs.append(("  [source: %s]" % SRC[st["src"]], S["key"]))
+            segs.append(("  [source: %s]" % TAG_SHORT.get(SRC[st["src"]], SRC[st["src"]]), S["key"]))
         if st["query"]:
             segs.append(("  [search: %s]" % st["query"], S["key"]))
         if not st["coll"]:

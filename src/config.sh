@@ -62,11 +62,62 @@ key_click() { # key
   return 0
 }
 
+# the question on leaving, its answers marked for the pointer
+ASK_TEXT="Unsaved changes - save?"
+ASK_WORDS=("[y]es" "[n]o" "[c]ancel")
+ask_msg() {
+  local w st sep=" "
+  MSG="${YEL}${B}${ASK_TEXT}${R}"
+  for w in "${ASK_WORDS[@]}"; do
+    st=$YEL$B; [ "${HOVER-}" != "p:${w:1:1}" ] || st=$REV$B
+    MSG+="$sep${st}${w}${R}"; sep=" ${YEL}/${R} "
+  done
+}
+# ask_spans COL: the question starts at column COL -> PSPAN ("first last key")
+ask_spans() {
+  local x w
+  clen "$ASK_TEXT"; x=$(($1 + CLEN + 1)); PSPAN=()
+  for w in "${ASK_WORDS[@]}"; do
+    clen "$w"; PSPAN+=("$x $((x + CLEN - 1)) ${w:1:1}"); x=$((x + CLEN + 3))
+  done
+}
+# ask_hit X Y -> HITKEY: the answer there
+ask_hit() {
+  local e a z k
+  [ "$2" = "${PY:-0}" ] || return 1
+  for e in ${PSPAN[@]+"${PSPAN[@]}"}; do
+    read -r a z k <<<"$e"
+    if [ "$1" -ge "$a" ] && [ "$1" -le "$z" ]; then HITKEY=$k; return 0; fi
+  done
+  return 1
+}
+# wait for the answer -> KEY. A click beside the answers does nothing, the right button cancels.
+ask_save() {
+  local s b x y
+  PROMPT=1; HOVER=""
+  while :; do
+    ask_msg; render
+    HOVERABLE=1; read_key || KEY=c; HOVERABLE=0
+    case "$KEY" in
+      __hover) ;;
+      $'\e[<0;'*M)
+        s=${KEY#*<}; IFS=';' read -r b x y <<<"${s%M}"
+        if ask_hit "$x" "$y"; then KEY=$HITKEY; break; fi ;;
+      $'\e[<2;'*M) KEY=c; break ;;
+      $'\e[<'*) ;;
+      *) break ;;
+    esac
+  done
+  PROMPT=0; HOVER=""
+}
+
 # what is under the pointer -> HOVER ("t:TAB", "k:LINE:N" or empty); 0 when it changed
 hover_update() { # x y
   local old=${HOVER-} e a z t
   HOVER=""
-  if [ "$2" = 1 ]; then
+  if [ "${PROMPT:-0}" = 1 ]; then
+    if ask_hit "$1" "$2"; then HOVER=p:$HITKEY; fi
+  elif [ "$2" = 1 ]; then
     for e in ${TABX[@]+"${TABX[@]}"}; do
       read -r a z t <<<"$e"
       if [ "$1" -ge "$a" ] && [ "$1" -le "$z" ] && [ "$t" != "$TABID" ]; then HOVER=t:$t; fi
@@ -1161,6 +1212,10 @@ render() {
   [ "$DIRTY" = 1 ] && line+="  ${YEL}${B}[modified: ${NMOD}]${R}"
   [ -n "$SEARCH_Q" ] && line+="  ${CYN}${B}[find: ${SEARCH_Q}, ${#FOUND[@]}]${R}"
   [ "${RONLY:-0}" = 1 ] && line+="  ${CYN}${B}[risks only]${R}"
+  if [ "${PROMPT:-0}" = 1 ]; then
+    plain "$line"; clen "$PLAIN"; ask_spans $((CLEN + 3))
+    l=${out//[!$'\n']/}; PY=$((${#l} + 1))
+  fi
   [ -n "$MSG" ] && line+="  ${MSG}"
   fit "$line" "$maxw"; out+=$FIT$'\e[K'
   printf '\e[H%s\e[J' "$out"
@@ -1901,9 +1956,7 @@ tui() {
       x) if tui_save; then SAVED=1; break; else MSG="${RED}${B}${SAVE_ERROR}${R}"; fi ;;
       q|$'\e')
         if [ "$DIRTY" = 1 ]; then
-          MSG="${YEL}${B}Unsaved changes - save? [y]es / [n]o / [c]ancel${R}"
-          render; read_key
-          while [[ $KEY == $'\e[<'*m ]]; do read_key; done
+          ask_save
           case "$KEY" in
             y|Y) if tui_save; then SAVED=1; break; else MSG="${RED}${B}${SAVE_ERROR}${R}"; fi ;;
             n|N) break ;;
@@ -2164,7 +2217,7 @@ tui_popup() {
     box_draw "$title" "$foot" "$iw" "${PL[@]:top:vh}"
     read_key || break
     case "$KEY" in
-      ""|$'\e'|q|i|d|$'\e[<2;'*M) break ;;
+      ""|$'\e'|q|i|d|$'\e[<0;'*M|$'\e[<2;'*M) break ;;
       $'\e[A') top=$((top - 1)) ;;
       $'\e[B') top=$((top + 1)) ;;
       $'\e[<64;'*) top=$((top - 3)) ;;
