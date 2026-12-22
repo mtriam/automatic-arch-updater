@@ -1328,7 +1328,7 @@ build_rules > "$RULES"
 
 ( umask 077; mkdir -p "$STATE_DIR" ) && chmod 700 "$STATE_DIR" || { echo "cannot create $STATE_DIR" >&2; exit 1; }
 LOG="$STATE_DIR/aau-$(date +%Y%m%d-%H%M%S)-$$.log"
-( umask 077; if [ "${AAU_PART:-all}" = user ]; then echo "aau --agent-run: AUR and Flatpak part of a service round" > "$LOG"; else : > "$LOG"; fi ) || exit 1
+( umask 077; if [ "${AAU_PART:-all}" = user ]; then echo "aau --agent-run: user part of a service round" > "$LOG"; else : > "$LOG"; fi ) || exit 1
 ln -sfn "$LOG" "$STATE_DIR/last.log"
 prune_logs "$STATE_DIR"
 # the agent's round reads run.status; a manual run (maybe at the same time) uses a file of its own

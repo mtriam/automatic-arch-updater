@@ -240,6 +240,11 @@ done
 SHEOF
 
 cinfo() { printf '%s\n' "$*"; }
+# one line per update source after its check: name, list of pending updates
+src_state() {
+  local n; n=$(count "$2")
+  if [ "$n" -gt 0 ]; then cinfo "-> $1: $n pending"; else cinfo "-> $1: up to date"; fi
+}
 # run status for the notification (read by auto_notify)
 st() { [ -n "${AAU_STATUS:-}" ] && printf '%s=%s\n' "$1" "$2" >> "$AAU_STATUS"; return 0; }
 # the running kernel's modules are gone -> a newer kernel replaced it
@@ -2737,7 +2742,7 @@ core_main_run() {
   commit_end   # a flag left by a killed run
   ab_building_clear   # a marker left by a killed run
   # AAU_PART: root = repo update + housekeeping (aau-run.service, root)
-  #           user = AUR + Flatpak (the agent, normal user)
+  #           user = AUR + Flatpak + AppImage (the agent, normal user)
   #           all  = everything (a manual run)
   local part=${AAU_PART:-all} do_root=1 do_user=1 _try
   case "$part" in root) do_user=0 ;; user) do_root=0 ;; esac
@@ -2793,9 +2798,16 @@ core_main_run() {
         cinfo "Could not check for AUR updates (paru -Qua)"
         st warn "Could not check for AUR updates (paru -Qua)"
         final=1
+        cinfo "-> AUR: check failed"
+      else
+        src_state AUR "$aur"
       fi
     else
-      [ -z "$aur_why" ] || cinfo "-> AUR skipped: $aur_why"
+      case "$aur_why" in
+        "") cinfo "-> AUR: off" ;;
+        "paru not installed") cinfo "-> AUR: not installed" ;;
+        *) cinfo "-> AUR: skipped ($aur_why)" ;;
+      esac
     fi
     if [ "${AAU_FLATPAK:-1}" = 1 ] && have_user && command -v flatpak >/dev/null 2>&1; then
       if ! fp=$(as_user flatpak remote-ls --updates --columns=application 2>/dev/null); then
@@ -2803,11 +2815,23 @@ core_main_run() {
         cinfo "Could not check for Flatpak updates (flatpak remote-ls)"
         st warn "Could not check for Flatpak updates (flatpak remote-ls)"
         final=1
+        cinfo "-> Flatpak: check failed"
+      else
+        src_state Flatpak "$fp"
       fi
+    elif [ "${AAU_FLATPAK:-1}" != 1 ]; then cinfo "-> Flatpak: off"
+    elif ! have_user; then cinfo "-> Flatpak: skipped (no normal user)"
+    else cinfo "-> Flatpak: not installed"
     fi
     if ! ai=$(ai_pending); then
       ai=""; ai_chk=0
-      cinfo "Could not check for AppImage updates (the update step still runs)"
+      cinfo "-> AppImage: check failed (the update step still runs)"
+    elif [ -n "$ai" ]; then src_state AppImage "$ai"
+    elif [ "${AAU_APPIMAGE:-0}" != 1 ]; then cinfo "-> AppImage: off"
+    elif ! have_user; then cinfo "-> AppImage: skipped (no normal user)"
+    else
+      ai_backend
+      if [ -n "$AI_TOOL" ]; then cinfo "-> AppImage: up to date ($AI_TOOL)"; else cinfo "-> AppImage: not installed"; fi
     fi
   fi
   if [ -n "$aur" ] && [ "$part" = all ] && ! step_aurck 1 0; then

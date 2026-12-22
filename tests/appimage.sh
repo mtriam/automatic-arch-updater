@@ -195,7 +195,9 @@ core_ai_list() ( # pending-list  auto(0/1)
 AI_RUN=$(core_ai_list 'gridcraft-0.19.1-linux-x86_64 0.20.0\nwordcraft-0.20.2-linux-x86_64 0.21.0\n' 0)
 case "$AI_RUN" in *"AppImage (2):"*"gridcraft-0.19.1-linux-x86_64 -> 0.20.0"*"step-appimage-ran"*) ok ;; *) bad "core_main: pending AppImage updates are listed with a count" "AppImage (2): ... step ran" "$AI_RUN" ;; esac
 case "$AI_RUN" in *"No update available"*) bad "core_main: AppImage updates pending, not 'No update available'" "no such line" "$AI_RUN" ;; *) ok ;; esac
+case "$AI_RUN" in *"-> AUR: off"*"-> Flatpak: off"*"-> AppImage: 2 pending"*) ok ;; *) bad "core_main: one state line per source" "AUR off, Flatpak off, AppImage 2 pending" "$AI_RUN" ;; esac
 AI_RUN=$(core_ai_list '' 0)
+case "$AI_RUN" in *"-> AppImage: up to date"*|*"-> AppImage: not installed"*) ok ;; *) bad "core_main: AppImage state with nothing pending" "up to date / not installed" "$AI_RUN" ;; esac
 case "$AI_RUN" in *"No update available"*) case "$AI_RUN" in *"step-appimage-ran"*) bad "core_main: nothing pending, no AppImage step" "no step" "$AI_RUN" ;; *) ok ;; esac ;; *) bad "core_main: nothing pending" "No update available" "$AI_RUN" ;; esac
 AI_RUN=$(core_ai_list 'gridcraft-0.19.1-linux-x86_64 0.20.0\n' 1)
 case "$AI_RUN" in *"AppImage (1):"*"step-appimage-ran"*) ok ;; *) bad "core_main: agent (auto) lists and updates AppImages" "AppImage (1): + step" "$AI_RUN" ;; esac

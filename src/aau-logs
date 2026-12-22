@@ -429,7 +429,7 @@ def mtime_of(path):
 
 
 def is_agent_log(path):
-    """the AUR/Flatpak part of a service round writes this line first (see src/client.sh)"""
+    """the user part (AUR, Flatpak, AppImage) of a service round writes this line first (see src/client.sh)"""
     try:
         with open(path, "r", encoding="utf-8", errors="replace") as f:
             return f.read(200).startswith("aau --agent-run:")
