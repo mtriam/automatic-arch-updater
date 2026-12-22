@@ -11,7 +11,8 @@ Left  : one entry per pacman transaction (or per aau run that changed nothing in
         gray = normal update, dark = no change
 Right : packages of the transaction, pacman warnings, then the log of the aau run(s) that did it
 
-Keys  : Up/Down change the entry, Shift+Up/Down (or K/J) jump 10 entries,
+Keys  : 1 2 3 the tabs Logs, Notifications, Warnings (or click them),
+        Up/Down change the entry, Shift+Up/Down (or K/J) jump 10 entries,
         Left/Right scroll the right pane, Shift+Left/Right (or H/L) scroll it 10 lines,
         PgUp/PgDn/Home/End scroll the right pane faster, the mouse wheel scrolls
         (over the list it moves the entry),
@@ -1067,6 +1068,38 @@ def put_segs(win, y, x, segs, limit):
     return x
 
 
+TABS = ("Logs", "Notifications", "Warnings")   # keys 1, 2, 3
+
+
+def tab_spans(w):
+    """(first, end) column of every tab on line 0; the "AAU" in front only when there is room"""
+    x, spans = 6 if w >= 46 else 0, []
+    for name in TABS:
+        spans.append((x, x + len(name) + 4))   # " N name "
+        x += len(name) + 5
+    return spans
+
+
+def tab_hit(w, mx):
+    """the number (1-3) of the tab at column mx of line 0, or 0"""
+    return next((n for n, (a, b) in enumerate(tab_spans(w), 1) if a <= mx < b), 0)
+
+
+def tab_key(k):
+    """the number (1-3) of a tab key, or 0"""
+    return k - ord("0") if ord("1") <= k <= ord("3") else 0
+
+
+def tab_bar(win, w, active):
+    spans = tab_spans(w)
+    if spans[0][0]:
+        put(win, 0, 0, " AAU", S["title"], w - 1)
+    for n, (name, (a, _)) in enumerate(zip(TABS, spans), 1):
+        on = curses.A_REVERSE if n == active else 0
+        put_segs(win, 0, a, [(" %d" % n, S["key"] | on),
+                             (" %s " % name, (S["title"] if on else S["dim"]) | on)], w - 1)
+
+
 def hint_line(win, y, w, hints):
     segs = [(" ", 0)]
     # 3 spaces between keys, fewer where the terminal is too narrow for that
@@ -1218,8 +1251,7 @@ def notifications_view(stdscr, days, show_all=False):
         maxtop = max(0, len(doc) - rows)
         top = max(0, min(top, maxtop))
         if h >= 8 and w >= 40:
-            put(stdscr, 0, 0, " AAU Notifications", S["title"], w - 1)
-            put(stdscr, 0, 21, "notification activity, newest first", S["dim"], w - 22)
+            tab_bar(stdscr, w, 2)
             hint_line(stdscr, 1, w, [("↑ ↓", "scroll"), ("PgUp PgDn", "page"), ("Home End", "top/bottom")])
             hint_line(stdscr, 2, w, [("Tab", "warnings"), ("a", "all / filtered"), ("r", "reload"), ("q", "quit")])
             put(stdscr, 3, 0, "─" * (w - 1), S["dim"], w - 1)
@@ -1243,8 +1275,10 @@ def notifications_view(stdscr, days, show_all=False):
         stdscr.timeout(-1)
         k = stdscr.getch()
         msg = ""
-        if k == 9:
+        if k == 9 or tab_key(k) == 3:
             return "warnings"
+        if tab_key(k) == 1:
+            return False
         if k == 27:
             return False
         if k == ord("q"):
@@ -1272,12 +1306,13 @@ def notifications_view(stdscr, days, show_all=False):
             top, msg = 0, err or ("showing all entries" if show_all else "filtered entries hidden")
         elif k == curses.KEY_MOUSE:
             try:
-                _, _mx, my, _, bs = curses.getmouse()
+                _, mx, my, _, bs = curses.getmouse()
             except curses.error:
                 continue
-            if bs & BTN_RIGHT:
+            tab = tab_hit(w, mx) if bs & BTN_LEFT and my == 0 else 0
+            if bs & BTN_RIGHT or tab == 1:
                 return False
-            if bs & BTN_LEFT and my == 0:
+            if tab == 3:
                 return "warnings"
             top += -WHEEL if bs & BTN_UP else WHEEL if bs & BTN_DOWN else 0
 
@@ -1330,7 +1365,7 @@ def warning_row(rows, key):
 
 def warnings_view(stdscr):
     """the Tab view: warnings.log, newest first, one row selected. Showing it marks everything as read.
-    Returns "quit", "logs" (Esc) or (log name, text) of the row to open in the logs (Enter / Tab)."""
+    Returns "quit", "logs" (Esc), "notices" (the 2 tab) or (log name, text) of the row to open in the logs (Enter / Tab)."""
     global _WARN_POS
     rows, latest, err = load_warnings()
     key, top = _WARN_POS
@@ -1351,8 +1386,7 @@ def warnings_view(stdscr):
             _WARN_POS = ((rows[sel]["mode"], rows[sel]["text"]), top)
         shown = h >= 8 and w >= 40
         if shown:
-            put(stdscr, 0, 0, " AAU Warnings", S["title"], w - 1)
-            put(stdscr, 0, 21, "warnings and stops, newest first", S["dim"], w - 22)
+            tab_bar(stdscr, w, 3)
             hint_line(stdscr, 1, w, [("↑ ↓", "select"), ("PgUp PgDn", "page"), ("Home End", "first/last")])
             hint_line(stdscr, 2, w, [("Enter Tab", "open in log"), ("Esc", "back"), ("r", "reload"), ("q", "quit")])
             put(stdscr, 3, 0, "─" * (w - 1), S["dim"], w - 1)
@@ -1375,8 +1409,10 @@ def warnings_view(stdscr):
         stdscr.timeout(-1)
         k = stdscr.getch()
         msg = ""
-        if k == 27:
+        if k == 27 or tab_key(k) == 1:
             return "logs"
+        if tab_key(k) == 2:
+            return "notices"
         if k in (9, 10, 13, curses.KEY_ENTER):
             return (rows[sel]["log"], rows[sel]["text"]) if shown and rows else "logs"
         if k == ord("q"):
@@ -1398,11 +1434,14 @@ def warnings_view(stdscr):
             sel, msg, unmarked = warning_row(rows, _WARN_POS[0]), err or "reloaded", True
         elif k == curses.KEY_MOUSE:
             try:
-                _, _mx, my, _, bs = curses.getmouse()
+                _, mx, my, _, bs = curses.getmouse()
             except curses.error:
                 continue
-            if bs & BTN_RIGHT or (bs & BTN_LEFT and my == 0):
+            tab = tab_hit(w, mx) if bs & BTN_LEFT and my == 0 else 0
+            if bs & BTN_RIGHT or tab == 1:
                 return "logs"
+            if tab == 2:
+                return "notices"
             if bs & BTN_LEFT and shown and 4 <= my < 4 + page:
                 line = top + my - 4
                 hit = next((i for i, (a, b) in enumerate(spans) if a <= line < b), None)
@@ -1416,12 +1455,16 @@ def warnings_view(stdscr):
 def tab_views(stdscr, warnings_first=False, show_all=False):
     """the views behind Tab: Notices -> Warnings -> Logs. True = quit the program, False = back to the logs,
     (log name, text) = back to the logs at that warning."""
-    if not warnings_first:
-        result = notifications_view(stdscr, DAYS, show_all)
-        if result != "warnings":
-            return result
-    result = warnings_view(stdscr)
-    return result if isinstance(result, tuple) else result == "quit"
+    notices = not warnings_first
+    while True:
+        if notices:
+            result = notifications_view(stdscr, DAYS, show_all)
+            if result != "warnings":
+                return result
+        result = warnings_view(stdscr)
+        if result != "notices":
+            return result if isinstance(result, tuple) else result == "quit"
+        notices = True
 
 
 def ui(stdscr, filt, mouse=True, start_notifications=False):
@@ -1535,8 +1578,7 @@ def ui(stdscr, filt, mouse=True, start_notifications=False):
 
         # header: same look as aau-config
         pct = 100 if maxtop == 0 else int(100 * st["top"] / maxtop)
-        put(stdscr, 0, 0, " AAU Logs", S["title"], w - 1)
-        put(stdscr, 0, 12, "pacman transactions + aau runs", S["dim"], w - 13)
+        tab_bar(stdscr, w, 1)
         for n, hints in enumerate(HINTS, 1):
             hint_line(stdscr, n, w, hints)
         if legend:
@@ -1611,8 +1653,8 @@ def ui(stdscr, filt, mouse=True, start_notifications=False):
             continue
         if k in (ord("q"), 27):
             return
-        elif k == 9:
-            jump = tab_views(stdscr)
+        elif k == 9 or tab_key(k) > 1:
+            jump = tab_views(stdscr, tab_key(k) == 3)
             if jump is True:
                 return
         elif k == curses.KEY_UP:
@@ -1645,9 +1687,11 @@ def ui(stdscr, filt, mouse=True, start_notifications=False):
             except curses.error:
                 continue
             if bs & BTN_LEFT and my == 0:
-                jump = tab_views(stdscr)
-                if jump is True:
-                    return
+                tab = tab_hit(w, mx)
+                if tab > 1:
+                    jump = tab_views(stdscr, tab == 3)
+                    if jump is True:
+                        return
             elif bs & BTN_LEFT and mx < lw and head <= my < head + rows and st["ltop"] + my - head < len(vis):
                 st["sel"] = st["ltop"] + my - head
                 st["anchor"] = -1

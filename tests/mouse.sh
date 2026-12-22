@@ -24,3 +24,16 @@ save_fn cycle; save_fn tui_edit_text; save_fn tab_set
   mouse_click $'\e[<0;5;30M'   # below the list: nothing
   eq "mouse: clicks" "tab $t edit 1 cycle 1 -1 cycle 0 1" "$(j < "$TMPD/mouse.calls")"
 restore_fn cycle; restore_fn tui_edit_text; restore_fn tab_set
+# aau-logs: the tab bar
+eq "logs tabs: positions, keys, switching" "1 2 3 0 0 2 True" "$(python3 - <<'PY'
+import importlib.machinery, importlib.util
+from unittest.mock import patch
+l = importlib.machinery.SourceFileLoader("logs", "src/aau-logs")
+m = importlib.util.module_from_spec(importlib.util.spec_from_loader("logs", l)); l.exec_module(m)
+hits = [m.tab_hit(100, a) for a, _ in m.tab_spans(100)]
+with patch.object(m, "notifications_view", return_value="warnings"), \
+        patch.object(m, "warnings_view", side_effect=["notices", "quit"]) as view:
+    quit_ = m.tab_views(None)
+print(*hits, m.tab_hit(100, 0), m.tab_key(ord("4")), view.call_count, quit_)
+PY
+)"
