@@ -1090,18 +1090,78 @@ def tab_key(k):
     return k - ord("0") if ord("1") <= k <= ord("3") else 0
 
 
+def hover_target(mx, my):
+    """what a click there would do something with: ("t", tab), ("k", line, column) or None"""
+    if my == 0 and BAR:
+        n = tab_hit(BAR[0], mx)
+        return ("t", n) if n and n != BAR[1] else None
+    return next((("k", my, a) for a, b in SPANS.get(my, ()) if a <= mx < b), None)
+
+
+def mouse_track(on):
+    """ask the terminal to report pointer motion too (after curses has set up its own mouse mode)"""
+    if MOUSE["on"]:
+        try:
+            os.write(1, b"\033[?1003h\033[?1006h" if on else b"\033[?1003l")
+        except OSError:
+            pass
+
+
+def read_key(win):
+    """getch(); pointer motion only moves the highlight and is not passed on"""
+    while True:
+        k = win.getch()
+        if k != curses.KEY_MOUSE or not MOUSE["on"]:
+            return k
+        try:
+            event = curses.getmouse()
+        except curses.error:
+            continue
+        if event[4] & (BTN_UP | BTN_DOWN | BTN_LEFT | BTN_RIGHT):
+            MOUSE["event"] = event
+            return k
+        target = hover_target(event[1], event[2])
+        if target != MOUSE["hover"]:
+            MOUSE["hover"] = target
+            if BAR:   # repaint only the tab and hint lines, the view stays as it is
+                draw_tabs(win, *BAR)
+                for y, row in list(HINT_ROWS.items()):
+                    hint_line(win, y, *row)
+                win.refresh()
+
+
+def get_mouse():
+    event, MOUSE["event"] = MOUSE["event"], None
+    return event or curses.getmouse()
+
+
 def tab_bar(win, w, active):
     HITS.clear()
+    SPANS.clear()
+    HINT_ROWS.clear()
+    BAR[:] = [w, active]
+    draw_tabs(win, w, active)
+
+
+def draw_tabs(win, w, active):
     spans = tab_spans(w)
     if spans[0][0]:
         put(win, 0, 0, " AAU", S["title"], w - 1)
     for n, (name, (a, _)) in enumerate(zip(TABS, spans), 1):
-        on = curses.A_REVERSE if n == active else 0
-        put_segs(win, 0, a, [(" %d" % n, S["key"] | on),
-                             (" %s " % name, (S["title"] if on else S["dim"]) | on)], w - 1)
+        if n == active:   # cyan background
+            segs = [(" %d %s " % (n, name), S["title"] | curses.A_REVERSE)]
+        elif MOUSE["hover"] == ("t", n):
+            segs = [(" %d %s " % (n, name), curses.A_REVERSE | curses.A_BOLD)]
+        else:
+            segs = [(" %d" % n, S["key"]), (" %s " % name, S["dim"])]
+        put_segs(win, 0, a, segs, w - 1)
 
 
 HITS = {}   # line -> [(first, end, key code)], filled while the key hints are drawn
+SPANS = {}       # line -> [(first, end)] of the whole hints
+HINT_ROWS = {}   # line -> (width, hints): to repaint them when the pointer moves
+BAR = []         # [width, active tab]
+MOUSE = {"on": False, "event": None, "hover": None}
 KEY_NAMES = {"↑": curses.KEY_UP, "↓": curses.KEY_DOWN, "←": curses.KEY_LEFT, "→": curses.KEY_RIGHT,
              "S-↑": curses.KEY_SR, "S-↓": curses.KEY_SF, "S-←": curses.KEY_SLEFT, "S-→": curses.KEY_SRIGHT,
              "PgUp": curses.KEY_PPAGE, "PgDn": curses.KEY_NPAGE, "Home": curses.KEY_HOME, "End": curses.KEY_END,
@@ -1134,8 +1194,12 @@ def hint_line(win, y, w, hints):
     used = 1 + sum(len(k) + 1 + len(d) for k, d in hints)
     gap = max(1, min(3, (w - 1 - used) // max(1, len(hints) - 1)))
     HITS[y] = hint_areas(hints, gap)
+    HINT_ROWS[y], SPANS[y], x = (w, hints), [], 1
     for k, d in hints:
-        segs += [(k, S["key"]), (" " + d + " " * gap, S["dim"])]
+        on = curses.A_REVERSE if MOUSE["hover"] == ("k", y, x) else 0
+        SPANS[y].append((x, x + len(k) + 1 + len(d)))
+        x += len(k) + 1 + len(d) + gap
+        segs += [(k, S["key"] | on), (" " + d, S["dim"] | on), (" " * gap, S["dim"])]
     put_segs(win, y, 0, segs, w - 1)
 
 
@@ -1195,6 +1259,7 @@ def copy_text(text):
 def run_rollback(stdscr, timestamp):
     """leave curses, run rollback by transaction start timestamp on the normal screen (it shows the plan and asks), come back"""
     exe = shutil.which("aau") or "/usr/bin/aau"
+    mouse_track(False)
     curses.def_prog_mode()
     curses.endwin()
     try:
@@ -1206,6 +1271,7 @@ def run_rollback(stdscr, timestamp):
     curses.reset_prog_mode()
     stdscr.clear()
     stdscr.refresh()
+    mouse_track(True)
 
 
 # ------------------------------------------------------------------ notifications (Tab)
@@ -1302,7 +1368,7 @@ def notifications_view(stdscr, days, show_all=False):
             put(stdscr, 0, 0, "terminal too small, Tab = back, q = quit", 0, w - 1)
         stdscr.refresh()
         stdscr.timeout(-1)
-        k = stdscr.getch()
+        k = read_key(stdscr)
         msg = ""
         if k == 9 or tab_key(k) == 3:
             return "warnings"
@@ -1335,7 +1401,7 @@ def notifications_view(stdscr, days, show_all=False):
             top, msg = 0, err or ("showing all entries" if show_all else "filtered entries hidden")
         elif k == curses.KEY_MOUSE:
             try:
-                _, mx, my, _, bs = curses.getmouse()
+                _, mx, my, _, bs = get_mouse()
             except curses.error:
                 continue
             code = hint_hit(mx, my) if bs & BTN_LEFT else None
@@ -1440,7 +1506,7 @@ def warnings_view(stdscr):
             aau_warnings.write_mark(USER_STATE, latest)
             unmarked = False
         stdscr.timeout(-1)
-        k = stdscr.getch()
+        k = read_key(stdscr)
         msg = ""
         if k == 27 or tab_key(k) == 1:
             return "logs"
@@ -1467,7 +1533,7 @@ def warnings_view(stdscr):
             sel, msg, unmarked = warning_row(rows, _WARN_POS[0]), err or "reloaded", True
         elif k == curses.KEY_MOUSE:
             try:
-                _, mx, my, _, bs = curses.getmouse()
+                _, mx, my, _, bs = get_mouse()
             except curses.error:
                 continue
             code = hint_hit(mx, my) if bs & BTN_LEFT else None
@@ -1510,8 +1576,11 @@ def ui(stdscr, filt, mouse=True, start_notifications=False):
     init_styles()
     if mouse:
         try:
-            curses.mousemask(curses.ALL_MOUSE_EVENTS)
+            curses.mousemask(curses.ALL_MOUSE_EVENTS | curses.REPORT_MOUSE_POSITION)
             curses.mouseinterval(0)   # report the press at once, no waiting for a double click
+            MOUSE["on"] = True
+            stdscr.refresh()
+            mouse_track(True)
         except curses.error:
             pass
     jump = False   # (log name, text) picked in the warnings view
@@ -1673,7 +1742,7 @@ def ui(stdscr, filt, mouse=True, start_notifications=False):
         running = any(getattr(r, "running", False) for it_ in data.items for r in it_.runs)
         pending = not data.rollback_applied
         stdscr.timeout(150 if pending else REFRESH_MS if running else -1)
-        k = stdscr.getch()
+        k = read_key(stdscr)
         if k == -1:                      # timeout: an aau run is going, look again
             if running and not pending:
                 reload()
@@ -1720,7 +1789,7 @@ def ui(stdscr, filt, mouse=True, start_notifications=False):
             st["top"] += SCROLL
         elif k == curses.KEY_MOUSE:
             try:
-                _, mx, my, _, bs = curses.getmouse()
+                _, mx, my, _, bs = get_mouse()
             except curses.error:
                 continue
             code = hint_hit(mx, my) if bs & BTN_LEFT else None
@@ -1896,7 +1965,10 @@ def main():
     except locale.Error:
         pass   # locale from the environment is not generated: stay in the C locale
     os.environ.setdefault("ESCDELAY", "25")   # Esc / q without the 1 s wait of curses
-    curses.wrapper(ui, filt, mouse and mouse_enabled(), start_notifications)
+    try:
+        curses.wrapper(ui, filt, mouse and mouse_enabled(), start_notifications)
+    finally:
+        mouse_track(False)
     return 0
 
 

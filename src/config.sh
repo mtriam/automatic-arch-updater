@@ -16,13 +16,11 @@ clen() {
   CLEN=${#t}
 }
 
-# a left press on a key or its description (lines 2-4, as drawn: KDRAW) turns $KEY into that key.
-# On the description of two keys it is the second (forward) one, for ". ," the first (next match).
-key_click() { # key
-  [[ $1 == $'\e[<0;'*M ]] || return 0
-  local s=${1#*<} b x y rest keys d col=1 at tok hit="" toks kw
-  IFS=';' read -r b x y <<<"${s%M}"
-  [[ $x =~ ^[0-9]+$ && $y =~ ^[234]$ ]] || return 0
+# key_hit X Y: the hint (key or description, lines 2-4 as drawn: KDRAW) there -> HITKEY, HITN (its number
+# in the line). On the description of two keys it is the second (forward) one, for ". ," the first.
+key_hit() {
+  local x=$1 y=$2 rest keys d col=1 at tok hit="" toks kw n=0
+  [[ $x =~ ^[0-9]+$ && $y =~ ^[234]$ ]] || return 1
   rest=${KDRAW[y - 2]-}
   while [[ $rest == *$'\e[22m'* ]]; do
     plain "${rest%%$'\e[22m'*}"; clen "$PLAIN"; col=$((col + CLEN))
@@ -44,14 +42,55 @@ key_click() { # key
         [ "$keys" != ". ," ] || hit=.
       fi
       case $hit in
-        '↑') KEY=$'\e[A' ;; '↓') KEY=$'\e[B' ;; '→') KEY=$'\e[C' ;; '←') KEY=$'\e[D' ;;
-        Enter) KEY="" ;; q/Esc) KEY=q ;; *) KEY=$hit ;;
+        '↑') HITKEY=$'\e[A' ;; '↓') HITKEY=$'\e[B' ;; '→') HITKEY=$'\e[C' ;; '←') HITKEY=$'\e[D' ;;
+        Enter) HITKEY="" ;; q/Esc) HITKEY=q ;; *) HITKEY=$hit ;;
       esac
+      HITN=$n
       return 0
     fi
-    col=$((col + kw))
+    col=$((col + kw)); n=$((n + 1))
   done
+  return 1
+}
+
+# a left press on a key hint turns $KEY into that key
+key_click() { # key
+  [[ $1 == $'\e[<0;'*M ]] || return 0
+  local s=${1#*<} b x y
+  IFS=';' read -r b x y <<<"${s%M}"
+  if key_hit "$x" "$y"; then KEY=$HITKEY; fi
   return 0
+}
+
+# what is under the pointer -> HOVER ("t:TAB", "k:LINE:N" or empty); 0 when it changed
+hover_update() { # x y
+  local old=${HOVER-} e a z t
+  HOVER=""
+  if [ "$2" = 1 ]; then
+    for e in ${TABX[@]+"${TABX[@]}"}; do
+      read -r a z t <<<"$e"
+      if [ "$1" -ge "$a" ] && [ "$1" -le "$z" ] && [ "$t" != "$TABID" ]; then HOVER=t:$t; fi
+    done
+  elif key_hit "$1" "$2"; then HOVER=k:$2:$HITN; fi
+  [ "$HOVER" != "$old" ]
+}
+
+# hl LINE N -> $HL: the key line with its N-th hint in reverse video
+hl() {
+  local rest=$1 n=$2 i=0 pre="" keys after next d
+  HL=$1
+  while [[ $rest == *$'\e[22m'* ]]; do
+    pre+=${rest%%$'\e[22m'*}; rest=${rest#*$'\e[22m'}
+    if [ "$i" = "$n" ]; then
+      plain "${rest%%$'\e[39m'*}"; keys=$PLAIN
+      after=${rest#*$'\e[39m'}; next=""
+      [[ $after != *$'\e[22m'* ]] || { next=$'\e[22m'${after#*$'\e[22m'}; after=${after%%$'\e[22m'*}; }
+      plain "$after"; d=${PLAIN%%  *}
+      HL=$pre$'\e[22m'$R$REV$B$keys$d$R$'\e[39m'$DIM${PLAIN:${#d}}$R$next
+      return 0
+    fi
+    pre+=$'\e[22m'; i=$((i + 1))
+  done
 }
 
 # fit STRING MAX [MARK] -> $FIT: STRING cut to MAX visible columns (color codes are free); MARK replaces the "…"
@@ -822,7 +861,9 @@ tabbar() {
     t=${TABLIST[i]}
     TABX+=("$x $((x + ${#TAB_TITLE[$t]} + 3)) $t"); x=$((x + ${#TAB_TITLE[$t]} + 5))
     # the number has the same look as the keys in the help lines (yellow, bold)
-    if [ "$t" = "$TABID" ]; then TB+="${REV}${B} ${YEL}$((i + 1))${R}${REV}${B} ${TAB_TITLE[$t]} ${R} "; else TB+="${DIM} ${R}${YEL}${B}$((i + 1))${R}${DIM} ${TAB_TITLE[$t]} ${R} "; fi
+    if [ "$t" = "$TABID" ]; then TB+="${CYN}${REV}${B} $((i + 1)) ${TAB_TITLE[$t]} ${R} "
+    elif [ "${HOVER-}" = "t:$t" ]; then TB+="${REV}${B} $((i + 1)) ${TAB_TITLE[$t]} ${R} "
+    else TB+="${DIM} ${R}${YEL}${B}$((i + 1))${R}${DIM} ${TAB_TITLE[$t]} ${R} "; fi
   done
 }
 
@@ -1048,8 +1089,9 @@ render() {
   for l in "$KL1" "$KL2" "$KL3"; do
     fit "$l" "$maxw"
     [[ $FIT != *…* ]] || fit "${l//    /  }" "$maxw"   # narrow terminal: narrower gaps, so no key is lost
-    out+=$FIT$'\e[K\n'
     KDRAW+=("$FIT")
+    if [[ ${HOVER-} == "k:$((${#KDRAW[@]} + 1)):"* ]]; then hl "$FIT" "${HOVER##*:}"; FIT=$HL; fi
+    out+=$FIT$'\e[K\n'
   done
   if [ "$RHDR_OK" != 1 ]; then risk_header; RHDR_OK=1; fi
   fit "$RHDR" "$maxw"; out+=$FIT$'\e[K\n'
@@ -1168,6 +1210,19 @@ mouse_click() { # key: ESC [ < button ; x ; y M
 key_pending() { read -t 0 2>/dev/null; }
 
 read_key() {
+  local s b x y
+  while :; do
+    read_raw "$@" || return 1
+    [[ $KEY == $'\e[<'*M ]] || return 0
+    s=${KEY#*<}
+    IFS=';' read -r b x y <<<"${s%M}"
+    [[ $b =~ ^[0-9]+$ ]] && [ $((b & 96)) = 32 ] || return 0
+    [ "${HOVERABLE:-0}" = 1 ] || continue
+    # also when a frame was skipped: it has to be drawn now
+    if hover_update "$x" "$y" || [ "${SKIP:-0}" -gt 0 ]; then KEY=__hover; return 0; fi
+  done
+}
+read_raw() {
   local k r r2 rc cur idle=0 c
   KEY=""
   while :; do
@@ -1758,7 +1813,9 @@ tui() {
   while :; do
     # more keys waiting: do not draw this frame (at most 8 in a row)
     if [ "$SKIP" -lt 8 ] && key_pending; then SKIP=$((SKIP + 1)); else SKIP=0; render; fi
-    read_key || break
+    HOVERABLE=1; read_key || break
+    HOVERABLE=0
+    [ "$KEY" != __hover ] || continue
     n=${#ITEMROWS[@]}
     crow_=${ITEMROWS[CUR]}; idx=${RREF[crow_]}; rk=i$idx
     vp=$((ROWS - 8 - PANEH)); [ "$vp" -lt 5 ] && vp=5
@@ -2006,14 +2063,16 @@ restart_after_config() {
 mouse_apply() {
   local mi=${KIDX[opt.mouse]-} mouse=1
   [ -z "$mi" ] || [ "${V[mi]:-yes}" = yes ] || mouse=0
-  if [ "${AAU_CONFIG_MOUSE:-$mouse}" = 0 ]; then printf '\e[?1000l\e[?1006l'; else printf '\e[?1000h\e[?1006h'; fi
+  if [ "${AAU_CONFIG_MOUSE:-$mouse}" = 0 ]; then printf '\e[?1003l\e[?1000l\e[?1006l'; else printf '\e[?1000h\e[?1006h\e[?1003h'; fi
 }
 scr_enter() {
+  STTY_SAVED=$(stty -g 2>/dev/null) && stty -echo -icanon min 1 time 0 2>/dev/null
   tput smcup 2>/dev/null; tput civis 2>/dev/null
   mouse_apply
 }
 scr_leave() {
-  printf '\e[?1000l\e[?1006l'
+  printf '\e[?1003l\e[?1000l\e[?1006l'
+  [ -z "${STTY_SAVED-}" ] || stty "$STTY_SAVED" 2>/dev/null
   tput rmcup 2>/dev/null; tput cnorm 2>/dev/null
 }
 

@@ -59,3 +59,16 @@ print(m.hint_hit(1, 1) == curses.KEY_UP, m.hint_hit(6, 1) == curses.KEY_DOWN,
       m.hint_hit(15, 1) == ord("f"), m.hint_hit(11, 1))
 PY
 )"
+# pointer motion
+HOVER=""; KDRAW=("$KL1" "$KL2" "$KL3")
+hover_update 2 3; got=$HOVER
+hl "$KL2" 0; plain "$HL"; a=$PLAIN; plain "$KL2"; [ "$a" = "$PLAIN" ] && got+=" same-text"
+hover_update 2 3 || got+=" unchanged"
+eq "mouse: hover" "k:3:0 same-text unchanged" "$got"
+save_fn read_raw
+read_raw() { KEY=${FEED[0]}; FEED=("${FEED[@]:1}"); }
+FEED=($'\e[<35;2;3M' x); HOVERABLE=0 SKIP=0; read_key; got=$KEY
+FEED=($'\e[<35;80;20M' $'\e[<35;2;3M'); HOVER=""; HOVERABLE=1; read_key; got+=" $KEY $HOVER"
+HOVERABLE=0; HOVER=""
+restore_fn read_raw
+eq "mouse: motion is swallowed, the menu hears of a change" "x __hover k:3:0" "$got"
