@@ -37,9 +37,10 @@ through `runuser` in its own session without a controlling terminal.
 
 `aau-run.service` is sandboxed as far as a package manager allows
 (`systemd-analyze security aau-run.service`): `NoNewPrivileges`, `PrivateTmp`,
-protected kernel tunables/logs, a capability bounding set, a system-call filter,
+protected kernel logs, a capability bounding set, a system-call filter,
 restricted address families, `UMask=0077`. Two things are deliberately **not**
 restricted, because package hooks need them: `ProtectHome` and `RestrictNamespaces`.
+`ProtectKernelTunables` is off for the same reason: hooks write to `/sys` and `/proc/sys`.
 The agent unit is hardened too.
 
 ### The config is root-owned

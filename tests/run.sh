@@ -489,6 +489,7 @@ done
 
 # ---------------------------------------------------------------- root service environment
 if grep -q '^ProtectHome=' src/client.sh; then bad "aau-run.service must not set ProtectHome" "absent" "present"; else ok; fi
+if sed -n '/tee "\$RUN_UNIT"/,/^EOT$/p' src/client.sh | grep -q '^ProtectKernelTunables='; then bad "aau-run.service must not set ProtectKernelTunables" "absent" "present"; else ok; fi
 if grep -qx 'export HOME=/root' src/root-main.sh; then ok; else bad "aau-root sets HOME=/root" "present" "missing"; fi
 if [ "$(grep -c '^Environment=LC_MESSAGES=C$' src/client.sh)" = 2 ]; then ok; else bad "both service units force English messages (LC_MESSAGES=C)" 2 "$(grep -c '^Environment=LC_MESSAGES=C$' src/client.sh)"; fi
 

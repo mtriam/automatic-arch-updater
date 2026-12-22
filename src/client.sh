@@ -1,6 +1,6 @@
 
 # bump when install_service writes different units, polkit rule or tmpfiles entry
-UNIT_TEMPLATE=3
+UNIT_TEMPLATE=4
 
 usage() {
   cat <<'EOT'
@@ -252,7 +252,8 @@ ProtectKernelLogs=yes
 LockPersonality=yes
 RestrictRealtime=yes
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
-ProtectKernelTunables=yes
+# no ProtectKernelTunables: it makes /sys and /proc/sys read-only, and pacman hooks write there (udevadm trigger
+# after new udev rules, sysctl after new sysctl.d files)
 ProtectControlGroups=yes
 SystemCallArchitectures=native
 UMask=0077
