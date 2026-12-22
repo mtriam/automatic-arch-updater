@@ -15,7 +15,7 @@ aau-config --help      this text
 The config is /etc/aau/aau.conf (root-owned; saving it asks for sudo, the previous file stays as aau.conf.bak).
 Menu: w saves and stays, x saves and quits, q / Esc quits. f or / finds an option, i shows the full text, d the changes, ? folds the panel.
 Desktop launchers in General are applied when saved; the tray is the only item configured to autostart.
-The General tab controls mouse-wheel navigation in config and logs. AAU_CONFIG_MOUSE=0 disables it for this run.
+The General tab controls the mouse in config and logs. AAU_CONFIG_MOUSE=0 disables it for this run.
 EOT
 }
 

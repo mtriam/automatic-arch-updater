@@ -32,7 +32,7 @@ Other : aau-logs --dump [N]  print the N newest entries as plain text (no TUI)
         (Up/Down select a warning, Enter or Tab open it in the log of its run, Esc goes back)
         aau-logs --no-color  --dump without colors
         aau-logs --no-mouse  do not grab the mouse (the terminal keeps its text selection)
-        Mouse-wheel navigation follows opt.mouse in AAU Config. AAU_CONFIG_MOUSE=0 disables it for this run.
+        The mouse follows opt.mouse in AAU Config. AAU_CONFIG_MOUSE=0 disables it for this run.
         aau-logs --version
         aau-logs --help
 """
@@ -1049,6 +1049,8 @@ KEYS_SCROLL_DOWN = {curses.KEY_SRIGHT, ord("L")}
 KEYS_SCROLL = KEYS_SCROLL_UP | KEYS_SCROLL_DOWN
 BTN_UP = curses.BUTTON4_PRESSED
 BTN_DOWN = getattr(curses, "BUTTON5_PRESSED", 0)
+BTN_LEFT = curses.BUTTON1_PRESSED | curses.BUTTON1_CLICKED
+BTN_RIGHT = curses.BUTTON3_PRESSED | curses.BUTTON3_CLICKED
 HINTS = [
     [("↑ ↓", "entry"), ("S-↑ S-↓", "jump 10"), ("f", "filter"), ("m", "source"), ("e", "expand"), ("/", "search"), ("?", "legend")],
     [("← →", "scroll"), ("S-← S-→", "scroll 10"), ("PgUp PgDn", "page"), ("Home End", "top/bottom"), ("c", "copy log")],
@@ -1270,9 +1272,13 @@ def notifications_view(stdscr, days, show_all=False):
             top, msg = 0, err or ("showing all entries" if show_all else "filtered entries hidden")
         elif k == curses.KEY_MOUSE:
             try:
-                _, _mx, _, _, bs = curses.getmouse()
+                _, _mx, my, _, bs = curses.getmouse()
             except curses.error:
                 continue
+            if bs & BTN_RIGHT:
+                return False
+            if bs & BTN_LEFT and my == 0:
+                return "warnings"
             top += -WHEEL if bs & BTN_UP else WHEEL if bs & BTN_DOWN else 0
 
 
@@ -1392,9 +1398,18 @@ def warnings_view(stdscr):
             sel, msg, unmarked = warning_row(rows, _WARN_POS[0]), err or "reloaded", True
         elif k == curses.KEY_MOUSE:
             try:
-                _, _mx, _, _, bs = curses.getmouse()
+                _, _mx, my, _, bs = curses.getmouse()
             except curses.error:
                 continue
+            if bs & BTN_RIGHT or (bs & BTN_LEFT and my == 0):
+                return "logs"
+            if bs & BTN_LEFT and shown and 4 <= my < 4 + page:
+                line = top + my - 4
+                hit = next((i for i, (a, b) in enumerate(spans) if a <= line < b), None)
+                if hit is not None and hit == sel:
+                    return (rows[sel]["log"], rows[sel]["text"])
+                if hit is not None:
+                    sel = hit
             sel += -WHEEL if bs & BTN_UP else WHEEL if bs & BTN_DOWN else 0
 
 
@@ -1416,6 +1431,7 @@ def ui(stdscr, filt, mouse=True, start_notifications=False):
     if mouse:
         try:
             curses.mousemask(curses.ALL_MOUSE_EVENTS)
+            curses.mouseinterval(0)   # report the press at once, no waiting for a double click
         except curses.error:
             pass
     jump = False   # (log name, text) picked in the warnings view
@@ -1625,9 +1641,16 @@ def ui(stdscr, filt, mouse=True, start_notifications=False):
             st["top"] += SCROLL
         elif k == curses.KEY_MOUSE:
             try:
-                _, mx, _, _, bs = curses.getmouse()
+                _, mx, my, _, bs = curses.getmouse()
             except curses.error:
                 continue
+            if bs & BTN_LEFT and my == 0:
+                jump = tab_views(stdscr)
+                if jump is True:
+                    return
+            elif bs & BTN_LEFT and mx < lw and head <= my < head + rows and st["ltop"] + my - head < len(vis):
+                st["sel"] = st["ltop"] + my - head
+                st["anchor"] = -1
             d = -WHEEL if bs & BTN_UP else WHEEL if bs & BTN_DOWN else 0
             if d and mx < lw:
                 st["sel"] += d

@@ -466,6 +466,8 @@ eq "ab_seen: a date in the future wins" "$fut_" "$(ab_seen tseen2 abc "$fut_")"
 # ---------------------------------------------------------------- config round trip (replaces the catalog arrays: keep it late)
 source tests/config.sh
 source tests/risk.sh
+# shellcheck disable=SC1091
+source tests/mouse.sh
 source tests/appimage.sh
 source tests/notify.sh
 

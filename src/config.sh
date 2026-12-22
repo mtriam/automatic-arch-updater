@@ -765,10 +765,11 @@ tabs_visible() {
 }
 
 tabbar() {
-  local t i
-  TB=""
+  local t i x=14
+  TB=""; TABX=()
   for ((i = 0; i < ${#TABLIST[@]}; i++)); do
     t=${TABLIST[i]}
+    TABX+=("$x $((x + ${#TAB_TITLE[$t]} + 3)) $t"); x=$((x + ${#TAB_TITLE[$t]} + 5))
     # the number has the same look as the keys in the help lines (yellow, bold)
     if [ "$t" = "$TABID" ]; then TB+="${REV}${B} ${YEL}$((i + 1))${R}${REV}${B} ${TAB_TITLE[$t]} ${R} "; else TB+="${DIM} ${R}${YEL}${B}$((i + 1))${R}${DIM} ${TAB_TITLE[$t]} ${R} "; fi
   done
@@ -968,6 +969,7 @@ render() {
   local vp nrows crow idx r tw line out maxw plain rest mk pv l dm pad warn cut=0
   if [ "$COMPACT" = 1 ] || [ "$ROWS" -lt 28 ]; then CPT=1; PANEH=4; else CPT=0; PANEH=12; fi
   vp=$((ROWS - 8 - PANEH)); [ "$vp" -lt 5 ] && vp=5
+  LVP=$vp
   nrows=${#RTYPE[@]}
   crow=${ITEMROWS[CUR]}
   if [ "$TABID" = service ]; then COL=1; else COL=0; fi
@@ -1078,6 +1080,35 @@ term_size() {
   [[ $ROWS =~ ^[0-9]+$ ]] || ROWS=24
   [[ $COLS =~ ^[0-9]+$ ]] || COLS=80
   LASTSIZE=$s
+}
+
+# press of the left or right button at column x, line y (both from 1): a tab is opened; an option is
+# selected; a click on the selected one changes it (right button: backwards, left on a text: the editor).
+# Positions come from what render() drew, never from the texts on the screen.
+mouse_click() { # key: ESC [ < button ; x ; y M
+  local s=${1#*<} b x y e a z t r p
+  IFS=';' read -r b x y <<<"${s%M}"
+  [[ $b =~ ^[02]$ && $x =~ ^[0-9]+$ && $y =~ ^[0-9]+$ ]] || return 0
+  if [ "$y" = 1 ]; then
+    for e in ${TABX[@]+"${TABX[@]}"}; do
+      read -r a z t <<<"$e"
+      if [ "$x" -ge "$a" ] && [ "$x" -le "$z" ]; then tab_set "$t"; return 0; fi
+    done
+    return 0
+  fi
+  # the list starts on line 7
+  [ "$y" -ge 7 ] && [ "$y" -lt $((7 + ${LVP:-0})) ] || return 0
+  r=$((TOP + y - 7))
+  [ "$r" -lt "${#RTYPE[@]}" ] && [ "${RTYPE[r]}" = i ] || return 0
+  for ((p = 0; p < ${#ITEMROWS[@]}; p++)); do
+    [ "${ITEMROWS[p]}" = "$r" ] || continue
+    if [ "$p" != "$CUR" ]; then CUR=$p
+    elif [ "$b" = 2 ]; then cycle "${RREF[r]}" -1
+    elif [ "${T[${RREF[r]}]}" = text ]; then tui_edit_text "${RREF[r]}"
+    else cycle "${RREF[r]}" 1; fi
+    return 0
+  done
+  return 0
 }
 
 # is more input waiting? (then the frame is not drawn: fast key repeat no longer lags behind)
@@ -1693,6 +1724,7 @@ tui() {
       ']') sec_jump 1 ;;
       $'\e[<64;'*) CUR=$((CUR - 3)) ;;
       $'\e[<65;'*) CUR=$((CUR + 3)) ;;
+      $'\e[<0;'*M|$'\e[<2;'*M) mouse_click "$KEY" ;;
       $'\e[<'*) ;;
       $'\e[5~') CUR=$((CUR - vp)) ;;
       $'\e[6~') CUR=$((CUR + vp)) ;;
@@ -1774,6 +1806,7 @@ tui() {
       sync_accept "$prev_rev"
       sync_orphans "$prev_orph"
       dirty_check
+      mouse_apply
       set_flags; tabs_visible; RHDR_OK=0
       case " ${TABLIST[*]} " in *" $TABID "*) ;; *) tab_set general ;; esac
       if [ "$F_AM$F_AURM$F_AURS$F_SVC$F_CHA$F_AB$F_HM$F_SM$F_NT" != "$oflags" ]; then rebuild_cur "$rk"; fi
@@ -1914,11 +1947,15 @@ restart_after_config() {
 }
 
 # ====================================================================== screen, pager, info, diff
-scr_enter() {
+# opt.mouse (AAU_CONFIG_MOUSE=0 overrides): take the mouse, or leave it to the terminal
+mouse_apply() {
   local mi=${KIDX[opt.mouse]-} mouse=1
   [ -z "$mi" ] || [ "${V[mi]:-yes}" = yes ] || mouse=0
+  if [ "${AAU_CONFIG_MOUSE:-$mouse}" = 0 ]; then printf '\e[?1000l\e[?1006l'; else printf '\e[?1000h\e[?1006h'; fi
+}
+scr_enter() {
   tput smcup 2>/dev/null; tput civis 2>/dev/null
-  [ "${AAU_CONFIG_MOUSE:-$mouse}" = 0 ] || printf '\e[?1000h\e[?1006h'   # wheel = move the cursor (AAU_CONFIG_MOUSE=0: leave the mouse to the terminal)
+  mouse_apply
 }
 scr_leave() {
   printf '\e[?1000l\e[?1006l'
@@ -2013,7 +2050,7 @@ tui_popup() {
     box_draw "$title" "$foot" "$iw" "${PL[@]:top:vh}"
     read_key || break
     case "$KEY" in
-      ""|$'\e'|q|i|d) break ;;
+      ""|$'\e'|q|i|d|$'\e[<2;'*M) break ;;
       $'\e[A') top=$((top - 1)) ;;
       $'\e[B') top=$((top + 1)) ;;
       $'\e[<64;'*) top=$((top - 3)) ;;
