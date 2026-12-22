@@ -120,7 +120,7 @@ aau --help            # all commands
 
 The desktop applications **AAU Config** and **AAU Logs** are also available from your application menu. The tray icon provides quick access to status, pause/stop, logs, configuration, and **Run AAU Update**.
 
-`aau --accept-aur` shows each PKGBUILD and asks for confirmation before saving its recipe for strict mode. Enter `y` to accept or press Enter to skip. It covers pending regular and development updates, including allowlisted `-git` updates detected by AAU. Use `aau --accept-aur PACKAGE ...` to review specific installed AUR packages, including ones that are already up to date. The command uses sudo to save AAU's baselines without building or installing packages. The service still uses its configured allowlists, cooldown and build checks.
+`aau --accept-aur` shows each PKGBUILD with the other files of the recipe and asks for confirmation before saving its recipe for strict mode. Enter `y` to accept or press Enter to skip. It covers pending regular and development updates, including allowlisted `-git` updates detected by AAU. Use `aau --accept-aur PACKAGE ...` to review specific installed AUR packages, including ones that are already up to date. The command uses sudo to save AAU's baselines without building or installing packages. The service still uses its configured allowlists, cooldown and build checks.
 
 ## Security
 

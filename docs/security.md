@@ -84,7 +84,10 @@ not an average, so one red option is never diluted by many safe ones.
   pending chaotic-aur updates, the whole update does not run.
 - **Shutdown/sleep inhibitor** while pacman commits.
 - **One run at a time** (`/run/aau.lock`): the service and your manual runs queue
-  instead of colliding.
+  instead of colliding. Your user can read the lock file, so any process running as
+  you can hold the lock or stop the agent and delay updates (it cannot change what
+  the service installs or answers). While the agent runs, a held lock ends in the
+  "no successful update" warning (`nt.stale`).
 - **Mirror check (optional, `opt.hm`).** A root-owned copy of `hm` marks unhealthy
   mirrors in your existing lists with a `#UH#` prefix and restores them afterwards.
   It never adds mirrors, refuses symlinked lists, verifies that the only change is
@@ -221,7 +224,8 @@ Pipeline for each package, stopping at the first "no":
    **`.install` script**, and which sources have no checksum (`SKIP`). A new
    maintainer, a new source host, a new or changed `.install`, or a new unchecksummed
    source is refused. There is no baseline until you update the package once with
-   `aau`, or accept it with `aau --accept-aur PACKAGE` (it shows the PKGBUILD and asks
+   `aau`, or accept it with `aau --accept-aur PACKAGE` (it shows the PKGBUILD and the
+   other files of the recipe, and asks
    per package; nothing is built).
 4. **aur-scanner** on the package (`ck.scan`), then a re-check that the AUR
    repository did not change while scanning.
@@ -291,6 +295,18 @@ reported as notes and are not security refusals.
 - Code that runs when you start the new program. The gates restrict what the
   package may install into root-run places; they do not make an unreviewed program
   safe to execute.
+- **Host, `SKIP` and `.install` gates against a deliberate bypass (normal and
+  strict).** The source hosts, the unchecksummed sources and the names of the
+  `.install` scripts come from `makepkg --printsrcinfo`, which is bash that first
+  **sources the PKGBUILD**. Code in the PKGBUILD can redefine `printf` or the helper
+  functions of makepkg and so leave a new host, a source without a checksum or an
+  `install=` line out of that output. This follows from how bash works; it has not
+  been tried against a real makepkg. These gates catch careless or unsophisticated
+  changes; they do **not** stop a maintainer who sets out to evade them. Not based
+  on that output: the maintainer (from the AUR, not from the PKGBUILD), the cooldown
+  and the check of the built package (gate 6, not in relaxed mode), which compares
+  the `.INSTALL` that is really in the package. Gate 6 does not see where the sources
+  came from.
 - **A recipe that lies about itself.** The facts behind the baseline and the strict
   fingerprint (the hashes of `build()`, `package()`, variables, sources) are computed by
   *running* the PKGBUILD in a shell and asking that shell about its own functions. A

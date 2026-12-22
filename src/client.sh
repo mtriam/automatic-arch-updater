@@ -1,6 +1,6 @@
 
 # bump when install_service writes different units, polkit rule or tmpfiles entry
-UNIT_TEMPLATE=2
+UNIT_TEMPLATE=3
 
 usage() {
   cat <<'EOT'
@@ -279,7 +279,7 @@ Environment=TERM=dumb
 Environment=LC_MESSAGES=C
 Environment=PATH=/usr/local/bin:/usr/bin
 ExecStart=$INSTALL_BIN --agent --every $every
-Restart=on-failure
+Restart=always
 RestartSec=120
 # the agent only runs paru -Qua / flatpak as you (the service never builds AUR): no new privileges needed.
 # If something breaks (flatpak/bwrap), remove this line or: systemctl edit aau-agent.service
@@ -1143,8 +1143,10 @@ agent_cycle() {
   last_run_read
   if [ -z "$LR_ID" ] || [ "$LR_ID" = "$before" ]; then
     # a manual "aau" holds the lock (aau-root waits up to 30 min for it): not a failure, the next round tries again
-    if [ -e /run/aau.lock ] && command -v flock >/dev/null 2>&1 && ! flock -n /run/aau.lock true 2>/dev/null; then
+    local lk=${AAU_LOCK:-/run/aau.lock}
+    if [ -e "$lk" ] && command -v flock >/dev/null 2>&1 && ! flock -n "$lk" true 2>/dev/null; then
       printf '%s aau --agent: another aau run holds the lock, skipping this round\n' "$(date '+%F %T')"
+      stale_watch 1   # a lock that is never released must not stay silent
       return 0
     fi
     printf '%s aau --agent: aau-run.service left no result (polkit rule missing? a long manual run holding the lock? journalctl -u aau-run.service)\n' "$(date '+%F %T')"

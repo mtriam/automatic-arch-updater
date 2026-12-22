@@ -183,6 +183,7 @@ ab_run() {
   case "$*" in
     *:.SRCINFO) printf '%s\n' 'source = git+https://example.org/upstream.git' ;;
     *ls-remote*) printf '%s\tHEAD\n' "$MOCK_HEAD" ;;
+    *ls-files*) ;;
     */PKGBUILD) printf '%s\n' '# Reviewed recipe' 'pkgver=2' ;;
     *) return 1 ;;
   esac

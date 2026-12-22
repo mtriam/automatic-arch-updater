@@ -2459,9 +2459,47 @@ aur_update_list() (
 )
 
 # Record strict baselines for pending updates, or for installed packages explicitly named by the caller.
+# accept-aur: print the tracked files besides PKGBUILD; AB_SEEN[file] = sha256 of what was put on the screen
+ab_show_files() { # base
+  local d=$AB_DIR/src/$1 list mode f h size
+  AB_SEEN=()
+  list=$(ab_run git -C "$d" ls-files -s </dev/null 2>/dev/null) || return 1
+  while IFS=$' \t' read -r -u 4 mode _ _ f; do
+    case "$f" in PKGBUILD|.SRCINFO|'') continue ;; esac
+    printf '\n--- %s/%s ---\n' "$1" "$(ab_clean "$f")"
+    if [ "$mode" = 120000 ]; then echo "(symbolic link: not shown)"; continue; fi
+    size=$(ab_run stat -c %s -- "$d/$f" </dev/null 2>/dev/null) || return 1
+    h=$(ab_run sha256sum < /dev/null -- "$d/$f" 2>/dev/null) || return 1
+    h=${h%% *}
+    if [ "$(ab_run cat -- "$d/$f" </dev/null | LC_ALL=C tr -d '\000' | sha256sum | cut -d' ' -f1)" != "$h" ]; then
+      echo "(binary file, $size bytes, sha256 $h: its content cannot be reviewed here)"
+      AB_SEEN[$f]=bin:$h
+    elif [ "$size" -gt 262144 ]; then
+      echo "(too large to show: $size bytes)"
+    else
+      ab_run cat -- "$d/$f" </dev/null | LC_ALL=C tr -d '\000-\010\013-\037\177' | strip_c1
+      AB_SEEN[$f]=$h
+    fi
+  done 4<<<"$list"
+  return 0
+}
+
+# 1 = the facts record an .install or local file that was not on the screen as it is now (names on stdout)
+ab_facts_shown() { # facts
+  local kind f h bad=""
+  while IFS=: read -r kind f h; do
+    case "$kind" in
+      i) [ "${AB_SEEN[$f]-}" = "$h" ] || bad+=" $f" ;;
+      p) [ "${AB_SEEN[$f]-}" = "$h" ] || [ "${AB_SEEN[$f]-}" = "bin:$h" ] || bad+=" $f" ;;
+    esac
+  done <<<"$1"
+  [ -z "$bad" ] || { echo "${bad# }"; return 1; }
+}
+
 ab_accept_aur() {
   local AAU_AB_MODE=strict pending="" foreign n inst base aver maint rows batch c f vs info recipe answer
-  local offset rc=0 accepted=0 review_ended=0
+  local offset rc=0 accepted=0 review_ended=0 bad
+  local -A AB_SEEN=()
   local -a candidates=()
   local -A installed=() selected=() found=() shown=()
   [ -d "$AB_DIR" ] && [ -d "$AB_STATE" ] && getent passwd "$AB_USER" >/dev/null ||
@@ -2533,6 +2571,11 @@ ab_accept_aur() {
     shown[$base]=1
     printf '\n--- %s/PKGBUILD (%s) ---\n' "$base" "$c"
     printf '%s\n' "$recipe" | LC_ALL=C tr -d '\000-\010\013-\037\177' | strip_c1   # the screen the person decides on
+    if ! ab_show_files "$base"; then
+      cerr "$base: could not show all files of the recipe"
+      rc=1
+      continue
+    fi
     printf '\nAccept the AUR recipe for %s? [y/N] ' "$base"
     if ! IFS= read -r answer; then
       printf '\n'
@@ -2545,7 +2588,11 @@ ab_accept_aur() {
       y|yes) ;;
       *) cinfo "Skipped AUR recipe: $base"; continue ;;
     esac
-    if f=$(ab_facts "$base") && ab_rec_put "$base" "$c" "$maint" <<<"$f"; then
+    f=$(ab_facts "$base") || f=""
+    if [ -n "$f" ] && ! bad=$(ab_facts_shown "$f"); then
+      cerr "$base: not recorded, not shown as they are now: $(ab_clean "$bad")"
+      rc=1
+    elif [ -n "$f" ] && ab_rec_put "$base" "$c" "$maint" <<<"$f"; then
       accepted=$((accepted + 1))
       cinfo "Accepted AUR recipe: $base ($c)"
     else

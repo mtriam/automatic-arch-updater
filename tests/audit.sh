@@ -1,0 +1,49 @@
+# tests/audit.sh - sourced by tests/run.sh: --accept-aur shows what it records; agent and held lock
+acc() ( # facts-kind file
+  AB_DIR="$TMPD/acc"; AB_STATE="$TMPD/accstate"; d="$AB_DIR/src/pkg"; rm -rf "$AB_DIR"
+  mkdir -p "$d" "$AB_STATE"; rm -f "$TMPD/acc.put"
+  echo 'pkgname=pkg' > "$d/PKGBUILD"; echo 'post_install() { echo HELLO-INSTALL; }' > "$d/pkg.install"
+  printf 'a\0b' > "$d/blob"; ln -s pkg.install "$d/link"
+  git -C "$d" init -q; git -C "$d" add .
+  echo 'echo untracked' > "$d/extra.install"
+  ab_run() { "$@"; }; getent() { :; }; pacman() { echo 'pkg 1-1'; }; ab_home_reset() { :; }
+  ab_sync() { printf '%040d\n' 1; }; ab_rpc_info() { printf 'pkg\tpkg\t2-1\talice\n'; }
+  sum() { sha256sum < "$d/$1" | cut -d' ' -f1; }
+  ab_facts() {
+    [ "$mock" != changed ] || echo 'evil' >> "$d/pkg.install"
+    case "$mock" in
+      changed) printf 'i:pkg.install:%s\n' "$(sum pkg.install)" ;;
+      *) printf '%s:%s:%s\n' "$mock" "$file" "$(sum "$file")" ;;
+    esac
+  }
+  ab_rec_put() { cat > "$TMPD/acc.put"; }
+  mock=$1; file=$2
+  ab_accept_aur pkg <<<y > "$TMPD/acc.out" 2>&1
+)
+put() { [ -e "$TMPD/acc.put" ] && echo yes || echo no; }
+acc i pkg.install
+eq "accept-aur: the .install is on the screen" 1 "$(grep -c HELLO-INSTALL "$TMPD/acc.out")"
+eq "accept-aur: a shown .install is recorded" yes "$(put)"
+acc changed pkg.install
+eq "accept-aur: .install changed after it was shown: not recorded" no "$(put)"
+acc i extra.install
+eq "accept-aur: a file that was not shown: not recorded" no "$(put)"
+acc i blob
+eq "accept-aur: a binary .install: not recorded" no "$(put)"
+acc p blob
+eq "accept-aur: a binary local source listed with its hash: recorded" yes "$(put)"
+acc i link
+eq "accept-aur: a symlinked .install: not recorded" no "$(put)"
+
+cycle() ( # held(0/1)
+  AAU_STATE_DIR="$TMPD/cyc"; SVC_STATE="$TMPD/cycsvc"; AAU_LOCK="$TMPD/cyc.lock"; : > "$AAU_LOCK"
+  held=$1; notify_load_config() { :; }; systemctl() { :; }; flock() { [ "$held" = 0 ]; }
+  service_failure_notify() { :; }; stale_watch() { echo "stale $1" > "$TMPD/cyc.calls"; }
+  : > "$TMPD/cyc.calls"
+  eval "$(sed -n '/^last_run_read() {/,/^}/p;/^agent_cycle() {/,/^}/p' src/client.sh)"
+  agent_cycle > /dev/null 2>&1
+  echo "rc $?" >> "$TMPD/cyc.calls"
+)
+cycle 1
+eq "agent: a held lock feeds the stale warning" "stale 1 rc 0" "$(j < "$TMPD/cyc.calls")"
+eq "agent unit restarts after any exit" 1 "$(grep -cx 'Restart=always' src/client.sh)"
