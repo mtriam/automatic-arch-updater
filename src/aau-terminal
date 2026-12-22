@@ -33,6 +33,7 @@ COMMANDS = {
     "config": ["aau-config"],
     "logs": ["aau-logs"],
     "notifications": ["aau-logs", "--notifications"],
+    "warnings": ["aau-logs", "--warnings"],
     "update": ["bash", "-c", UPDATE_SCRIPT, "aau-update"],
     "start": ["bash", "-c", START_SCRIPT, "aau-start"],
     "stop": ["bash", "-c", STOP_SCRIPT, "aau-stop"],
@@ -58,7 +59,7 @@ def build_command(
     which: Callable[[str], Optional[str]] = shutil.which,
 ) -> List[str]:
     if action not in COMMANDS:
-        raise ValueError("choose one of: config, logs, notifications, update, start, stop")
+        raise ValueError("choose one of: config, logs, notifications, update, start, stop, warnings")
 
     if configured_terminal is not None:
         parts = shlex.split(configured_terminal)
@@ -82,7 +83,7 @@ def build_command(
 def main(argv: Optional[List[str]] = None) -> int:
     args = sys.argv[1:] if argv is None else argv
     if len(args) != 1 or args[0] not in COMMANDS:
-        print("usage: aau-terminal {config|logs|notifications|update|start|stop}", file=sys.stderr)
+        print("usage: aau-terminal {config|logs|notifications|update|start|stop|warnings}", file=sys.stderr)
         return 2
     try:
         command = build_command(

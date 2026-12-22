@@ -23,6 +23,7 @@ class TrayStateTests(unittest.TestCase):
             {
                 "aau-tray-logs.desktop": "Logs",
                 "aau-tray-notifications.desktop": "Notifications",
+                "aau-tray-warnings.desktop": "Warnings",
                 "aau-tray-config.desktop": "Config",
                 "aau-update.desktop": "Update now",
             },
@@ -135,15 +136,15 @@ class TrayStateTests(unittest.TestCase):
         snapshot = TRAY["Snapshot"]
         icon = TRAY["icon_for"]
         self.assertEqual(
-            icon(snapshot(True, True, True, (3, 1761234567))),
-            "aau-tray-attention",
+            icon(snapshot(True, True, True, (3, 1761234567), unread=1, unread_level="stop")),
+            "aau-tray-failed",
         )
         self.assertEqual(
             icon(snapshot(True, True, True, (0, 1761234567))),
             "aau-tray-running",
         )
         self.assertEqual(
-            icon(snapshot(False, False, False, (1, 1761234567))),
+            icon(snapshot(False, False, False, (1, 1761234567), unread=1, unread_level="stop")),
             "aau-tray-failed",
         )
         self.assertEqual(

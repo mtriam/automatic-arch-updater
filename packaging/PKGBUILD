@@ -31,7 +31,7 @@ build() {
     bash ./build.sh package        # reuses a verified build when available; otherwise builds and tests
   fi
   # stamp the package version into the built files
-  local -a files=(build/aau build/aau-root build/aau-config build/aau-logs build/aau-tray build/aau-terminal)
+  local -a files=(build/aau build/aau-root build/aau-config build/aau-logs build/aau-tray build/aau-terminal build/aau_warnings.py)
   # aau-hm is optional: without src/aau-hm there is no build/aau-hm
   if [ -f build/aau-hm ]; then files+=(build/aau-hm); fi
   sed -i -e "s|^AAU_VERSION=\"[^\"]*\"|AAU_VERSION=\"$pkgver-$pkgrel\"|" \
@@ -47,15 +47,16 @@ package() {
   install -Dm755 build/aau-tray   "$pkgdir/usr/bin/aau-tray"
   install -Dm755 build/aau-terminal "$pkgdir/usr/bin/aau-terminal"
   install -Dm755 build/aau-root   "$pkgdir/usr/lib/aau/aau-root"
+  install -Dm644 build/aau_warnings.py "$pkgdir/usr/lib/aau/aau_warnings.py"
   if [ -f build/aau-hm ]; then install -Dm755 build/aau-hm "$pkgdir/usr/lib/aau/aau-hm"; fi
   install -Dm644 data/aau.desktop data/aau-config.desktop data/aau-logs.desktop \
     data/aau-update.desktop data/aau-tray-config.desktop data/aau-tray-logs.desktop \
-    data/aau-tray-notifications.desktop \
+    data/aau-tray-notifications.desktop data/aau-tray-warnings.desktop \
     -t "$pkgdir/usr/share/applications"
   install -Dm644 data/aau-tray.desktop "$pkgdir/etc/xdg/autostart/aau-tray.desktop"
   install -Dm644 data/aau.desktop data/aau-config.desktop data/aau-logs.desktop \
     data/aau-update.desktop data/aau-tray.desktop data/aau-tray-config.desktop \
-    data/aau-tray-logs.desktop data/aau-tray-notifications.desktop -t "$pkgdir/usr/share/aau/desktop"
+    data/aau-tray-logs.desktop data/aau-tray-notifications.desktop data/aau-tray-warnings.desktop -t "$pkgdir/usr/share/aau/desktop"
   install -Dm644 data/icons/aau-config.svg data/icons/aau-logs.svg data/icons/aau-tray-*.svg \
     -t "$pkgdir/usr/share/icons/hicolor/scalable/apps"
   install -Dm644 LICENSE -t "$pkgdir/usr/share/licenses/$pkgname"

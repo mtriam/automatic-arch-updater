@@ -314,14 +314,6 @@ else
   echo "skipping the warn_regex tests (no grep -P)"
 fi
 
-# has_err_marker (aau --warnings): the translated "error:" markers of the active locale
-eval "$(sed -n '/^has_err_marker() {/,/^}/p' src/client.sh)"
-rc_is "has_err_marker: nothing loaded" 1 has_err_marker "błąd: x"
-LOC["pacman|error:"]='błąd:'
-rc_is "has_err_marker: translated error" 0 has_err_marker "błąd: coś poszło nie tak"
-rc_is "has_err_marker: something else" 1 has_err_marker "warning: x"
-unset 'LOC[pacman|error:]'
-
 # paru uses the same code for an empty result and some failures
 save_fn as_user
 as_user() {
@@ -477,6 +469,8 @@ source tests/notify.sh
 # ---------------------------------------------------------------- aau-logs (python)
 python3 tests/aaulogs.py
 eq "aau-logs (python)" 0 "$?"
+python3 tests/unread.py
+eq "unread warnings (python)" 0 "$?"
 python3 tests/aautray.py
 eq "aau-tray (python)" 0 "$?"
 python3 tests/aaterminal.py

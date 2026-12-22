@@ -19,7 +19,8 @@ aau --undescribed    list questions that still have no description (should be no
 aau --log [-s|-m] [-k] [-f] [N]  open the N-th newest run log (default 1) in a pager;
                      -s service, -m manual runs, -k kept logs (runs with problems), -f follow live
 aau --history [-q] [N]   one line per run (last 30); -q hides runs where nothing happened
-aau --warnings [-a] [N]  short log: last warnings/errors/stops, repeats merged (-a = every one)
+aau --warnings [-a] [--no-mark] [N]  short log: last warnings/errors/stops, repeats merged (-a = every one);
+                     unread ones (●) are always all shown; on a terminal they then count as read (--no-mark: not)
 aau --refused [N]    what the AUR auto-build refused and why (each refusal also sends its own critical notification)
 aau --notifications [N]  the last N notification events (including ones hidden by settings; default 10)
 aau --notify-test    send a test notification with the buttons (show logs, run update)
@@ -439,51 +440,25 @@ show_history() {
   echo "${DIM}exit: 0 ok · 1 a step failed · 2 finished with warnings · 3 stopped (needs you) · 4 postponed   |   details: aau --log [-k]${R}"
 }
 
-# does the text contain the translated "error:" marker of pacman, makepkg or paru in the active locale?
-# (translations come from the .mo files the engine reads, see load_loc; English markers are checked by the caller)
-has_err_marker() {
-  local k a
-  local -a alts=()
-  for k in "pacman|error:" "pacman-scripts|ERROR:" "paru|error:"; do
-    IFS=$SEP read -ra alts <<<"${LOC[$k]-}"
-    for a in "${alts[@]}"; do
-      if [ -n "$a" ] && [[ $1 == *"$a"* ]]; then return 0; fi
-    done
-  done
-  return 1
-}
-
-# aau --warnings [-a] [N]   (identical repeats are merged unless -a)
+# aau --warnings [-a] [--no-mark] [N]   (identical repeats are merged unless -a)
+# Parsing, severity, the unread mark and the output are in aau_warnings.py (shared with aau-logs and the tray).
+# Showing the list marks it as read, but only on a terminal.
 show_warnings() {
-  local n=20 all=0 a data rows d m rc cnt first t c extra dom
+  local n=20 all=0 mark=1 color=0 a py=${BIN%/*}/aau_warnings.py
   for a in "$@"; do
     case "$a" in
       -a|--all) all=1 ;;
-      ''|*[!0-9]*) echo "usage: aau --warnings [-a] [N]" >&2; return 1 ;;
+      --no-mark) mark=0 ;;
+      ''|*[!0-9]*) echo "usage: aau --warnings [-a] [--no-mark] [N]" >&2; return 1 ;;
       *) n=$a ;;
     esac
   done
+  [ -t 1 ] || mark=0
   setup_colors
-  data=$(read_state_file warnings.log | LC_ALL=C sort -t$'\t' -k1,1)
-  [ -n "$data" ] || { echo "No warnings or errors recorded. Good."; return 0; }
-  for dom in pacman pacman-scripts paru; do load_loc "$dom"; done
-  if [ "$all" = 1 ]; then
-    rows=$(printf '%s\n' "$data" | awk -F'\t' '{ print $1 "\t" $2 "\t" $3 "\t1\t" $1 "\t" $5 }')
-  else
-    rows=$(printf '%s\n' "$data" | awk -F'\t' '
-      { k = $2 "|" $5; if (!(k in c)) first[k] = $1; c[k]++; last[k] = $1; mode[k] = $2; rc[k] = $3; txt[k] = $5 }
-      END { for (k in c) printf "%s\t%s\t%s\t%d\t%s\t%s\n", last[k], mode[k], rc[k], c[k], first[k], txt[k] }' \
-      | LC_ALL=C sort -t$'\t' -k1,1)
-  fi
-  while IFS=$'\t' read -r d m rc cnt first t; do
-    case "$t" in
-      *ERROR*|*[Ee]rror*|STOP:*|"exit code"*) c=$RED ;;
-      *) c=$YEL; has_err_marker "$t" && c=$RED ;;
-    esac
-    extra=""; [ "$cnt" -gt 1 ] && extra="  ${DIM}(×$cnt, since $first)${R}"
-    printf '%s%s  %-7s%s  %s%s%s%s\n' "$DIM" "$d" "$m" "$R" "$c" "$t" "$R" "$extra"
-  done < <(printf '%s\n' "$rows" | tail -n "$n")
-  echo "${DIM}full log of a run: aau --log -k${R}"
+  [ -z "$RED" ] || color=1
+  [ -f "$py" ] || py=/usr/lib/aau/aau_warnings.py
+  [ -f "$py" ] || { echo "aau: $py is missing (reinstall: ./install.sh)" >&2; return 1; }
+  read_state_file warnings.log | python3 -I -B "$py" show "$USER_STATE" "$all" "$n" "$mark" "$color"
 }
 
 
@@ -1270,7 +1245,7 @@ case "${1:-}" in
   -h|--help)     usage; exit 0 ;;
   -V|--version)  versions=("aau $AAU_VERSION")
                  same_version=1
-                 for f in "$ROOT_BIN" "$CONFIG_BIN" /usr/bin/aau-logs /usr/bin/aau-tray /usr/bin/aau-terminal "$HM_BIN"; do
+                 for f in "$ROOT_BIN" "$CONFIG_BIN" /usr/bin/aau-logs /usr/bin/aau-tray /usr/bin/aau-terminal /usr/lib/aau/aau_warnings.py "$HM_BIN"; do
                    if [ ! -f "$f" ]; then
                      [ "$f" != "$HM_BIN" ] || continue
                      versions+=("${f##*/} (missing)")

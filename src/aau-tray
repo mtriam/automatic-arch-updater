@@ -13,13 +13,19 @@ import sys
 import tempfile
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Callable, Dict, Optional, Tuple, Union
 
 
 __version__ = "@VERSION@"   # stamped by build.sh
+
+# the shared warnings module: next to this file in the source tree, else installed in /usr/lib/aau
+_HERE = os.path.dirname(os.path.realpath(__file__))
+sys.path.append(_HERE if os.path.isfile(os.path.join(_HERE, "aau_warnings.py")) else "/usr/lib/aau")
+sys.dont_write_bytecode = True
+import aau_warnings  # noqa: E402
 
 # ---- translations ---------------------------------------------------------------------------------------------
 APP_DOMAIN = "aau"
@@ -92,6 +98,7 @@ ACTIVE_STATES = {"active", "activating", "reloading"}
 ENABLED_STATES = {"enabled", "enabled-runtime", "linked", "linked-runtime", "alias"}
 ICON_FOR_STATE = {
     "attention": "aau-tray-attention",
+    "warning": "aau-tray-warning",
     "running": "aau-tray-running",
     "paused": "aau-tray-paused",
     "failed": "aau-tray-failed",
@@ -101,6 +108,7 @@ ICON_FOR_STATE = {
 }
 TRAY_ACTIONS = (
     (N_("Logs"), "aau-tray-logs.desktop"),
+    (N_("Warnings"), "aau-tray-warnings.desktop"),
     (N_("Notifications"), "aau-tray-notifications.desktop"),
     (N_("Config"), "aau-tray-config.desktop"),
     (N_("Update now"), "aau-update.desktop"),
@@ -117,6 +125,7 @@ CONTROL_ICONS = {
 }
 ACTION_ICONS = {
     "aau-tray-logs.desktop": ("aau-logs",),
+    "aau-tray-warnings.desktop": ("aau-logs",),
     "aau-tray-notifications.desktop": ("preferences-system-notifications", "aau-logs"),
     "aau-tray-config.desktop": ("aau-config",),
     "aau-update.desktop": ("aau-tray-running",),
@@ -174,6 +183,8 @@ class Snapshot:
     paused_until: Optional[int] = None
     agent_failed: bool = False
     building: Optional[str] = None
+    unread: int = 0   # runs with unread warnings
+    unread_level: Optional[str] = None   # "stop", "warn" or None
 
 
 def read_pause(path: Path = PAUSE_FILE, now: Optional[float] = None) -> Optional[int]:
@@ -449,9 +460,12 @@ def read_snapshot(
 
 
 def icon_for(snapshot: Snapshot) -> str:
+    """Warnings and failures of runs show only while unread (snapshot.unread_level); the state of the service
+    (running, paused, agent failed or stopped) does not depend on it."""
     result = snapshot.last_run[0] if snapshot.last_run else None
-    if result == 3:
-        return ICON_FOR_STATE["attention"]
+    level = snapshot.unread_level
+    if result == 3 and level == "stop":   # the service waits for you, and you have not seen it yet
+        return ICON_FOR_STATE["failed"]
     if snapshot.update_active:
         return ICON_FOR_STATE["running"]
     if snapshot.enabled and snapshot.agent_active and snapshot.paused_until:
@@ -460,8 +474,10 @@ def icon_for(snapshot: Snapshot) -> str:
         return ICON_FOR_STATE["failed"]
     if snapshot.enabled and snapshot.agent_active is False:
         return ICON_FOR_STATE["unknown"]
-    if result == 1:
+    if level == "stop":
         return ICON_FOR_STATE["failed"]
+    if level == "warn":
+        return ICON_FOR_STATE["warning"]
     if (
         snapshot.enabled is None
         or snapshot.agent_active is None
@@ -469,6 +485,18 @@ def icon_for(snapshot: Snapshot) -> str:
     ):
         return ICON_FOR_STATE["unknown"]
     return ICON_FOR_STATE["enabled"] if snapshot.enabled else ICON_FOR_STATE["disabled"]
+
+
+def warnings_label(count: int) -> str:
+    return _("Warnings ({count})").format(count=count) if count else _("Warnings")
+
+
+def warnings_icon(level: Optional[str]) -> Tuple[str, ...]:
+    if level == "stop":
+        return ("aau-tray-failed",)
+    if level == "warn":
+        return ("aau-tray-warning", "dialog-warning")
+    return ("aau-logs",)
 
 
 REASON_BATTERY = re.compile(r"low battery \((\d+)%, limit (\d+)%\)")
@@ -672,6 +700,8 @@ class TrayApp:
         self._refreshing = False
         self.busy = False
         self._icons = {}
+        self.warnings = aau_warnings.Counter()
+        self.warnings_item = None
         self.indicator = indicator_module.Indicator.new(
             "aau-tray",
             ICON_FOR_STATE["unknown"],
@@ -736,6 +766,8 @@ class TrayApp:
         self._set_icon(item, ACTION_ICONS.get(desktop_file, ()))
         item.connect("activate", self._launch, desktop_file)
         self.menu.append(item)
+        if desktop_file == "aau-tray-warnings.desktop":
+            self.warnings_item = item
 
     def _launch(self, _item, desktop_file):
         name = dict((desktop, label) for label, desktop in TRAY_ACTIONS).get(desktop_file, N_("application"))
@@ -896,6 +928,11 @@ class TrayApp:
         result = None
         try:
             snapshot, error = read_snapshot()
+            try:
+                unread, level = self.warnings.read()
+                snapshot = replace(snapshot, unread=unread, unread_level=level)
+            except Exception as exc:   # the rest of the menu must still be updated
+                logging.warning("Cannot count the warnings: %s", exc)
             result = (snapshot, error, read_interval(), read_last_update())
         except Exception as exc:  # the worker must never die with _refreshing stuck at True
             logging.error("Cannot read the service state: %s", exc)
@@ -926,6 +963,8 @@ class TrayApp:
             item.set_visible(name in shown)
         self.controls_separator.set_visible(bool(shown))
         self.last_run_item.set_label(last_run)
+        self.warnings_item.set_label(warnings_label(snapshot.unread))
+        self._set_icon(self.warnings_item, warnings_icon(snapshot.unread_level))
         self.snapshot = snapshot
         self._set_icon(self.service_item, (icon, "dialog-information"))
         self._set_icon(

@@ -1,0 +1,221 @@
+#!/usr/bin/env python3
+"""warnings.log: unread mark, counting, severity and merged rows. Shared by aau, aau-logs and aau-tray.
+
+warnings.log  date TAB mode TAB exit TAB logfile TAB text   (written by record_history in engine.sh, not changed here)
+warnings.seen date of the newest line the user has seen (one file in the user's state dir, for both state dirs).
+              Unread = lines with a later date. The mark only grows; no log line is ever removed.
+
+Dates are local time without a zone, compared as text. After the clock goes back (end of summer time, a wrong clock
+set right) a new line can carry an earlier date than the mark and then counts as read. Accepted.
+"""
+import datetime as dt
+import gettext
+import os
+import re
+import sys
+import tempfile
+
+__version__ = "@VERSION@"   # stamped by build.sh
+
+DATE_RE = re.compile(r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$")
+CTRL_RE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
+EXIT_RE = re.compile(r"^exit code \d+ \(see the log\)$")
+LOG_NAME = "warnings.log"
+MARK_NAME = "warnings.seen"
+
+
+def default_user_state():
+    return os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "aau")
+
+
+def parse(text):
+    """[(date, mode, exit, logfile, message)] sorted by date; broken lines are skipped"""
+    out = []
+    for line in (text or "").split("\n"):
+        p = line.split("\t", 4)
+        if len(p) == 5 and DATE_RE.match(p[0]):
+            out.append(tuple(CTRL_RE.sub("", x) for x in p))
+    out.sort(key=lambda e: e[0])
+    return out
+
+
+_ERROR_WORDS = None
+
+
+def error_words():
+    """translations of pacman's, makepkg's and paru's "error:" marker in the active locale"""
+    global _ERROR_WORDS
+    if _ERROR_WORDS is None:
+        words = set()
+        localedir = os.environ.get("AAU_LOCALE_DIR", "/usr/share/locale")
+        for domain, msgid in (("pacman", "error:"), ("pacman-scripts", "ERROR:"), ("paru", "error:")):
+            try:
+                tr = gettext.translation(domain, localedir=localedir, fallback=True)
+                for key in (msgid, msgid + " "):
+                    words.add(tr.gettext(key).strip())
+            except (OSError, ValueError):   # a broken .mo file
+                pass
+        _ERROR_WORDS = tuple(w for w in words if w)
+    return _ERROR_WORDS
+
+
+def classify(message):
+    """The one severity rule.
+    "stop"  the run stopped or failed: red in the views AND a red tray icon
+    "error" an error text in a run that was not stopped: red in the views, the tray treats it as a warning
+    "warn"  everything else: yellow"""
+    if message.startswith("STOP:") or EXIT_RE.match(message):
+        return "stop"
+    if ("ERROR" in message or "Error" in message or "error" in message or message.startswith("exit code")
+            or any(word in message for word in error_words())):
+        return "error"
+    return "warn"
+
+
+def summary(entries, mark):
+    """(number of runs with unread lines, "stop" / "warn" / None): runs are counted, not lines"""
+    runs, level = set(), None
+    for date, _mode, _rc, logfile, message in entries:
+        if date > mark:
+            runs.add(logfile)
+            if classify(message) == "stop":
+                level = "stop"
+            elif level is None:
+                level = "warn"
+    return len(runs), level
+
+
+def rows(entries, mark, merge=True):
+    """oldest first: dicts date, mode, count, first, text, level, new. merge: identical (mode, text) is one row."""
+    if not merge:
+        return [{"date": d, "mode": m, "count": 1, "first": d, "text": t, "level": classify(t), "new": d > mark}
+                for d, m, _rc, _lg, t in entries]
+    seen = {}
+    for date, mode, _rc, _lg, text in entries:
+        row = seen.get((mode, text))
+        if row is None:
+            row = seen[(mode, text)] = {"mode": mode, "text": text, "count": 0, "first": date,
+                                        "level": classify(text)}
+        row["count"] += 1
+        row["date"], row["new"] = date, date > mark
+    return sorted(seen.values(), key=lambda r: (r["date"], r["mode"], r["text"]))
+
+
+def read_mark(user_state):
+    try:
+        with open(os.path.join(user_state, MARK_NAME), "r", encoding="ascii") as f:
+            text = f.read(40).strip()
+    except (OSError, UnicodeError):
+        return None
+    return text if DATE_RE.match(text) else None
+
+
+def write_mark(user_state, date):
+    """Move the mark forward to date (never back), atomically. Root writes nothing: it would leave a file the
+    user cannot read in the user's own directory."""
+    if os.geteuid() == 0 or not DATE_RE.match(date or ""):
+        return False
+    old = read_mark(user_state)
+    if old is not None and old >= date:
+        return True
+    temp = None
+    try:
+        os.makedirs(user_state, mode=0o700, exist_ok=True)
+        fd, temp = tempfile.mkstemp(prefix=MARK_NAME + ".", dir=user_state)
+        with os.fdopen(fd, "w", encoding="ascii") as f:
+            f.write(date + "\n")
+        os.replace(temp, os.path.join(user_state, MARK_NAME))
+    except OSError:
+        if temp and os.path.exists(temp):
+            os.unlink(temp)
+        return False
+    return True
+
+
+def newest(entries):
+    return entries[-1][0] if entries else ""
+
+
+def load_mark(user_state, entries, save=True):
+    """the mark; without one everything that already exists counts as read (start from zero)"""
+    mark = read_mark(user_state)
+    if mark is None:
+        mark = newest(entries) or dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        if save:
+            write_mark(user_state, mark)
+    return mark
+
+
+class Counter:
+    """the tray's unread counter: the logs are parsed only when one of the files changed. No sudo: a log that
+    cannot be read is left out."""
+
+    def __init__(self, user_state=None, svc_state="/var/lib/aau"):
+        self.user_state = user_state or default_user_state()
+        self.paths = [os.path.join(self.user_state, LOG_NAME), os.path.join(svc_state, LOG_NAME)]
+        self.key = self.value = None
+
+    def _stats(self):
+        out = []
+        for path in self.paths + [os.path.join(self.user_state, MARK_NAME)]:
+            try:
+                st = os.stat(path)
+                out.append((st.st_mtime_ns, st.st_size, st.st_ino, st.st_mode, st.st_gid))
+            except OSError:
+                out.append(None)
+        return tuple(out)
+
+    def read(self):
+        key = self._stats()
+        if key != self.key or self.value is None:
+            text = ""
+            for path in dict.fromkeys(self.paths):
+                try:
+                    with open(path, "r", encoding="utf-8", errors="replace") as f:
+                        text += f.read() + "\n"
+                except OSError:
+                    pass
+            entries = parse(text)
+            mark = load_mark(self.user_state, entries)
+            self.key, self.value = self._stats(), summary(entries, mark)
+            if self.key[:2] != key[:2]:   # a log changed while it was read: parse again next time
+                self.key = None
+        return self.value
+
+
+def main(argv):
+    """aau --warnings: the text of the logs on stdin.  show STATE_DIR ALL(0|1) N MARK(0|1) COLOR(0|1)"""
+    if len(argv) != 6 or argv[0] != "show" or not argv[3].isdigit():
+        print("usage: aau --warnings [-a] [--no-mark] [N]", file=sys.stderr)
+        return 2
+    state, show_all, limit, may_mark, color = argv[1], argv[2] == "1", int(argv[3]), argv[4] == "1", argv[5] == "1"
+    entries = parse(sys.stdin.buffer.read().decode("utf-8", "replace"))
+    mark = load_mark(state, entries, save=may_mark)
+    r, red, yellow, dim = ("\033[0m", "\033[31m", "\033[33m", "\033[2m") if color else ("",) * 4
+    if not entries:
+        print("No warnings or errors recorded. Good.")
+        return 0
+    all_rows = rows(entries, mark, merge=not show_all)
+    # every unread row is shown; the limit applies to the older, already read ones
+    first = max(0, len(all_rows) - limit)
+    for i, row in enumerate(all_rows):
+        if i < first and not row["new"]:
+            continue
+        extra = "  %s(×%d, since %s)%s" % (dim, row["count"], row["first"], r) if row["count"] > 1 else ""
+        print("%s%s%s %s%s  %-7s%s  %s%s%s%s" % (
+            yellow if row["new"] else "", "●" if row["new"] else " ", r if row["new"] else "",
+            dim, row["date"], row["mode"], r,
+            yellow if row["level"] == "warn" else red, row["text"], r, extra))
+    print("%sfull log of a run: aau --log -k%s" % (dim, r))
+    sys.stdout.flush()
+    if may_mark:
+        write_mark(state, newest(entries))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    try:
+        raise SystemExit(main(sys.argv[1:]))
+    except BrokenPipeError:
+        raise SystemExit(1)

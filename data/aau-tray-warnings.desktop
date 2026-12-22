@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+NoDisplay=true
+Name=AAU Warnings (tray)
+Comment=Browse Automatic Arch Updater warnings and stops
+Exec=aau-terminal warnings
+TryExec=aau-terminal
+Icon=aau-logs
+Terminal=false

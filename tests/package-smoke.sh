@@ -49,7 +49,8 @@ runuser -u "$test_user" -- bash -ec '
 pacman -Qk aau
 version=$(pacman -Q aau | cut -d ' ' -f2)
 declare -a programs=(/usr/bin/aau /usr/lib/aau/aau-root /usr/bin/aau-config
-                    /usr/bin/aau-logs /usr/bin/aau-tray /usr/bin/aau-terminal)
+                    /usr/bin/aau-logs /usr/bin/aau-tray /usr/bin/aau-terminal
+                    /usr/lib/aau/aau_warnings.py)
 if [ -f src/aau-hm ]; then programs+=(/usr/lib/aau/aau-hm); fi
 for program in "${programs[@]}"; do
   [ -x "$program" ]

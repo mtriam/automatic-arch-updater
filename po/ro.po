@@ -258,3 +258,12 @@ msgstr "AAU Tray"
 #: src/aau-tray:877
 msgid "Last update"
 msgstr "Ultima actualizare"
+
+#: src/aau-tray
+msgid "Warnings"
+msgstr "Avertismente"
+
+#: src/aau-tray
+#, python-brace-format
+msgid "Warnings ({count})"
+msgstr "Avertismente ({count})"

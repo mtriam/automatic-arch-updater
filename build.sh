@@ -104,7 +104,7 @@ do_build() {
 
   # version stamp: git describe (if any) + hash of the assembled content + date, written into AAU_VERSION
   g=$(git describe --tags --always --dirty 2>/dev/null || echo nogit)
-  h=$(cat build/aau build/aau-root build/aau-config src/aau-logs src/warn-ignore.txt | sha256sum | cut -c1-8)
+  h=$(cat build/aau build/aau-root build/aau-config src/aau-logs src/aau_warnings.py src/warn-ignore.txt | sha256sum | cut -c1-8)
   VER="$g.$h.$(date +%Y%m%d)"
   sed -i "s|@VERSION@|$VER|" build/aau build/aau-root build/aau-config
   for f in build/aau build/aau-root build/aau-config; do
@@ -151,6 +151,12 @@ do_build() {
   sed -i "s|@VERSION@|$VER|" build/aau-terminal
   grep -qx "__version__ = \"$VER\"   # stamped by build.sh" build/aau-terminal || { echo "build: version stamp missing in build/aau-terminal" >&2; exit 1; }
   python3 -c 'import ast, sys; ast.parse(open(sys.argv[1], encoding="utf-8").read(), sys.argv[1])' build/aau-terminal
+
+  # aau_warnings.py: shared by aau, aau-logs and aau-tray
+  cp -f src/aau_warnings.py build/aau_warnings.py
+  sed -i "s|@VERSION@|$VER|" build/aau_warnings.py
+  grep -qx "__version__ = \"$VER\"   # stamped by build.sh" build/aau_warnings.py || { echo "build: version stamp missing in build/aau_warnings.py" >&2; exit 1; }
+  python3 -c 'import ast, sys; ast.parse(open(sys.argv[1], encoding="utf-8").read(), sys.argv[1])' build/aau_warnings.py
 
   # aau-hm (optional): a vendored copy of the hm script; root runs THIS copy, never your ~/bin/hm
   if [ -f src/aau-hm ]; then
@@ -224,7 +230,7 @@ BUILD_REBUILT=0
 ensure_built() {
   local key f po lang domain ok=1
   key=$(source_key)
-  for f in aau aau-root aau-config aau-logs aau-tray aau-terminal; do [ -f "build/$f" ] || ok=0; done
+  for f in aau aau-root aau-config aau-logs aau-tray aau-terminal aau_warnings.py; do [ -f "build/$f" ] || ok=0; done
   [ -d build/locale ] || ok=0
   for po in po/*.po po/notify/*.po; do
     [ -f "$po" ] || continue

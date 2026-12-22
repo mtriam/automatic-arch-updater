@@ -111,7 +111,7 @@ See `aau-config --help` for advanced options, including setting values specific 
 aau --doctor          # check installation and service status
 aau --history         # recent update runs
 aau --log             # open the latest detailed log
-aau --warnings        # recent warnings, errors, and stops
+aau --warnings        # recent warnings, errors, and stops (● = unread; --no-mark keeps them unread)
 aau --refused         # AUR auto-build refusals and reasons
 aau --accept-aur      # review and accept pending AUR recipes without building
 aau --rollback -n     # preview a rollback

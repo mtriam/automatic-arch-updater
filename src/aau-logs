@@ -28,6 +28,7 @@ Other : aau-logs --dump [N]  print the N newest entries as plain text (no TUI)
         aau-logs --days N    only the last N days (default 90)
         aau-logs --all       start with every entry (default filter: changes)
         aau-logs --notifications  open notification activity, including filtered entries
+        aau-logs --warnings  open the warnings view (Tab: logs -> notices -> warnings); looking marks them read
         aau-logs --no-color  --dump without colors
         aau-logs --no-mouse  do not grab the mouse (the terminal keeps its text selection)
         Mouse-wheel navigation follows opt.mouse in AAU Config. AAU_CONFIG_MOUSE=0 disables it for this run.
@@ -49,6 +50,12 @@ import textwrap
 import threading
 
 __version__ = "@VERSION@"   # stamped by build.sh
+
+# the shared warnings module: next to this file in the source tree, else installed in /usr/lib/aau
+_HERE = os.path.dirname(os.path.realpath(__file__))
+sys.path.append(_HERE if os.path.isfile(os.path.join(_HERE, "aau_warnings.py")) else "/usr/lib/aau")
+sys.dont_write_bytecode = True
+import aau_warnings  # noqa: E402
 
 PACLOG = os.environ.get("AAU_LOGS_PACLOG", "/var/log/pacman.log")
 USER_STATE = os.environ.get("AAU_LOGS_USER_STATE") or os.path.join(
@@ -1154,7 +1161,8 @@ def notif_doc(items, width, show_all=False):
 
 
 def notifications_view(stdscr, days, show_all=False):
-    """the Tab view: service notification activity. Returns True when the user asked to quit the whole program."""
+    """the Tab view: service notification activity. Returns True to quit the whole program, False to go back to the
+    logs (Esc), "warnings" for the next view (Tab)."""
     items, err = load_notifications(days, show_all)
     top, msg = 0, err or ""
     while True:
@@ -1168,7 +1176,7 @@ def notifications_view(stdscr, days, show_all=False):
             put(stdscr, 0, 0, " AAU Notifications", S["title"], w - 1)
             put(stdscr, 0, 21, "notification activity, newest first", S["dim"], w - 22)
             hint_line(stdscr, 1, w, [("↑ ↓", "scroll"), ("PgUp PgDn", "page"), ("Home End", "top/bottom")])
-            hint_line(stdscr, 2, w, [("Tab", "back to logs"), ("a", "all / filtered"), ("r", "reload"), ("q", "quit")])
+            hint_line(stdscr, 2, w, [("Tab", "warnings"), ("a", "all / filtered"), ("r", "reload"), ("q", "quit")])
             put(stdscr, 3, 0, "─" * (w - 1), S["dim"], w - 1)
             for r in range(rows):
                 i = top + r
@@ -1190,7 +1198,9 @@ def notifications_view(stdscr, days, show_all=False):
         stdscr.timeout(-1)
         k = stdscr.getch()
         msg = ""
-        if k in (9, 27):
+        if k == 9:
+            return "warnings"
+        if k == 27:
             return False
         if k == ord("q"):
             return True
@@ -1223,6 +1233,113 @@ def notifications_view(stdscr, days, show_all=False):
             top += -WHEEL if bs & BTN_UP else WHEEL if bs & BTN_DOWN else 0
 
 
+_SEEN_BEFORE = None   # the mark at the first look of this session: what is newer stays marked with ● until quit
+
+
+def load_warnings():
+    """(merged rows newest first, date to mark as read, error text or None)"""
+    global _SEEN_BEFORE
+    text, errs = "", []
+    for d in dict.fromkeys((USER_STATE, SVC_STATE)):
+        part, err = read_text(os.path.join(d, aau_warnings.LOG_NAME))
+        if part is not None:
+            text += part + "\n"
+        elif err != "missing":
+            errs.append("warnings: " + err)
+    entries = aau_warnings.parse(text)
+    mark = aau_warnings.load_mark(USER_STATE, entries)
+    if _SEEN_BEFORE is None:
+        _SEEN_BEFORE = mark
+    rows = aau_warnings.rows(entries, _SEEN_BEFORE)
+    rows.reverse()
+    return rows, aau_warnings.newest(entries), "; ".join(errs) or None
+
+
+def warnings_doc(rows, width):
+    out = []
+    width = max(width, 20)
+    if not rows:
+        return [(ln, "dim") for ln in wrapl("No warnings or errors recorded. Good.", width)]
+    for row in rows:
+        extra = "  (×%d, since %s)" % (row["count"], row["first"]) if row["count"] > 1 else ""
+        line = "%s %s  %-7s  %s%s" % ("●" if row["new"] else " ", row["date"], row["mode"], row["text"], extra)
+        style = "warn" if row["level"] == "warn" else "err"
+        out.extend((ln, style) for ln in wrapl(line, width))
+    return out
+
+
+def warnings_view(stdscr):
+    """the Tab view: warnings.log, newest first. Showing it marks everything as read.
+    Returns "quit" or "logs"."""
+    rows, latest, err = load_warnings()
+    top, msg, unmarked = 0, err or "", True
+    while True:
+        h, w = stdscr.getmaxyx()
+        stdscr.erase()
+        doc = warnings_doc(rows, w - 3)
+        page = max(1, h - 6)
+        maxtop = max(0, len(doc) - page)
+        top = max(0, min(top, maxtop))
+        shown = h >= 8 and w >= 40
+        if shown:
+            put(stdscr, 0, 0, " AAU Warnings", S["title"], w - 1)
+            put(stdscr, 0, 21, "warnings and stops, newest first", S["dim"], w - 22)
+            hint_line(stdscr, 1, w, [("↑ ↓", "scroll"), ("PgUp PgDn", "page"), ("Home End", "top/bottom")])
+            hint_line(stdscr, 2, w, [("Tab", "back to logs"), ("r", "reload"), ("q", "quit")])
+            put(stdscr, 3, 0, "─" * (w - 1), S["dim"], w - 1)
+            for r, (t, sty) in enumerate(doc[top:top + page]):
+                put(stdscr, 4 + r, 1, t, S.get(sty, 0), w - 2)
+            put(stdscr, h - 2, 0, "─" * (w - 1), S["dim"], w - 1)
+            pct = 100 if maxtop == 0 else int(100 * top / maxtop)
+            segs = [(" %d warning(s)" % len(rows), S["dim"]), ("  %d%%" % pct, S["dim"])]
+            if msg:
+                segs.append(("  " + msg, S["warn"]))
+            put_segs(stdscr, h - 1, 0, segs, w - 1)
+        else:
+            put(stdscr, 0, 0, "terminal too small, Tab = back, q = quit", 0, w - 1)
+        stdscr.refresh()
+        if shown and unmarked:   # only what was really on the screen counts as seen
+            aau_warnings.write_mark(USER_STATE, latest)
+            unmarked = False
+        stdscr.timeout(-1)
+        k = stdscr.getch()
+        msg = ""
+        if k in (9, 27):
+            return "logs"
+        if k == ord("q"):
+            return "quit"
+        if k == curses.KEY_UP:
+            top -= 1
+        elif k == curses.KEY_DOWN:
+            top += 1
+        elif k == curses.KEY_PPAGE:
+            top -= page - 1
+        elif k == curses.KEY_NPAGE:
+            top += page - 1
+        elif k == curses.KEY_HOME:
+            top = 0
+        elif k == curses.KEY_END:
+            top = maxtop
+        elif k == ord("r"):
+            rows, latest, err = load_warnings()
+            top, msg, unmarked = 0, err or "reloaded", True
+        elif k == curses.KEY_MOUSE:
+            try:
+                _, _mx, _, _, bs = curses.getmouse()
+            except curses.error:
+                continue
+            top += -WHEEL if bs & BTN_UP else WHEEL if bs & BTN_DOWN else 0
+
+
+def tab_views(stdscr, warnings_first=False, show_all=False):
+    """the views behind Tab: Notices -> Warnings -> Logs. True = quit the program."""
+    if not warnings_first:
+        result = notifications_view(stdscr, DAYS, show_all)
+        if result != "warnings":
+            return result
+    return warnings_view(stdscr) == "quit"
+
+
 def ui(stdscr, filt, mouse=True, start_notifications=False):
     curses.curs_set(0)
     stdscr.keypad(True)
@@ -1232,7 +1349,7 @@ def ui(stdscr, filt, mouse=True, start_notifications=False):
             curses.mousemask(curses.ALL_MOUSE_EVENTS)
         except curses.error:
             pass
-    if start_notifications and notifications_view(stdscr, DAYS, show_all=True):
+    if start_notifications and tab_views(stdscr, start_notifications == "warnings", show_all=True):
         return
     data = Data(DAYS, background=True)
     st = {"sel": 0, "ltop": 0, "top": 0, "anchor": -1, "filt": filt, "query": "", "ver": True,
@@ -1380,7 +1497,7 @@ def ui(stdscr, filt, mouse=True, start_notifications=False):
         if k in (ord("q"), 27):
             return
         elif k == 9:
-            if notifications_view(stdscr, DAYS):
+            if tab_views(stdscr):
                 return
         elif k == curses.KEY_UP:
             st["sel"] -= 1
@@ -1549,6 +1666,8 @@ def main():
             filt = 0
         elif a == "--notifications":
             start_notifications = True
+        elif a == "--warnings":
+            start_notifications = "warnings"
         elif a == "--no-color":
             color = False
         elif a == "--no-mouse":
