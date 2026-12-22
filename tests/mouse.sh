@@ -81,3 +81,25 @@ done
 ask_hit "${PSPAN[1]%% *}" 30 && got+=$HITKEY
 ask_hit "${PSPAN[1]%% *}" 29 || got+=" miss"
 eq "mouse: answers on leaving" "[y]es [n]o [c]ancel n miss" "$got"
+# the hints of the boxes: footers of popup / find box, key line of the editors, "i full text"
+fk() { # column, line -> the resulting key
+  KEY=$'\e[<0;'"$1;$2M"; foot_click "$KEY"; printf '%q ' "$KEY"
+}
+COLS=100 ROWS=30 HOVER=""
+FKEYS=("Enter: find|enter" "Esc: cancel|esc" "Ctrl-U: clear|ctrlu")
+box_draw Find "Enter: find - Esc: cancel - Ctrl-U: clear" 50 x >/dev/null
+got=""; for e in "${FSPAN[@]}"; do read -r l a z id <<<"$e"; got+=$(fk "$a" "$l")$(fk "$z" "$l"); done
+want=$(printf '%q ' "" "" $'\e' $'\e' $'\x15' $'\x15')
+eq "mouse: box footer" "$want" "$got"
+FKEYS=()
+FSPAN=(); edit_foot 20 120 "Enter|save" "Esc|cancel" "Ctrl-U|clear" "Ctrl-W|del word" "PgUp PgDn|preview" "←→ Home End|move"
+plain "$FTXT"; p="    $PLAIN"; got=""
+for w in save Esc "del word" PgUp preview Home End; do pre=${p%%"$w"*}; clen "$pre"; got+=$(fk $((CLEN + 1)) 20); done
+want=$(printf '%q ' "" $'\e' $'\x17' $'\e[5~' $'\e[6~' $'\e[H' $'\e[F')
+eq "mouse: editor keys" "$want" "$got"
+INBOX=1; hover_update 5 20; got=$HOVER; hover_update 5 19; got+=" [$HOVER]"; INBOX=0
+eq "mouse: hover in a box" "f:20:enter []" "$got"
+IROW=29 IFIRST=10 ILAST=20; KEY=$'\e[<0;12;29M'; key_click "$KEY"; got=$KEY
+hover_update 20 29; got+=" $HOVER"; IROW=0 HOVER="" FSPAN=()
+eq "mouse: i full text" "i i" "$got"
+unset -f fk

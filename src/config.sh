@@ -58,9 +58,76 @@ key_click() { # key
   [[ $1 == $'\e[<0;'*M ]] || return 0
   local s=${1#*<} b x y
   IFS=';' read -r b x y <<<"${s%M}"
-  if key_hit "$x" "$y"; then KEY=$HITKEY; fi
+  if info_hit "$x" "$y"; then KEY=i
+  elif key_hit "$x" "$y"; then KEY=$HITKEY; fi
   return 0
 }
+
+# clickable hints of the open box: FSPAN ("line first last id"), filled while the box is drawn
+# fseg ID STYLE TEXT: appends TEXT to FTXT (line FROW, column FCOL); with an ID it is clickable
+fseg() {
+  local st=$2
+  clen "$3"
+  if [ -n "$1" ]; then
+    FSPAN+=("$FROW $FCOL $((FCOL + CLEN - 1)) $1")
+    [ "${HOVER-}" != "f:$FROW:$1" ] || st=$REV$B
+  fi
+  FTXT+=$st$3$R; FCOL=$((FCOL + CLEN))
+}
+# foot_hit X Y -> HITKEY (the key of the hint there), FHIT ("line:id")
+foot_hit() {
+  local e l a z id
+  for e in ${FSPAN[@]+"${FSPAN[@]}"}; do
+    read -r l a z id <<<"$e"
+    [ "$2" = "$l" ] && [ "$1" -ge "$a" ] && [ "$1" -le "$z" ] || continue
+    case $id in
+      enter) HITKEY="" ;; esc) HITKEY=$'\e' ;; ctrlu) HITKEY=$'\x15' ;; ctrlw) HITKEY=$'\x17' ;;
+      up) HITKEY=$'\e[A' ;; down) HITKEY=$'\e[B' ;; right) HITKEY=$'\e[C' ;; left) HITKEY=$'\e[D' ;;
+      pgup) HITKEY=$'\e[5~' ;; pgdn) HITKEY=$'\e[6~' ;; home) HITKEY=$'\e[H' ;; end) HITKEY=$'\e[F' ;;
+    esac
+    FHIT=$l:$id
+    return 0
+  done
+  return 1
+}
+# a left press on a hint of the box turns $KEY into that key
+foot_click() { # key
+  [[ $1 == $'\e[<0;'*M ]] || return 0
+  local s=${1#*<} b x y
+  IFS=';' read -r b x y <<<"${s%M}"
+  if foot_hit "$x" "$y"; then KEY=$HITKEY; fi
+  return 0
+}
+# edit_foot LINE WIDTH "keys|description"... -> FTXT: the key line of an editor, WIDTH columns
+edit_foot() {
+  local iw=$2 pair k d w used=0 id pad
+  FTXT=""; FROW=$1; FCOL=5
+  shift 2
+  for pair; do
+    k=${pair%%|*}; d=${pair#*|}
+    clen "$k"; w=$((CLEN + 3)); clen "$d"; w=$((w + CLEN))
+    [ $((used + w)) -le "$iw" ] || break
+    case $k in
+      'PgUp PgDn') fseg pgup "$YEL$B" PgUp; fseg "" "" " "; fseg pgdn "$YEL$B" PgDn; fseg pgdn "$DIM" " $d" ;;
+      '←→ Home End')
+        fseg left "$YEL$B" '←'; fseg right "$YEL$B" '→'; fseg "" "" " "; fseg home "$YEL$B" Home
+        fseg "" "" " "; fseg end "$YEL$B" End; fseg "" "$DIM" " $d" ;;
+      *)
+        case $k in Enter) id=enter ;; Esc) id=esc ;; Ctrl-U) id=ctrlu ;; Ctrl-W) id=ctrlw ;; *) id="" ;; esac
+        fseg "$id" "$YEL$B" "$k"; fseg "$id" "$DIM" " $d" ;;
+    esac
+    fseg "" "" "  "; used=$((used + w))
+  done
+  printf -v pad '%*s' $((iw - used)) ""; FTXT+=$pad
+}
+# pv_keys LINE COL: the "PgUp/PgDn" at the start of the last preview line -> FTXT
+pv_keys() {
+  FTXT=""; FROW=$1; FCOL=$2
+  fseg pgup "" PgUp; fseg "" "" /; fseg pgdn "" PgDn
+}
+
+# info_hit X Y: on "i full text" of the status line (line IROW, columns IFIRST..ILAST)
+info_hit() { [ "$2" = "${IROW:-0}" ] && [ "$1" -ge "$IFIRST" ] && [ "$1" -le "$ILAST" ]; }
 
 # the question on leaving, its answers marked for the pointer
 ASK_TEXT="Unsaved changes - save?"
@@ -115,8 +182,11 @@ ask_save() {
 hover_update() { # x y
   local old=${HOVER-} e a z t
   HOVER=""
-  if [ "${PROMPT:-0}" = 1 ]; then
+  if [ "${INBOX:-0}" = 1 ]; then
+    if foot_hit "$1" "$2"; then HOVER=f:$FHIT; fi
+  elif [ "${PROMPT:-0}" = 1 ]; then
     if ask_hit "$1" "$2"; then HOVER=p:$HITKEY; fi
+  elif info_hit "$1" "$2"; then HOVER=i
   elif [ "$2" = 1 ]; then
     for e in ${TABX[@]+"${TABX[@]}"}; do
       read -r a z t <<<"$e"
@@ -1208,7 +1278,13 @@ render() {
     [[ $FIT != *"$ELL"* ]] || cut=1
   done
   line="${DIM} $((CUR + 1))/${#ITEMROWS[@]}${R}"
-  [ "$cut" = 0 ] || line+="  $ELL $(ky i) ${DIM}full text${R}"
+  IROW=0
+  if [ "$cut" != 0 ]; then
+    plain "$line  $ELL "; clen "$PLAIN"; IFIRST=$((CLEN + 1)); ILAST=$((IFIRST + 10))
+    l=${out//[!$'\n']/}; IROW=$((${#l} + 1))
+    if [ "${HOVER-}" = i ]; then line+="  $ELL ${REV}${B}i full text${R}"
+    else line+="  $ELL $(ky i) ${DIM}full text${R}"; fi
+  fi
   [ "$DIRTY" = 1 ] && line+="  ${YEL}${B}[modified: ${NMOD}]${R}"
   [ -n "$SEARCH_Q" ] && line+="  ${CYN}${B}[find: ${SEARCH_Q}, ${#FOUND[@]}]${R}"
   [ "${RONLY:-0}" = 1 ] && line+="  ${CYN}${B}[risks only]${R}"
@@ -1514,8 +1590,9 @@ edit_pad() {
 # draws the box over the lower part of the menu (the description panel). Uses the variables of
 # tui_edit_text (dynamic scope): i, single, hint, err, voff (scrolling, updated here).
 edit_draw() {
-  local bw=$((COLS - 4)) iw nh fh nl h top row r ln seg t fill d out="" cl cc kc="" kl=0 pair k dsc pad msg
+  local bw=$((COLS - 4)) iw nh fh nl h top row r ln seg t fill d out="" cl cc msg
   local -a hl=() ea=()
+  FSPAN=()
   [ "$COLS" -ge 50 ] && [ "$ROWS" -ge 24 ] || return 0
   iw=$((bw - 4)); EDIT_W=$iw
   wrap_to "$iw" "$hint"; hl=("${WL[@]:0:4}"); nh=${#hl[@]}
@@ -1553,14 +1630,9 @@ edit_draw() {
     edit_pad "${#ea[@]} entries · line $((cl + 1))/$nl" "$iw"; msg="${DIM}${EPD}${R}"
   fi
   out+=$'\e['"$row"$';1H\e[2K  '"${CYN}│${R} ${msg} ${CYN}│${R}"
-  for pair in "Enter|save" "Esc|cancel" "Ctrl-U|clear" "Ctrl-W|del word" "←→ Home End|move"; do
-    k=${pair%%|*}; dsc=${pair#*|}
-    [ $((kl + ${#k} + 1 + ${#dsc} + 2)) -le "$iw" ] || break
-    kc+="${YEL}${B}${k}${R} ${DIM}${dsc}${R}  "; kl=$((kl + ${#k} + 1 + ${#dsc} + 2))
-  done
-  printf -v pad '%*s' $((iw - kl)) ""
   row=$((row + 1))
-  out+=$'\e['"$row"$';1H\e[2K  '"${CYN}│${R} ${kc}${pad} ${CYN}│${R}"
+  edit_foot "$row" "$iw" "Enter|save" "Esc|cancel" "Ctrl-U|clear" "Ctrl-W|del word" "←→ Home End|move"
+  out+=$'\e['"$row"$';1H\e[2K  '"${CYN}│${R} ${FTXT} ${CYN}│${R}"
   d=$(printf '%*s' $((bw - 2)) ""); d=${d// /─}
   row=$((row + 1))
   out+=$'\e['"$row"$';1H\e[2K  '"${CYN}└${d}┘${R}"
@@ -1658,8 +1730,9 @@ preview_lines() {
 # like edit_draw, but with the preview beside the field (below it on narrow terminals).
 # Uses the variables of tui_edit_text (dynamic scope): i, hint, err, voff.
 edit_draw_list() {
-  local bw=$((COLS - 4)) iw lw rw side=0 nh body fh nl cl cc top row r ln t d out="" msg pad stale=0 kc="" kl=0 pair k dsc
+  local bw=$((COLS - 4)) iw lw rw side=0 nh body fh nl cl cc top row r ln t d out="" stale=0
   local -a hl=() ea=() left=()
+  FSPAN=()
   [ "$COLS" -ge 50 ] && [ "$ROWS" -ge 24 ] || return 0
   iw=$((bw - 4))
   if [ "$COLS" -ge 80 ]; then side=1; lw=$((iw * 2 / 5)); rw=$((iw - lw - 3)); else lw=$iw; rw=$iw; fi
@@ -1699,23 +1772,21 @@ edit_draw_list() {
       ln=${left[r]-}
       [ -n "$ln" ] || printf -v ln '%*s' "$lw" ''
       edit_pad "${PVL[r]-}" "$rw"
+      [[ $EPD != "PgUp/PgDn: "* ]] || { pv_keys "$row" $((lw + 8)); EPD=$FTXT${EPD:9}; }
       if [[ $PV_RED == *" $r "* ]]; then EPD="${RED}${B}${EPD}${R}"; elif [[ $PV_DIM == *" $r "* ]]; then EPD="${DIM}${EPD}${R}"; fi
       ln+=" ${CYN}│${R} $EPD"
     elif [ "$r" -le "$fh" ]; then ln=${left[r]}
     else
-      edit_pad "${PVL[r - fh - 1]-}" "$iw"; ln=$EPD
+      edit_pad "${PVL[r - fh - 1]-}" "$iw"
+      [[ $EPD != "PgUp/PgDn: "* ]] || { pv_keys "$row" 5; EPD=$FTXT${EPD:9}; }
+      ln=$EPD
       if [[ $PV_RED == *" $((r - fh - 1)) "* ]]; then ln="${RED}${B}${EPD}${R}"; elif [[ $PV_DIM == *" $((r - fh - 1)) "* ]]; then ln="${DIM}${EPD}${R}"; fi
     fi
     out+=$'\e['"$row"$';1H\e[2K  '"${CYN}│${R} ${ln} ${CYN}│${R}"
   done
-  for pair in "Enter|save" "Esc|cancel" "Ctrl-U|clear" "Ctrl-W|del word" "PgUp PgDn|preview" "←→ Home End|move"; do
-    k=${pair%%|*}; dsc=${pair#*|}
-    [ $((kl + ${#k} + 1 + ${#dsc} + 2)) -le "$iw" ] || break
-    kc+="${YEL}${B}${k}${R} ${DIM}${dsc}${R}  "; kl=$((kl + ${#k} + 1 + ${#dsc} + 2))
-  done
-  printf -v pad '%*s' $((iw - kl)) ""
   row=$((row + 1))
-  out+=$'\e['"$row"$';1H\e[2K  '"${CYN}│${R} ${kc}${pad} ${CYN}│${R}"
+  edit_foot "$row" "$iw" "Enter|save" "Esc|cancel" "Ctrl-U|clear" "Ctrl-W|del word" "PgUp PgDn|preview" "←→ Home End|move"
+  out+=$'\e['"$row"$';1H\e[2K  '"${CYN}│${R} ${FTXT} ${CYN}│${R}"
   printf -v d '%*s' $((bw - 2)) ""; d=${d// /─}
   row=$((row + 1))
   out+=$'\e['"$row"$';1H\e[2K  '"${CYN}└${d}┘${R}"
@@ -1754,17 +1825,21 @@ tui_edit_text() {
     preview_update "${K[i]}" "$EB"
   fi
   printf '\e[?25h'
-  SKIP=0
+  SKIP=0; INBOX=1; HOVER=""; FSPAN=()
   while :; do
     # more keys waiting (a paste): do not draw this frame (at most 50 in a row)
     if [ "$SKIP" -lt 50 ] && key_pending; then SKIP=$((SKIP + 1)); else SKIP=0; "$draw"; fi
     # the preview is recomputed after a short pause in typing, so that typing stays smooth
     if [ "$draw" = edit_draw_list ] && [ "$EB" != "$PV_FOR" ]; then
-      read_key 0.4 || { MSG="${DIM}cancelled${R}"; break; }
+      HOVERABLE=1; read_key 0.4 || { MSG="${DIM}cancelled${R}"; break; }
+      HOVERABLE=0
       if [ "$KEY" = __idle ]; then preview_update "${K[i]}" "$EB"; SKIP=0; continue; fi
     else
-      read_key || { MSG="${DIM}cancelled${R}"; break; }
+      HOVERABLE=1; read_key || { MSG="${DIM}cancelled${R}"; break; }
+      HOVERABLE=0
     fi
+    [ "$KEY" != __hover ] || continue
+    foot_click "$KEY"
     err=""
     case "$KEY" in
       "")
@@ -1800,7 +1875,7 @@ tui_edit_text() {
     esac
   done
   printf '\e[?25l'
-  SKIP=0
+  SKIP=0; INBOX=0; HOVERABLE=0; HOVER=""
   return 0
 }
 
@@ -2170,10 +2245,11 @@ popup_wrap() {
 }
 
 # box_draw TITLE FOOTER WIDTH LINE...: framed box in the middle of the screen, one blank column on each side.
-# Sets BOXY / BOXX (top left corner).
+# Sets BOXY / BOXX (top left corner). FKEYS ("text|id", in footer order): the clickable parts of FOOTER.
 box_draw() {
-  local title=$1 foot=$2 iw=$3 l d pad out row
+  local title=$1 foot=$2 iw=$3 l d pad out row rest e sub
   shift 3
+  FSPAN=()
   BOXY=$(((ROWS - $# - 2) / 2 + 1)); [ "$BOXY" -ge 1 ] || BOXY=1
   BOXX=$(((COLS - iw - 6) / 2 + 1)); [ "$BOXX" -ge 1 ] || BOXX=1
   title=${title:0:iw-2}; foot=${foot:0:iw-2}; row=$BOXY
@@ -2187,7 +2263,15 @@ box_draw() {
   done
   row=$((row + 1))
   printf -v d '%*s' $((iw - 1 - ${#foot})) ''; d=${d// /─}
-  out+=$'\e['"$row;$BOXX"'H'" ${CYN}└─ ${R}${DIM}${foot}${R}${CYN} ${d}┘${R} "
+  FTXT=""; FROW=$row; FCOL=$((BOXX + 4)); rest=$foot
+  for e in ${FKEYS[@]+"${FKEYS[@]}"}; do
+    sub=${e%|*}
+    [[ $rest == *"$sub"* ]] || continue
+    fseg "" "$DIM" "${rest%%"$sub"*}"; fseg "${e##*|}" "$DIM" "$sub"
+    rest=${rest#*"$sub"}
+  done
+  fseg "" "$DIM" "$rest"
+  out+=$'\e['"$row;$BOXX"'H'" ${CYN}└─ ${R}${FTXT}${CYN} ${d}┘${R} "
   printf '%s' "$out"
 }
 
@@ -2196,8 +2280,9 @@ tui_popup() {
   local title=$1 text=$2 l size="" top=0 n=0 vh=1 iw=20 maxw foot
   local -a src=() PL=()
   mapfile -t src <<<"$text"
-  SKIP=0
+  SKIP=0; HOVER=""
   render
+  INBOX=1
   while :; do
     if [ "$size" != "$ROWS/$COLS" ]; then
       size=$ROWS/$COLS
@@ -2212,10 +2297,15 @@ tui_popup() {
     fi
     [ "$top" -le $((n - vh)) ] || top=$((n - vh))
     [ "$top" -ge 0 ] || top=0
-    foot="Esc / q / Enter: close"
-    [ "$n" -le "$vh" ] || foot="↑↓ PgUp PgDn $((top + 1))-$((top + vh))/$n · Esc: close"
+    foot="Esc / q / Enter: close"; FKEYS=("$foot|esc")
+    if [ "$n" -gt "$vh" ]; then
+      foot="↑↓ PgUp PgDn $((top + 1))-$((top + vh))/$n · Esc: close"
+      FKEYS=("↑|up" "↓|down" "PgUp|pgup" "PgDn|pgdn" "Esc: close|esc")
+    fi
     box_draw "$title" "$foot" "$iw" "${PL[@]:top:vh}"
-    read_key || break
+    HOVERABLE=1; read_key || break
+    HOVERABLE=0
+    foot_click "$KEY"   # a hint of the footer; a click anywhere else still closes
     case "$KEY" in
       ""|$'\e'|q|i|d|$'\e[<0;'*M|$'\e[<2;'*M) break ;;
       $'\e[A') top=$((top - 1)) ;;
@@ -2229,7 +2319,7 @@ tui_popup() {
       __resize) render ;;
     esac
   done
-  SKIP=0
+  SKIP=0; INBOX=0; HOVERABLE=0; HOVER=""; FKEYS=()
   return 0
 }
 
@@ -2337,23 +2427,27 @@ find_step() { # +1 / -1
 tui_find_ask() { # current item index
   local idx=$1 q n p iw off field pad EB EP
   EB=$SEARCH_Q; EP=${#EB}
-  SKIP=0
+  SKIP=0; HOVER=""
   render
   printf '\e[?25h'
+  INBOX=1
   while :; do
     iw=$((COLS - 6)); [ "$iw" -le 50 ] || iw=50; [ "$iw" -ge 20 ] || iw=20
     off=$((EP - iw + 1)); [ "$off" -ge 0 ] || off=0
     field=${EB:off:iw}
     printf -v pad '%*s' $((iw - ${#field})) ''
+    FKEYS=("Enter: find|enter" "Esc: cancel|esc" "Ctrl-U: clear|ctrlu")
     box_draw "Find an option" "Enter: find · Esc: cancel · Ctrl-U: clear" "$iw" \
       "${DIM}key, title or description; empty = clear${R}" \
       "${DIM}then . and , = next / previous match${R}" \
       "$REV$field$pad$R"
     printf '\e[%d;%dH' $((BOXY + 3)) $((BOXX + 3 + EP - off))
-    read_key || { printf '\e[?25l'; return 0; }
+    HOVERABLE=1; read_key || { KEY=$'\e'; }
+    HOVERABLE=0
+    foot_click "$KEY"
     case "$KEY" in
       "") break ;;
-      $'\e') printf '\e[?25l'; MSG="${DIM}cancelled${R}"; return 0 ;;
+      $'\e') printf '\e[?25l'; INBOX=0; HOVER=""; FKEYS=(); MSG="${DIM}cancelled${R}"; return 0 ;;
       __resize) render ;;
       $'\e[D') [ "$EP" -le 0 ] || EP=$((EP - 1)) ;;
       $'\e[C') [ "$EP" -ge "${#EB}" ] || EP=$((EP + 1)) ;;
@@ -2368,6 +2462,7 @@ tui_find_ask() { # current item index
     esac
   done
   printf '\e[?25l'
+  INBOX=0; HOVER=""; FKEYS=()
   q=$(printf '%s' "$EB" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
   if [ -z "$q" ]; then SEARCH_Q=""; FOUND=(); FPOS=0; MSG="${DIM}search cleared${R}"; return 0; fi
   SEARCH_Q=$q
