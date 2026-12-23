@@ -400,14 +400,14 @@ reset_catalog; set_flags; TABID=general
 
 # ---- risk follows the safeguards that are active
 rk() { risk_of "$(idx_of "$1")" "${2-$(getv "$1" | cut -d'|' -f1)}"; }
-fresh; setv aur.master yes; setv ab.enable yes; setv ck.scan yes; setv ab.vcs foo-git; set_flags
+fresh; setv aur.master yes; setv ab.enable yes; setv ck.scan yes; setv ab.source aur; setv ab.vcs foo-git; set_flags
 rk ab.vcs; eq "risk: -git with scan and cooldown is medium" 2 "$RISK"
 setv ab.cooldown 0
 rk ab.vcs; eq "risk: -git without a cooldown is high" 3 "$RISK"
 rk ab.cooldown; eq "risk: cooldown 0 is medium" 2 "$RISK"
 setv ab.cooldown 3; setv ck.ignore "foo-*"
 rk ab.vcs; eq "risk: -git excluded from the scan is high" 3 "$RISK"
-rk ab.enable; eq "risk: the auto-build switch keeps its own level" 2 "$RISK"
+rk ab.enable; eq "risk: the auto-build switch follows its worst package" 3 "$RISK"
 setv ck.ignore ""; setv ab.vcs "*"
 rk ab.vcs; eq "risk: every -git package is high" 3 "$RISK"
 setv ab.vcs foo-git; setv ck.scan no
@@ -422,7 +422,7 @@ COL=0; unset -f rk
 reset_catalog; set_flags; TABID=general
 
 # ---- the auto-build counts once in the header
-fresh; setv aur.master yes; setv ab.enable yes; setv ck.scan yes; setv ab.allow bar; setv ab.vcs "*"; set_flags
+fresh; setv aur.master yes; setv ab.enable yes; setv ck.scan yes; setv ab.source aur; setv ab.allow bar; setv ab.vcs "*"; set_flags
 risk_totals; eq "risk totals: a high -git list counts once" 1 "${RT[3]}"
 setv ab.vcs ""; risk_totals; eq "risk totals: no high left without -git" 0 "${RT[3]}"
 setv ck.scan no; risk_of "$(idx_of ab.allow)" bar; eq "risk: allowlist without the scan is high" 3 "$RISK"
@@ -434,7 +434,8 @@ i=$(idx_of ab.mode)
 eq "ab.mode: default is normal" "normal|" "$(getv ab.mode)"
 eq "ab.mode: allowed values" "relaxed normal strict" "$(opts_of "$i")"
 risk_of "$i" normal;  eq "risk: ab.mode normal is safe" 0 "$RISK"
-risk_of "$i" relaxed; eq "risk: ab.mode relaxed is high" 3 "$RISK"
+risk_of "$i" relaxed; eq "risk: ab.mode relaxed with VAUR is medium" 2 "$RISK"
+setv ab.source aur; risk_of "$i" relaxed; eq "risk: ab.mode relaxed with the AUR is high" 3 "$RISK"; setv ab.source vaur
 risk_of "$i" strict;  eq "risk: ab.mode strict is safe" 0 "$RISK"
 rc_is "menu: ab.mode is shown with auto-build on" 0 item_shown "$i"
 rc_is "menu: ab.mode is nested under auto-build" 0 item_nested "$i"
@@ -525,3 +526,34 @@ eq "step: battery limit +5 / -5" "35 25" "$(sv up.minbat 30 1) $(sv up.minbat 30
 eq "apply_opts: the power settings reach the engine" "1 25 0 50" \
    "$( fresh; setv up.ac yes; setv up.minbat 25; setv ab.ac no; setv ab.minbat 50; apply_opts; echo "$AAU_UP_AC $AAU_UP_MINBAT $AAU_AB_AC $AAU_AB_MINBAT" )"
 reset_catalog; set_flags; TABID=general
+
+# ---- auto-build risk per package: VAUR review, scan, ignore list, installed packages
+save_fn has_chaotic_pkgs
+has_chaotic_pkgs() { return 1; }
+pacman() { [ "$*" = "-Qmq" ] || return 2; printf '%s\n' foo-bin bar baz-git; }
+abfresh() { list_match_cache_reset; fresh; setv aur.master yes; setv ab.enable yes; setv ck.scan yes; set_flags; }
+lv() { risk_of "$(idx_of "$1")"; printf '%s' "$RISK"; }
+abfresh; setv ab.allow bar
+eq "risk: VAUR build is low" 1 "$(lv ab.allow)"
+eq "risk: the switch follows a low list" 1 "$(lv ab.enable)"
+setv ck.scan no; eq "risk: VAUR build without the scan is low" 1 "$(lv ab.allow)"
+setv ab.source aur; eq "risk: AUR build without the scan is high" 3 "$(lv ab.allow)"
+setv ck.scan yes; eq "risk: AUR build with the scan is medium" 2 "$(lv ab.allow)"
+abfresh; setv ab.allow 'fo*'; setv ck.ignore '*-bin'; setv ab.source aur
+eq "risk: an installed package that is ignored is not scanned" 3 "$(lv ab.allow)"
+setv ab.source vaur; setv ab.allow '*'; eq "risk: every package from VAUR is medium" 2 "$(lv ab.allow)"
+abfresh; setv ab.vcs baz-git; setv ck.scan no; eq "risk: -git from VAUR with cooldown is medium" 2 "$(lv ab.vcs)"
+setv ab.cooldown 0; eq "risk: -git from VAUR without cooldown is high" 3 "$(lv ab.vcs)"
+eq "risk: cooldown 0 with VAUR is low" 1 "$(lv ab.cooldown)"
+setv ab.deps yes; eq "risk: ab.deps with VAUR is low" 1 "$(lv ab.deps)"
+abfresh; setv ab.allow 'foo-bin bar'; setv ab.vcs baz-git; setv ck.scan no
+eq "risk: ck.scan=no is low when all is built from VAUR" 1 "$(lv ck.scan)"
+eq "risk: ck.vaur=no is low when all is built from VAUR" 1 "$(lv ck.vaur)"
+setv ab.allow bar
+eq "risk: ck.scan=no is medium with a package outside VAUR builds" 2 "$(lv ck.scan)"
+eq "risk: ck.vaur=no is medium with a package outside VAUR builds" 2 "$(lv ck.vaur)"
+setv ck.vaur yes; eq "risk: ck.scan=no is low with the VAUR check" 1 "$(lv ck.scan)"
+abr_summary; eq "risk: auto-build summary" "auto-build: 2 VAUR, 1 -git (upstream not reviewed), 2 without scan" "$ABSUM"
+unset -f pacman abfresh lv
+restore_fn has_chaotic_pkgs
+list_match_cache_reset; reset_catalog; set_flags; TABID=general

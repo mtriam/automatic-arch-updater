@@ -177,7 +177,7 @@ repository packages. Everything below can be turned off completely with
 | 2 | + package check (`ck.scan`, `ck.atoll`, `ck.chaotic`) | Before an update, installed AUR and chaotic-aur packages are checked; problems hold packages back. Applies to manual and service runs. |
 | 3 | `ab.enable = yes`, `ab.mode = strict` | The service builds allowlisted updates itself, and the recipe must be the one you last accepted. |
 | 4 | `ab.enable = yes`, `ab.mode = normal` | The same, with all gates, but a changed recipe is not refused as such. |
-| 5 | `ab.enable = yes`, `ab.mode = relaxed` | Baseline comparison and the check of the built package are skipped. Shown as **high** risk in the menu. |
+| 5 | `ab.enable = yes`, `ab.mode = relaxed` | Baseline comparison and the check of the built package are skipped. Shown in the menu as **high** risk with builds from the AUR, **medium** with builds from VAUR. |
 
 Auto-build is **off by default**. The package checks are off in a new config unless
 `aau --config` / `aau-config --defaults` finds the tools (paru, aur-scan, curl+jq+git,

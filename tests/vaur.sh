@@ -29,6 +29,8 @@ EOF
     eq "vaur: ${c% *} is ${c#* }" "${c#* }" "$(awk -v p="${c% *}" '$2 == p {print $5}' <<<"$out")"
   done
   out=$(vrun --vaur good); eq "vaur: a safe, current package passes" 0 "$?"
+  out=$(AURCK_VAUR_BEHIND_OK=1 vrun --vaur good lag); eq "vaur: behind passes for builds from VAUR" 0 "$?"
+  out=$(AURCK_VAUR_BEHIND_OK=1 vrun --vaur good evil); eq "vaur: unsafe still fails for builds from VAUR" 1 "$?"
   # "lag" has two version strings: with real git repositories the files decide
   vrepo() { # side pkgver-in-SRCINFO PKGBUILD-line
     local d="$TMPD/vgit/$1.test/lag.git"

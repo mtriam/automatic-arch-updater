@@ -524,32 +524,135 @@ item_idle() {
   return 0
 }
 
-# 0 = aur-scanner is on and no entry of the given auto-build lists is excluded from it (ck.ignore)
-ab_scan_on() {
-  local s=${KIDX[ck.scan]-} g=${KIDX[ck.ignore]-} l i t p
-  local -a pats=() names=()
-  [ -n "$s" ] && [ "${V[s]}" = yes ] || return 1
-  [ -n "$g" ] || return 0
-  read -ra pats <<<"${V[g]}"
-  for l; do
-    i=${KIDX[$l]-}; [ -n "$i" ] || continue
-    read -ra names <<<"${V[i]}"
-    for t in "${names[@]}"; do
-      for p in "${pats[@]}"; do
-        if [[ $t == $p || $p == $t ]]; then return 1; fi
-      done
-    done
+# ---- auto-build risk is rated per package: source, kind, scan, mode, cooldown
+# abv KEY -> AV: value of an option; the value risk_of is rating (RK = RVAL) wins over the stored one
+AV=""; PL=0; LL=0; ABSUM=""
+abv() {
+  local i
+  if [ "$1" = "${RK-}" ]; then AV=${RVAL-}; return 0; fi
+  AV=""; i=${KIDX[$1]-}
+  [ -z "$i" ] || AV=${V[i]}
+  return 0
+}
+
+# 0 = automatic builds take their files from VAUR
+abr_vaur() { abv ab.source; [ "$AV" != aur ]; }
+
+# 0 = aur-scanner is on and the package (or list entry) $1 is not excluded from it (ck.ignore)
+abr_scanned() {
+  local t=$1 p
+  local -a pats=()
+  abv ck.scan; [ "$AV" = yes ] || return 1
+  abv ck.ignore
+  read -ra pats <<<"$AV"
+  for p in "${pats[@]}"; do
+    if [[ $t == $p || $p == $t ]]; then return 1; fi
   done
+  return 0
+}
+
+# abr_pkg allow|vcs NAME -> PL
+abr_pkg() {
+  local cd vaur=0 gates=1 scan=0
+  abr_vaur && vaur=1
+  abv ab.mode; [ "$AV" != relaxed ] || gates=0
+  abr_scanned "$2" && scan=1
+  if [ "$1" = vcs ]; then
+    # nobody reviews the upstream code: medium at best
+    abv ab.cooldown; cd=$AV
+    [[ $cd =~ ^[0-9]+$ ]] || cd=0
+    PL=3
+    if [ "$gates" = 1 ] && [ "$((10#$cd))" -ge 3 ] && { [ "$vaur" = 1 ] || [ "$scan" = 1 ]; }; then PL=2; fi
+  elif [ "$vaur" = 1 ]; then PL=$((2 - gates))
+  elif [ "$gates" = 1 ] && [ "$scan" = 1 ]; then PL=2
+  else PL=3
+  fi
+  return 0
+}
+
+# 0 = the service builds package $2 through list $1 (same classification as the engine)
+abr_listed() {
+  case "$2" in
+    *-git) [ "$1" = vcs ] || return 1 ;;
+    *-svn|*-hg|*-bzr|*-darcs|*-nightly) return 1 ;;
+    *) [ "$1" = allow ] || return 1 ;;
+  esac
+  abv "ab.$1"
+  list_matches_name "$2" "$AV"
+}
+
+# abr_list allow|vcs -> LL: the worst package of the list (its entries and the installed packages they match)
+abr_list() {
+  local p floor
+  local -a pats=()
+  LL=0
+  abv "ab.$1"
+  read -ra pats <<<"$AV"
+  [ "${#pats[@]}" -gt 0 ] || return 0
+  for p in "${pats[@]}"; do
+    abr_pkg "$1" "$p"
+    floor=0
+    if [ "$1" = vcs ]; then
+      case "$p" in '*'|'*-git') floor=3 ;; esac
+    elif [ "$p" = '*' ]; then
+      if abr_vaur; then floor=2; else floor=3; fi
+    fi
+    [ "$PL" -ge "$floor" ] || PL=$floor
+    [ "$LL" -ge "$PL" ] || LL=$PL
+  done
+  load_foreign_package_names
+  [ "$FOREIGN_PACKAGE_QUERY" = ok ] || return 0
+  for p in "${FOREIGN_PACKAGE_NAMES[@]}"; do
+    abr_listed "$1" "$p" || continue
+    abr_pkg "$1" "$p"
+    [ "$LL" -ge "$PL" ] || LL=$PL
+  done
+  return 0
+}
+
+# 0 = every installed AUR / chaotic-aur package is built by the service from VAUR
+abr_all_vaur() {
+  local name
+  abv ab.enable
+  [ "$AV" = yes ] && [ "$F_AURS" = yes ] && abr_vaur || return 1
+  if [ "$F_CHA" = yes ] && has_chaotic_pkgs; then return 1; fi
+  load_foreign_package_names
+  [ "$FOREIGN_PACKAGE_QUERY" = ok ] && [ "${#FOREIGN_PACKAGE_NAMES[@]}" -gt 0 ] || return 1
+  for name in "${FOREIGN_PACKAGE_NAMES[@]}"; do
+    abr_listed allow "$name" || abr_listed vcs "$name" || return 1
+  done
+  return 0
+}
+
+# ABSUM: what the auto-build risk comes from (installed packages of the lists)
+abr_summary() {
+  local name src=VAUR total=0 git=0 noscan=0
+  ABSUM=""
+  [ "$F_AB" = yes ] && [ "$F_AURS" = yes ] || return 0
+  load_foreign_package_names
+  [ "$FOREIGN_PACKAGE_QUERY" = ok ] || return 0
+  abr_vaur || src=AUR
+  for name in "${FOREIGN_PACKAGE_NAMES[@]}"; do
+    if abr_listed vcs "$name"; then git=$((git + 1))
+    elif ! abr_listed allow "$name"; then continue
+    fi
+    total=$((total + 1))
+    abr_scanned "$name" || noscan=$((noscan + 1))
+  done
+  [ "$total" -gt 0 ] || return 0
+  ABSUM="auto-build: $total $src"
+  [ "$git" = 0 ] || ABSUM+=", $git -git (upstream not reviewed)"
+  [ "$noscan" = 0 ] || ABSUM+=", $noscan without scan"
   return 0
 }
 
 # risk_of IDX [VALUE] -> RISK (VALUE defaults to the service value of a split item, else the normal one)
 risk_of() {
-  local i=$1 v k abi ab=yes svc=0 n cd nv
+  local i=$1 v k abi ab=yes svc=0 n nv RK RVAL
   if [ $# -ge 2 ]; then v=$2; [ "${COL:-0}" = 1 ] && svc=1
   elif [ -n "${VS[i]-}" ]; then v=${VS[i]}; svc=1
   else v=${V[i]}; fi
-  k=${K[i]}; RISK=0
+  k=${K[i]}; RISK=0; RK=$k; RVAL=$v
   if [ "$k" = au.allow ]; then
     case " $v " in *" * "*|*" *.service "*) RISK=3 ;; "  ") ;; *) RISK=1 ;; esac
     return 0
@@ -577,22 +680,24 @@ risk_of() {
   case "$k:$v" in
     ab.cooldown:*)
       if [[ $v =~ ^[0-9]+$ ]]; then
-        if [ "$v" -eq 0 ]; then RISK=2; elif [ "$v" -lt 3 ]; then RISK=1; fi
+        if [ "$v" -eq 0 ]; then
+          if abr_vaur; then RISK=1; else RISK=2; fi
+        elif [ "$v" -lt 3 ]; then RISK=1
+        fi
       fi ;;
     ab.enable:yes)
-      # the switch itself: unreviewed builds; what makes a list worse is rated on that list
-      local a=${KIDX[ab.allow]-} g=${KIDX[ab.vcs]-}
-      if [ -n "${a:+${V[a]}}${g:+${V[g]}}" ]; then RISK=2; fi ;;
-    ab.allow:?*)
-      RISK=2
-      ab_scan_on ab.allow || RISK=3
-      case " $v " in *" * "*) RISK=3 ;; esac ;;
-    ab.vcs:?*)
-      # upstream code is never reviewed: medium at best, and only with the scan and a cooldown
-      RISK=3; n=${KIDX[ab.cooldown]-}; cd=0
-      [ -n "$n" ] && cd=${V[n]}
-      if ab_scan_on ab.vcs && [ "$cd" -ge 3 ]; then RISK=2; fi
-      case " $v " in *" * "*|*" *-git "*) RISK=3 ;; esac ;;
+      # the switch has no level of its own: it is as risky as the worst package it builds
+      abr_list allow; RISK=$LL
+      abr_list vcs; [ "$RISK" -ge "$LL" ] || RISK=$LL ;;
+    ab.allow:?*) abr_list allow; RISK=$LL ;;
+    ab.vcs:?*)   abr_list vcs; RISK=$LL ;;
+    ab.mode:relaxed) if abr_vaur; then RISK=2; else RISK=3; fi ;;
+    ab.deps:yes)     if abr_vaur; then RISK=1; else RISK=2; fi ;;
+    ck.vaur:no)      if abr_all_vaur; then RISK=1; else RISK=2; fi ;;
+    ck.scan:no)
+      # installed packages are covered by the VAUR check, or all of them are built from VAUR
+      abv ck.vaur
+      if [ "$AV" = yes ] || abr_all_vaur; then RISK=1; else RISK=2; fi ;;
     pm.install:yes)
       # low while the news are read (stop / ask), medium when they are skipped
       RISK=1; n=${KIDX[au.news]-}; nv=""
@@ -600,9 +705,9 @@ risk_of() {
         if [ "$svc" = 1 ]; then nv=${VS[n]:-${V[n]}}; else nv=${V[n]}; fi
       fi
       [ "$nv" != skip ] || RISK=2 ;;
-    pm.pgp:yes|pm.hold:yes|pm.conflict:yes|ab.mode:relaxed)
+    pm.pgp:yes|pm.hold:yes|pm.conflict:yes)
       RISK=3 ;;
-    ck.scan:no|ck.vaur:no|ab.deps:yes|au.news:skip|pm.replace:yes|pm.remove:yes|au.orphans:yes|pm.ignore:yes|ck.chaotic:no|pr.review:yy|x.*:yes|x.*:no|hm.none:go)
+    au.news:skip|pm.replace:yes|pm.remove:yes|au.orphans:yes|pm.ignore:yes|ck.chaotic:no|pr.review:yy|x.*:yes|x.*:no|hm.none:go)
       RISK=2 ;;
     pm.delete:yes|ab.source:aur|ck.atoll:no|fp.update:yes|ai.update:yes|au.services:smart|pm.skip:yes|ck.ignore:?*|hm.partial:go|hm.api:go|hm.none:warn)
       RISK=1 ;;
@@ -668,7 +773,8 @@ risk_header() {
   done
   p+="${p:+ · }${DIM}${RT[0]} safe${R}"
   risk_set "$RTMAX"
-  RHDR=" Auto-answer risk: ${RBAR} ${RCOL}${B}${RLAB^^}${R}   ${p}   ${DIM}(service profile)${R}"
+  abr_summary
+  RHDR=" Auto-answer risk: ${RBAR} ${RCOL}${B}${RLAB^^}${R}   ${p}   ${DIM}(service profile${ABSUM:+; $ABSUM})${R}"
 }
 
 # one line: the risk of every value of item $1 (the current one in bold) -> RVL
@@ -682,7 +788,7 @@ risk_values_line() {
                    if [[ ${V[i]} =~ ^[0-9]+$ ]] && [ "${V[i]}" -lt 3 ]; then cur="0-2 days"; else cur="3+ days"; fi ;;
       au.keep)     labs=("all kept" "some removed"); vals=("$SERVICES_KEEP_DEFAULT" "x")
                    if keep_missing "${V[i]}"; then cur="some removed"; else cur="all kept"; fi ;;
-      *)           labs=(empty entries); vals=("" x)
+      *)           labs=(empty entries); vals=("" "${V[i]:-x}")
                    if [ -z "${V[i]}" ]; then cur=empty; else cur=entries; fi ;;
     esac
   else

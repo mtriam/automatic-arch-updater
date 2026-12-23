@@ -407,7 +407,11 @@ for n in "${names[@]}"; do
   vt="-"; vc=$C_DIM
   if [ -n "${vst[$n]:-}" ]; then
     vt=${vst[$n]}; vc=$C_OK
-    if [ "$vt" != ok ]; then vc=$C_BAD; prob=1; add_note "(${vwhy[$n]})"; fi
+    if [ "$vt" = behind ] && [ "${AURCK_VAUR_BEHIND_OK:-0}" = 1 ]; then
+      # the auto-build takes VAUR's (reviewed) version, so a newer unreviewed one in the AUR is no problem
+      vc=$C_WARN; add_note "(${vwhy[$n]}; the auto-build takes VAUR's version)"
+    elif [ "$vt" != ok ]; then vc=$C_BAD; prob=1; add_note "(${vwhy[$n]})"
+    fi
   fi
 
   sc_t="-"; sc_c=""; sc_bad=0; sc_net=0
@@ -555,7 +559,7 @@ run_aurck() {
     home=$(mktemp -d) || { rm -f -- "$new"; return 2; }
     chown -- "$RUSER:" "$home" && chmod 700 -- "$home" || { rm -rf -- "$home" "$new"; return 2; }
     runuser -u "$RUSER" -- setsid -w env -i PATH="$PATH" HOME="$home" USER="$RUSER" LOGNAME="$RUSER" \
-      AAU_AURCK_IGNORE="$ig" ATOLL_IGNORE=/dev/null AURCK_SCAN="$sc" AURCK_ATOLL="$at" AURCK_VAUR="$vr" ATOLL_CHAOTIC="$ch" AURCK_AUR="$au" \
+      AAU_AURCK_IGNORE="$ig" ATOLL_IGNORE=/dev/null AURCK_SCAN="$sc" AURCK_ATOLL="$at" AURCK_VAUR="$vr" AURCK_VAUR_BEHIND_OK="${AURCK_VAUR_BEHIND_OK:-0}" ATOLL_CHAOTIC="$ch" AURCK_AUR="$au" \
       AURCK_SEEN="$seen" AURCK_SEEN_FD=1 \
       AURCK_COLOR="${AURCK_COLOR:-}" ATOLL_CHAOTIC_REPO="${ATOLL_CHAOTIC_REPO:-chaotic-aur}" bash -c "$AURCK_SH" aurck "$@" 3>"$new"
     rc=$?
@@ -563,7 +567,7 @@ run_aurck() {
     rm -rf -- "$home" "$new"
     return $rc
   fi
-  as_user env AAU_AURCK_IGNORE="$ig" ATOLL_IGNORE=/dev/null AURCK_SCAN="$sc" AURCK_ATOLL="$at" AURCK_VAUR="$vr" ATOLL_CHAOTIC="$ch" AURCK_AUR="$au" \
+  as_user env AAU_AURCK_IGNORE="$ig" ATOLL_IGNORE=/dev/null AURCK_SCAN="$sc" AURCK_ATOLL="$at" AURCK_VAUR="$vr" AURCK_VAUR_BEHIND_OK="${AURCK_VAUR_BEHIND_OK:-0}" ATOLL_CHAOTIC="$ch" AURCK_AUR="$au" \
     AURCK_SEEN="$seen" AURCK_SEEN_FD=1 AURCK_COLOR="${AURCK_COLOR:-}" bash -c "$AURCK_SH" aurck "$@" 3>"$new"
   rc=$?
   aur_seen_add "$new"

@@ -2195,6 +2195,9 @@ step_autobuild_run() {
     fi
     if [ "$aurck_done" = 0 ]; then
       aurck_done=1
+      # built from VAUR: an AUR version that VAUR has not reviewed yet must not hold the VAUR build back
+      local AURCK_VAUR_BEHIND_OK=0
+      ! ab_vaur || AURCK_VAUR_BEHIND_OK=1
       if ! step_aurck 1 0 && [ "$AURCK_INFRA" = 1 ]; then
         st aur_note "AUR auto-build skipped: the AUR check failed"
         return 0
