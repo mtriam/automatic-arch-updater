@@ -2594,8 +2594,9 @@ libs_pending() {
 
 # a finding with au.libs = stop: the service never goes on by itself (the question stops it), a manual run decides
 libs_ask() {
-  ask_yn "$1 Continue with the update anyway?" || return 1
-  [ "${AAU_AUTO:-0}" != 1 ]
+  local a
+  IFS= read -r -p ":: $1 Continue with the update anyway? [y/N] " a || return 1
+  case "$a" in [yYtT]*) [ "${AAU_AUTO:-0}" != 1 ] ;; *) return 1 ;; esac
 }
 
 # $1 = packages held back; rc 1 = do not upgrade
@@ -2604,14 +2605,15 @@ step_libs() {
   case "$mode" in warn|stop) ;; *) return 0 ;; esac
   cinfo "-> Checking the libraries of the pending update..."
   if ! libs_pending "$1"; then
-    cwarn "libraries not checked: $LIBS_WHY"
+    # no "==> WARNING:" here: after one the service answers no further question, and warn must go on
+    cinfo "-> libraries not checked: $LIBS_WHY"
     if [ "$mode" = stop ]; then libs_ask "Libraries could not be checked."; return; fi
     st warn "Libraries not checked: $LIBS_WHY"
     return 0
   fi
   [ -z "$LIBS_AUR" ] || cinfo "-> AUR packages that will need a rebuild after the update: $LIBS_AUR"
   if [ -z "$LIBS_BAD" ]; then cinfo "-> Libraries: no repository package was found to lose one"; return 0; fi
-  cwarn "the update removes libraries that packages it does not update still need:"
+  cinfo "-> the update removes libraries that packages it does not update still need:"
   printf '%s' "$LIBS_BAD" | sed 's/^/  /'
   names=$(printf '%s' "$LIBS_BAD" | sed 's/:.*//' | LC_ALL=C sort -u | paste -sd' ' -)
   st warn "Libraries would break: $names"

@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # library check before an update (au.libs): which libraries disappear, who is reported, what each mode does
-save_fn as_user; save_fn ask_yn; save_fn have_user
+save_fn as_user; save_fn have_user
 LT=$TMPD/libs; mkdir -p "$LT/db" "$LT/app/sub" "$LT/plain"
 : > "$LT/app/libx.so.1"
 have_user() { return 0; }
@@ -30,20 +30,21 @@ eq "libs: AUR package only listed for rebuild" "tool" "$LIBS_AUR"
 libs_private libx.so.1 "$LT/app/prog"; eq "libs: own copy beside the program" 0 "$?"
 libs_private libx.so.1 "$LT/plain/prog"; eq "libs: no own copy" 1 "$?"
 
-ask_yn() { MOCK_ASKED=$((MOCK_ASKED + 1)); return "$MOCK_ANSWER"; }
-lm() { # label AAU_LIBS AAU_AUTO answer want-rc want-asked
-  local rc; MOCK_ASKED=0 MOCK_ANSWER=$4; : > "$AAU_STATUS"
-  AAU_LIBS=$2 AAU_AUTO=$3 step_libs "" >/dev/null 2>&1; rc=$?
-  eq "step_libs $1" "$5 $6" "$rc $MOCK_ASKED"
+lm() { # label AAU_LIBS AAU_AUTO answer want-rc
+  local rc; : > "$AAU_STATUS"
+  AAU_LIBS=$2 AAU_AUTO=$3 step_libs "" <<<"$4" > "$LT/out" 2>/dev/null; rc=$?
+  eq "step_libs $1" "$5" "$rc"
+  # such a line would stop every later automatic answer of the service
+  eq "step_libs $1: no warning marker" 0 "$(grep -c '^==> WARNING:' "$LT/out")"
 }
-lm "off" no 0 1 0 0
-lm "warn goes on" warn 1 1 0 0
-lm "stop: manual, answered yes" stop 0 0 0 1
-lm "stop: manual, answered no" stop 0 1 1 1
-lm "stop: service never goes on" stop 1 0 1 1
+lm "off" no 0 "" 0
+lm "warn goes on" warn 1 "" 0
+lm "stop: manual, answered yes" stop 0 y 0
+lm "stop: manual, Enter means no" stop 0 "" 1
+lm "stop: service never goes on" stop 1 y 1
 as_user() { case "$1" in id) echo 1000 ;; env) return 1 ;; *) "$@" ;; esac; }
-lm "warn: not checked goes on" warn 1 1 0 0
-lm "stop: not checked holds the service" stop 1 0 1 1
+lm "warn: not checked goes on" warn 1 "" 0
+lm "stop: not checked holds the service" stop 1 y 1
 unset -f scanelf fakeroot pacman lm
 unset AAU_LIBS_DB AAU_LIBS_DIRS
-restore_fn as_user; restore_fn ask_yn; restore_fn have_user
+restore_fn as_user; restore_fn have_user
