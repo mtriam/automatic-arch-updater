@@ -227,19 +227,19 @@ msgid "AUR auto-build skipped: the AUR check failed"
 msgstr "Pembuatan AUR otomatis dilewati: pemeriksaan AUR gagal"
 
 msgid "Mirror status unavailable (%s), lists unchanged. Check the network or wait."
-msgstr "Mirror status unavailable (%s), lists unchanged. Check the network or wait."
+msgstr "Status mirror tidak tersedia (%s), daftar tidak diubah. Periksa jaringan atau tunggu."
 
 msgid "Mirrors %s: none is synced now, list unchanged. This usually passes; checked again next run."
-msgstr "Mirrors %s: none is synced now, list unchanged. This usually passes; checked again next run."
+msgstr "Mirror %s: belum ada yang tersinkron, daftar tidak diubah. Biasanya akan pulih; diperiksa lagi pada proses berikutnya."
 
 msgid "Mirrors %s: none is up to date (https), list unchanged. If this repeats, refresh /etc/pacman.d/mirrorlist."
-msgstr "Mirrors %s: none is up to date (https), list unchanged. If this repeats, refresh /etc/pacman.d/mirrorlist."
+msgstr "Mirror %s: tidak ada yang mutakhir (https), daftar tidak diubah. Jika berulang, perbarui /etc/pacman.d/mirrorlist."
 
 msgid "Mirrors %s: no active server in the list. Check the file in /etc/pacman.d."
-msgstr "Mirrors %s: no active server in the list. Check the file in /etc/pacman.d."
+msgstr "Mirror %s: tidak ada server aktif di daftar. Periksa berkas di /etc/pacman.d."
 
 msgid "Update paused by the mirror check: it is retried on the next run, or run 'aau'"
-msgstr "Update paused by the mirror check: it is retried on the next run, or run 'aau'"
+msgstr "Pemeriksaan mirror menunda pembaruan: akan dicoba lagi pada proses berikutnya, atau jalankan 'aau'"
 
 msgid "aau: warnings"
-msgstr "aau: warnings"
+msgstr "aau: peringatan"

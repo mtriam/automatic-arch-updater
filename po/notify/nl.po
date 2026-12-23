@@ -217,19 +217,19 @@ msgid "AUR auto-build skipped: the AUR check failed"
 msgstr "Automatische AUR-build overgeslagen: AUR-controle mislukt"
 
 msgid "Mirror status unavailable (%s), lists unchanged. Check the network or wait."
-msgstr "Mirror status unavailable (%s), lists unchanged. Check the network or wait."
+msgstr "Status van de mirrors niet beschikbaar (%s), lijsten ongewijzigd. Controleer het netwerk of wacht."
 
 msgid "Mirrors %s: none is synced now, list unchanged. This usually passes; checked again next run."
-msgstr "Mirrors %s: none is synced now, list unchanged. This usually passes; checked again next run."
+msgstr "Mirrors %s: geen enkele is nu gesynchroniseerd, lijst ongewijzigd. Dit gaat meestal vanzelf over; bij de volgende run opnieuw gecontroleerd."
 
 msgid "Mirrors %s: none is up to date (https), list unchanged. If this repeats, refresh /etc/pacman.d/mirrorlist."
-msgstr "Mirrors %s: none is up to date (https), list unchanged. If this repeats, refresh /etc/pacman.d/mirrorlist."
+msgstr "Mirrors %s: geen enkele is actueel (https), lijst ongewijzigd. Herhaalt dit zich, vernieuw dan /etc/pacman.d/mirrorlist."
 
 msgid "Mirrors %s: no active server in the list. Check the file in /etc/pacman.d."
-msgstr "Mirrors %s: no active server in the list. Check the file in /etc/pacman.d."
+msgstr "Mirrors %s: geen actieve server in de lijst. Controleer het bestand in /etc/pacman.d."
 
 msgid "Update paused by the mirror check: it is retried on the next run, or run 'aau'"
-msgstr "Update paused by the mirror check: it is retried on the next run, or run 'aau'"
+msgstr "De mirrorcontrole heeft de update gepauzeerd: bij de volgende run opnieuw geprobeerd, of voer 'aau' uit"
 
 msgid "aau: warnings"
-msgstr "aau: warnings"
+msgstr "aau: waarschuwingen"

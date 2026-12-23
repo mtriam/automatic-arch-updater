@@ -227,19 +227,19 @@ msgid "AUR auto-build skipped: the AUR check failed"
 msgstr "Avakirina xweber a AUR hat derbaskirin: kontrola AUR bi ser neket"
 
 msgid "Mirror status unavailable (%s), lists unchanged. Check the network or wait."
-msgstr "Mirror status unavailable (%s), lists unchanged. Check the network or wait."
+msgstr "Rewşa neynikan nayê bidestxistin (%s), lîste nehatin guhertin. Torê kontrol bike an li bendê bimîne."
 
 msgid "Mirrors %s: none is synced now, list unchanged. This usually passes; checked again next run."
-msgstr "Mirrors %s: none is synced now, list unchanged. This usually passes; checked again next run."
+msgstr "Neynik %s: niha tu yek ne hevdemkirî ye, lîste nehat guhertin. Bi gelemperî derbas dibe; di xebitandina din de dîsa tê kontrolkirin."
 
 msgid "Mirrors %s: none is up to date (https), list unchanged. If this repeats, refresh /etc/pacman.d/mirrorlist."
-msgstr "Mirrors %s: none is up to date (https), list unchanged. If this repeats, refresh /etc/pacman.d/mirrorlist."
+msgstr "Neynik %s: tu yek ne rojane ye (https), lîste nehat guhertin. Heke dubare bibe, /etc/pacman.d/mirrorlist nû bike."
 
 msgid "Mirrors %s: no active server in the list. Check the file in /etc/pacman.d."
-msgstr "Mirrors %s: no active server in the list. Check the file in /etc/pacman.d."
+msgstr "Neynik %s: di lîsteyê de rajekarekî çalak tune. Pelê di /etc/pacman.d de kontrol bike."
 
 msgid "Update paused by the mirror check: it is retried on the next run, or run 'aau'"
-msgstr "Update paused by the mirror check: it is retried on the next run, or run 'aau'"
+msgstr "Kontrola neynikan nûkirin rawestand: di xebitandina din de dîsa tê ceribandin, an 'aau' bixebitîne"
 
 msgid "aau: warnings"
-msgstr "aau: warnings"
+msgstr "aau: hişyarî"

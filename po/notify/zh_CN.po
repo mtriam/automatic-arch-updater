@@ -217,19 +217,19 @@ msgid "AUR auto-build skipped: the AUR check failed"
 msgstr "已跳过 AUR 自动构建：AUR 检查失败"
 
 msgid "Mirror status unavailable (%s), lists unchanged. Check the network or wait."
-msgstr "Mirror status unavailable (%s), lists unchanged. Check the network or wait."
+msgstr "无法获取镜像状态（%s），列表未更改。请检查网络或稍候。"
 
 msgid "Mirrors %s: none is synced now, list unchanged. This usually passes; checked again next run."
-msgstr "Mirrors %s: none is synced now, list unchanged. This usually passes; checked again next run."
+msgstr "镜像 %s：目前没有已同步的镜像，列表未更改。通常会自行恢复；下次运行时再次检查。"
 
 msgid "Mirrors %s: none is up to date (https), list unchanged. If this repeats, refresh /etc/pacman.d/mirrorlist."
-msgstr "Mirrors %s: none is up to date (https), list unchanged. If this repeats, refresh /etc/pacman.d/mirrorlist."
+msgstr "镜像 %s：没有最新的镜像（https），列表未更改。如果反复出现，请刷新 /etc/pacman.d/mirrorlist。"
 
 msgid "Mirrors %s: no active server in the list. Check the file in /etc/pacman.d."
-msgstr "Mirrors %s: no active server in the list. Check the file in /etc/pacman.d."
+msgstr "镜像 %s：列表中没有启用的服务器。请检查 /etc/pacman.d 中的文件。"
 
 msgid "Update paused by the mirror check: it is retried on the next run, or run 'aau'"
-msgstr "Update paused by the mirror check: it is retried on the next run, or run 'aau'"
+msgstr "镜像检查暂停了更新：下次运行时重试，或运行 'aau'"
 
 msgid "aau: warnings"
-msgstr "aau: warnings"
+msgstr "aau：警告"

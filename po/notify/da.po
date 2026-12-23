@@ -227,19 +227,19 @@ msgid "AUR auto-build skipped: the AUR check failed"
 msgstr "Automatisk AUR-bygning sprunget over: AUR-kontrollen mislykkedes"
 
 msgid "Mirror status unavailable (%s), lists unchanged. Check the network or wait."
-msgstr "Mirror status unavailable (%s), lists unchanged. Check the network or wait."
+msgstr "Status for spejle er ikke tilgængelig (%s), listerne er uændrede. Tjek netværket eller vent."
 
 msgid "Mirrors %s: none is synced now, list unchanged. This usually passes; checked again next run."
-msgstr "Mirrors %s: none is synced now, list unchanged. This usually passes; checked again next run."
+msgstr "Spejle %s: ingen er synkroniseret lige nu, listen er uændret. Det går normalt over; tjekkes igen ved næste kørsel."
 
 msgid "Mirrors %s: none is up to date (https), list unchanged. If this repeats, refresh /etc/pacman.d/mirrorlist."
-msgstr "Mirrors %s: none is up to date (https), list unchanged. If this repeats, refresh /etc/pacman.d/mirrorlist."
+msgstr "Spejle %s: ingen er opdaterede (https), listen er uændret. Gentager det sig, så opdatér /etc/pacman.d/mirrorlist."
 
 msgid "Mirrors %s: no active server in the list. Check the file in /etc/pacman.d."
-msgstr "Mirrors %s: no active server in the list. Check the file in /etc/pacman.d."
+msgstr "Spejle %s: ingen aktiv server på listen. Tjek filen i /etc/pacman.d."
 
 msgid "Update paused by the mirror check: it is retried on the next run, or run 'aau'"
-msgstr "Update paused by the mirror check: it is retried on the next run, or run 'aau'"
+msgstr "Spejlkontrollen satte opdateringen på pause: den prøves igen ved næste kørsel, eller kør 'aau'"
 
 msgid "aau: warnings"
-msgstr "aau: warnings"
+msgstr "aau: advarsler"

@@ -217,19 +217,19 @@ msgid "AUR auto-build skipped: the AUR check failed"
 msgstr "AUR 自動ビルドをスキップ: AUR チェックに失敗しました"
 
 msgid "Mirror status unavailable (%s), lists unchanged. Check the network or wait."
-msgstr "Mirror status unavailable (%s), lists unchanged. Check the network or wait."
+msgstr "ミラーの状態を取得できません (%s)。リストは変更していません。ネットワークを確認するか、しばらく待ってください。"
 
 msgid "Mirrors %s: none is synced now, list unchanged. This usually passes; checked again next run."
-msgstr "Mirrors %s: none is synced now, list unchanged. This usually passes; checked again next run."
+msgstr "ミラー %s: 現在同期済みのものがないため、リストは変更していません。通常は自然に解消します。次回の実行で再確認します。"
 
 msgid "Mirrors %s: none is up to date (https), list unchanged. If this repeats, refresh /etc/pacman.d/mirrorlist."
-msgstr "Mirrors %s: none is up to date (https), list unchanged. If this repeats, refresh /etc/pacman.d/mirrorlist."
+msgstr "ミラー %s: 最新のもの (https) がないため、リストは変更していません。繰り返す場合は /etc/pacman.d/mirrorlist を更新してください。"
 
 msgid "Mirrors %s: no active server in the list. Check the file in /etc/pacman.d."
-msgstr "Mirrors %s: no active server in the list. Check the file in /etc/pacman.d."
+msgstr "ミラー %s: リストに有効なサーバーがありません。/etc/pacman.d のファイルを確認してください。"
 
 msgid "Update paused by the mirror check: it is retried on the next run, or run 'aau'"
-msgstr "Update paused by the mirror check: it is retried on the next run, or run 'aau'"
+msgstr "ミラー確認により更新を保留しました。次回の実行で再試行します。または 'aau' を実行してください"
 
 msgid "aau: warnings"
-msgstr "aau: warnings"
+msgstr "aau: 警告"

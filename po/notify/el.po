@@ -227,19 +227,19 @@ msgid "AUR auto-build skipped: the AUR check failed"
 msgstr "Η αυτόματη μεταγλώττιση AUR παραλείφθηκε: ο έλεγχος AUR απέτυχε"
 
 msgid "Mirror status unavailable (%s), lists unchanged. Check the network or wait."
-msgstr "Mirror status unavailable (%s), lists unchanged. Check the network or wait."
+msgstr "Η κατάσταση των mirrors δεν είναι διαθέσιμη (%s), οι λίστες δεν άλλαξαν. Ελέγξτε το δίκτυο ή περιμένετε."
 
 msgid "Mirrors %s: none is synced now, list unchanged. This usually passes; checked again next run."
-msgstr "Mirrors %s: none is synced now, list unchanged. This usually passes; checked again next run."
+msgstr "Mirrors %s: κανένα δεν είναι συγχρονισμένο τώρα, η λίστα δεν άλλαξε. Συνήθως περνά· θα ελεγχθεί ξανά στην επόμενη εκτέλεση."
 
 msgid "Mirrors %s: none is up to date (https), list unchanged. If this repeats, refresh /etc/pacman.d/mirrorlist."
-msgstr "Mirrors %s: none is up to date (https), list unchanged. If this repeats, refresh /etc/pacman.d/mirrorlist."
+msgstr "Mirrors %s: κανένα δεν είναι ενημερωμένο (https), η λίστα δεν άλλαξε. Αν επαναληφθεί, ανανεώστε το /etc/pacman.d/mirrorlist."
 
 msgid "Mirrors %s: no active server in the list. Check the file in /etc/pacman.d."
-msgstr "Mirrors %s: no active server in the list. Check the file in /etc/pacman.d."
+msgstr "Mirrors %s: δεν υπάρχει ενεργός διακομιστής στη λίστα. Ελέγξτε το αρχείο στο /etc/pacman.d."
 
 msgid "Update paused by the mirror check: it is retried on the next run, or run 'aau'"
-msgstr "Update paused by the mirror check: it is retried on the next run, or run 'aau'"
+msgstr "Ο έλεγχος των mirrors διέκοψε την ενημέρωση: θα ξαναγίνει προσπάθεια στην επόμενη εκτέλεση, ή εκτελέστε 'aau'"
 
 msgid "aau: warnings"
-msgstr "aau: warnings"
+msgstr "aau: προειδοποιήσεις"

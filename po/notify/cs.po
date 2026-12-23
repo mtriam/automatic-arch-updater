@@ -217,19 +217,19 @@ msgid "AUR auto-build skipped: the AUR check failed"
 msgstr "Automatické sestavení AUR přeskočeno: kontrola AUR selhala"
 
 msgid "Mirror status unavailable (%s), lists unchanged. Check the network or wait."
-msgstr "Mirror status unavailable (%s), lists unchanged. Check the network or wait."
+msgstr "Stav zrcadel není dostupný (%s), seznamy beze změny. Zkontrolujte síť nebo počkejte."
 
 msgid "Mirrors %s: none is synced now, list unchanged. This usually passes; checked again next run."
-msgstr "Mirrors %s: none is synced now, list unchanged. This usually passes; checked again next run."
+msgstr "Zrcadla %s: žádné teď není synchronizované, seznam beze změny. Obvykle to přejde; příští běh to zkontroluje znovu."
 
 msgid "Mirrors %s: none is up to date (https), list unchanged. If this repeats, refresh /etc/pacman.d/mirrorlist."
-msgstr "Mirrors %s: none is up to date (https), list unchanged. If this repeats, refresh /etc/pacman.d/mirrorlist."
+msgstr "Zrcadla %s: žádné není aktuální (https), seznam beze změny. Pokud se to opakuje, obnovte /etc/pacman.d/mirrorlist."
 
 msgid "Mirrors %s: no active server in the list. Check the file in /etc/pacman.d."
-msgstr "Mirrors %s: no active server in the list. Check the file in /etc/pacman.d."
+msgstr "Zrcadla %s: v seznamu není žádný aktivní server. Zkontrolujte soubor v /etc/pacman.d."
 
 msgid "Update paused by the mirror check: it is retried on the next run, or run 'aau'"
-msgstr "Update paused by the mirror check: it is retried on the next run, or run 'aau'"
+msgstr "Kontrola zrcadel pozastavila aktualizaci: zopakuje se při příštím běhu, nebo spusťte 'aau'"
 
 msgid "aau: warnings"
-msgstr "aau: warnings"
+msgstr "aau: varování"

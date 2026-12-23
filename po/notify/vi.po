@@ -227,19 +227,19 @@ msgid "AUR auto-build skipped: the AUR check failed"
 msgstr "Đã bỏ qua tự động build AUR: kiểm tra AUR thất bại"
 
 msgid "Mirror status unavailable (%s), lists unchanged. Check the network or wait."
-msgstr "Mirror status unavailable (%s), lists unchanged. Check the network or wait."
+msgstr "Không lấy được trạng thái máy chủ nhân bản (%s), danh sách giữ nguyên. Hãy kiểm tra mạng hoặc chờ."
 
 msgid "Mirrors %s: none is synced now, list unchanged. This usually passes; checked again next run."
-msgstr "Mirrors %s: none is synced now, list unchanged. This usually passes; checked again next run."
+msgstr "Máy chủ nhân bản %s: hiện không máy nào được đồng bộ, danh sách giữ nguyên. Thường sẽ tự hết; lần chạy sau sẽ kiểm tra lại."
 
 msgid "Mirrors %s: none is up to date (https), list unchanged. If this repeats, refresh /etc/pacman.d/mirrorlist."
-msgstr "Mirrors %s: none is up to date (https), list unchanged. If this repeats, refresh /etc/pacman.d/mirrorlist."
+msgstr "Máy chủ nhân bản %s: không máy nào cập nhật (https), danh sách giữ nguyên. Nếu lặp lại, hãy làm mới /etc/pacman.d/mirrorlist."
 
 msgid "Mirrors %s: no active server in the list. Check the file in /etc/pacman.d."
-msgstr "Mirrors %s: no active server in the list. Check the file in /etc/pacman.d."
+msgstr "Máy chủ nhân bản %s: danh sách không có máy chủ nào đang bật. Hãy kiểm tra tệp trong /etc/pacman.d."
 
 msgid "Update paused by the mirror check: it is retried on the next run, or run 'aau'"
-msgstr "Update paused by the mirror check: it is retried on the next run, or run 'aau'"
+msgstr "Việc kiểm tra máy chủ nhân bản đã tạm dừng cập nhật: sẽ thử lại ở lần chạy sau, hoặc chạy 'aau'"
 
 msgid "aau: warnings"
-msgstr "aau: warnings"
+msgstr "aau: cảnh báo"

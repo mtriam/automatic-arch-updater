@@ -217,19 +217,19 @@ msgid "AUR auto-build skipped: the AUR check failed"
 msgstr "Automatikus AUR-építés kihagyva: az AUR-ellenőrzés sikertelen"
 
 msgid "Mirror status unavailable (%s), lists unchanged. Check the network or wait."
-msgstr "Mirror status unavailable (%s), lists unchanged. Check the network or wait."
+msgstr "A tükrök állapota nem érhető el (%s), a listák változatlanok. Ellenőrizze a hálózatot, vagy várjon."
 
 msgid "Mirrors %s: none is synced now, list unchanged. This usually passes; checked again next run."
-msgstr "Mirrors %s: none is synced now, list unchanged. This usually passes; checked again next run."
+msgstr "Tükrök (%s): most egyik sincs szinkronban, a lista változatlan. Ez általában elmúlik; a következő futáskor újra ellenőrizzük."
 
 msgid "Mirrors %s: none is up to date (https), list unchanged. If this repeats, refresh /etc/pacman.d/mirrorlist."
-msgstr "Mirrors %s: none is up to date (https), list unchanged. If this repeats, refresh /etc/pacman.d/mirrorlist."
+msgstr "Tükrök (%s): egyik sem naprakész (https), a lista változatlan. Ha ismétlődik, frissítse az /etc/pacman.d/mirrorlist fájlt."
 
 msgid "Mirrors %s: no active server in the list. Check the file in /etc/pacman.d."
-msgstr "Mirrors %s: no active server in the list. Check the file in /etc/pacman.d."
+msgstr "Tükrök (%s): nincs aktív kiszolgáló a listában. Ellenőrizze a fájlt itt: /etc/pacman.d."
 
 msgid "Update paused by the mirror check: it is retried on the next run, or run 'aau'"
-msgstr "Update paused by the mirror check: it is retried on the next run, or run 'aau'"
+msgstr "A tükörellenőrzés felfüggesztette a frissítést: a következő futáskor újrapróbálja, vagy futtassa: 'aau'"
 
 msgid "aau: warnings"
-msgstr "aau: warnings"
+msgstr "aau: figyelmeztetések"

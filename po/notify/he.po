@@ -227,19 +227,19 @@ msgid "AUR auto-build skipped: the AUR check failed"
 msgstr "הבנייה האוטומטית מ-AUR דולגה: בדיקת AUR נכשלה"
 
 msgid "Mirror status unavailable (%s), lists unchanged. Check the network or wait."
-msgstr "Mirror status unavailable (%s), lists unchanged. Check the network or wait."
+msgstr "מצב המראות אינו זמין (%s), הרשימות לא שונו. בדקו את הרשת או המתינו."
 
 msgid "Mirrors %s: none is synced now, list unchanged. This usually passes; checked again next run."
-msgstr "Mirrors %s: none is synced now, list unchanged. This usually passes; checked again next run."
+msgstr "מראות %s: אף מראה אינה מסונכרנת כעת, הרשימה לא שונתה. בדרך כלל זה חולף; תיבדק שוב בהרצה הבאה."
 
 msgid "Mirrors %s: none is up to date (https), list unchanged. If this repeats, refresh /etc/pacman.d/mirrorlist."
-msgstr "Mirrors %s: none is up to date (https), list unchanged. If this repeats, refresh /etc/pacman.d/mirrorlist."
+msgstr "מראות %s: אף מראה אינה עדכנית (https), הרשימה לא שונתה. אם זה חוזר, רעננו את /etc/pacman.d/mirrorlist."
 
 msgid "Mirrors %s: no active server in the list. Check the file in /etc/pacman.d."
-msgstr "Mirrors %s: no active server in the list. Check the file in /etc/pacman.d."
+msgstr "מראות %s: אין שרת פעיל ברשימה. בדקו את הקובץ ב־/etc/pacman.d."
 
 msgid "Update paused by the mirror check: it is retried on the next run, or run 'aau'"
-msgstr "Update paused by the mirror check: it is retried on the next run, or run 'aau'"
+msgstr "בדיקת המראות השהתה את העדכון: יתבצע ניסיון נוסף בהרצה הבאה, או הריצו 'aau'"
 
 msgid "aau: warnings"
-msgstr "aau: warnings"
+msgstr "aau: אזהרות"

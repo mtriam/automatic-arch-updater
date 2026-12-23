@@ -227,19 +227,19 @@ msgid "AUR auto-build skipped: the AUR check failed"
 msgstr "Compilació automàtica de l'AUR omesa: la comprovació de l'AUR ha fallat"
 
 msgid "Mirror status unavailable (%s), lists unchanged. Check the network or wait."
-msgstr "Mirror status unavailable (%s), lists unchanged. Check the network or wait."
+msgstr "Estat de les rèpliques no disponible (%s), llistes sense canvis. Comproveu la xarxa o espereu."
 
 msgid "Mirrors %s: none is synced now, list unchanged. This usually passes; checked again next run."
-msgstr "Mirrors %s: none is synced now, list unchanged. This usually passes; checked again next run."
+msgstr "Rèpliques %s: cap no està sincronitzada ara, llista sense canvis. Normalment es resol sol; es tornarà a comprovar a la propera execució."
 
 msgid "Mirrors %s: none is up to date (https), list unchanged. If this repeats, refresh /etc/pacman.d/mirrorlist."
-msgstr "Mirrors %s: none is up to date (https), list unchanged. If this repeats, refresh /etc/pacman.d/mirrorlist."
+msgstr "Rèpliques %s: cap no està al dia (https), llista sense canvis. Si es repeteix, actualitzeu /etc/pacman.d/mirrorlist."
 
 msgid "Mirrors %s: no active server in the list. Check the file in /etc/pacman.d."
-msgstr "Mirrors %s: no active server in the list. Check the file in /etc/pacman.d."
+msgstr "Rèpliques %s: no hi ha cap servidor actiu a la llista. Reviseu el fitxer a /etc/pacman.d."
 
 msgid "Update paused by the mirror check: it is retried on the next run, or run 'aau'"
-msgstr "Update paused by the mirror check: it is retried on the next run, or run 'aau'"
+msgstr "La comprovació de rèpliques ha aturat l'actualització: es reintentarà a la propera execució, o executeu 'aau'"
 
 msgid "aau: warnings"
-msgstr "aau: warnings"
+msgstr "aau: avisos"

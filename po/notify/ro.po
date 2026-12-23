@@ -227,19 +227,19 @@ msgid "AUR auto-build skipped: the AUR check failed"
 msgstr "Compilarea automată AUR omisă: verificarea AUR a eșuat"
 
 msgid "Mirror status unavailable (%s), lists unchanged. Check the network or wait."
-msgstr "Mirror status unavailable (%s), lists unchanged. Check the network or wait."
+msgstr "Starea oglinzilor nu este disponibilă (%s), listele au rămas neschimbate. Verificați rețeaua sau așteptați."
 
 msgid "Mirrors %s: none is synced now, list unchanged. This usually passes; checked again next run."
-msgstr "Mirrors %s: none is synced now, list unchanged. This usually passes; checked again next run."
+msgstr "Oglinzi %s: niciuna nu este sincronizată acum, lista a rămas neschimbată. De obicei trece; se verifică din nou la următoarea rulare."
 
 msgid "Mirrors %s: none is up to date (https), list unchanged. If this repeats, refresh /etc/pacman.d/mirrorlist."
-msgstr "Mirrors %s: none is up to date (https), list unchanged. If this repeats, refresh /etc/pacman.d/mirrorlist."
+msgstr "Oglinzi %s: niciuna nu este la zi (https), lista a rămas neschimbată. Dacă se repetă, reîmprospătați /etc/pacman.d/mirrorlist."
 
 msgid "Mirrors %s: no active server in the list. Check the file in /etc/pacman.d."
-msgstr "Mirrors %s: no active server in the list. Check the file in /etc/pacman.d."
+msgstr "Oglinzi %s: niciun server activ în listă. Verificați fișierul din /etc/pacman.d."
 
 msgid "Update paused by the mirror check: it is retried on the next run, or run 'aau'"
-msgstr "Update paused by the mirror check: it is retried on the next run, or run 'aau'"
+msgstr "Verificarea oglinzilor a suspendat actualizarea: se reîncearcă la următoarea rulare sau rulați 'aau'"
 
 msgid "aau: warnings"
-msgstr "aau: warnings"
+msgstr "aau: avertismente"

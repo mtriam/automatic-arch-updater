@@ -184,19 +184,19 @@ msgid "AUR auto-build skipped: the AUR check failed"
 msgstr "Construction AUR automatique ignorée : échec de la vérification AUR"
 
 msgid "Mirror status unavailable (%s), lists unchanged. Check the network or wait."
-msgstr "Mirror status unavailable (%s), lists unchanged. Check the network or wait."
+msgstr "État des miroirs indisponible (%s), listes inchangées. Vérifiez le réseau ou patientez."
 
 msgid "Mirrors %s: none is synced now, list unchanged. This usually passes; checked again next run."
-msgstr "Mirrors %s: none is synced now, list unchanged. This usually passes; checked again next run."
+msgstr "Miroirs %s : aucun n'est synchronisé actuellement, liste inchangée. Cela passe en général ; nouvelle vérification à la prochaine exécution."
 
 msgid "Mirrors %s: none is up to date (https), list unchanged. If this repeats, refresh /etc/pacman.d/mirrorlist."
-msgstr "Mirrors %s: none is up to date (https), list unchanged. If this repeats, refresh /etc/pacman.d/mirrorlist."
+msgstr "Miroirs %s : aucun n'est à jour (https), liste inchangée. Si cela se répète, actualisez /etc/pacman.d/mirrorlist."
 
 msgid "Mirrors %s: no active server in the list. Check the file in /etc/pacman.d."
-msgstr "Mirrors %s: no active server in the list. Check the file in /etc/pacman.d."
+msgstr "Miroirs %s : aucun serveur actif dans la liste. Vérifiez le fichier dans /etc/pacman.d."
 
 msgid "Update paused by the mirror check: it is retried on the next run, or run 'aau'"
-msgstr "Update paused by the mirror check: it is retried on the next run, or run 'aau'"
+msgstr "La vérification des miroirs a suspendu la mise à jour : nouvel essai à la prochaine exécution, ou lancez 'aau'"
 
 msgid "aau: warnings"
-msgstr "aau: warnings"
+msgstr "aau : avertissements"

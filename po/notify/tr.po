@@ -217,19 +217,19 @@ msgid "AUR auto-build skipped: the AUR check failed"
 msgstr "AUR otomatik derleme atlandı: AUR denetimi başarısız"
 
 msgid "Mirror status unavailable (%s), lists unchanged. Check the network or wait."
-msgstr "Mirror status unavailable (%s), lists unchanged. Check the network or wait."
+msgstr "Yansı durumu alınamıyor (%s), listeler değiştirilmedi. Ağı denetleyin veya bekleyin."
 
 msgid "Mirrors %s: none is synced now, list unchanged. This usually passes; checked again next run."
-msgstr "Mirrors %s: none is synced now, list unchanged. This usually passes; checked again next run."
+msgstr "Yansılar %s: şu anda hiçbiri eşitlenmiş değil, liste değiştirilmedi. Genellikle kendiliğinden düzelir; sonraki çalıştırmada yeniden denetlenecek."
 
 msgid "Mirrors %s: none is up to date (https), list unchanged. If this repeats, refresh /etc/pacman.d/mirrorlist."
-msgstr "Mirrors %s: none is up to date (https), list unchanged. If this repeats, refresh /etc/pacman.d/mirrorlist."
+msgstr "Yansılar %s: hiçbiri güncel değil (https), liste değiştirilmedi. Yinelenirse /etc/pacman.d/mirrorlist dosyasını yenileyin."
 
 msgid "Mirrors %s: no active server in the list. Check the file in /etc/pacman.d."
-msgstr "Mirrors %s: no active server in the list. Check the file in /etc/pacman.d."
+msgstr "Yansılar %s: listede etkin sunucu yok. /etc/pacman.d içindeki dosyayı denetleyin."
 
 msgid "Update paused by the mirror check: it is retried on the next run, or run 'aau'"
-msgstr "Update paused by the mirror check: it is retried on the next run, or run 'aau'"
+msgstr "Yansı denetimi güncellemeyi duraklattı: sonraki çalıştırmada yeniden denenecek, veya 'aau' çalıştırın"
 
 msgid "aau: warnings"
-msgstr "aau: warnings"
+msgstr "aau: uyarılar"

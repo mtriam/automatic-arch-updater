@@ -227,19 +227,19 @@ msgid "AUR auto-build skipped: the AUR check failed"
 msgstr "Аўтазборка AUR прапушчана: праверка AUR не ўдалася"
 
 msgid "Mirror status unavailable (%s), lists unchanged. Check the network or wait."
-msgstr "Mirror status unavailable (%s), lists unchanged. Check the network or wait."
+msgstr "Стан люстэрак недаступны (%s), спісы не зменены. Праверце сетку або пачакайце."
 
 msgid "Mirrors %s: none is synced now, list unchanged. This usually passes; checked again next run."
-msgstr "Mirrors %s: none is synced now, list unchanged. This usually passes; checked again next run."
+msgstr "Люстэркі %s: зараз ніводнае не сінхранізавана, спіс не зменены. Звычайна гэта мінае; праверка паўторыцца пры наступным запуску."
 
 msgid "Mirrors %s: none is up to date (https), list unchanged. If this repeats, refresh /etc/pacman.d/mirrorlist."
-msgstr "Mirrors %s: none is up to date (https), list unchanged. If this repeats, refresh /etc/pacman.d/mirrorlist."
+msgstr "Люстэркі %s: ніводнае не актуальнае (https), спіс не зменены. Калі гэта паўтараецца, абнавіце /etc/pacman.d/mirrorlist."
 
 msgid "Mirrors %s: no active server in the list. Check the file in /etc/pacman.d."
-msgstr "Mirrors %s: no active server in the list. Check the file in /etc/pacman.d."
+msgstr "Люстэркі %s: у спісе няма актыўнага сервера. Праверце файл у /etc/pacman.d."
 
 msgid "Update paused by the mirror check: it is retried on the next run, or run 'aau'"
-msgstr "Update paused by the mirror check: it is retried on the next run, or run 'aau'"
+msgstr "Праверка люстэрак прыпыніла абнаўленне: яно паўторыцца пры наступным запуску, або запусціце 'aau'"
 
 msgid "aau: warnings"
-msgstr "aau: warnings"
+msgstr "aau: папярэджанні"

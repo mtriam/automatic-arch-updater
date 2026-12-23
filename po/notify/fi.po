@@ -227,19 +227,19 @@ msgid "AUR auto-build skipped: the AUR check failed"
 msgstr "Automaattinen AUR-koonti ohitettu: AUR-tarkistus epäonnistui"
 
 msgid "Mirror status unavailable (%s), lists unchanged. Check the network or wait."
-msgstr "Mirror status unavailable (%s), lists unchanged. Check the network or wait."
+msgstr "Peilipalvelimien tila ei ole saatavilla (%s), luettelot ennallaan. Tarkista verkko tai odota."
 
 msgid "Mirrors %s: none is synced now, list unchanged. This usually passes; checked again next run."
-msgstr "Mirrors %s: none is synced now, list unchanged. This usually passes; checked again next run."
+msgstr "Peilit %s: yksikään ei ole nyt synkronoitu, luettelo ennallaan. Yleensä tämä korjautuu; tarkistetaan seuraavalla ajolla."
 
 msgid "Mirrors %s: none is up to date (https), list unchanged. If this repeats, refresh /etc/pacman.d/mirrorlist."
-msgstr "Mirrors %s: none is up to date (https), list unchanged. If this repeats, refresh /etc/pacman.d/mirrorlist."
+msgstr "Peilit %s: yksikään ei ole ajan tasalla (https), luettelo ennallaan. Jos tämä toistuu, päivitä /etc/pacman.d/mirrorlist."
 
 msgid "Mirrors %s: no active server in the list. Check the file in /etc/pacman.d."
-msgstr "Mirrors %s: no active server in the list. Check the file in /etc/pacman.d."
+msgstr "Peilit %s: luettelossa ei ole aktiivista palvelinta. Tarkista tiedosto hakemistossa /etc/pacman.d."
 
 msgid "Update paused by the mirror check: it is retried on the next run, or run 'aau'"
-msgstr "Update paused by the mirror check: it is retried on the next run, or run 'aau'"
+msgstr "Peilitarkistus keskeytti päivityksen: yritetään uudelleen seuraavalla ajolla, tai suorita 'aau'"
 
 msgid "aau: warnings"
-msgstr "aau: warnings"
+msgstr "aau: varoituksia"

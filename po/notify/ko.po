@@ -217,19 +217,19 @@ msgid "AUR auto-build skipped: the AUR check failed"
 msgstr "AUR 자동 빌드 건너뜀: AUR 검사 실패"
 
 msgid "Mirror status unavailable (%s), lists unchanged. Check the network or wait."
-msgstr "Mirror status unavailable (%s), lists unchanged. Check the network or wait."
+msgstr "미러 상태를 확인할 수 없습니다 (%s). 목록은 그대로입니다. 네트워크를 확인하거나 기다리세요."
 
 msgid "Mirrors %s: none is synced now, list unchanged. This usually passes; checked again next run."
-msgstr "Mirrors %s: none is synced now, list unchanged. This usually passes; checked again next run."
+msgstr "미러 %s: 지금 동기화된 곳이 없어 목록을 그대로 두었습니다. 보통 저절로 해결되며 다음 실행 때 다시 확인합니다."
 
 msgid "Mirrors %s: none is up to date (https), list unchanged. If this repeats, refresh /etc/pacman.d/mirrorlist."
-msgstr "Mirrors %s: none is up to date (https), list unchanged. If this repeats, refresh /etc/pacman.d/mirrorlist."
+msgstr "미러 %s: 최신 상태인 곳(https)이 없어 목록을 그대로 두었습니다. 반복되면 /etc/pacman.d/mirrorlist를 갱신하세요."
 
 msgid "Mirrors %s: no active server in the list. Check the file in /etc/pacman.d."
-msgstr "Mirrors %s: no active server in the list. Check the file in /etc/pacman.d."
+msgstr "미러 %s: 목록에 활성 서버가 없습니다. /etc/pacman.d의 파일을 확인하세요."
 
 msgid "Update paused by the mirror check: it is retried on the next run, or run 'aau'"
-msgstr "Update paused by the mirror check: it is retried on the next run, or run 'aau'"
+msgstr "미러 확인 때문에 업데이트를 보류했습니다. 다음 실행 때 다시 시도하거나 'aau'를 실행하세요"
 
 msgid "aau: warnings"
-msgstr "aau: warnings"
+msgstr "aau: 경고"
