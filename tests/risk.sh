@@ -101,7 +101,9 @@ fresh; i=$(idx_of ck.chaotic)
 HAS_CHAOTIC=1; risk_of "$i"; eq "risk: ck.chaotic=no is medium when chaotic-aur is configured" 2 "$RISK"
 HAS_CHAOTIC=0; risk_of "$i"; eq "risk: ck.chaotic=no is harmless without chaotic-aur" 0 "$RISK"
 i=$(idx_of ck.scan); risk_of "$i"; eq "risk: ck.scan=no is harmless while AUR is off" 0 "$RISK"
-setv aur.master yes; set_flags; risk_of "$i"; eq "risk: ck.scan=no is high once AUR is on" 3 "$RISK"
+setv aur.master yes; set_flags; risk_of "$i"; eq "risk: ck.scan=no is medium once AUR is on" 2 "$RISK"
+i=$(idx_of ck.vaur); risk_of "$i" no;  eq "risk: ck.vaur=no is medium once AUR is on" 2 "$RISK"
+risk_of "$i" yes; eq "risk: ck.vaur=yes is safe" 0 "$RISK"
 i=$(idx_of ck.atoll); risk_of "$i"; eq "risk: ck.atoll=no is low once AUR is on" 1 "$RISK"
 i=$(idx_of opt.hm); risk_of "$i" yes; eq "risk: enabling the mirror health check is safe" 0 "$RISK"
 i=$(idx_of ck.scan)

@@ -571,7 +571,7 @@ risk_of() {
   esac
   # "no" on a check is a risk only where there is something to check
   case "$k:$v" in
-    ck.scan:no|ck.atoll:no) ck_relevant || return 0 ;;
+    ck.scan:no|ck.atoll:no|ck.vaur:no) ck_relevant || return 0 ;;
     ck.chaotic:no)          has_chaotic || return 0 ;;
   esac
   case "$k:$v" in
@@ -600,9 +600,9 @@ risk_of() {
         if [ "$svc" = 1 ]; then nv=${VS[n]:-${V[n]}}; else nv=${V[n]}; fi
       fi
       [ "$nv" != skip ] || RISK=2 ;;
-    ck.scan:no|pm.pgp:yes|pm.hold:yes|pm.conflict:yes|ab.mode:relaxed)
+    pm.pgp:yes|pm.hold:yes|pm.conflict:yes|ab.mode:relaxed)
       RISK=3 ;;
-    ab.deps:yes|au.news:skip|pm.replace:yes|pm.remove:yes|au.orphans:yes|pm.ignore:yes|ck.chaotic:no|pr.review:yy|x.*:yes|x.*:no|hm.none:go)
+    ck.scan:no|ck.vaur:no|ab.deps:yes|au.news:skip|pm.replace:yes|pm.remove:yes|au.orphans:yes|pm.ignore:yes|ck.chaotic:no|pr.review:yy|x.*:yes|x.*:no|hm.none:go)
       RISK=2 ;;
     pm.delete:yes|ab.source:aur|ck.atoll:no|fp.update:yes|ai.update:yes|au.services:smart|pm.skip:yes|ck.ignore:?*|hm.partial:go|hm.api:go|hm.none:warn)
       RISK=1 ;;
@@ -723,8 +723,9 @@ risk_warning() {
     opt.hm)      echo "yes = aau changes the mirror lists (#UH#) as root before and after the update" ;;
     ck.scan)     echo "no = AUR / chaotic-aur packages are NOT security-scanned before the update" ;;
     ck.atoll)    echo "no = the Atoll mirror check is skipped: nobody checks the package still exists there" ;;
+    ck.vaur)     echo "no = installed packages are not checked against VAUR: one it lists as unsafe or held is not held back by this check" ;;
     ck.chaotic)  echo "no = chaotic-aur packages are NOT checked and never held back by the AUR check" ;;
-    ck.ignore)   echo "listed packages are neither checked against Atoll nor scanned with aur-scanner" ;;
+    ck.ignore)   echo "listed packages are not checked against Atoll or VAUR and not scanned with aur-scanner" ;;
     pr.review)   echo "yy = the review is printed without the pager and accepted automatically: you do not read it" ;;
     ab.enable)   echo "yes = the service builds and installs AUR updates as root WITHOUT your review of the build files" ;;
     ab.allow)    echo "every listed package may be built and installed unattended: list only what you trust" ;;
