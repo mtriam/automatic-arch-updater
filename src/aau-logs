@@ -1518,144 +1518,394 @@ def store_rules(stdscr, old, new):
     return "; ".join(x for x in errs if x) or "rules saved"
 
 
-def rule_dialog(stdscr, rows, tray, service, silence, nostop, service_allowed):
-    """two independent switches, each with its own pattern. Returns (tray, service, silence, nostop) or None"""
-    fields = [tray, service]
-    checks = [silence, nostop]
+# ---- warning rules: framed windows over the warnings view (same look as the list editor of AAU Config)
+
+class Box:
+    """a frame on the lower lines of the screen; remembers what the mouse can click"""
+
+    def __init__(self, win, title, body):
+        h, w = win.getmaxyx()
+        self.win, self.x, self.iw, self.areas = win, 2, max(1, w - 8), []
+        self.height = min(h, body + 2)
+        self.top = h - self.height
+        bw, cyan = self.iw + 4, S["title"]
+        for y in range(self.top, h):
+            put(win, y, 0, " " * w, 0, w - (y == h - 1))
+            put(win, y, self.x, "│", cyan, 1)
+            put(win, y, self.x + bw - 1, "│", cyan, 1)
+        title = title[:max(0, bw - 6)]
+        put(win, self.top, self.x, "┌─ " + title + " " + "─" * max(0, bw - 5 - len(title)) + "┐", cyan, bw)
+        put(win, h - 1, self.x, "└" + "─" * (bw - 2) + "┘", cyan, bw)
+
+    def text(self, row, col, text, attr=0, room=None):
+        """row and col count from the inside of the frame"""
+        room = self.iw - col if room is None else min(room, self.iw - col)
+        if 0 <= row < self.height - 2:
+            put(self.win, self.top + 1 + row, self.x + 2 + col, text, attr, room)
+
+    def area(self, row, col, width, action, hover, text, attr=0):
+        """clickable text, highlighted while the pointer is on it"""
+        y, x = self.top + 1 + row, self.x + 2 + col
+        width = min(width, self.iw - col)
+        if not 0 <= row < self.height - 2 or width <= 0:
+            return
+        self.areas.append((y, x, x + width, action))
+        self.text(row, col, text, attr | (curses.A_REVERSE if hover == action else 0), width)
+
+    def hit(self, mx, my):
+        return next((act for y, a, b, act in self.areas if y == my and a <= mx < b), None)
+
+
+def button_rows(buttons, width):
+    """[(key, label, action)] flowed into rows: [[(column, key, label, action)]]"""
+    rows, x = [[]], 0
+    for key, label, action in buttons:
+        size = len(key) + 1 + len(label)
+        if rows[-1] and x + size > width:
+            rows.append([])
+            x = 0
+        rows[-1].append((x, key, label, action))
+        x += size + 3
+    return rows
+
+
+def draw_buttons(box, row, rows, hover):
+    for r, line in enumerate(rows):
+        for col, key, label, action in line:
+            box.area(row + r, col, len(key) + 1 + len(label), action, hover, key + " " + label, S["dim"])
+            if hover != action:
+                box.text(row + r, col, key, S["key"], len(key))
+
+
+def set_cursor(level):
+    try:
+        curses.curs_set(level)
+    except curses.error:
+        if level > 1:
+            set_cursor(1)
+
+
+def box_input(stdscr, box, hover):
+    """-> (key or None, clicked action or None, hover). Pointer motion only changes hover."""
+    try:
+        k = stdscr.get_wch()
+    except curses.error:
+        return None, None, hover
+    if k != curses.KEY_MOUSE:
+        return k, None, hover
+    try:
+        _, mx, my, _, bs = curses.getmouse()
+    except curses.error:
+        return None, None, hover
+    target = box.hit(mx, my)
+    if bs & (BTN_UP | BTN_DOWN):
+        return (curses.KEY_PPAGE if bs & BTN_UP else curses.KEY_NPAGE), ("wheel",), target
+    if bs & BTN_RIGHT:
+        return "\x1b", None, target
+    if bs & BTN_LEFT and target is not None:
+        if target[0] == "key":
+            return target[1], None, target
+        if target[0] == "field":
+            return None, ("field", target[1], target[2] + mx - next(a for y, a, b, act in box.areas if act == target)), target
+        return None, target, target
+    return None, None, target
+
+
+def rule_matches(rows, pattern, nostop, english):
+    """(matched texts, other texts) among the recorded warnings the rule could apply to"""
+    hit, other = [], []
+    for row in rows:
+        text = row["text"]
+        if nostop:   # the service prints English
+            if not aau_warnings.makepkg_warning(text):
+                continue
+            if text not in english:
+                english[text] = aau_warnings.english(text) or text
+            found = aau_warnings.matches(pattern, english[text])
+        else:
+            if not aau_warnings.can_silence(text):
+                continue
+            found = aau_warnings.silenced(text, [pattern])
+        (hit if found else other).append(text)
+    return hit, other
+
+
+def preview_lines(hit, other, width):
+    out = [("Matched: %d of %d recorded warnings" % (len(hit), len(hit) + len(other)), "title")]
+    for head, texts, style in ((None, hit, "norm"), ("Not matched (%d):" % len(other), other, "dim")):
+        if head and texts:
+            out += [("", "norm"), (head, style)]
+        for text in texts:
+            out += [(ln, style) for ln in wrapl(text, width)]
+    return out
+
+
+def rule_dialog(stdscr, rows, tray, service, silence, nostop, service_allowed, back=None):
+    """two independent switches, each with its own pattern. Returns (tray, service, silence, nostop) or None.
+    back() draws what is behind the window."""
+    fields, checks = [tray, service], [silence, nostop]
     order = [0, 1] + ([2, 3] if service_allowed else [])   # tray box, tray text, service box, service text
     focus, pos, msg, confirmed = 1, len(tray), "", False
-    while True:
-        h, w = stdscr.getmaxyx()
-        stdscr.erase()
-        hits = sum(1 for r in rows if aau_warnings.silenced(r["text"], [fields[0]]))
-        lines = [(0, "[%s] do not count in the tray   (matches %d warning(s))" % ("x" if checks[0] else " ", hits)),
-                 (1, fields[0])]
-        if service_allowed:
-            lines += [(2, "[%s] do not stop the service   (needs sudo; the service prints English)"
-                       % ("x" if checks[1] else " ")), (3, fields[1])]
-        else:
-            lines += [(None, "    this entry cannot stop the service / is not a makepkg warning")]
-        y, cursor = 1, None
-        put(stdscr, 0, 0, "Tab: next   Space: toggle   * = any text   Enter: save   Esc: cancel", S["dim"], w - 1)
-        for item, text in lines:
-            y += item in (0, 2, None)
-            attr = curses.A_REVERSE if item == focus else 0
-            if item in (1, 3):
-                room = max(1, w - 6)
-                start = max(0, pos - room + 1) if item == focus else 0
-                put(stdscr, y, 4, text[start:start + room].ljust(room), curses.A_UNDERLINE, room)
-                if item == focus:
-                    cursor = (y, 4 + pos - start)
+    scroll, hover, english = 0, None, {}
+    set_cursor(2)   # very visible: blinks on most terminals
+    try:
+        while True:
+            h, w = stdscr.getmaxyx()
+            stdscr.erase()
+            if back:
+                back()
+            small = h < 12 or w < 50
+            side = w >= 90
+            iw = max(1, w - 8)
+            lw = (iw - 3) // 2 if side else iw
+            buttons = button_rows(
+                [("Enter", "save", ("key", "\n")), ("Esc", "cancel", ("key", "\x1b")),
+                 ("Tab", "next", ("key", "\t")), ("Space", "toggle", ("key", " ")),
+                 ("Ctrl-U", "clear", ("key", "\x15")), ("Ctrl-W", "del word", ("key", "\x17")),
+                 ("PgUp", "preview up", ("key", curses.KEY_PPAGE)), ("PgDn", "down", ("key", curses.KEY_NPAGE))],
+                iw)
+            if small:
+                buttons = button_rows([("Esc", "cancel", ("key", "\x1b"))], iw)
+            body = h - 2 if small else min(h - 2, max(15, min(h - 12, 20)))
+            box = Box(stdscr, "Warning rule", body)
+            cursor = None
+            if small:
+                box.text(0, 0, "terminal too small", S["warn"])
+                draw_buttons(box, 1, buttons, hover)
             else:
-                put(stdscr, y, 0, text, attr, w - 1)
-            y += 1
-        put(stdscr, min(y + 1, h - 1), 0, msg, S["warn"], w - 1)
-        if cursor:
-            try:
-                stdscr.move(*cursor)
-            except curses.error:
-                pass
-        stdscr.refresh()
-        try:
-            k = stdscr.get_wch()
-        except curses.error:
-            continue
-        i = 0 if focus == 1 else 1
-        msg = ""
-        if k == "\x1b":
-            return None
-        if k in ("\n", "\r", curses.KEY_ENTER):
-            a, b = (x.strip() for x in fields)
-            if checks[0] and a and not a.strip("* ") and not confirmed:
-                msg, confirmed = "a * alone silences every warning: press Enter again to confirm", True
+                room = body - len(buttons) - 1   # the lines above the message and the buttons
+                row = 0
+                if room >= 9:
+                    box.text(row, 0, "* = any text, one pattern per switch", S["dim"], lw)
+                    row += 2
+                # lines for one field: it wraps, and scrolls with the cursor when it is longer
+                fh = max(1, min(4, (room - row - 4) // 2))
+                for n, label in enumerate(("do not count in the tray", "do not stop the service (sudo)")):
+                    if n and not service_allowed:
+                        box.text(row, 0, "This entry cannot stop the service:", S["dim"], lw)
+                        box.text(row + 1, 0, "it is not a makepkg warning.", S["dim"], lw)
+                        break
+                    text = "[%s] %s" % ("x" if checks[n] else " ", label)
+                    box.area(row, 0, min(lw, len(text)), ("check", n), hover, text,
+                             curses.A_REVERSE | curses.A_BOLD if focus == n * 2 else 0)
+                    if focus == n * 2:
+                        cursor = (box.top + 1 + row, box.x + 3)
+                    row += 1
+                    value, here = fields[n], focus == n * 2 + 1
+                    used = len(value) // lw + 1
+                    lines = min(fh, used)
+                    first = max(0, min(pos // lw - lines + 1, used - lines)) if here else 0
+                    for r in range(lines):
+                        start = (first + r) * lw
+                        box.area(row + r, 0, lw, ("field", n, start), None, value[start:start + lw].ljust(lw),
+                                 curses.A_REVERSE if here else curses.A_UNDERLINE)
+                    if here:
+                        cursor = (box.top + 1 + row + pos // lw - first, box.x + 2 + pos % lw)
+                    row += lines + 1
+                service_side = focus >= 2
+                hit, other = rule_matches(rows, fields[service_side], service_side, english)
+                if side:
+                    px, pw, ptop, ph = lw + 3, iw - lw - 3, 0, room
+                    for r in range(room):
+                        box.text(r, lw + 1, "│", S["title"])
+                else:
+                    px, pw, ptop, ph = 0, iw, row, room - row
+                doc = preview_lines(hit, other, pw)
+                if ph > 0:
+                    visible_lines = ph - 1 if len(doc) > ph and ph > 1 else ph
+                    scroll = max(0, min(scroll, len(doc) - visible_lines))
+                    for r, (t, sty) in enumerate(doc[scroll:scroll + visible_lines]):
+                        box.text(ptop + r, px, t, S.get(sty, 0), pw)
+                    if visible_lines < ph:
+                        box.text(ptop + ph - 1, px, "PgUp/PgDn, wheel: lines %d-%d of %d"
+                                 % (scroll + 1, scroll + visible_lines, len(doc)), S["dim"], pw)
+                box.text(room, 0, msg, S["warn"])
+                draw_buttons(box, room + 1, buttons, hover)
+            if cursor:
+                try:
+                    stdscr.move(*cursor)
+                except curses.error:
+                    pass
+            stdscr.refresh()
+            stdscr.timeout(-1)
+            k, click, hover = box_input(stdscr, box, hover)
+            if click and click[0] == "check":
+                focus, k = click[1] * 2, " "
+            elif click and click[0] == "field":
+                focus = click[1] * 2 + 1
+                pos = min(len(fields[click[1]]), click[2])
                 continue
-            if checks[1] and not aau_warnings.nostop_ok(b):
-                msg = "service rule: start with '==> WARNING:' and give at least %d characters of text" % aau_warnings.MIN_NOSTOP
+            elif click and click[0] == "wheel":
+                scroll += -WHEEL if k == curses.KEY_PPAGE else WHEEL
                 continue
-            return a, b, checks[0] and bool(a), checks[1]
-        if k in ("\t", curses.KEY_DOWN, curses.KEY_UP, curses.KEY_BTAB):
-            step = -1 if k in (curses.KEY_UP, curses.KEY_BTAB) else 1
-            focus = order[(order.index(focus) + step) % len(order)]
-            pos = len(fields[0 if focus == 1 else 1])
-        elif focus in (0, 2):
-            if k == " ":
-                checks[focus // 2] = not checks[focus // 2]
-        elif k == curses.KEY_LEFT:
-            pos = max(0, pos - 1)
-        elif k == curses.KEY_RIGHT:
-            pos = min(len(fields[i]), pos + 1)
-        elif k == curses.KEY_HOME:
-            pos = 0
-        elif k == curses.KEY_END:
-            pos = len(fields[i])
-        elif k in ("\x7f", "\b", curses.KEY_BACKSPACE):
-            if pos:
-                fields[i], pos = fields[i][:pos - 1] + fields[i][pos:], pos - 1
-        elif k == curses.KEY_DC:
-            fields[i] = fields[i][:pos] + fields[i][pos + 1:]
-        elif isinstance(k, str) and k.isprintable():
-            fields[i], pos = fields[i][:pos] + k + fields[i][pos:], pos + 1
+            if k is None or k == curses.KEY_RESIZE:
+                continue
+            if k == "\x1b":
+                return None
+            if small:
+                continue
+            msg = ""
+            i = 0 if focus < 2 else 1
+            if k in ("\n", "\r", curses.KEY_ENTER):
+                a, b = (x.strip() for x in fields)
+                if checks[0] and a and not a.strip("* ") and not confirmed:
+                    msg, confirmed = "a * alone silences every warning: press Enter again to confirm", True
+                    continue
+                if checks[1] and not aau_warnings.nostop_ok(b):
+                    msg = "service rule: '==> WARNING:' and at least %d more characters" % aau_warnings.MIN_NOSTOP
+                    continue
+                return a, b, checks[0] and bool(a), checks[1]
+            move = 1 if k in ("\t", curses.KEY_DOWN) else -1 if k in (curses.KEY_UP, curses.KEY_BTAB) else 0
+            if focus % 2 and k in (curses.KEY_UP, curses.KEY_DOWN) and 0 <= pos + move * lw <= len(fields[i]):
+                pos += move * lw
+            elif move:
+                focus = order[(order.index(focus) + move) % len(order)]
+                pos, scroll = len(fields[0 if focus < 2 else 1]), 0
+            elif k == curses.KEY_PPAGE:
+                scroll -= 5
+            elif k == curses.KEY_NPAGE:
+                scroll += 5
+            elif focus % 2 == 0:
+                if k == " ":
+                    checks[i] = not checks[i]
+            elif k == curses.KEY_LEFT:
+                pos = max(0, pos - 1)
+            elif k == curses.KEY_RIGHT:
+                pos = min(len(fields[i]), pos + 1)
+            elif k in (curses.KEY_HOME, "\x01"):
+                pos = 0
+            elif k in (curses.KEY_END, "\x05"):
+                pos = len(fields[i])
+            elif k == "\x15":
+                fields[i], pos = "", 0
+            elif k == "\x17":
+                left = re.sub(r"\S*\s*$", "", fields[i][:pos])
+                fields[i], pos = left + fields[i][pos:], len(left)
+            elif k in ("\x7f", "\b", curses.KEY_BACKSPACE):
+                if pos:
+                    fields[i], pos = fields[i][:pos - 1] + fields[i][pos:], pos - 1
+            elif k == curses.KEY_DC:
+                fields[i] = fields[i][:pos] + fields[i][pos + 1:]
+            elif isinstance(k, str) and k.isprintable():
+                fields[i], pos = fields[i][:pos] + k + fields[i][pos:], pos + 1
+    finally:
+        set_cursor(0)
 
 
-def add_rule(stdscr, rows, text):
-    if not aau_warnings.can_silence(text):
-        return "errors and stopped runs cannot be silenced"
-    eng = aau_warnings.english(text)
-    tray = aau_warnings.suggest(text)
-    service = aau_warnings.suggest(eng) if eng else "==> WARNING: "
-    got = rule_dialog(stdscr, rows, tray, service, True, False, aau_warnings.makepkg_warning(text))
-    if got is None:
-        return ""
-    tray, service, silence, nostop = got
-    old = load_rules()
-    new = [list(r) for r in old]
+def merge_rule(rules, tray, service, silence, nostop, at=None):
+    """rules with the switched on patterns added (at that place, or at the end); existing rows are reused"""
+    new = [list(r) for r in rules]
+    at = len(new) if at is None else at
     for pattern, col, on in ((tray, 1, silence), (service, 2, nostop)):
         if on:
             row = next((r for r in new if r[0] == pattern), None)
             if row is None:
                 row = [pattern, False, False]
-                new.append(row)
+                new.insert(at, row)
+                at += 1
             row[col] = True
+    return new
+
+
+def add_rule(stdscr, rows, text, back=None):
+    if not aau_warnings.can_silence(text):
+        return "errors and stopped runs cannot be silenced"
+    eng = aau_warnings.english(text)
+    tray = aau_warnings.suggest(text)
+    service = aau_warnings.suggest(eng) if eng else "==> WARNING: "
+    got = rule_dialog(stdscr, rows, tray, service, True, False, aau_warnings.makepkg_warning(text), back)
+    if got is None:
+        return ""
+    old = load_rules()
+    new = merge_rule(old, *got)
     return store_rules(stdscr, old, new) if new != old else ""
 
 
-def rules_view(stdscr, rows):
-    sel, msg = 0, ""
+def rules_view(stdscr, rows, back=None):
+    """the list of rules in a window over the warnings view"""
+    sel, top, msg, hover, delete, english = 0, 0, "", None, None, {}
     while True:
         rules = load_rules()
         h, w = stdscr.getmaxyx()
-        sel = max(0, min(sel, len(rules) - 1))
-        page = max(1, h - 4)
-        top = max(0, sel - page + 1)
         stdscr.erase()
-        put(stdscr, 0, 0, "Warning rules   Enter: edit   d: delete   Esc: back", S["dim"], w - 1)
-        put(stdscr, 1, 0, "tray  no-stop  pattern", S["dim"], w - 1)
+        if back:
+            back()
+        iw = max(1, w - 8)
+        buttons = button_rows(
+            [("Enter", "edit", ("key", "\n")), ("a", "add", ("key", "a")), ("d", "delete", ("key", "d")),
+             ("Esc", "back", ("key", "\x1b"))], iw)
+        sel = max(0, min(sel, len(rules) - 1))
+        detail, count = [], ""
+        if rules:
+            p, a, b = rules[sel]
+            detail = wrapl(p, iw)[:3]
+            hit, other = rule_matches(rows, p, b and not a, english)
+            count = "matches %d of %d recorded warnings" % (len(hit), len(hit) + len(other))
+        fixed = 1 + 1 + len(detail) + 1 + 1 + len(buttons)   # header, rule, pattern, count, message, buttons
+        page = max(1, min(len(rules) or 1, h - 2 - fixed, 14))
+        top = max(0, min(max(top, sel - page + 1), sel, len(rules) - page))
+        box = Box(stdscr, "Warning rules (%d)" % len(rules), fixed + page)
+        box.text(0, 0, "tray  no-stop  pattern", S["dim"])
         for y, (p, a, b) in enumerate(rules[top:top + page]):
-            put(stdscr, 2 + y, 0, " %s      %s      %s" % ("x" if a else "-", "x" if b else "-", p),
-                curses.A_REVERSE if top + y == sel else 0, w - 1)
-        put(stdscr, h - 1, 0, msg or ("" if rules else "no rules yet: press i on a warning"), S["warn"], w - 1)
+            line = "[%s]   [%s]      %s" % ("x" if a else " ", "x" if b else " ", p)
+            attr = curses.A_REVERSE if top + y == sel else curses.A_BOLD if hover == ("row", top + y) else 0
+            box.area(1 + y, 0, iw, ("row", top + y), None, line.ljust(iw), attr)
+        if not rules:
+            box.text(1, 0, "No rules yet: press a here, or i on a warning.", S["dim"])
+        row = 1 + page
+        box.text(row, 0, "─" * iw, S["title"])
+        for r, t in enumerate(detail):
+            box.text(row + 1 + r, 0, t)
+        row += 1 + len(detail)
+        box.text(row, 0, count, S["dim"])
+        box.text(row + 1, 0, msg, S["warn"])
+        draw_buttons(box, row + 2, buttons, hover)
         stdscr.refresh()
-        k = read_key(stdscr)
+        stdscr.timeout(-1)
+        k, click, hover = box_input(stdscr, box, hover)
+        if click and click[0] == "wheel":
+            k = curses.KEY_UP if k == curses.KEY_PPAGE else curses.KEY_DOWN
+        elif click and click[0] == "row":
+            if click[1] == sel:
+                k = "\n"
+            else:
+                sel, msg, delete = click[1], "", None
+        if k is None or k == curses.KEY_RESIZE:
+            continue
         msg = ""
-        if k in (27, ord("q"), ord("I")):
+        confirmed, delete = delete, None
+        if k in ("\x1b", "q", "I"):
             return
         if k == curses.KEY_UP:
             sel -= 1
         elif k == curses.KEY_DOWN:
             sel += 1
-        elif rules and k == ord("d"):
-            msg = store_rules(stdscr, rules, rules[:sel] + rules[sel + 1:])
-        elif rules and k in (10, 13, curses.KEY_ENTER):
+        elif k == curses.KEY_PPAGE:
+            sel -= page
+        elif k == curses.KEY_NPAGE:
+            sel += page
+        elif k == curses.KEY_HOME:
+            sel = 0
+        elif k == curses.KEY_END:
+            sel = len(rules) - 1
+        elif k == "a":
+            got = rule_dialog(stdscr, rows, "", "==> WARNING: ", True, False, True, back)
+            if got:
+                new = merge_rule(rules, *got)
+                if new != rules:
+                    msg = store_rules(stdscr, rules, new)
+                    sel = next((i for i, r in enumerate(new) if r not in rules), sel)
+        elif rules and k == "d":
+            if confirmed == rules[sel]:
+                msg = store_rules(stdscr, rules, rules[:sel] + rules[sel + 1:])
+            else:
+                delete, msg = rules[sel], "press d again to delete this rule"
+        elif rules and k in ("\n", "\r", curses.KEY_ENTER):
             p, a, b = rules[sel]
             service = p if p.startswith("==> WARNING:") else "==> WARNING: "
-            got = rule_dialog(stdscr, rows, p, service, a, b, b or service == p)
+            got = rule_dialog(stdscr, rows, p, service, a, b, b or service == p, back)
             if got:
-                tray, service, a2, b2 = got
-                new = rules[:sel] + rules[sel + 1:]
-                if tray == service and (a2 or b2):
-                    new.insert(sel, [tray, a2, b2])
-                else:
-                    new[sel:sel] = ([[tray, True, False]] if a2 else []) + ([[service, False, True]] if b2 else [])
+                new = merge_rule(rules[:sel] + rules[sel + 1:], *got, at=sel)
                 msg = store_rules(stdscr, rules, new)
 
 
@@ -1666,7 +1916,10 @@ def warnings_view(stdscr):
     rows, latest, err = load_warnings()
     key, top = _WARN_POS
     sel, msg, unmarked = warning_row(rows, key), err or "", True
-    while True:
+
+    def paint():
+        nonlocal sel, top
+        global _WARN_POS
         h, w = stdscr.getmaxyx()
         stdscr.erase()
         spans = []
@@ -1698,6 +1951,10 @@ def warnings_view(stdscr):
             put_segs(stdscr, h - 1, 0, segs, w - 1)
         else:
             put(stdscr, 0, 0, "terminal too small, Esc = back, q = quit", 0, w - 1)
+        return h, w, spans, page, shown, first
+
+    while True:
+        h, w, spans, page, shown, first = paint()
         stdscr.refresh()
         if shown and unmarked:   # only what was really on the screen counts as seen
             aau_warnings.write_mark(USER_STATE, latest)
@@ -1714,9 +1971,9 @@ def warnings_view(stdscr):
         if k == ord("q"):
             return "quit"
         if k == ord("i") and shown and rows:
-            msg = add_rule(stdscr, rows, rows[sel]["text"])
+            msg = add_rule(stdscr, rows, rows[sel]["text"], paint)
         elif k == ord("I"):
-            rules_view(stdscr, rows)
+            rules_view(stdscr, rows, paint)
         elif k == curses.KEY_UP:
             sel -= 1
         elif k == curses.KEY_DOWN:
