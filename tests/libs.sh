@@ -45,6 +45,35 @@ lm "stop: service never goes on" stop 1 y 1
 as_user() { case "$1" in id) echo 1000 ;; env) return 1 ;; *) "$@" ;; esac; }
 lm "warn: not checked goes on" warn 1 "" 0
 lm "stop: not checked holds the service" stop 1 y 1
+
+# advice, record and reminder
+save_fn st; got=""; st() { got+="$2"$'\n'; }
+pacman() {
+  case "$1" in
+    -Q) echo "opencv 5.1.0-6.1" ;;
+    -Si) printf 'Repository      : %s\nVersion         : %s\n\n' cachyos-extra 5.1.0-6.1 extra-testing 9-1 extra 1:5.1.0-7 ;;
+    -Qq) return 0 ;;
+    -Qlq) echo /usr/lib/libopencv_dnn.so ;;
+  esac
+}
+vercmp() { case "$1" in 1:5.1.0-7|9-1) echo 1 ;; *) echo 0 ;; esac; }
+scanelf() { echo "libproto.so.37.0,libc.so.6"; }
+as_user() { "$@"; }
+eq "libs_hint: newer in a later repository, testing skipped" "try: sudo pacman -Syu extra/opencv (1:5.1.0-7, not checked)" "$(libs_hint opencv)"
+vercmp() { echo 0; }
+eq "libs_hint: nothing newer" "wait for a rebuild on your mirror" "$(libs_hint opencv)"
+eq "libs_group" $'a\tx, y\nb\tx' "$(libs_group $'a: x\na: y\nb: x\n')"
+old_state=${STATE_DIR-}; STATE_DIR=$LT/state; mkdir -p "$STATE_DIR"
+libs_record $'opencv: libproto.so.37.0\n'; libs_record $'opencv: libproto.so.37.0\n'
+eq "libs_record: no duplicates" 1 "$(grep -c . "$STATE_DIR/libs.broken")"
+AAU_LIBS_SYSDIR=$LT/plain AAU_LIBS=warn
+got=""; AAU_AUTO=1 libs_remind >/dev/null; eq "libs_remind: service waits a day" "" "$got"
+rm -f "$STATE_DIR/libs.reminded"; AAU_AUTO=1 libs_remind >/dev/null
+eq "libs_remind: reminds" "Still broken: opencv: libproto.so.37.0 - wait for a rebuild on your mirror" "$(printf '%s' "$got")"
+scanelf() { echo "libproto.so.37.1"; }
+got=""; AAU_AUTO=0 libs_remind >/dev/null; eq "libs_remind: rebuilt package is forgotten" "|gone" "$got|$([ -e "$STATE_DIR/libs.broken" ] || echo gone)"
+STATE_DIR=$old_state; unset AAU_LIBS_SYSDIR AAU_LIBS AAU_AUTO old_state got
+restore_fn st; unset -f vercmp
 unset -f scanelf fakeroot pacman lm
 unset AAU_LIBS_DB AAU_LIBS_DIRS
 restore_fn as_user; restore_fn have_user

@@ -2599,9 +2599,74 @@ libs_ask() {
   case "$a" in [yYtT]*) [ "${AAU_AUTO:-0}" != 1 ] ;; *) return 1 ;; esac
 }
 
+# $1 = package, $2 = sync database directory ("" = the system one) -> what to do about it. A later repository of
+# pacman.conf with a newer version is named; that build is NOT checked. Testing repositories and chaotic-aur never.
+libs_hint() {
+  local pkg=$1 have repo ver
+  local -a at=()
+  [ -z "${2:-}" ] || at=(--dbpath "$2")
+  have=$(pacman -Q -- "$pkg" 2>/dev/null | awk '{ print $2 }')
+  while read -r repo ver; do
+    case "$repo" in *testing*|chaotic-aur|'') continue ;; esac
+    if [ -n "$have" ] && [ "$(vercmp "$ver" "$have" 2>/dev/null)" = 1 ]; then
+      printf 'try: sudo pacman -Syu %s/%s (%s, not checked)' "$repo" "$pkg" "$ver"
+      return 0
+    fi
+  done < <(LC_ALL=C pacman -Si "${at[@]}" -- "$pkg" 2>/dev/null |
+    awk -F' +: ' '$1 ~ /^Repository/ { r = $2 } $1 ~ /^Version/ { print r, $2 }')
+  printf 'wait for a rebuild on your mirror'
+}
+
+# $1 = "package: library" lines -> "package<TAB>library, library"
+libs_group() {
+  printf '%s' "$1" | awk -F': ' 'NF == 2 { if (!($1 in l)) o[++n] = $1; l[$1] = l[$1] (l[$1] == "" ? "" : ", ") $2 }
+    END { for (i = 1; i <= n; i++) print o[i] "\t" l[o[i]] }'
+}
+
+# remember what was reported ($1 = "package: library" lines), so that later runs can remind
+libs_record() {
+  local f=${STATE_DIR:-}/libs.broken
+  [ -n "${STATE_DIR:-}" ] && [ -d "$STATE_DIR" ] || return 0
+  { cat -- "$f" 2>/dev/null; printf '%s' "$1"; } | awk 'NF && !seen[$0]++' > "$f.tmp" && mv -f -- "$f.tmp" "$f"
+  : > "$STATE_DIR/libs.reminded"
+}
+
+# rc 0 while package $1 still needs library $2 and the system does not have it
+libs_still() {
+  local out
+  local -a files=()
+  pacman -Qq -- "$1" >/dev/null 2>&1 || return 1
+  [ ! -e "${AAU_LIBS_SYSDIR:-/usr/lib}/$2" ] || return 1
+  mapfile -t files < <(pacman -Qlq -- "$1" 2>/dev/null | grep -E '^/(usr/(bin|lib)|opt)/.*[^/]$')
+  [ "${#files[@]}" -gt 0 ] || return 1
+  out=$(as_user scanelf -qBF '%n' "${files[@]}" 2>/dev/null) || return 0   # cannot tell: keep it
+  printf '%s\n' "$out" | tr ',' '\n' | awk -v l="$2" '$1 == l { found = 1 } END { exit !found }'
+}
+
+# Packages reported earlier that are broken now. Fixed ones are forgotten. The service repeats it once a day.
+libs_remind() {
+  local f=${STATE_DIR:-}/libs.broken pkg lib keep="" list hint
+  case "${AAU_LIBS:-no}" in warn|stop) ;; *) return 0 ;; esac
+  [ -n "${STATE_DIR:-}" ] && [ -s "$f" ] || return 0
+  command -v scanelf >/dev/null 2>&1 || return 0
+  while IFS= read -r -u 4 list; do
+    pkg=${list%%: *}; lib=${list#*: }
+    ! libs_still "$pkg" "$lib" || keep+="$list"$'\n'
+  done 4< "$f"
+  if [ -z "$keep" ]; then rm -f -- "$f" "$STATE_DIR/libs.reminded"; return 0; fi
+  printf '%s' "$keep" > "$f"
+  if [ "${AAU_AUTO:-0}" = 1 ] && [ -n "$(find "$STATE_DIR/libs.reminded" -mmin -1440 2>/dev/null)" ]; then return 0; fi
+  while IFS=$'\t' read -r -u 4 pkg list; do
+    hint=$(libs_hint "$pkg")
+    cinfo "-> still broken: $pkg needs $list; $hint"
+    st warn "Still broken: $pkg: $list - $hint"
+  done 4< <(libs_group "$keep")
+  : > "$STATE_DIR/libs.reminded"
+}
+
 # $1 = packages held back; rc 1 = do not upgrade
 step_libs() {
-  local mode=${AAU_LIBS:-no} names
+  local mode=${AAU_LIBS:-no} pkg libs hint db
   case "$mode" in warn|stop) ;; *) return 0 ;; esac
   cinfo "-> Checking the libraries of the pending update..."
   if ! libs_pending "$1"; then
@@ -2614,9 +2679,13 @@ step_libs() {
   [ -z "$LIBS_AUR" ] || cinfo "-> AUR packages that will need a rebuild after the update: $LIBS_AUR"
   if [ -z "$LIBS_BAD" ]; then cinfo "-> Libraries: no repository package was found to lose one"; return 0; fi
   cinfo "-> the update removes libraries that packages it does not update still need:"
-  printf '%s' "$LIBS_BAD" | sed 's/^/  /'
-  names=$(printf '%s' "$LIBS_BAD" | sed 's/:.*//' | LC_ALL=C sort -u | paste -sd' ' -)
-  st warn "Libraries would break: $names"
+  db=${AAU_LIBS_DB:-/var/tmp/aau-libs-$(as_user id -u)}   # the fresh databases of this check
+  while IFS=$'\t' read -r -u 4 pkg libs; do
+    hint=$(libs_hint "$pkg" "$db")
+    cinfo "  $pkg: $libs; $hint"
+    st warn "Libraries would break: $pkg: $libs - $hint"
+  done 4< <(libs_group "$LIBS_BAD")
+  libs_record "$LIBS_BAD"
   [ "$mode" = stop ] || return 0
   libs_ask "These packages may stop working."
 }
@@ -2990,6 +3059,7 @@ core_main_run() {
     aur=""
     final=1
   fi
+  [ "$do_root" != 1 ] || libs_remind
   nrepo=$(count "$repo"); naur=$(count "$aur"); nfp=$(count "$fp"); nai=$(count "$ai")
   # like Flatpak: nothing pending = no call; a failed check does not say, so then the step still runs
   if [ "$nai" -gt 0 ] || [ "$ai_chk" = 0 ]; then ai_run=run; else ai_run=skip; fi
