@@ -26,6 +26,7 @@ M
   }
   lrun no ""
   eq "local: unknown everywhere passes" 0 "$LRC"
+  eq "local: FROM is local, ATOLL is -" "✔ local -" "$(awk '$2 == "mine" {print $1, $3, $4}' <<<"$LOUT")"
   eq "local: reported as new" 1 "$(grep -c '^warning: new local packages.*mine' <<<"$LOUT")"
   eq "local: recorded" "local mine" "$(cat "$TMPD/new")"
   eq "local: not scanned" "" "$(cat "$TMPD/scanned" 2>/dev/null)"

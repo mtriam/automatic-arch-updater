@@ -16,3 +16,7 @@ eq "vaur missing: only what the AUR has, a local package is not reported" held \
 ab_rpc_info() { return 1; }
 rc_is "vaur missing: AUR not reachable" 1 ab_vaur_missing "" held
 restore_fn ab_rpc_info
+pill_of() ( GRN=G RED=R_ YEL=Y CYN=C BLU=U B= DIM= R=; eval "$(sed -n '/^pill_v() {/,/^}/p' src/config.sh)"; pill_v "$1"; printf '%s' "$PV" )
+eq "ab.source pill: vaur is green" "G‹ vaur   ›" "$(pill_of vaur)"
+eq "ab.source pill: aur is red" "R_‹ aur    ›" "$(pill_of aur)"
+unset -f pill_of

@@ -241,7 +241,7 @@ fit() {
 pill_v() {
   local c='' label=$1
   case "$1" in
-    yes|go|on|normal) c=$GRN ;; no|relaxed) c=$RED ;; ask|stop|warn|alert) c=$YEL ;; hold|yy|yh|smart|notify|strict) c=$CYN ;; skip|all) c=$BLU ;;
+    yes|go|on|normal|vaur) c=$GRN ;; no|relaxed|aur) c=$RED ;; ask|stop|warn|alert) c=$YEL ;; hold|yy|yh|smart|notify|strict) c=$CYN ;; skip|all) c=$BLU ;;
   esac
   if [ "${2:-0}" = 1 ]; then c=$DIM; else c=$c$B; fi
   # a 7-letter value (relaxed) keeps the pill 10 columns wide

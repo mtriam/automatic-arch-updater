@@ -368,7 +368,7 @@ for n in "${names[@]}"; do
     at_c=$C_BAD; at_t="taken"; at_v=${#at_t}; prob=1
     add_note "(was local, now in the AUR: do not update blindly; if it is yours, add it to 'Packages not to check')"
   elif [ -n "${is_local[$n]:-}" ]; then
-    at_c=$C_DIM; at_t="local"; at_v=${#at_t}; n_local=$((n_local + 1))
+    frm=local; at_c=$C_DIM; at_t="-"; at_v=1; n_local=$((n_local + 1))
   elif [ "$ATOLL_ON" = 0 ] && [ "$gone" = 0 ]; then
     at_c=$C_DIM; at_t="-"; at_v=${#at_t}
   elif [ -z "${idx[$n]:-}" ]; then
