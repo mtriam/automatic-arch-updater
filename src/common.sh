@@ -184,6 +184,7 @@ ab.retry|aur|b|5|text|aau|aau setting|Retry interval (minutes)|After a build was
 au.update|update|b|yes|yn|Arch-Update|Proceed with update?|Start the update|In Manual mode, yes starts immediately and ask lets you decide. Automatic mode always continues. The main confirmation is later, when pacman shows the package names and sizes.
 au.news|update|b|ask|list|Arch-Update|Select the news to read|Arch Linux news before updating|Appears when you have unread Arch news; some posts require manual steps. Enter continues without reading and marks it seen; 0 selects all. Automatic mode defaults to stop and notify, or can skip the news.
 au.newsfail|update|b|warn|opt|aau|aau setting|If news check fails|Automatic mode only. Used when the Arch Linux news cannot be checked (no network, feed error). warn records a warning, sends it with the report and goes on with the update, so you may not have seen a news item that needs manual steps. stop pauses the run before the update and notifies you. Has no effect while Arch Linux news is skip.
+au.libs|update|b|no|opt|aau|aau setting|Check libraries before update|Before repository packages are upgraded, looks for libraries that the update removes while an installed repository package still needs them. Uses a private copy of the files databases, so it downloads extra data; needs pax-utils. warn reports and goes on. stop holds the whole update: the service notifies you, a manual run asks. AUR packages are only listed for rebuild. It cannot find every kind of breakage. no skips the check.
 au.services|update|b|ask|list|Arch-Update|Select the service(s) to restart|Restart services after update|Appears when services still use old files after an update. ask lets you choose; Enter or skip restarts none. smart uses the protected and allowed lists. all restarts every service and may log you out or disconnect you. Automatic mode can stop and notify instead.
 au.keep|update|b||text|aau|aau setting|Never restart these|Used by smart restart only. Matching services stay running; the built-in list protects login, display, network and other essential services. Names may include wildcards.
 au.allow|update|b||text|aau|aau setting|Always restart these|Exceptions to the protected list when using smart restart. Names may include wildcards. A lone * restarts everything, including the display manager, and may log you out.
@@ -370,6 +371,7 @@ opts_of() {
   [ "${K[$1]}" = nt.level ] && { echo "alert on all"; return; }
   [ "${K[$1]}" = au.update ] && { echo "yes ask"; return; }
   [ "${K[$1]}" = au.newsfail ] && { echo "warn stop"; return; }
+  [ "${K[$1]}" = au.libs ] && { echo "no warn stop"; return; }
   case "${K[$1]}" in hm.partial|hm.none|hm.api) echo "go warn ask stop"; return ;; esac
   [ "${T[$1]}" = text ] && { echo "text (names separated by spaces)"; return; }
   [ "${T[$1]}" = opt ] && { echo "yes no"; return; }

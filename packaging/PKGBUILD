@@ -18,6 +18,7 @@ optdepends=('paru: AUR updates'
             'base-devel: AUR auto-build (makepkg, fakeroot)'
             'aur-scanner: security scan of AUR packages'
             'rebuild-detector: list AUR packages to rebuild'
+            'pax-utils: library check before updates (scanelf)'
             'wl-clipboard: copy a log in aau logs (c)')
 install=aau.install
 source=("$pkgname-$pkgver.tar.gz::$url/archive/v$pkgver.tar.gz")

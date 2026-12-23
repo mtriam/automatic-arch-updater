@@ -92,6 +92,7 @@ apply_opts() {
       au.keepn)    AAU_CACHE_KEEP=${V[i]}; export AAU_CACHE_KEEP ;;
       au.news)     mode_val "$i"; AAU_NEWS_MODE=$MV; export AAU_NEWS_MODE ;;
       au.newsfail) AAU_NEWS_FAIL=${V[i]}; export AAU_NEWS_FAIL ;;
+      au.libs)     AAU_LIBS=${V[i]}; export AAU_LIBS ;;
       au.orphans)  mode_val "$i"; AAU_ORPHANS=$MV; export AAU_ORPHANS ;;
       au.pacnew)   mode_val "$i"; AAU_PACNEW=$MV; export AAU_PACNEW ;;
       au.reboot)   mode_val "$i"; AAU_REBOOT=$MV; export AAU_REBOOT ;;
@@ -987,7 +988,7 @@ PYEOF2
 # in an auto-built package would be run as root by the next round. A command that is installed already cannot be taken
 # over like this (pacman refuses to overwrite the file of another package). tests/run.sh checks that every command
 # that the root code looks up by name is either listed here or marked as safe there.
-AB_SENS_RE='^(etc/|boot/|usr/share/libalpm/|usr/local/|usr/lib/systemd/(system|system-generators|system-sleep|system-shutdown|system-environment-generators|network)/|usr/lib/(modules|NetworkManager|elogind|pm-utils)/|usr/lib/udev/|usr/lib/(sysusers|tmpfiles|modules-load|sysctl|binfmt|modprobe)\.d/|usr/share/polkit-1/|usr/share/dbus-1/(system|system-services|system\.d)/|usr/lib/security/|usr/lib/initcpio/|usr/lib/dracut/|usr/lib/python3[0-9.]*/site-packages/([^/]+\.pth|sitecustomize\.py|usercustomize\.py)$|usr/share/fish/vendor_conf\.d/|usr/bin/(checkrebuild|msgunfmt|gettext)$)'
+AB_SENS_RE='^(etc/|boot/|usr/share/libalpm/|usr/local/|usr/lib/systemd/(system|system-generators|system-sleep|system-shutdown|system-environment-generators|network)/|usr/lib/(modules|NetworkManager|elogind|pm-utils)/|usr/lib/udev/|usr/lib/(sysusers|tmpfiles|modules-load|sysctl|binfmt|modprobe)\.d/|usr/share/polkit-1/|usr/share/dbus-1/(system|system-services|system\.d)/|usr/lib/security/|usr/lib/initcpio/|usr/lib/dracut/|usr/lib/python3[0-9.]*/site-packages/([^/]+\.pth|sitecustomize\.py|usercustomize\.py)$|usr/share/fish/vendor_conf\.d/|usr/bin/(checkrebuild|msgunfmt|gettext|scanelf|fakeroot)$)'
 
 # files that root reads or runs on its own and that must stay byte-identical when the package already ships them
 # (no etc/ and no boot/: those are config files that you legitimately edit)
@@ -2502,6 +2503,122 @@ preflight() {
   return 0
 }
 
+# Libraries that the pending repository update removes while an installed package still needs them (au.libs).
+# Works on a private copy of the sync and files databases: nothing is downloaded into the cache, the system is untouched.
+libs_only() { sed 's|^/||' | grep -E '^usr/lib/[^/]+\.so(\.|$)' | LC_ALL=C sort -u; }
+# $1 = files of the installed versions, $2 = files of all packages of the update -> library paths that disappear
+libs_gone() { LC_ALL=C comm -23 <(printf '%s\n' "$1" | libs_only) <(printf '%s\n' "$2" | libs_only); }
+
+# $1 = library names (one per line) -> "name<TAB>file" for every ELF file that needs one of them
+libs_users() {
+  local d out
+  local -a dirs=()
+  for d in ${AAU_LIBS_DIRS:-/usr/bin /usr/lib /opt}; do [ -d "$d" ] && dirs+=("$d"); done
+  out=$(as_user scanelf -qRBF '%n %F' "${dirs[@]}" 2>/dev/null) || return 1
+  printf '%s\n' "$out" | AAU_GONE=$1 awk '
+    BEGIN { n = split(ENVIRON["AAU_GONE"], g, "\n"); for (i = 1; i <= n; i++) if (g[i] != "") want[g[i]] = 1 }
+    { i = index($0, " "); if (!i) next
+      f = substr($0, i + 1); n = split(substr($0, 1, i - 1), a, ",")
+      for (k = 1; k <= n; k++) if (a[k] in want) print a[k] "\t" f }'
+}
+
+# $1 = library name, $2 = file that needs it: true if the program has its own copy (same directory, RPATH, /opt/app)
+libs_private() {
+  local lib=$1 f=$2 d p rp
+  local -a parts=()
+  d=${f%/*}
+  [ "$d" != /usr/lib ] && [ -e "$d/$lib" ] && return 0
+  rp=$(as_user scanelf -qBF '%r' "$f" 2>/dev/null)
+  IFS=: read -ra parts <<<"$rp"
+  for p in "${parts[@]}"; do
+    p=${p//'$ORIGIN'/$d}; p=${p//'${ORIGIN}'/$d}; p=${p%"${p##*[![:space:]]}"}
+    [[ $p == /* && $p != /usr/lib && -e $p/$lib ]] && return 0
+  done
+  if [[ $f =~ ^(/usr/lib/[^/]+|/opt/[^/]+)/ ]]; then
+    [ -n "$(find "${BASH_REMATCH[1]}" -name "$lib" -print -quit 2>/dev/null)" ] && return 0
+  fi
+  return 1
+}
+
+# $1 = packages held back -> LIBS_BAD ("package: library" lines), LIBS_AUR (foreign packages to rebuild).
+# rc 1 = could not check (LIBS_WHY says why)
+libs_pending() {
+  local db uid out rc plan new old names gone users foreign lib f owner
+  local -a ign=() targets=() have=()
+  LIBS_BAD=""; LIBS_AUR=""; LIBS_WHY=""
+  have_user || { LIBS_WHY="no normal user"; return 1; }
+  command -v scanelf >/dev/null 2>&1 || { LIBS_WHY="scanelf is missing (package: pax-utils)"; return 1; }
+  command -v fakeroot >/dev/null 2>&1 || { LIBS_WHY="fakeroot is missing"; return 1; }
+  uid=$(as_user id -u) || { LIBS_WHY="no normal user"; return 1; }
+  db=${AAU_LIBS_DB:-/var/tmp/aau-libs-$uid}
+  as_user mkdir -m 700 -- "$db" 2>/dev/null
+  { as_user test -d "$db" && as_user test -O "$db" && as_user test ! -L "$db"; } ||
+    { LIBS_WHY="$db is not a directory of its own user"; return 1; }
+  out=$(as_user env CHECKUPDATES_DB="$db" checkupdates 2>/dev/null); rc=$?
+  [ "$rc" != 2 ] || return 0
+  [ "$rc" = 0 ] || { LIBS_WHY="checkupdates failed (code $rc)"; return 1; }
+  # pacman 7.1 needs the extra option under fakeroot; older versions do not know it
+  as_user fakeroot -- pacman -Fy --dbpath "$db" --logfile /dev/null --disable-sandbox-filesystem >/dev/null 2>&1 ||
+    as_user fakeroot -- pacman -Fy --dbpath "$db" --logfile /dev/null >/dev/null 2>&1 ||
+    { LIBS_WHY="could not download the files databases (pacman -Fy)"; return 1; }
+  [ -z "$1" ] || ign=(--ignore "${1// /,}")
+  plan=$(as_user pacman -Sup --noconfirm --dbpath "$db" --print-format '%r %n' "${ign[@]}" 2>/dev/null) ||
+    { LIBS_WHY="could not list the packages of the update"; return 1; }
+  plan=$(printf '%s\n' "$plan" | grep -E '^[A-Za-z0-9@_+][A-Za-z0-9@._+-]* [A-Za-z0-9@_+][A-Za-z0-9@._+-]*$')
+  [ -n "$plan" ] || return 0
+  mapfile -t targets < <(printf '%s\n' "$plan" | awk '{ print $1 "/" $2 }')
+  names=" $(printf '%s\n' "$plan" | awk '{ print $2 }' | paste -sd' ' -) "
+  new=$(as_user pacman -Fl --dbpath "$db" "${targets[@]}" 2>/dev/null) ||
+    { LIBS_WHY="a package of the update is missing in the files databases"; return 1; }
+  new=$(printf '%s\n' "$new" | sed 's/^[^ ]* //')
+  mapfile -t have < <(pacman -Qq 2>/dev/null | AAU_NAMES=$names awk 'index(ENVIRON["AAU_NAMES"], " " $0 " ")')
+  [ "${#have[@]}" -gt 0 ] || return 0
+  old=$(pacman -Qlq -- "${have[@]}" 2>/dev/null) || { LIBS_WHY="could not list the installed files"; return 1; }
+  gone=$(libs_gone "$old" "$new" | sed 's|.*/||')
+  [ -n "$gone" ] || return 0
+  users=$(libs_users "$gone") || { LIBS_WHY="scanelf failed"; return 1; }
+  foreign=" $(pacman -Qmq 2>/dev/null | paste -sd' ' -) "
+  while IFS=$'\t' read -r -u 3 lib f; do
+    [ -n "$f" ] || continue
+    owner=$(pacman -Qoq -- "$f" 2>/dev/null) || continue
+    [[ $names != *" $owner "* ]] || continue
+    libs_private "$lib" "$f" && continue
+    if [[ $foreign == *" $owner "* ]]; then
+      [[ " $LIBS_AUR " == *" $owner "* ]] || LIBS_AUR+="${LIBS_AUR:+ }$owner"
+    else
+      [[ $'\n'$LIBS_BAD == *$'\n'"$owner: $lib"$'\n'* ]] || LIBS_BAD+="$owner: $lib"$'\n'
+    fi
+  done 3<<<"$users"
+  return 0
+}
+
+# a finding with au.libs = stop: the service never goes on by itself (the question stops it), a manual run decides
+libs_ask() {
+  ask_yn "$1 Continue with the update anyway?" || return 1
+  [ "${AAU_AUTO:-0}" != 1 ]
+}
+
+# $1 = packages held back; rc 1 = do not upgrade
+step_libs() {
+  local mode=${AAU_LIBS:-no} names
+  case "$mode" in warn|stop) ;; *) return 0 ;; esac
+  cinfo "-> Checking the libraries of the pending update..."
+  if ! libs_pending "$1"; then
+    cwarn "libraries not checked: $LIBS_WHY"
+    if [ "$mode" = stop ]; then libs_ask "Libraries could not be checked."; return; fi
+    st warn "Libraries not checked: $LIBS_WHY"
+    return 0
+  fi
+  [ -z "$LIBS_AUR" ] || cinfo "-> AUR packages that will need a rebuild after the update: $LIBS_AUR"
+  if [ -z "$LIBS_BAD" ]; then cinfo "-> Libraries: no repository package was found to lose one"; return 0; fi
+  cwarn "the update removes libraries that packages it does not update still need:"
+  printf '%s' "$LIBS_BAD" | sed 's/^/  /'
+  names=$(printf '%s' "$LIBS_BAD" | sed 's/:.*//' | LC_ALL=C sort -u | paste -sd' ' -)
+  st warn "Libraries would break: $names"
+  [ "$mode" = stop ] || return 0
+  libs_ask "These packages may stop working."
+}
+
 update_preflight() {
   local rc
   preflight; rc=$?
@@ -2925,6 +3042,12 @@ core_main_run() {
           fi
           held=$(awk -v bad=" $AURCK_BAD " 'NF && index(bad, " " $1 " ") {printf "%s%s", sep, $1; sep=" "}' <<<"$chaotic")
         fi
+      fi
+      if ! step_libs "$held"; then
+        [ "${upgrade[0]}" != -Su ] || { db_sync_restore "$dbbak"; DB_PENDING=""; }
+        [ -z "${AAU_RULES:-}" ] || printf '\004failed\004\n'
+        if [ "${AAU_AUTO:-0}" = 1 ]; then cinfo "-> stopped by the library check, nothing was upgraded"; return 1; fi
+        cinfo "Update cancelled"; return 0
       fi
       if [ -n "$held" ]; then
         cinfo "Held back (the AUR check found a problem with them): $held"

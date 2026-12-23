@@ -775,6 +775,7 @@ aau_plan() {
         no)  notes+=("'Proceed with installation?' is answered no: nothing would be installed") ;;
         *)   stops+=("pacman: Proceed with installation? (pm.install = $v)") ;;
       esac
+      [ "$(pl_val au.libs)" != stop ] || stops+=("library check: a repository package would lose a library (au.libs = stop)")
       notes+=("other pacman questions: PGP key = $(pl_val pm.pgp), replace = $(pl_val pm.replace), remove = $(pl_val pm.remove), delete file = $(pl_val pm.delete), provider = $(pl_val pm.provider)")
     fi
     if [ "$naur" -gt 0 ]; then

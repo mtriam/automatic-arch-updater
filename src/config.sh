@@ -258,7 +258,7 @@ declare -A TAB_HINT=(
   [manual]="when you run aau yourself"
   [advanced]="questions you will seldom see"
 )
-TAB_SECS_general="service mirrors aur check cache restart display config desktop"
+TAB_SECS_general="service mirrors aur check upgrade cache restart display config desktop"
 TAB_SECS_service="run autoupd mirrors update questions cleanup autobuild autowhen"
 TAB_SECS_notifications="notify"
 TAB_SECS_manual="update mirrors questions cleanup aur"
@@ -272,6 +272,7 @@ declare -A SECKEYS=(
   [manual.mirrors]="hm.partial hm.none hm.api"
   [general.display]="opt.squeeze opt.summary"
   [general.config]="opt.mouse"
+  [general.upgrade]="au.libs"
   [general.cache]="au.keepn"
   [general.restart]="au.keep au.allow"
   [general.desktop]="desk.aau desk.config desk.logs desk.tray"
@@ -494,6 +495,8 @@ item_idle() {
   local aur=0 cha=0 w key=${K[$1]}
   IDLE=""
   case "$key" in
+    au.libs)
+      command -v scanelf >/dev/null 2>&1 || IDLE="pax-utils is not installed (optional dependency)" ;;
     au.newsfail)
       local n=${KIDX[au.news]-}
       if [ -n "$n" ] && [ "${VS[n]:-${V[n]}}" = skip ]; then IDLE="Arch Linux news is set to skip"; fi ;;
@@ -797,6 +800,7 @@ section_title() {
     general.check)     echo "safety check of AUR packages   (AUR / chaotic-aur; before every update)" ;;
     general.mirrors)   echo "mirrors" ;;
     general.aur)       echo "AUR   (master switch for both modes: no = no AUR at all, in the service and in manual runs)" ;;
+    general.upgrade)   echo "repository updates   (one value for both modes)" ;;
     general.cache)     echo "downloaded packages   (one value for both modes; counts while \"Delete old downloaded packages\" is on)" ;;
     general.restart)   echo "services to restart   (used when set to smart)" ;;
     general.display)   echo "screen output   (how a run looks)" ;;
@@ -1107,6 +1111,9 @@ pane_lines() { # idx cols
   elif [ "${K[i]}" = au.newsfail ]; then
     PANE+=("  ${YEL}${B}warn${R} (W) continue + warning")
     PANE+=("  ${RED}${B}stop${R} (S) pause before the update + notify")
+  elif [ "${K[i]}" = au.libs ]; then
+    PANE+=("  ${RED}${B}no${R} (n) off   ${YEL}${B}warn${R} (W) report, go on")
+    PANE+=("  ${RED}${B}stop${R} (S) hold the update (service: notify, manual: ask)")
   elif [ "${T[i]}" = opt ]; then
     PANE+=("  ${GRN}${B}yes${R} on   ${RED}${B}no${R} off")
     PANE+=("")
