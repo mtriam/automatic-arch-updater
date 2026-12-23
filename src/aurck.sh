@@ -275,7 +275,7 @@ done
 [ "${#new_local[@]}" -eq 0 ] || echo "warning: new local packages (not in the AUR, not checked): ${new_local[*]}"
 
 # VAUR: its RPC lists only safe packages; the rest is asked one by one (unsafe, held or not there)
-declare -A vaur=() newest=() vst=() vwhy=()
+declare -A vaur=() newest=() vst=() vwhy=() pbase=()
 # $1 = base URL, $2 = output file: "name<TAB>version" of the names in $tmp/check
 rpc_versions() {
   local off n out list args
@@ -284,19 +284,38 @@ rpc_versions() {
   for ((off = 0; off < ${#list[@]}; off += RPC_CHUNK)); do
     args=(); for n in "${list[@]:off:RPC_CHUNK}"; do args+=(--data-urlencode "arg[]=$n"); done
     out=$(curl -gfsS -m 20 -G "$1/rpc" -d v=5 -d type=info "${args[@]}") || return 1
-    jq -r 'if (.results | type) == "array" and .type != "error" then .results[] | "\(.Name)\t\(.Version)" else error("bad") end' \
+    jq -r 'if (.results | type) == "array" and .type != "error" then .results[] | "\(.Name)\t\(.Version)\t\(.PackageBase // .Name)" else error("bad") end' \
       <<<"$out" >> "$2" 2>/dev/null || return 1
   done
+}
+# VAUR regenerates .SRCINFO, so a stale one in the AUR gives two version strings for one recipe.
+recipe_files() { # url dir [clone options] -> the files of the recipe without .SRCINFO
+  local url=$1 d=$2 list
+  shift 2
+  rm -rf -- "$d"
+  GIT_TERMINAL_PROMPT=0 timeout 60 git clone -q --bare "$@" -- "$url" "$d" </dev/null >/dev/null 2>&1 || return 1
+  list=$(git --git-dir="$d" ls-tree -r HEAD 2>/dev/null) || return 1
+  grep -q $'\tPKGBUILD$' <<<"$list" || return 1
+  grep -v $'\t\\.SRCINFO$' <<<"$list"
+}
+# 0 = VAUR and the AUR hold the same files. Anything that cannot be checked = 1.
+same_recipe() { # pkgbase
+  local a b
+  [[ $1 =~ ^[A-Za-z0-9@_+][A-Za-z0-9@._+-]*$ ]] && command -v git >/dev/null 2>&1 || return 1
+  # no --depth for VAUR: its git server (dumb HTTP) cannot make shallow clones
+  a=$(recipe_files "$VAUR_URL/$1.git" "$tmp/recipe-vaur") || return 1
+  b=$(recipe_files "$AUR_URL/$1.git" "$tmp/recipe-aur" --depth 1) || return 1
+  [ "$a" = "$b" ]
 }
 if [ "$VAUR_ON" = 1 ]; then
   rpc_versions "$VAUR_URL" "$tmp/vaur" || die "VAUR request failed ($VAUR_URL/rpc)"
   rpc_versions "$AUR_URL" "$tmp/newest" || die "AUR request failed ($AUR_URL/rpc), cannot compare with VAUR"
-  while IFS=$'\t' read -r n v; do vaur[$n]=$v; done < "$tmp/vaur"
-  while IFS=$'\t' read -r n v; do newest[$n]=$v; done < "$tmp/newest"
+  while IFS=$'\t' read -r n v pb; do vaur[$n]=$v; pbase[$n]=$pb; done < "$tmp/vaur"
+  while IFS=$'\t' read -r n v _; do newest[$n]=$v; done < "$tmp/newest"
   while read -r n; do
     if [ -n "${vaur[$n]:-}" ]; then
       vst[$n]=ok
-      [ -z "${newest[$n]:-}" ] || [ "${newest[$n]}" = "${vaur[$n]}" ] || { vst[$n]=behind; vwhy[$n]="VAUR has ${vaur[$n]}, AUR has ${newest[$n]} (not reviewed yet)"; }
+      [ -z "${newest[$n]:-}" ] || [ "${newest[$n]}" = "${vaur[$n]}" ] || same_recipe "${pbase[$n]}" || { vst[$n]=behind; vwhy[$n]="VAUR has ${vaur[$n]}, AUR has ${newest[$n]} (not reviewed yet)"; }
       continue
     fi
     out=$(curl -gsS -m 20 -w '\n%{http_code}' "$VAUR_URL/api/packages/$n") || die "VAUR request failed ($n)"

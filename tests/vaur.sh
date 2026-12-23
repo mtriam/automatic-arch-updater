@@ -29,4 +29,19 @@ EOF
     eq "vaur: ${c% *} is ${c#* }" "${c#* }" "$(awk -v p="${c% *}" '$2 == p {print $5}' <<<"$out")"
   done
   out=$(vrun --vaur good); eq "vaur: a safe, current package passes" 0 "$?"
+  # "lag" has two version strings: with real git repositories the files decide
+  vrepo() { # side pkgver-in-SRCINFO PKGBUILD-line
+    local d="$TMPD/vgit/$1.test/lag.git"
+    rm -rf "$d"; mkdir -p "$d"; git -C "$d" init -q
+    printf '%s\n' "$3" > "$d/PKGBUILD"; printf 'pkgver = %s\n' "$2" > "$d/.SRCINFO"
+    git -C "$d" add -A; git -C "$d" -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -qm x
+  }
+  vlag() { PATH="$TMPD/vbin:$PATH" HOME="$TMPD" NO_COLOR=1 AURCK_SCAN=0 AURCK_ATOLL=0 ATOLL_CHAOTIC=0 ATOLL_IGNORE=/dev/null \
+    AURCK_VAUR_URL="file://$TMPD/vgit/vaur.test" AURCK_AUR_URL="file://$TMPD/vgit/aur.test" \
+    bash -c "$AURCK_SH" aurck --vaur lag 2>&1 | awk '$2 == "lag" {print $5}'; }
+  vrepo vaur 1 pkgver=1; vrepo aur 2 pkgver=1
+  eq "vaur: only .SRCINFO differs = ok" ok "$(vlag)"
+  vrepo aur 2 pkgver=2
+  eq "vaur: another PKGBUILD = behind" behind "$(vlag)"
+  unset -f vrepo vlag
 fi
