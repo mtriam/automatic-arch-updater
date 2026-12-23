@@ -11,7 +11,7 @@ getv() { local i; i=$(idx_of "$1"); printf '%s|%s' "${V[i]}" "${VS[i]}"; }
 reset_catalog
 eq "config: mouse-wheel navigation defaults on" "yes|" "$(getv opt.mouse)"
 setv au.news ask skip; setv pm.install ask yes; setv au.reboot ask yes; setv au.pacnew ask notify; setv au.orphans ask notify
-setv au.services smart stop; setv hm.none ask stop; setv pr.review yy; setv opt.hm yes; setv aur.master yes
+setv au.services smart stop; setv hm.none ask stop; setv pr.noreview yes; setv opt.hm yes; setv aur.master yes
 setv opt.mouse no; setv ab.mode relaxed; setv ab.ac yes
 setv ck.ignore "foo-git lib32-*"; setv ab.allow "bar-* baz"; setv ab.cooldown 7; setv svc.every 30m
 setv au.keep "foo.service bar-*"; setv au.allow "foo.service bar@*"; setv au.keepn 7; setv au.dl no stop
@@ -24,6 +24,18 @@ eq "config round trip: every value and every service value survives" "$before" "
 if grep -qx "# aau-config-version: $CONFIG_VERSION" "$CONF"; then ok; else bad "config: version header" "# aau-config-version: $CONFIG_VERSION" "missing"; fi
 eq "config: version read back" "$CONFIG_VERSION" "$CONF_VERSION"
 eq "config: nothing is new in a freshly written file" 0 "${#CONF_NEW[@]}"
+
+# version 6: pr.review + pr.accept -> pr.noreview
+for pair in "yy ask yes" "yy no yes" "yes ask no" "yes yes no" "yes no no" "no no no"; do
+  read -r old acc want <<<"$pair"
+  printf '# aau-config-version: 5\n%s\tpr.review\n%s\tpr.accept\n' "$old" "$acc" > "$CONF"
+  reset_catalog; load_config
+  eq "config v6: review=$old accept=$acc" "$want|" "$(getv pr.noreview)"
+  eq "config v6: old keys are not unknown ($old $acc)" "" "${CONF_UNKNOWN[*]}"
+done
+printf '# aau-config-version: 6\nyy\tpr.review\n' > "$CONF"; reset_catalog; load_config
+eq "config v6: a version 6 file is not migrated again" "no|" "$(getv pr.noreview)"
+config_text > "$CONF"
 
 # a key that the file does not mention (an option added after the file was written)
 awk -F'\t' '/^#/ || $NF != "au.cache"' "$CONF" > "$CONF.2" && mv -f "$CONF.2" "$CONF"

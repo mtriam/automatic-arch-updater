@@ -241,7 +241,7 @@ fit() {
 pill_v() {
   local c='' label=$1
   case "$1" in
-    yes|go|on|normal|vaur) c=$GRN ;; no|relaxed|aur) c=$RED ;; ask|stop|warn|alert) c=$YEL ;; hold|yy|yh|smart|notify|strict) c=$CYN ;; skip|all) c=$BLU ;;
+    yes|go|on|normal|vaur) c=$GRN ;; no|relaxed|aur) c=$RED ;; ask|stop|warn|alert) c=$YEL ;; hold|yh|smart|notify|strict) c=$CYN ;; skip|all) c=$BLU ;;
   esac
   if [ "${2:-0}" = 1 ]; then c=$DIM; else c=$c$B; fi
   # a 7-letter value (relaxed) keeps the pill 10 columns wide
@@ -287,7 +287,7 @@ declare -A SECKEYS=(
   [manual.update]="au.update au.news pm.install au.services au.reboot fp.update ai.update"
   [manual.questions]="pm.pgp pm.replace pm.remove pm.delete pm.provider"
   [manual.cleanup]="au.orphans au.cache au.dl au.pacnew au.flatpak"
-  [manual.aur]="aur.enable pr.review pr.accept"
+  [manual.aur]="aur.enable pr.noreview"
 )
 
 TABID=general
@@ -705,9 +705,9 @@ risk_of() {
         if [ "$svc" = 1 ]; then nv=${VS[n]:-${V[n]}}; else nv=${V[n]}; fi
       fi
       [ "$nv" != skip ] || RISK=2 ;;
-    pm.pgp:yes|pm.hold:yes|pm.conflict:yes)
+    pm.pgp:yes|pm.hold:yes|pm.conflict:yes|pr.noreview:yes)
       RISK=3 ;;
-    au.news:skip|pm.replace:yes|pm.remove:yes|au.orphans:yes|pm.ignore:yes|ck.chaotic:no|pr.review:yy|x.*:yes|x.*:no|hm.none:go)
+    au.news:skip|pm.replace:yes|pm.remove:yes|au.orphans:yes|pm.ignore:yes|ck.chaotic:no|x.*:yes|x.*:no|hm.none:go)
       RISK=2 ;;
     pm.delete:yes|ab.source:aur|ck.atoll:no|fp.update:yes|ai.update:yes|au.services:smart|pm.skip:yes|ck.ignore:?*|hm.partial:go|hm.api:go|hm.none:warn)
       RISK=1 ;;
@@ -758,11 +758,15 @@ risk_totals() {
   return 0
 }
 
-# the overall line (RHDR)
+# the overall line (RHDR). It rates the service; "manual: HIGH" is added for unreviewed AUR builds in manual runs
 risk_header() {
-  local p="" l
+  local p="" l i m=""
+  i=${KIDX[pr.noreview]--1}
+  if [ "$i" -ge 0 ] && [ "${V[i]}" = yes ] && item_shown "$i"; then
+    risk_set 3; m="   ${RCOL}${B}manual: ${RLAB^^}${R}"
+  fi
   if [ "$F_SVC" != yes ]; then
-    RHDR=" Auto-answer risk: ${DIM}n/a - the service is off (General tab: Automatic updates)${R}"
+    RHDR=" Auto-answer risk: ${DIM}n/a - the service is off (General tab: Automatic updates)${R}$m"
     return 0
   fi
   risk_totals
@@ -774,7 +778,7 @@ risk_header() {
   p+="${p:+ · }${DIM}${RT[0]} safe${R}"
   risk_set "$RTMAX"
   abr_summary
-  RHDR=" Auto-answer risk: ${RBAR} ${RCOL}${B}${RLAB^^}${R}   ${p}   ${DIM}(service profile${ABSUM:+; $ABSUM})${R}"
+  RHDR=" Auto-answer risk: ${RBAR} ${RCOL}${B}${RLAB^^}${R}$m   ${p}   ${DIM}(service profile${ABSUM:+; $ABSUM})${R}"
 }
 
 # one line: the risk of every value of item $1 (the current one in bold) -> RVL
@@ -832,7 +836,7 @@ risk_warning() {
     ck.vaur)     echo "no = installed packages are not checked against VAUR: one it lists as unsafe or held is not held back by this check" ;;
     ck.chaotic)  echo "no = chaotic-aur packages are NOT checked and never held back by the AUR check" ;;
     ck.ignore)   echo "listed packages are not checked against Atoll or VAUR and not scanned with aur-scanner" ;;
-    pr.review)   echo "yy = the review is printed without the pager and accepted automatically: you do not read it" ;;
+    pr.noreview) echo "yes = AUR build files are not shown: new or malicious build code runs without you reading it" ;;
     ab.enable)   echo "yes = the service builds and installs AUR updates as root WITHOUT your review of the build files" ;;
     ab.allow)    echo "every listed package may be built and installed unattended: list only what you trust" ;;
     ab.vcs)      echo "nobody reviews the upstream code of -git packages (the scan reads only the PKGBUILD): list only projects you trust" ;;
@@ -1033,7 +1037,7 @@ item_shown() {
 item_nested() {
   case "${K[$1]}" in
     nt.enable|ab.enable|aur.enable|ab.ac|ab.minbat|ab.minmem|ab.cpuwait|ab.retry) return 1 ;;
-    nt.*|ab.*|pr.review|pr.accept) return 0 ;;
+    nt.*|ab.*|pr.noreview) return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -1181,7 +1185,7 @@ list_summary() {
 pane_lines() { # idx cols
   local i=$1 w=$(($2 - 4)) txt l n=0 first rd sg="" qhint="" room
   ELL="$R$YEL$B…$R"   # the one mark of cut text in the panel (the status line then offers "i")
-  local maxd=5; [[ "${K[$1]}" = pr.review || "${K[$1]}" = au.pacnew ]] && maxd=4
+  local maxd=5; [[ "${K[$1]}" = au.pacnew ]] && maxd=4
   PANE=("${B}${TI[i]}${R}")
   if is_split "$i"; then
     if [ "$COL" = 1 ]; then
@@ -1222,6 +1226,9 @@ pane_lines() { # idx cols
   elif [ "${K[i]}" = au.libs ]; then
     PANE+=("  ${RED}${B}no${R} (n) off   ${YEL}${B}warn${R} (W) report, go on")
     PANE+=("  ${RED}${B}stop${R} (S) hold the update (service: notify, manual: ask)")
+  elif [ "${K[i]}" = pr.noreview ]; then
+    PANE+=("  ${GRN}${B}no${R} you read the build files and accept them (manual runs only; Ctrl-] = back)")
+    PANE+=("  ${RED}${B}yes${R} no review: paru builds what the AUR has now")
   elif [ "${T[i]}" = opt ]; then
     PANE+=("  ${GRN}${B}yes${R} on   ${RED}${B}no${R} off")
     PANE+=("")
@@ -1231,13 +1238,8 @@ pane_lines() { # idx cols
     if on_service "$i"; then PANE+=("  ${YEL}${B}stop${R} the service stops and notifies you   ${BLU}${B}skip${R} the service presses Enter (nothing chosen)"); else PANE+=("  ${YEL}${B}ask${R} you choose   ${BLU}${B}skip${R} aau presses Enter (you choose nothing)"); fi
     if [ "${K[i]}" = au.services ]; then PANE+=("  ${RED}${B}all${R} restart every service (also display manager, network)   ${CYN}${B}smart${R} (m) uses the lists in General"); else PANE+=(""); fi
   else
-    if [ "${K[i]}" = au.update ]; then PANE+=("  ${GRN}${B}yes${R} goes on at once   ${YEL}${B}ask${R} you confirm (manual runs only; the service always goes on)"); elif [ "${K[i]}" = pr.review ]; then PANE+=("  ${RED}${B}no${R} aborts the whole upgrade (paru stops)"); elif [ "${K[i]}" = au.reboot ] && on_service "$i"; then PANE+=("  ${YEL}${B}warn${R} (W) the service only notifies you   ${RED}${B}yes${R} restarts by itself: buttons Restart now / Postpone / Cancel, then 60 s"); elif [ "${K[i]}" = pm.install ] && on_service "$i"; then PANE+=("  ${GRN}${B}yes${R} installs without asking   ${YEL}${B}stop${R} the service stops before the install and notifies you (you answer in aau)"); elif [ "${K[i]}" = au.pacnew ] && on_service "$i"; then PANE+=("  ${YEL}${B}stop${R} the service stops and notifies you (pacdiff needs you)   ${CYN}${B}notify${R} (N) skips them, you are only reminded   ${RED}${B}no${R} skips them silently"); elif [ "${K[i]}" = au.orphans ] && on_service "$i"; then PANE+=("  ${GRN}${B}yes${R} removes them   ${CYN}${B}notify${R} (N) leaves them, you are reminded   ${RED}${B}no${R} leaves them silently"); elif on_service "$i"; then PANE+=("  ${GRN}${B}yes${R} answers yes   ${RED}${B}no${R} answers no   ${YEL}${B}stop${R} the service stops and notifies you (you answer in aau)"); else PANE+=("  ${GRN}${B}yes${R} answers yes   ${RED}${B}no${R} answers no   ${YEL}${B}ask${R} you type the answer"); fi
-    if [[ $HOLD_KEYS == *" ${K[i]} "* ]]; then
-      PANE+=("  ${GRN}${B}yes${R} you answer the review question and read it in the pager (manual runs only; Ctrl-] = back)")
-      if [ "${K[i]}" = pr.review ]; then PANE+=("  ${CYN}${B}yy${R}   yes + accept: review is printed (pager off), aau accepts the changes"); fi
-    else
-      PANE+=("")
-    fi
+    if [ "${K[i]}" = au.update ]; then PANE+=("  ${GRN}${B}yes${R} goes on at once   ${YEL}${B}ask${R} you confirm (manual runs only; the service always goes on)"); elif [ "${K[i]}" = au.reboot ] && on_service "$i"; then PANE+=("  ${YEL}${B}warn${R} (W) the service only notifies you   ${RED}${B}yes${R} restarts by itself: buttons Restart now / Postpone / Cancel, then 60 s"); elif [ "${K[i]}" = pm.install ] && on_service "$i"; then PANE+=("  ${GRN}${B}yes${R} installs without asking   ${YEL}${B}stop${R} the service stops before the install and notifies you (you answer in aau)"); elif [ "${K[i]}" = au.pacnew ] && on_service "$i"; then PANE+=("  ${YEL}${B}stop${R} the service stops and notifies you (pacdiff needs you)   ${CYN}${B}notify${R} (N) skips them, you are only reminded   ${RED}${B}no${R} skips them silently"); elif [ "${K[i]}" = au.orphans ] && on_service "$i"; then PANE+=("  ${GRN}${B}yes${R} removes them   ${CYN}${B}notify${R} (N) leaves them, you are reminded   ${RED}${B}no${R} leaves them silently"); elif on_service "$i"; then PANE+=("  ${GRN}${B}yes${R} answers yes   ${RED}${B}no${R} answers no   ${YEL}${B}stop${R} the service stops and notifies you (you answer in aau)"); else PANE+=("  ${GRN}${B}yes${R} answers yes   ${RED}${B}no${R} answers no   ${YEL}${B}ask${R} you type the answer"); fi
+    PANE+=("")
   fi
   if [ "${K[i]}" = au.pacnew ] && [ "$COL" != 1 ]; then PANE[6]="  ${YEL}${B}ask${R} you type the answer (y + Enter), then you keep the keyboard"; PANE[7]="  ${GRN}${B}yes${R} aau answers yes, then you keep the keyboard   ${RED}${B}no${R} answers no"; PANE[8]="  Ctrl-] = back to automatic mode"; fi
 }
@@ -1264,7 +1266,7 @@ build_keylines() { # [idx]
     opts_arr "$i"
     for o in "${OPT[@]}"; do
       case "$o" in
-        yes) k=y ;; no) k=n ;; ask) k=a ;; yy) k=Y ;; skip) k=e ;; all) k=A ;;
+        yes) k=y ;; no) k=n ;; ask) k=a ;; skip) k=e ;; all) k=A ;;
         go) k=g ;; warn) k=W ;; smart) k=m ;; stop) k=S ;; notify) k=N ;; *) continue ;;
       esac
       out+="${out:+    }$(ky "$k") ${DIM}$o${R}"
@@ -1576,7 +1578,7 @@ set_val() { # idx value
     fi
   done
   case "$2" in
-    hold) MSG="${YEL}hold is only for questions that open a pager or tool (AUR review, pacnew)${R}" ;;
+    hold) MSG="${YEL}hold is not a value: pacnew = yes keeps the keyboard${R}" ;;
     skip) MSG="${YEL}skip is only for list questions (news, services, choices)${R}" ;;
     *)    MSG="${YEL}$2 is not available for this question${R}" ;;
   esac
@@ -1597,24 +1599,6 @@ rebuild_cur() {
     [ "${RTYPE[${ITEMROWS[n]}]}${RREF[${ITEMROWS[n]}]}" = "$old" ] && CUR=$n
   done
   TOP=0
-}
-
-# pr.accept follows pr.review (arg = previous pr.review value):
-# yy -> yes, no -> no, hold -> ask
-sync_accept() {
-  local ri ai want
-  ri=${KIDX[pr.review]:--1}; ai=${KIDX[pr.accept]:--1}
-  [ "$ri" -ge 0 ] && [ "$ai" -ge 0 ] || return 0
-  [ "${V[ri]}" = "$1" ] && return 0
-  case "${V[ri]}" in
-    yy) want=yes ;;
-    no) want=no ;;
-    *)  want=ask ;;
-  esac
-  if [ "${V[ai]}" != "$want" ]; then
-    V[ai]=$want; DIRTY=1; CHG=1
-    MSG="${DIM}Accept files and build set to ${want} (follows Read AUR build files first)${R}"
-  fi
 }
 
 # orphans = yes  ->  "Let pacman remove packages" = yes in the same column (otherwise pacman's second question stops the run)
@@ -2054,7 +2038,7 @@ tui() {
   trap 'tui_restore; exit 130' INT TERM
   trap 'WINCHED=1' WINCH
 
-  local idx n vp result=1 oldidx rk crow_ rv ri_ oi_ prev_rev prev_orph oflags
+  local idx n vp result=1 oldidx rk crow_ rv oi_ prev_orph oflags
   while :; do
     # more keys waiting: do not draw this frame (at most 8 in a row)
     if [ "$SKIP" -lt 8 ] && key_pending; then SKIP=$((SKIP + 1)); else SKIP=0; render; fi
@@ -2065,7 +2049,6 @@ tui() {
     crow_=${ITEMROWS[CUR]}; idx=${RREF[crow_]}; rk=i$idx
     vp=$((ROWS - 8 - PANEH)); [ "$vp" -lt 5 ] && vp=5
     MSG=""; CHG=0
-    ri_=${KIDX[pr.review]:--1}; prev_rev=; [ "$ri_" -ge 0 ] && prev_rev=${V[ri_]}
     oi_=${KIDX[au.orphans]:--1}; prev_orph=; [ "$oi_" -ge 0 ] && prev_orph="${V[oi_]}|${VS[oi_]}"
     oflags=$F_AM$F_AURM$F_AURS$F_SVC$F_CHA$F_AB$F_HM$F_SM$F_NT
     key_click "$KEY"
@@ -2094,7 +2077,6 @@ tui() {
       y) set_val "$idx" yes ;;
       n) set_val "$idx" no ;;
       a) set_val "$idx" ask ;;
-      Y) set_val "$idx" yy ;;
       e) set_val "$idx" skip ;;
       A) set_val "$idx" all ;;
       g) set_val "$idx" go ;;
@@ -2158,7 +2140,6 @@ tui() {
         ;;
     esac
     if [ "$CHG" = 1 ]; then
-      sync_accept "$prev_rev"
       sync_orphans "$prev_orph"
       dirty_check
       mouse_apply
@@ -2730,7 +2711,7 @@ cli_get() { # key[@service]
 }
 
 cli_set() { # key=value[@service form: key@service=value] ...
-  local a k v i s oi ri po pr
+  local a k v i s oi po
   [ $# -gt 0 ] || { echo "usage: aau-config --set key=value [key@service=value ...]" >&2; return 1; }
   setup_colors; set_flags
   for a in "$@"; do
@@ -2748,11 +2729,10 @@ cli_set() { # key=value[@service form: key@service=value] ...
       return 1
     fi
     cli_valid "$i" "$s" "$v" || { echo "aau-config: invalid value for $k: $v" >&2; return 1; }
-    oi=${KIDX[au.orphans]:--1}; ri=${KIDX[pr.review]:--1}
+    oi=${KIDX[au.orphans]:--1}
     po=; [ "$oi" -ge 0 ] && po="${V[oi]}|${VS[oi]}"
-    pr=; [ "$ri" -ge 0 ] && pr=${V[ri]}
     if [ "$s" = 1 ]; then VS[i]=$v; else V[i]=$v; fi
-    MSG=""; sync_accept "$pr"; sync_orphans "$po"
+    MSG=""; sync_orphans "$po"
     echo "set $k$([ "$s" = 1 ] && echo @service)=$v"
     [ -z "$MSG" ] || echo "  $MSG"
   done

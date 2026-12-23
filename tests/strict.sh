@@ -148,7 +148,10 @@ AAU_AB=1; AAU_AB_ALLOW=pkg; AAU_AB_VCS=""; MOCK_INST=2.0-1
 ab_mark_reviewed $'pkg 1.0-1 -> 2.0-1\nother 1-1 -> 2-1' >/dev/null 2>&1
 eq "ab_mark_reviewed: an updated package of the allowlist is marked" "2.0-1 no" \
    "$(cut -d' ' -f1 "$AB_STATE/.reviewed-pkg") $([ -e "$AB_STATE/.reviewed-other" ] && echo yes || echo no)"
-rm -f "$AB_STATE/.reviewed-pkg"; MOCK_INST=1.0-1
+rm -f "$AB_STATE/.reviewed-pkg"
+AAU_NOREVIEW=1 ab_mark_reviewed 'pkg 1.0-1 -> 2.0-1' >/dev/null 2>&1
+eq "ab_mark_reviewed: built without review is not marked" no "$([ -e "$AB_STATE/.reviewed-pkg" ] && echo yes || echo no)"
+MOCK_INST=1.0-1
 ab_mark_reviewed 'pkg 1.0-1 -> 2.0-1' >/dev/null 2>&1
 eq "ab_mark_reviewed: a package that was not updated is not marked" no "$([ -e "$AB_STATE/.reviewed-pkg" ] && echo yes || echo no)"
 AAU_AB_VCS="pkg-git"; MOCK_INST=r5.abc1234-1

@@ -52,6 +52,16 @@ soft_warn_regex() {
   printf '(?:^|[\\r\\n])(?:\\x1b\\[[0-9;]*m)*(?:%s)[^\\r\\n]*' "$(IFS='|'; echo "${parts[*]}")"
 }
 
+# a yes/no question of paru, in English and in the active language
+paru_regex() { # msgid
+  local t re
+  local -a alts=() parts=()
+  IFS=$SEP read -ra alts <<<"${LOC["paru|$1"]-}"
+  for t in "$1" "${alts[@]}"; do [ -z "$t" ] || parts+=("$(to_re "$t")"); done
+  re=$(IFS='|'; echo "${parts[*]}")
+  printf '(?:%s)\\s*\\[[A-Za-z]/[A-Za-z]\\]\\s*$' "$re"
+}
+
 # action<TAB>kind<TAB>regex, one rule per line
 build_rules() {
   local i dom key alt retry
@@ -61,9 +71,19 @@ build_rules() {
     act_=${V[i]}
     if [ "${AUTO:-0}" = 1 ] && [ -n "${VS[i]-}" ]; then act_=${VS[i]}; fi   # the service profile (aau-root, agent)
     [ "$act_" = stop ] && act_=ask   # "stop" (service value) = the question stops the run = ask
-    case "${K[i]}:$act_" in au.pacnew:ask) act_=ah ;; au.pacnew:yes) act_=yh ;; pr.review:yes) act_=hold ;; au.reboot:warn|au.pacnew:notify|au.orphans:notify) act_=no ;; au.services:smart) act_=skip ;; esac
+    case "${K[i]}:$act_" in au.pacnew:ask) act_=ah ;; au.pacnew:yes) act_=yh ;; au.reboot:warn|au.pacnew:notify|au.orphans:notify) act_=no ;; au.services:smart) act_=skip ;; esac
     printf '%s\t%s\t%s\n' "$act_" "${T[i]}" "$(item_regex "$i")"
   done
+  # AUR review: the keyboard stays yours over the pager, and accepting is always your own answer
+  printf 'hold\tyn\t%s\n' "$(paru_regex "${PARU_REVIEW_IDS[0]}")"
+  printf 'ask\tyn\t%s\n' "$(paru_regex "${PARU_REVIEW_IDS[1]}")"
+  # without the review paru asks "Proceed with installation?" itself, and its translation can differ from
+  # pacman's: the same answer as Install updates (pm.install)
+  i=$(idx_of pr.noreview)
+  if [ "$i" -ge 0 ] && [ "${V[i]}" = yes ]; then
+    i=$(idx_of pm.install)
+    [ "$i" -lt 0 ] || printf '%s\tyn\t%s\n' "${V[i]}" "$(paru_regex "Proceed with installation?")"
+  fi
   printf 'error\twarn\t%s\n' "$(warn_regex)"
   retry=$(to_re "failed retrieving file '%s' from %s : %s")
   for key in "${!LOC[@]}"; do
@@ -99,6 +119,7 @@ apply_opts() {
       fp.update)   mode_val "$i"; if [ "$MV" = yes ]; then AAU_FLATPAK=1; else AAU_FLATPAK=0; fi; export AAU_FLATPAK ;;
       ai.update)   mode_val "$i"; if [ "$MV" = yes ]; then AAU_APPIMAGE=1; else AAU_APPIMAGE=0; fi; export AAU_APPIMAGE ;;
       aur.enable)  mode_val "$i"; if [ "$MV" = yes ] && [ "$(aur_master)" = yes ]; then AAU_AUR_ON=1; else AAU_AUR_ON=0; fi; export AAU_AUR_ON ;;
+      pr.noreview) if [ "${V[i]}" = yes ]; then AAU_NOREVIEW=1; else AAU_NOREVIEW=0; fi; export AAU_NOREVIEW ;;
       ab.enable)   if [ "${V[i]}" = yes ]; then AAU_AB=1; else AAU_AB=0; fi; export AAU_AB ;;
       ab.mode)     AAU_AB_MODE=${V[i]}; export AAU_AB_MODE ;;
       ab.source)   AAU_AB_SOURCE=${V[i]}; export AAU_AB_SOURCE ;;
@@ -1356,6 +1377,7 @@ ab_gate() { # base maintainer facts
 AB_REVIEW_MAX=172800   # a marker is valid for 2 days and is used once
 ab_mark_reviewed() { # the "name old -> new" lines of the AUR updates
   local nm ov nv iv
+  [ "${AAU_NOREVIEW:-0}" != 1 ] || return 0   # built without review: nothing was reviewed by you
   [ "${AAU_AB:-0}" = 1 ] && [ "${AAU_AB_MODE:-normal}" = strict ] || return 0
   while read -r nm ov _ nv; do
     [[ $nm =~ $AB_NAME_RE && $ov =~ $AB_VER_RE && $nv =~ $AB_VER_RE ]] || continue
@@ -3216,8 +3238,10 @@ core_main_run() {
         fi
         [ -z "$an" ] || cinfo "AUR: left to the auto-build of the service (cooldown / next round): $an"
       else
+        local review=--review   # both flags override SkipReview in paru.conf
+        [ "${AAU_NOREVIEW:-0}" != 1 ] || review=--skipreview
         keep_user_ticket
-        as_user_tty paru -Sua "${devel[@]}"; rc=$?
+        as_user_tty paru -Sua "$review" "${devel[@]}"; rc=$?
         if [ "$rc" -ne 0 ]; then cinfo "-> paru stopped (code $rc)"; final=1; else st aur_updated "$naur"; st aur_names "$(names_of "$aur")"; ab_mark_reviewed "$aur"; fi
         stop_user_ticket
       fi
@@ -3497,30 +3521,6 @@ proc reply {line idx} {
     }
 }
 
-# yy: wait for the [Y/n] question and answer yes. The pager is disabled (PAGER=cat),
-# so there is nothing to close; after 30 s without a question the keyboard is yours
-# and nothing is sent to the program.
-proc autoview {} {
-    global at_start expect_out
-    set done 0
-    while {!$done} {
-        expect -timeout 30 -re {\[[A-Za-z]/[A-Za-z]\]} {
-            show $expect_out(buffer)
-            auto_gate [lastline $expect_out(buffer)]
-            reply [lastline $expect_out(buffer)] 1
-            set done 1
-        } -re {.*[\r\n]} {
-            show $expect_out(buffer)
-        } timeout {
-            flush_buf
-            send_user "\r\n🤔 no question for 30s - the keyboard is yours (Enter = back to automatic)\r\n"
-            manual_act "no question after the AUR review"
-            set done 1
-        }
-    }
-    set at_start 1
-}
-
 proc dispatch {line} {
     global yn_rules hold_line
     auto_gate $line
@@ -3530,7 +3530,7 @@ proc dispatch {line} {
         if {[match $re $line]} { set action $a; break }
     }
     tlog "dispatch: action=$action"
-    if {$::auto && [lsearch -exact {ask hold yh ah yy} $action] >= 0} {
+    if {$::auto && [lsearch -exact {ask hold yh ah} $action] >= 0} {
         abort_auto "a question needs you ($action): $line"
     }
     switch -- $action {
@@ -3539,7 +3539,6 @@ proc dispatch {line} {
         hold    { return [hold] }
         yh      { reply $line 1; return [hold] }
         ah      { manual; if {$::pending_enter} { return "" }; if {$hold_line ne ""} { return $hold_line }; return [hold] }
-        yy      { reply $line 1; autoview; return "" }
         default { return [manual] }
     }
     return ""

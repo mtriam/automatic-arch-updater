@@ -308,6 +308,13 @@ if grep -qP x <<<x 2>/dev/null; then
   unset 'LOC[pacman-scripts|WARNING:]' 'LOC[pacman-scripts|ERROR:]' 'LOC[paru|error:]'
   wre=$(warn_regex)
   wm "no translation loaded, no match" '==> OSTRZEŻENIE: coś' 1
+  eq "build_rules: AUR review keeps the keyboard" 1 "$(build_rules | grep -c $'^hold\tyn\t(?:Proceed to review')"
+  eq "build_rules: accepting is your answer" 1 "$(build_rules | grep -c $'^ask\tyn\t(?:Accept changes')"
+  LOC["paru|Proceed with installation?"]="Kontynuowac instalacje?"   # paru's wording differs from pacman's
+  eq "build_rules: with review no paru install rule" 0 "$(build_rules | grep -c 'Kontynuowac instalacje')"
+  i=$(idx_of pr.noreview); V[i]=yes
+  eq "build_rules: without review paru's translated install question follows pm.install" 1 "$(build_rules | grep -c $'^yes\tyn\t.*Kontynuowac instalacje')"
+  V[i]=no; unset 'LOC[paru|Proceed with installation?]'
   eq "build_rules: has the soft warning rule" 1 "$(build_rules | grep -c $'^soft\tsoftwarn\t')"
   eq "build_rules: nt.pacwarn=no (AAU_SOFTWARN=0) removes it" 0 "$(AAU_SOFTWARN=0 build_rules | grep -c $'^soft\tsoftwarn\t')"
 else

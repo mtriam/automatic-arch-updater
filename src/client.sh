@@ -44,8 +44,7 @@ How the two fit together: there is ONE config (/etc/aau/aau.conf, root-owned; sa
 Actions: yes  answer yes automatically
          no   answer no automatically
          ask  you answer (service: stops and waits for you)
-         (pacnew: "yes" = answers yes, then you keep the keyboard (Ctrl-] = back); AUR review: "yes" = you
-          answer it and read the diff in the pager. In the service both stop it)
+         (pacnew: "yes" = answers yes, then you keep the keyboard (Ctrl-] = back). In the service it stops it)
          skip press Enter for you (list questions only)
 Output:  empty lines are removed (AAU_SQUEEZE=0 aau keeps them)
 Summary: warnings/errors listed again at the end (menu option; AAU_SUMMARY=1 aau)
@@ -53,7 +52,7 @@ Logs:    ~/.local/state/aau/ (service: /var/lib/aau/), private, the 10 newest ru
          Runs with a warning/error/exit != 0 are also kept in keep/ (30 newest). The service logs are
          group-readable (your group); if not, --log/--history/--warnings fall back to sudo.
 AUR:     the service never builds AUR packages (paru needs your sudo and your review): it reports
-         "N AUR updates waiting": run "aau" to review and build them. pr.review=yy works in manual runs only.
+         "N AUR updates waiting": run "aau" to review and build them. pr.noreview=yes (build without review) works in manual runs only.
          With nothing to update a run ends at once (AAU_AUTO_HOUSEKEEPING=1 = still check
          orphans / cache / pacnew); silence longer than AAU_AUTO_IDLE seconds (1200) stops it.
          Exception: with "Build AUR updates automatically" = yes the service builds the AUR updates of the allowlisted
@@ -789,6 +788,14 @@ aau_plan() {
           done <<<"$aur"
           [ -z "$names" ] || notes+=("auto-build would be tried for: $names (baseline, cooldown, aur-scan and package gates decide at run time)")
         fi
+      elif [ "$(pl_val pr.noreview)" = yes ]; then
+        notes+=("$naur AUR update(s): paru builds them WITHOUT review (pr.noreview = yes)")
+        v=$(pl_val pm.install)
+        case "$v" in
+          yes) ;;
+          no)  notes+=("paru's 'Proceed with installation?' is answered no: no AUR update would be built") ;;
+          *)   stops+=("paru: Proceed with installation? (pm.install = $v)") ;;
+        esac
       else
         notes+=("$naur AUR update(s): paru builds them and you review the build files")
       fi
@@ -1349,10 +1356,6 @@ if [ -n "${AAU_DEBUG:-}" ]; then
   ( umask 077; : > "$DBG" )
   export AAU_DEBUG_FILE="$DBG"
 fi
-
-for ((i = 0; i < ${#K[@]}; i++)); do
-  if [ "${V[i]}" = yy ]; then export PAGER=cat GIT_PAGER=cat BAT_PAGER=cat; fi
-done
 
 export AAU_AUTO="$AUTO" AAU_AUTO_IDLE="${AAU_AUTO_IDLE:-1200}" AAU_NEWS_LAST="$NEWS_LAST"
 export AAU_RULES="$RULES" AAU_BIN="$BIN" AAU_SQUEEZE="$SQUEEZE" AAU_SUMMARY="$SUMMARY"

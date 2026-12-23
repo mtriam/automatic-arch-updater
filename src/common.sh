@@ -136,7 +136,7 @@ SUMMARY="${AAU_SUMMARY:-0}"
 
 CONF=/etc/aau/aau.conf   # root-owned: the service refuses it otherwise (see conf_trusted)
 # written into the config header; bump it when an option is renamed or its meaning changes
-CONFIG_VERSION=5
+CONFIG_VERSION=6
 # set by load_config: the version of the file, and the catalog keys the file does not mention yet
 CONF_VERSION=0
 declare -a CONF_NEW=()
@@ -208,8 +208,7 @@ pm.replace|questions|b|ask|yn|pacman|Replace %s with %s/%s?|Let a package replac
 pm.remove|questions|b|ask|yn|pacman|Do you want to remove these packages?|Let pacman remove packages|Pacman asks before uninstalling packages. yes allows unattended removal; no refuses; ask lets you decide. Keep ask unless orphan removal is enabled.
 pm.delete|questions|b|ask|yn|pacman|Do you want to delete it?|Delete a damaged file|Pacman found a corrupted package file and asks whether to delete it. yes deletes it; no keeps it. If this appears, investigate the cause. Recommended: ask.
 pm.provider|questions|b|ask|list|pacman|Enter a number|Pick between alternative packages|Several packages provide the same feature. Choose a number, or press Enter for the default (usually 1). skip also chooses the default.
-pr.review|aur|b|yes|yn|paru|Proceed to review?|Read AUR build files first|Manual mode only. paru shows the PKGBUILD and changes before building. yes opens the review; yy accepts without the pager; no aborts the upgrade. Read the files before accepting them.
-pr.accept|aur|b|ask|yn|paru|Accept changes?|Accept reviewed files and build|After review, paru asks whether to build the AUR package. ask lets you decide (recommended); yes accepts; no declines. In the menu this follows "Read AUR build files first": yy sets yes, no sets no.
+pr.noreview|aur|b|no|opt|aau|aau setting|Build AUR updates without review|Manual mode only. no (recommended): paru shows the build files (PKGBUILD and changes) and you accept them yourself. yes: paru skips the review (--skipreview), so new build code runs unread. paru still asks "Proceed with installation?", answered as Install updates (pm.install) says. Both values override SkipReview in paru.conf.
 pm.download|pacman|a|ask|yn|pacman|Proceed with download?|Download packages|Rare pacman question shown when packages are downloaded without installing them. Recommended: ask.
 pm.ignore|pacman|a|ask|yn|pacman|%s is in IgnorePkg/IgnoreGroup. Install anyway?|Update a package you excluded|The package is in pacman's IgnorePkg/IgnoreGroup. yes overrides your exclusion. Recommended: ask.
 pm.skip|pacman|a|ask|yn|pacman|Do you want to skip the above package for this upgrade?;;Do you want to skip the above packages for this upgrade?|Skip packages that can't update|Pacman lists packages it cannot safely upgrade now. yes leaves them out of this update. Recommended: ask.
@@ -278,8 +277,9 @@ services_keep_old_default() {
   printf '%s' "$out"
 }
 
-# hold (keyboard stays yours) only makes sense where a pager/diff opens after the answer
-HOLD_KEYS=" pr.review "
+# paru's questions of the AUR review. They are not menu options (pr.noreview decides whether there is a review):
+# build_rules leaves both to you, and they must not show up as unknown "rare questions"
+PARU_REVIEW_IDS=("Proceed to review?" "Accept changes?")
 
 # options with a separate value for the background service (line "<value><TAB><key>@service" in the config).
 # No such line = the service answers like a manual run.
@@ -355,6 +355,7 @@ sopts_of() {
 # is this question text already described by a catalog entry (any domain)?
 catalog_has() {
   local i
+  for i in "${PARU_REVIEW_IDS[@]}"; do [ "$1" != "$i" ] || return 0; done
   for ((i = 0; i < ${#K[@]}; i++)); do
     [[ ${K[i]} == x.* ]] && continue
     [[ ";;${IDS[i]};;" == *";;$1;;"* ]] && return 0
@@ -383,7 +384,6 @@ opts_of() {
   [ "${T[$1]}" = opt ] && { echo "yes no"; return; }
   if [ "${K[$1]}" = au.services ]; then echo "ask skip all smart"
   elif [ "${T[$1]}" = list ]; then echo "ask skip"
-  elif [ "${K[$1]}" = pr.review ]; then echo "yes yy no"
   elif [ "${K[$1]}" = au.pacnew ]; then echo "ask yes no"
   else echo "yes no ask"; fi
 }
@@ -459,6 +459,7 @@ collect_extras() {
   command -v msgunfmt >/dev/null || return 0
   local dom mo id i x
   declare -A known=()
+  for x in "${PARU_REVIEW_IDS[@]}"; do known["paru|$x"]=1; done
   for ((i = 0; i < ${#K[@]}; i++)); do
     while IFS= read -r x; do known["${DOM[i]}|$x"]=1; done \
       < <(printf '%s\n' "${IDS[i]//;;/$'\n'}")
@@ -502,13 +503,18 @@ load_config() {
   while IFS= read -r k; do
     [ -n "$k" ] && present["${k%@service}"]=1
   done < <(awk -F'\t' '/^#/ || !NF { next } { print $NF }' "$CONF" 2>/dev/null)
+  # version 6: "Read AUR build files first" + "Accept reviewed files and build" became one switch. Only the old
+  # "yy" (nothing was read) means "without review"; everything else reviews, and you answer both questions
+  if [ "$CONF_VERSION" -lt 6 ] && [ -z "${cfg[pr.noreview]-}" ] && [ "${cfg[pr.review]-}" = yy ]; then
+    cfg[pr.noreview]=yes; present[pr.noreview]=1
+  fi
   for ((i = 0; i < ${#K[@]}; i++)); do
     case "${K[i]}" in svc.enable|x.*) continue ;; esac
     [ -n "${present[${K[i]}]+x}" ] || CONF_NEW+=("${K[i]}")
   done
   CONF_UNKNOWN=()
   for k in "${!present[@]}"; do
-    case "$k" in x.*|au.restart-order) continue ;; esac
+    case "$k" in x.*|au.restart-order|pr.review|pr.accept) continue ;; esac
     [ -n "${HAVE["$k"]-}" ] || CONF_UNKNOWN+=("$k")
   done
   if [ "${#CONF_UNKNOWN[@]}" -gt 1 ]; then

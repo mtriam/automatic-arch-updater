@@ -149,9 +149,9 @@ unset -f tput
 
 # ---- what the menu shows
 fresh
-rc_is "menu: AUR items are hidden while AUR support is off" 1 item_shown "$(idx_of pr.review)"
+rc_is "menu: AUR items are hidden while AUR support is off" 1 item_shown "$(idx_of pr.noreview)"
 setv aur.master yes; set_flags
-rc_is "menu: AUR items are shown once AUR support is on" 0 item_shown "$(idx_of pr.review)"
+rc_is "menu: AUR items are shown once AUR support is on" 0 item_shown "$(idx_of pr.noreview)"
 rc_is "menu: auto-build lists are hidden while auto-build is off" 1 item_shown "$(idx_of ab.allow)"
 setv ab.enable yes; set_flags
 rc_is "menu: auto-build lists are shown with auto-build on" 0 item_shown "$(idx_of ab.allow)"
@@ -163,7 +163,7 @@ setv nt.enable no; set_flags
 rc_is "menu: notification details hide while notifications are off" 1 item_shown "$(idx_of nt.level)"
 setv nt.enable yes; set_flags
 rc_is "menu: auto-build options are nested under auto-build" 0 item_nested "$(idx_of ab.allow)"
-rc_is "menu: manual AUR options are nested under AUR updates" 0 item_nested "$(idx_of pr.review)"
+rc_is "menu: manual AUR options are nested under AUR updates" 0 item_nested "$(idx_of pr.noreview)"
 rc_is "menu: advanced AUR questions are not nested without their switch" 1 item_nested "$(idx_of pr.cacheall)"
 i=$(idx_of nt.enable); risk_of "$i" no; eq "risk: silencing all service notifications is medium" 2 "$RISK"
 setv au.reboot no warn; setv nt.reboot no; set_flags
@@ -226,8 +226,12 @@ risk_of "$i" "*";   eq "risk: exception * is high" 3 "$RISK"
 # ---- options that follow other options
 fresh; setv au.orphans yes; sync_orphans "ask|"
 eq "sync_orphans: orphans=yes forces pm.remove=yes" "yes|" "$(getv pm.remove)"
-fresh; setv pr.review yy; sync_accept yes
-eq "sync_accept: review=yy accepts the changes" "yes|" "$(getv pr.accept)"
+fresh; setv aur.master yes; set_flags; i=$(idx_of pr.noreview)
+risk_of "$i" no;  eq "risk: AUR with review" 0 "$RISK"
+risk_of "$i" yes; eq "risk: AUR without review is high" 3 "$RISK"
+risk_header; if [[ $RHDR == *"manual: "* ]]; then bad "risk header: no manual note with review" "none" "$RHDR"; else ok; fi
+setv pr.noreview yes; set_flags; risk_header
+if [[ $RHDR == *"manual: HIGH"* ]]; then ok; else bad "risk header: manual note" "manual: HIGH" "$RHDR"; fi
 
 # ---- conflicts and missing programs
 fresh; item_warn "$(idx_of ck.scan)"

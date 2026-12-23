@@ -173,7 +173,7 @@ repository packages. Everything below can be turned off completely with
 | Level | Setting | What happens |
 |---|---|---|
 | 0 | `aur.master = no` | No paru, no AUR check, no auto-build, no AUR notices. |
-| 1 | default for AUR | The service never builds AUR packages. It only reports "N AUR updates waiting". You run `aau`; paru shows you the build files (`pr.review`) and you accept them. |
+| 1 | default for AUR | The service never builds AUR packages. It only reports "N AUR updates waiting". You run `aau`; paru shows you the build files and you accept them. With **Build AUR updates without review** (`pr.noreview = yes`, off by default) your manual runs build them unread; AAU then does not count them as reviewed for strict mode. |
 | 2 | + package check (`ck.scan`, `ck.atoll`, `ck.chaotic`) | Before an update, installed AUR and chaotic-aur packages are checked; problems hold packages back. Applies to manual and service runs. |
 | 3 | `ab.enable = yes`, `ab.mode = strict` | The service builds allowlisted updates itself, and the recipe must be the one you last accepted. |
 | 4 | `ab.enable = yes`, `ab.mode = normal` | The same, with all gates, but a changed recipe is not refused as such. |
