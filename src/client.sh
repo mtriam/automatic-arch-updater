@@ -30,7 +30,7 @@ aau --plan [--manual]  what a run would do now: updates, AUR check, where it wou
 aau --rollback [-n] [N|TIMESTAMP]  undo a pacman transaction by number or start timestamp (-n = only show the plan): old versions come back from
                      the package cache, what it installed is removed, what it removed is reinstalled (cache, else repositories)
 aau --check          self-test of the rule order only (not of the expect run)
-aau --aurck [-v] [pkg]  the built-in AUR check by hand (updates run it when relevant packages are pending; AAU_AURCK=0 skips it)
+aau --aurck [-v] [--vaur] [pkg]  the built-in AUR check by hand (updates run it when relevant packages are pending; AAU_AURCK=0 skips it)
 aau --accept-aur [pkg ...]  show PKGBUILDs and confirm each recipe for strict without building
 one run now:         systemctl start aau-run.service (as you; log: aau --log -s)
 aau --version        versions of the installed AAU programs (differences = partial install)

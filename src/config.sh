@@ -265,7 +265,7 @@ TAB_SECS_manual="update mirrors questions cleanup aur"
 TAB_SECS_advanced="rare"
 declare -A SECKEYS=(
   [general.service]="svc.enable"
-  [general.check]="ck.chaotic ck.atoll ck.scan ck.ignore"
+  [general.check]="ck.chaotic ck.atoll ck.vaur ck.scan ck.ignore"
   [general.mirrors]="opt.hm"
   [general.aur]="aur.master"
   [service.mirrors]="hm.partial hm.none hm.api"
@@ -513,7 +513,7 @@ item_idle() {
       [ -n "$AI_TOOL" ] || IDLE="Shelly is not installed (optional dependency; AppImages are updated with shelly upgrade appimage)" ;;
     ck.chaotic)
       has_chaotic_pkgs || IDLE="no package from chaotic-aur is installed here" ;;
-    ck.scan|ck.atoll)
+    ck.scan|ck.atoll|ck.vaur)
       { [ "$F_AURM" = yes ] || [ "$F_AURS" = yes ]; } && has_aur_pkgs && aur=1
       [ "$F_CHA" = yes ] && has_chaotic_pkgs && cha=1
       if [ "$aur" = 0 ] && [ "$cha" = 0 ]; then IDLE="no checked AUR / chaotic-aur package is installed here"; fi ;;
@@ -915,7 +915,7 @@ item_shown() {
     ab.enable)       [ "$F_SVC" = yes ] && [ "$F_AURS" = yes ] ;;
     ab.*)            [ "$F_SVC" = yes ] && [ "$F_AURS" = yes ] && [ "$F_AB" = yes ] ;;
     pr.*|x.paru.*)   [ "$F_AURM" = yes ] ;;
-    ck.atoll|ck.scan|ck.ignore)
+    ck.atoll|ck.vaur|ck.scan|ck.ignore)
                      [ "$F_AURM" = yes ] || { [ "$F_SVC" = yes ] && [ "$F_AURS" = yes ]; } || [ "$F_CHA" = yes ] ;;
     *) return 0 ;;
   esac
@@ -2557,15 +2557,17 @@ item_warn() {
   fi
   if [ -z "$m" ]; then
     case "$k" in
-      ck.scan|ck.atoll|ck.chaotic|aur.master|aur.enable)
+      ck.scan|ck.atoll|ck.vaur|ck.chaotic|aur.master|aur.enable)
         kget ck.scan; a1=$KG; kget ck.atoll; a2=$KG
-        if [ "$a1" = no ] && [ "$a2" = no ] && ck_relevant; then
+        kget ck.vaur
+        if [ "$a1" = no ] && [ "$a2" = no ] && [ "$KG" != yes ] && ck_relevant; then
           m="Both checks (aur-scanner and Atoll) are off: the package check does nothing"
         fi ;;
     esac
   fi
   case "$k" in
     ck.scan)    kget ck.scan; [ "$KG" != yes ] || need_cmd aur-scan ;;
+    ck.vaur)    kget ck.vaur; [ "$KG" != yes ] || need_cmd curl jq ;;
     ck.atoll)   kget ck.atoll; [ "$KG" != yes ] || need_cmd curl jq git ;;
     ab.enable)  if [ "$ab" = yes ]; then
                   need_cmd git curl jq makepkg fakeroot unshare runuser timeout vercmp pkill pgrep nice ionice chrt

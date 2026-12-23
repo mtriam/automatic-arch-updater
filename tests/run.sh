@@ -448,6 +448,7 @@ source tests/sandbox.sh
 source tests/audit.sh
 source tests/stopped.sh
 source tests/gaps.sh
+source tests/vaur.sh
 source tests/strict.sh
 source tests/when.sh
 # a syntax error would silently drop the rest of a sourced suite

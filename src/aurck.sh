@@ -3,7 +3,9 @@
 # It was the separate "aurck" script; now it lives here: "aau --aurck [-v] [package...]" runs it
 # by hand, AAU_AURCK=0 skips it. Needs curl, jq, git (+ aur-scan for the security scan).
 read -r -d '' AURCK_SH <<'AURCKEOF'
-# aurck [-v] [package...]
+# aurck [-v] [--vaur] [package...]
+#   --vaur, AURCK_VAUR=1    also require the package to be safe and current in VAUR (curl, jq)
+#   AURCK_VAUR_URL=url      VAUR (default: https://vaur.butterfly.so)
 #   no arguments: pacman -Qm plus packages installed from chaotic-aur,
 #   minus the built-in and file ignore lists
 #   -v, --versions          also compare versions (installed vs Atoll); off by default,
@@ -40,6 +42,8 @@ SCAN_JOBS="${AURCK_SCAN_JOBS:-16}"
 SCAN_FAIL_ON="${AURCK_SCAN_FAIL_ON:-high}"
 SCAN_TIMEOUT="${AURCK_SCAN_TIMEOUT:-90}"
 VERBOSE="${AURCK_VERBOSE:-0}"
+VAUR_ON="${AURCK_VAUR:-0}"
+VAUR_URL="${AURCK_VAUR_URL:-https://vaur.butterfly.so}"; VAUR_URL="${VAUR_URL%/}"
 export BASE SCAN_BIN SCAN_FAIL_ON SCAN_TIMEOUT
 export GIT_TIMEOUT="${ATOLL_GIT_TIMEOUT:-25}"
 RPC_CHUNK=100   # packages per RPC request (keeps the URL short)
@@ -51,14 +55,17 @@ pk=()
 for a in "$@"; do
   case $a in
     -v|--versions) VERBOSE=1 ;;
+    --vaur) VAUR_ON=1 ;;
     *) pk+=("$a") ;;
   esac
 done
 set -- ${pk[@]+"${pk[@]}"}
+[ "$VAUR_ON" = 1 ] || VAUR_ON=0
 
 # required tools and sane numeric settings, before anything is started
 need="pacman xargs timeout setsid pkill awk sort comm"
 [ "$ATOLL_ON" != 0 ] && need="curl jq git $need"
+[ "$ATOLL_ON" = 0 ] && [ "$VAUR_ON" = 1 ] && need="curl jq $need"
 for t in $need; do
   command -v "$t" >/dev/null 2>&1 || die "required tool not found: $t"
 done
@@ -74,7 +81,7 @@ if [ "$SCAN_ON" != 0 ]; then
   esac
 fi
 
-if [ "$ATOLL_ON" = 0 ] && [ "$SCAN_ON" = 0 ]; then
+if [ "$ATOLL_ON" = 0 ] && [ "$SCAN_ON" = 0 ] && [ "$VAUR_ON" = 0 ]; then
   echo "aurck: the Atoll check and aur-scan are both off in the config: nothing to check."
   exit 0
 fi
@@ -267,6 +274,47 @@ for n in "${names[@]}"; do
 done
 [ "${#new_local[@]}" -eq 0 ] || echo "warning: new local packages (not in the AUR, not checked): ${new_local[*]}"
 
+# VAUR: its RPC lists only safe packages; the rest is asked one by one (unsafe, held or not there)
+declare -A vaur=() newest=() vst=() vwhy=()
+# $1 = base URL, $2 = output file: "name<TAB>version" of the names in $tmp/check
+rpc_versions() {
+  local off n out list args
+  mapfile -t list < "$tmp/check"
+  : > "$2"
+  for ((off = 0; off < ${#list[@]}; off += RPC_CHUNK)); do
+    args=(); for n in "${list[@]:off:RPC_CHUNK}"; do args+=(--data-urlencode "arg[]=$n"); done
+    out=$(curl -gfsS -m 20 -G "$1/rpc" -d v=5 -d type=info "${args[@]}") || return 1
+    jq -r 'if (.results | type) == "array" and .type != "error" then .results[] | "\(.Name)\t\(.Version)" else error("bad") end' \
+      <<<"$out" >> "$2" 2>/dev/null || return 1
+  done
+}
+if [ "$VAUR_ON" = 1 ]; then
+  rpc_versions "$VAUR_URL" "$tmp/vaur" || die "VAUR request failed ($VAUR_URL/rpc)"
+  rpc_versions "$AUR_URL" "$tmp/newest" || die "AUR request failed ($AUR_URL/rpc), cannot compare with VAUR"
+  while IFS=$'\t' read -r n v; do vaur[$n]=$v; done < "$tmp/vaur"
+  while IFS=$'\t' read -r n v; do newest[$n]=$v; done < "$tmp/newest"
+  while read -r n; do
+    if [ -n "${vaur[$n]:-}" ]; then
+      vst[$n]=ok
+      [ -z "${newest[$n]:-}" ] || [ "${newest[$n]}" = "${vaur[$n]}" ] || { vst[$n]=behind; vwhy[$n]="VAUR has ${vaur[$n]}, AUR has ${newest[$n]} (not reviewed yet)"; }
+      continue
+    fi
+    out=$(curl -gsS -m 20 -w '\n%{http_code}' "$VAUR_URL/api/packages/$n") || die "VAUR request failed ($n)"
+    code=${out##*$'\n'}; out=${out%$'\n'*}
+    case $code in
+      200)
+        st=$(jq -r '.Status // ""' <<<"$out" 2>/dev/null)
+        case $st in unsafe|held) ;; *) die "unexpected VAUR status for $n: '$st'" ;; esac
+        vst[$n]=$st
+        vwhy[$n]=$(jq -r '"VAUR \(.Status), score \(.Score // "?")/10" + ((.Findings[0]? // "") | if . == "" then "" else ": " + .[0:120] end) | gsub("[[:cntrl:]]"; " ")' <<<"$out" 2>/dev/null) ;;
+      404)
+        jq -e '.error == "Package not found"' <<<"$out" >/dev/null 2>&1 || die "unexpected VAUR answer for $n (HTTP 404)"
+        vst[$n]=missing; vwhy[$n]="not in VAUR" ;;
+      *) die "VAUR request failed for $n (HTTP $code)" ;;
+    esac
+  done < "$tmp/check"
+fi
+
 git_pid=""; : > "$tmp/srv"
 if [ "$ATOLL_ON" != 0 ]; then
 # 2) is the repository served (at least one ref): start now, in the background
@@ -337,6 +385,12 @@ for n in "${names[@]}"; do
     at_c=$C_OK; at_t="ok"; at_v=${#at_t}
   fi
 
+  vt="-"; vc=$C_DIM
+  if [ -n "${vst[$n]:-}" ]; then
+    vt=${vst[$n]}; vc=$C_OK
+    if [ "$vt" != ok ]; then vc=$C_BAD; prob=1; add_note "(${vwhy[$n]})"; fi
+  fi
+
   sc_t="-"; sc_c=""; sc_bad=0; sc_net=0
   if [ "$SCAN_ON" != 0 ] && [ -z "${is_local[$n]:-}" ]; then
     rc=$(cat "$tmp/scan/$n.rc" 2>/dev/null); rc=${rc:-?}
@@ -365,6 +419,7 @@ for n in "${names[@]}"; do
   line=" ${mc}${mark}${C_OFF} $(padn "${nc}${n}${C_OFF}" "$wn" "${#n}")"
   line+="  $(padn "$frm" "$wf" "${#frm}")"
   line+="  $(padn "${at_c}${at_t}${C_OFF}" "$wa" "$at_v")"
+  [ "$VAUR_ON" = 0 ] || line+="  $(padn "${vc}${vt}${C_OFF}" 7 "${#vt}")"
   if [ "$SCAN_ON" != 0 ]; then
     if [ -n "$note" ]; then
       line+="  $(padn "${sc_c}${sc_t}${C_OFF}" 9 "${#sc_t}")"
@@ -378,6 +433,7 @@ done
 
 # header, then problems first, each group alphabetical
 hdr=$(printf '   %-*s  %-*s  %-*s' "$wn" PACKAGE "$wf" FROM "$wa" ATOLL)
+[ "$VAUR_ON" = 0 ] || hdr+="  VAUR   "
 [ "$SCAN_ON" != 0 ] && hdr+="  SCAN"
 printf '%s%s%s\n' "$C_DIM" "$hdr" "$C_OFF"
 printf '%s\n' "${rows[@]}" | sort -t $'\t' -k1,1 | cut -f2-
@@ -439,6 +495,7 @@ aurck_wanted() { [ "$(aurck_flag aur.enable)" = 1 ] || [ "$(aurck_flag ck.chaoti
 aurck_missing() {
   local t need="curl jq git"
   [ "$(aurck_flag ck.atoll)" = 0 ] && need=""
+  [ -z "$need" ] && [ "$(aurck_flag ck.vaur)" = 1 ] && need="curl jq"
   for t in $need; do
     command -v "$t" >/dev/null 2>&1 || { printf '%s' "$t"; return 0; }
   done
@@ -470,8 +527,8 @@ aur_seen_add() {
 # As root (service, sudo aau) it runs in a fresh empty HOME with a clean environment: none of your
 # dotfiles (~/.gitconfig, ~/.curlrc, ...) can bend it, and it works under ProtectHome=yes.
 run_aurck() {
-  local ig sc at ch au home rc seen new
-  ig=$(aurck_ignore_value); sc=$(aurck_flag ck.scan); at=$(aurck_flag ck.atoll); ch=$(aurck_flag ck.chaotic); au=$(aurck_flag aur.enable)
+  local ig sc at ch au vr home rc seen new
+  ig=$(aurck_ignore_value); sc=$(aurck_flag ck.scan); at=$(aurck_flag ck.atoll); ch=$(aurck_flag ck.chaotic); au=$(aurck_flag aur.enable); vr=$(aurck_flag ck.vaur)
   ch=${check_chaotic:-$ch}; au=${check_aur:-$au}
   seen=$(aur_seen_read)
   new=$(mktemp) || return 2   # ours, not in the user's HOME: the check only gets it as fd 3
@@ -479,7 +536,7 @@ run_aurck() {
     home=$(mktemp -d) || { rm -f -- "$new"; return 2; }
     chown -- "$RUSER:" "$home" && chmod 700 -- "$home" || { rm -rf -- "$home" "$new"; return 2; }
     runuser -u "$RUSER" -- setsid -w env -i PATH="$PATH" HOME="$home" USER="$RUSER" LOGNAME="$RUSER" \
-      AAU_AURCK_IGNORE="$ig" ATOLL_IGNORE=/dev/null AURCK_SCAN="$sc" AURCK_ATOLL="$at" ATOLL_CHAOTIC="$ch" AURCK_AUR="$au" \
+      AAU_AURCK_IGNORE="$ig" ATOLL_IGNORE=/dev/null AURCK_SCAN="$sc" AURCK_ATOLL="$at" AURCK_VAUR="$vr" ATOLL_CHAOTIC="$ch" AURCK_AUR="$au" \
       AURCK_SEEN="$seen" AURCK_SEEN_FD=1 \
       AURCK_COLOR="${AURCK_COLOR:-}" ATOLL_CHAOTIC_REPO="${ATOLL_CHAOTIC_REPO:-chaotic-aur}" bash -c "$AURCK_SH" aurck "$@" 3>"$new"
     rc=$?
@@ -487,7 +544,7 @@ run_aurck() {
     rm -rf -- "$home" "$new"
     return $rc
   fi
-  as_user env AAU_AURCK_IGNORE="$ig" ATOLL_IGNORE=/dev/null AURCK_SCAN="$sc" AURCK_ATOLL="$at" ATOLL_CHAOTIC="$ch" AURCK_AUR="$au" \
+  as_user env AAU_AURCK_IGNORE="$ig" ATOLL_IGNORE=/dev/null AURCK_SCAN="$sc" AURCK_ATOLL="$at" AURCK_VAUR="$vr" ATOLL_CHAOTIC="$ch" AURCK_AUR="$au" \
     AURCK_SEEN="$seen" AURCK_SEEN_FD=1 AURCK_COLOR="${AURCK_COLOR:-}" bash -c "$AURCK_SH" aurck "$@" 3>"$new"
   rc=$?
   aur_seen_add "$new"
