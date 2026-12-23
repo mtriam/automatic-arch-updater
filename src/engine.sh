@@ -15,7 +15,7 @@ warn_regex() {
     for alt in "${alts[@]}"; do [ -n "$alt" ] && mk+="|$(to_re "$alt")"; done
   done
   if [ -n "$ign" ]; then
-    parts+=("==> (?:$mk)(?!\\s*(?:$ign))")
+    parts+=("==> (?:$mk)(?!(?:\\s|\\x1b\\[[0-9;]*m|\\x1b[()][A-Za-z0-9])*(?:$ign))")
   else
     parts+=("==> (?:$mk)")
   fi
@@ -46,7 +46,7 @@ soft_warn_regex() {
     [ -n "$t" ] || continue
     part=$(to_re "$t")
     part+='(?![^\r\n]*\.pac(?:new|save))'
-    [ -z "$ign" ] || part+="(?!(?:\\s|\\x1b\\[[0-9;]*m)*(?:$ign))"
+    [ -z "$ign" ] || part+="(?!(?:\\s|\\x1b\\[[0-9;]*m|\\x1b[()][A-Za-z0-9])*(?:$ign))"
     parts+=("$part")
   done
   printf '(?:^|[\\r\\n])(?:\\x1b\\[[0-9;]*m)*(?:%s)[^\\r\\n]*' "$(IFS='|'; echo "${parts[*]}")"
@@ -85,6 +85,12 @@ build_rules() {
     [ "$i" -lt 0 ] || printf '%s\tyn\t%s\n' "${V[i]}" "$(paru_regex "Proceed with installation?")"
   fi
   printf 'error\twarn\t%s\n' "$(warn_regex)"
+  # lines that a rule of /etc/aau/warn-nostop may exempt: makepkg warnings only, never errors
+  local -a nsm=() nsa=()
+  local m
+  IFS=$SEP read -ra nsa <<<"${LOC["pacman-scripts|WARNING:"]-}"
+  for m in 'WARNING:' "${nsa[@]}"; do [ -z "$m" ] || nsm+=("$(to_re "$m")"); done
+  printf 'nostop\tnostop\t^==> (?:%s)\n' "$(IFS='|'; echo "${nsm[*]}")"
   retry=$(to_re "failed retrieving file '%s' from %s : %s")
   for key in "${!LOC[@]}"; do
     [[ $key == "libalpm|failed retrieving file "* ]] || continue
@@ -3318,6 +3324,7 @@ set warn_re {(?:^|[\r\n])(?:\x1b\[[0-9;]*m)*==> (?:ERROR|WARNING):[^\r\n]*}
 # soft warnings (pacman's "warning:"): reported, but they never set auto_warned (see scan_warn)
 set soft_re "\u0001never\u0001"
 set download_error_re "\u0001never\u0001"
+set nostop_re "\u0001never\u0001"
 set repo_upgrade 0
 set download_errors {}
 # the first HARD warning of the run (named in abort_auto)
@@ -3346,6 +3353,7 @@ foreach row [split [read $fh] "\n"] {
     if {$kind eq "warn"} { set warn_re $re; continue }
     if {$kind eq "download_error"} { set download_error_re $re; continue }
     if {$kind eq "softwarn"} { set soft_re $re; continue }
+    if {$kind eq "nostop"} { set nostop_re $re; continue }
     if {$kind eq "list"} {
         lappend list_rules [list $action $re]
         lappend list_pats $re
@@ -3427,7 +3435,7 @@ proc tlog {m} {
     close $fh
 }
 proc clean {s} {
-    regsub -all {\x1b\[[0-9;?]*[A-Za-z]|\r} $s "" s
+    regsub -all {\x1b\[[0-9;?]*[A-Za-z]|\x1b[()][A-Za-z0-9]|\r} $s "" s
     return [string trim $s]
 }
 
@@ -3654,6 +3662,32 @@ proc finish_repo_upgrade {result} {
     set ::repo_upgrade 0
 }
 
+# patterns for string match (only * is special); the file counts only when root alone can change it
+proc load_nostop {path} {
+    if {[catch {file lstat $path st}]} { return {} }
+    if {$st(type) ne "file" || $st(uid) != 0 || ($st(mode) & 022)} { return {} }
+    if {[catch {open $path r} fh]} { return {} }
+    fconfigure $fh -encoding utf-8
+    set pats {}
+    foreach row [split [read $fh] "\n"] {
+        set row [string trim $row]
+        if {![string match "==> *" $row]} continue
+        if {[string length [regsub -all {[*\s]} [regsub {^==> [^:]*:} $row ""] ""]] < 8} continue
+        lappend pats [string map [list \\ \\\\ ? \\? \[ \\\[ \] \\\]] $row]
+    }
+    close $fh
+    return $pats
+}
+set nostop_pats [load_nostop [expr {[info exists env(AAU_NOSTOP_FILE)] ? $env(AAU_NOSTOP_FILE) : "/etc/aau/warn-nostop"}]]
+
+proc no_stop {line} {
+    if {![regexp -- $::nostop_re $line]} { return 0 }
+    foreach p $::nostop_pats {
+        if {[string match $p $line]} { return 1 }
+    }
+    return 0
+}
+
 proc scan_warn {s} {
     global warn_re soft_re warn_lines
     if {![catch {regexp -all -inline -- $warn_re $s} found]} {
@@ -3662,6 +3696,8 @@ proc scan_warn {s} {
             if {$t eq ""} continue
             if {$::repo_upgrade && [regexp -- $::download_error_re $t]} {
                 lappend ::download_errors $t
+            } elseif {[no_stop $t]} {
+                if {[lsearch -exact $warn_lines $t] < 0} { lappend warn_lines $t }
             } else {
                 record_error $t
             }

@@ -43,6 +43,12 @@ restricted, because package hooks need them: `ProtectHome` and `RestrictNamespac
 `ProtectKernelTunables` is off for the same reason: hooks write to `/sys` and `/proc/sys`.
 The agent unit is hardened too.
 
+### Warning rules
+
+`~/.config/aau/warn-ignore` (yours) only changes what the tray counts. `/etc/aau/warn-nostop`
+lets the service go on after a matching `==> WARNING:`; it is used only if it is a regular
+file owned by root and not writable by group or others. Errors are never exempt.
+
 ### The config is root-owned
 
 All behaviour comes from one file, `/etc/aau/aau.conf`. It and `/etc/aau` must be

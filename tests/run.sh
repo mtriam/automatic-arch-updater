@@ -486,6 +486,8 @@ python3 tests/aaulogs.py
 eq "aau-logs (python)" 0 "$?"
 python3 tests/unread.py
 eq "unread warnings (python)" 0 "$?"
+python3 tests/warnrules.py
+eq "warning rules (python)" 0 "$?"
 python3 tests/aautray.py
 eq "aau-tray (python)" 0 "$?"
 python3 tests/aaterminal.py

@@ -48,6 +48,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import textwrap
 import threading
 
@@ -1439,7 +1440,7 @@ def load_warnings():
     return rows, aau_warnings.newest(entries), "; ".join(errs) or None
 
 
-def warnings_doc(rows, width, spans=None):
+def warnings_doc(rows, width, spans=None, ignore=()):
     """spans (a list) gets (first, end) screen lines of every row"""
     out = []
     width = max(width, 20)
@@ -1449,6 +1450,8 @@ def warnings_doc(rows, width, spans=None):
         extra = "  (×%d, since %s)" % (row["count"], row["first"]) if row["count"] > 1 else ""
         line = "%s %s  %-3s  %s%s" % ("●" if row["new"] else " ", row["date"], TAG_SHORT.get(row["mode"], row["mode"]), row["text"], extra)
         style = "warn" if row["level"] == "warn" else "err"
+        if aau_warnings.silenced(row["text"], ignore):
+            line, style = line + "  [silenced]", "dim"
         first = len(out)
         out.extend((ln, style) for ln in wrapl(line, width))
         if spans is not None:
@@ -1463,6 +1466,199 @@ def warning_row(rows, key):
     return next((i for i, r in enumerate(rows) if (r["mode"], r["text"]) == key), 0)
 
 
+def load_rules():
+    """[[pattern, silence, nostop]] from both rule files"""
+    ig = aau_warnings.read_rules(aau_warnings.ignore_path())
+    ns = aau_warnings.read_rules(aau_warnings.NOSTOP_PATH)
+    return [[p, p in ig, p in ns] for p in dict.fromkeys(ig + ns)]
+
+
+def save_ignore(rules):
+    path = aau_warnings.ignore_path()
+    if os.geteuid() == 0:
+        return "run aau-logs as your user to change the tray rules"
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path + ".new", "w", encoding="utf-8") as f:
+            f.write(aau_warnings.rules_text(rules))
+        os.replace(path + ".new", path)
+    except OSError as e:
+        return str(e)
+    return None
+
+
+def save_nostop(stdscr, rules):
+    """write /etc/aau/warn-nostop with sudo on the normal screen (it may ask for the password)"""
+    with tempfile.NamedTemporaryFile("w", encoding="utf-8") as f:
+        f.write(aau_warnings.rules_text(rules))
+        f.flush()
+        cmd = ["install", "-D", "-m", "644", "-o", "root", "-g", "root", f.name, aau_warnings.NOSTOP_PATH]
+        if os.geteuid() != 0:
+            cmd = ["sudo"] + cmd
+        mouse_track(False)
+        curses.def_prog_mode()
+        curses.endwin()
+        try:
+            ok = subprocess.run(cmd).returncode == 0
+        except (OSError, KeyboardInterrupt):
+            ok = False
+        curses.reset_prog_mode()
+        stdscr.clear()
+        mouse_track(True)
+    return None if ok else "the no-stop rule was not saved (sudo failed)"
+
+
+def store_rules(stdscr, old, new):
+    """save only what changed; returns a status line"""
+    errs = []
+    for col, save in ((1, save_ignore), (2, lambda r: save_nostop(stdscr, r))):
+        before, after = ([r[0] for r in x if r[col]] for x in (old, new))
+        if before != after:
+            errs.append(save(after))
+    return "; ".join(x for x in errs if x) or "rules saved"
+
+
+def rule_dialog(stdscr, rows, tray, service, silence, nostop, service_allowed):
+    """two independent switches, each with its own pattern. Returns (tray, service, silence, nostop) or None"""
+    fields = [tray, service]
+    checks = [silence, nostop]
+    order = [0, 1] + ([2, 3] if service_allowed else [])   # tray box, tray text, service box, service text
+    focus, pos, msg, confirmed = 1, len(tray), "", False
+    while True:
+        h, w = stdscr.getmaxyx()
+        stdscr.erase()
+        hits = sum(1 for r in rows if aau_warnings.silenced(r["text"], [fields[0]]))
+        lines = [(0, "[%s] do not count in the tray   (matches %d warning(s))" % ("x" if checks[0] else " ", hits)),
+                 (1, fields[0])]
+        if service_allowed:
+            lines += [(2, "[%s] do not stop the service   (needs sudo; the service prints English)"
+                       % ("x" if checks[1] else " ")), (3, fields[1])]
+        else:
+            lines += [(None, "    this entry cannot stop the service / is not a makepkg warning")]
+        y, cursor = 1, None
+        put(stdscr, 0, 0, "Tab: next   Space: toggle   * = any text   Enter: save   Esc: cancel", S["dim"], w - 1)
+        for item, text in lines:
+            y += item in (0, 2, None)
+            attr = curses.A_REVERSE if item == focus else 0
+            if item in (1, 3):
+                room = max(1, w - 6)
+                start = max(0, pos - room + 1) if item == focus else 0
+                put(stdscr, y, 4, text[start:start + room].ljust(room), curses.A_UNDERLINE, room)
+                if item == focus:
+                    cursor = (y, 4 + pos - start)
+            else:
+                put(stdscr, y, 0, text, attr, w - 1)
+            y += 1
+        put(stdscr, min(y + 1, h - 1), 0, msg, S["warn"], w - 1)
+        if cursor:
+            try:
+                stdscr.move(*cursor)
+            except curses.error:
+                pass
+        stdscr.refresh()
+        try:
+            k = stdscr.get_wch()
+        except curses.error:
+            continue
+        i = 0 if focus == 1 else 1
+        msg = ""
+        if k == "\x1b":
+            return None
+        if k in ("\n", "\r", curses.KEY_ENTER):
+            a, b = (x.strip() for x in fields)
+            if checks[0] and a and not a.strip("* ") and not confirmed:
+                msg, confirmed = "a * alone silences every warning: press Enter again to confirm", True
+                continue
+            if checks[1] and not aau_warnings.nostop_ok(b):
+                msg = "service rule: start with '==> WARNING:' and give at least %d characters of text" % aau_warnings.MIN_NOSTOP
+                continue
+            return a, b, checks[0] and bool(a), checks[1]
+        if k in ("\t", curses.KEY_DOWN, curses.KEY_UP, curses.KEY_BTAB):
+            step = -1 if k in (curses.KEY_UP, curses.KEY_BTAB) else 1
+            focus = order[(order.index(focus) + step) % len(order)]
+            pos = len(fields[0 if focus == 1 else 1])
+        elif focus in (0, 2):
+            if k == " ":
+                checks[focus // 2] = not checks[focus // 2]
+        elif k == curses.KEY_LEFT:
+            pos = max(0, pos - 1)
+        elif k == curses.KEY_RIGHT:
+            pos = min(len(fields[i]), pos + 1)
+        elif k == curses.KEY_HOME:
+            pos = 0
+        elif k == curses.KEY_END:
+            pos = len(fields[i])
+        elif k in ("\x7f", "\b", curses.KEY_BACKSPACE):
+            if pos:
+                fields[i], pos = fields[i][:pos - 1] + fields[i][pos:], pos - 1
+        elif k == curses.KEY_DC:
+            fields[i] = fields[i][:pos] + fields[i][pos + 1:]
+        elif isinstance(k, str) and k.isprintable():
+            fields[i], pos = fields[i][:pos] + k + fields[i][pos:], pos + 1
+
+
+def add_rule(stdscr, rows, text):
+    if not aau_warnings.can_silence(text):
+        return "errors and stopped runs cannot be silenced"
+    eng = aau_warnings.english(text)
+    tray = aau_warnings.suggest(text)
+    service = aau_warnings.suggest(eng) if eng else "==> WARNING: "
+    got = rule_dialog(stdscr, rows, tray, service, True, False, aau_warnings.makepkg_warning(text))
+    if got is None:
+        return ""
+    tray, service, silence, nostop = got
+    old = load_rules()
+    new = [list(r) for r in old]
+    for pattern, col, on in ((tray, 1, silence), (service, 2, nostop)):
+        if on:
+            row = next((r for r in new if r[0] == pattern), None)
+            if row is None:
+                row = [pattern, False, False]
+                new.append(row)
+            row[col] = True
+    return store_rules(stdscr, old, new) if new != old else ""
+
+
+def rules_view(stdscr, rows):
+    sel, msg = 0, ""
+    while True:
+        rules = load_rules()
+        h, w = stdscr.getmaxyx()
+        sel = max(0, min(sel, len(rules) - 1))
+        page = max(1, h - 4)
+        top = max(0, sel - page + 1)
+        stdscr.erase()
+        put(stdscr, 0, 0, "Warning rules   Enter: edit   d: delete   Esc: back", S["dim"], w - 1)
+        put(stdscr, 1, 0, "tray  no-stop  pattern", S["dim"], w - 1)
+        for y, (p, a, b) in enumerate(rules[top:top + page]):
+            put(stdscr, 2 + y, 0, " %s      %s      %s" % ("x" if a else "-", "x" if b else "-", p),
+                curses.A_REVERSE if top + y == sel else 0, w - 1)
+        put(stdscr, h - 1, 0, msg or ("" if rules else "no rules yet: press i on a warning"), S["warn"], w - 1)
+        stdscr.refresh()
+        k = read_key(stdscr)
+        msg = ""
+        if k in (27, ord("q"), ord("I")):
+            return
+        if k == curses.KEY_UP:
+            sel -= 1
+        elif k == curses.KEY_DOWN:
+            sel += 1
+        elif rules and k == ord("d"):
+            msg = store_rules(stdscr, rules, rules[:sel] + rules[sel + 1:])
+        elif rules and k in (10, 13, curses.KEY_ENTER):
+            p, a, b = rules[sel]
+            service = p if p.startswith("==> WARNING:") else "==> WARNING: "
+            got = rule_dialog(stdscr, rows, p, service, a, b, b or service == p)
+            if got:
+                tray, service, a2, b2 = got
+                new = rules[:sel] + rules[sel + 1:]
+                if tray == service and (a2 or b2):
+                    new.insert(sel, [tray, a2, b2])
+                else:
+                    new[sel:sel] = ([[tray, True, False]] if a2 else []) + ([[service, False, True]] if b2 else [])
+                msg = store_rules(stdscr, rules, new)
+
+
 def warnings_view(stdscr):
     """the Tab view: warnings.log, newest first, one row selected. Showing it marks everything as read.
     Returns "quit", "logs" (Esc), "notices" (the 2 tab) or (log name, text) of the row to open in the logs (Enter / Tab)."""
@@ -1474,7 +1670,7 @@ def warnings_view(stdscr):
         h, w = stdscr.getmaxyx()
         stdscr.erase()
         spans = []
-        doc = warnings_doc(rows, w - 3, spans)
+        doc = warnings_doc(rows, w - 3, spans, aau_warnings.read_rules(aau_warnings.ignore_path()))
         page = max(1, h - 6)
         maxtop = max(0, len(doc) - page)
         sel = max(0, min(sel, len(rows) - 1))
@@ -1488,7 +1684,7 @@ def warnings_view(stdscr):
         if shown:
             tab_bar(stdscr, w, 3)
             hint_line(stdscr, 1, w, [("↑ ↓", "select"), ("PgUp PgDn", "page"), ("Home End", "first/last")])
-            hint_line(stdscr, 2, w, [("Enter Tab", "open in log"), ("Esc", "back"), ("r", "reload"), ("q", "quit")])
+            hint_line(stdscr, 2, w, [("Enter Tab", "open in log"), ("i", "ignore"), ("I", "rules"), ("Esc", "back"), ("r", "reload"), ("q", "quit")])
             put(stdscr, 3, 0, "─" * (w - 1), S["dim"], w - 1)
             for r, (t, sty) in enumerate(doc[top:top + page]):
                 attr = S.get(sty, 0)
@@ -1517,7 +1713,11 @@ def warnings_view(stdscr):
             return (rows[sel]["log"], rows[sel]["text"]) if shown and rows else "logs"
         if k == ord("q"):
             return "quit"
-        if k == curses.KEY_UP:
+        if k == ord("i") and shown and rows:
+            msg = add_rule(stdscr, rows, rows[sel]["text"])
+        elif k == ord("I"):
+            rules_view(stdscr, rows)
+        elif k == curses.KEY_UP:
             sel -= 1
         elif k == curses.KEY_DOWN:
             sel += 1

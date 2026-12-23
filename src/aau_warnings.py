@@ -22,6 +22,10 @@ CTRL_RE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
 EXIT_RE = re.compile(r"^exit code \d+ \(see the log\)$")
 LOG_NAME = "warnings.log"
 MARK_NAME = "warnings.seen"
+IGNORE_NAME = "warn-ignore"               # the user's rules: not counted by the tray
+NOSTOP_PATH = "/etc/aau/warn-nostop"      # root-owned rules: the service does not stop (read by engine.sh)
+CHARSET_RE = re.compile(r"\x1b[()][A-Za-z0-9]")   # "ESC ( B" of tput sgr0: without this "(B" stays in the text
+MIN_NOSTOP = 8                            # literal characters a no-stop pattern needs after its marker
 
 
 def default_user_state():
@@ -34,7 +38,7 @@ def parse(text):
     for line in (text or "").split("\n"):
         p = line.split("\t", 4)
         if len(p) == 5 and DATE_RE.match(p[0]):
-            out.append(tuple(CTRL_RE.sub("", x) for x in p))
+            out.append(tuple(CTRL_RE.sub("", CHARSET_RE.sub("", x)) for x in p))
     out.sort(key=lambda e: e[0])
     return out
 
@@ -72,11 +76,104 @@ def classify(message):
     return "warn"
 
 
-def summary(entries, mark):
+def ignore_path():
+    base = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
+    return os.path.join(base, "aau", IGNORE_NAME)
+
+
+def read_rules(path):
+    """one pattern per line, * = any text; empty lines and # comments are skipped"""
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as f:
+            lines = f.read().split("\n")
+    except OSError:
+        return []
+    return [x.strip() for x in lines if x.strip() and not x.startswith("#")]
+
+
+def rules_text(rules):
+    return "# aau warning rules: one per line, * = any text\n" + "".join(r + "\n" for r in rules)
+
+
+def matches(pattern, message):
+    return re.fullmatch(".*".join(map(re.escape, pattern.split("*"))), message) is not None
+
+
+def warning_markers(language=None):
+    """"WARNING:" and its translation"""
+    words = ["WARNING:"]
+    tr = _catalog(language)
+    if tr is not None and tr.gettext("WARNING:") != "WARNING:":
+        words.append(tr.gettext("WARNING:"))
+    return words
+
+
+def _catalog(language=None):
+    try:
+        return gettext.translation("pacman-scripts", localedir=os.environ.get("AAU_LOCALE_DIR", "/usr/share/locale"),
+                                   languages=language, fallback=False)
+    except (OSError, ValueError):
+        return None
+
+
+def can_silence(message):
+    """warnings only: never a stopped run, never an error"""
+    kind = classify(message)
+    plain = tuple("==> " + m for m in warning_markers()) + ("warning:",)
+    return kind != "stop" and (kind == "warn" or message.startswith(plain))
+
+
+def silenced(message, rules):
+    return can_silence(message) and any(matches(r, message) for r in rules)
+
+
+def makepkg_warning(message):
+    return message.startswith(tuple("==> " + m for m in warning_markers()))
+
+
+def nostop_ok(pattern):
+    """the service prints English: the rule must start with the English marker and name some real text"""
+    head = "==> WARNING:"
+    return pattern.startswith(head) and len(re.sub(r"[*\s]", "", pattern[len(head):])) >= MIN_NOSTOP
+
+
+def english(message):
+    """the English form of a translated makepkg warning (the service runs with LC_MESSAGES=C), or None"""
+    if message.startswith("==> WARNING:"):
+        return message
+    tr = _catalog()
+    mark = next((m for m in warning_markers()[1:] if message.startswith("==> " + m)), None)
+    if tr is None or mark is None:
+        return None
+    body = message[len(mark) + 4:].strip()
+    found = []
+    for msgid, msgstr in getattr(tr, "_catalog", {}).items():
+        if not isinstance(msgid, str) or not msgid or not msgstr:
+            continue
+        parts = re.split(r"%s", msgstr.strip())
+        hit = re.fullmatch("(.*?)".join(map(re.escape, parts)), body)
+        if hit and msgid.count("%s") == len(parts) - 1:
+            text = msgid.strip()
+            for value in hit.groups():
+                text = text.replace("%s", value, 1)
+            found.append((sum(map(len, parts)), text))
+    return "==> WARNING: " + max(found)[1] if found else None
+
+
+def suggest(message):
+    """a pattern without dates, times, versions and counters"""
+    p = re.sub(r"\d{4}-\d\d-\d\d|\d\d:\d\d(?::\d\d)?", "*", message)
+    p = re.sub(r"(?<=-)(?:\d+:)?\d[\w.+~]*-\d+(?:\.\d+)?(?![\w.])", "*", p)
+    p = re.sub(r"(?<![\w.])(?:\d+:)?\d+(?:\.\w+)+(?:-\d+)?", "*", p)
+    p = re.sub(r"(?<![\w.])\d+(?!\w|\.\d)", "*", p)
+    return re.sub(r"\*(?:[-.:/]?\*)+", "*", p)
+
+
+def summary(entries, mark, ignore=()):
     """(number of runs with unread lines, "stop" / "warn" / None): runs are counted, not lines"""
     runs, level = set(), None
     for date, _mode, _rc, logfile, message in entries:
-        if date > mark:
+        if date > mark and not silenced(message, ignore):
             runs.add(logfile)
             if classify(message) == "stop":
                 level = "stop"
@@ -158,7 +255,7 @@ class Counter:
 
     def _stats(self):
         out = []
-        for path in self.paths + [os.path.join(self.user_state, MARK_NAME)]:
+        for path in self.paths + [os.path.join(self.user_state, MARK_NAME), ignore_path()]:
             try:
                 st = os.stat(path)
                 out.append((st.st_mtime_ns, st.st_size, st.st_ino, st.st_mode, st.st_gid))
@@ -178,7 +275,7 @@ class Counter:
                     pass
             entries = parse(text)
             mark = load_mark(self.user_state, entries)
-            self.key, self.value = self._stats(), summary(entries, mark)
+            self.key, self.value = self._stats(), summary(entries, mark, read_rules(ignore_path()))
             if self.key[:2] != key[:2]:   # a log changed while it was read: parse again next time
                 self.key = None
         return self.value
