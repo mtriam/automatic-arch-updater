@@ -2648,7 +2648,7 @@ libs_remind() {
   local f=${STATE_DIR:-}/libs.broken pkg lib keep="" list hint
   case "${AAU_LIBS:-no}" in warn|stop) ;; *) return 0 ;; esac
   [ -n "${STATE_DIR:-}" ] && [ -s "$f" ] || return 0
-  command -v scanelf >/dev/null 2>&1 || return 0
+  libs_ready || return 0
   while IFS= read -r -u 4 list; do
     pkg=${list%%: *}; lib=${list#*: }
     ! libs_still "$pkg" "$lib" || keep+="$list"$'\n'
@@ -2668,6 +2668,7 @@ libs_remind() {
 step_libs() {
   local mode=${AAU_LIBS:-no} pkg libs hint db
   case "$mode" in warn|stop) ;; *) return 0 ;; esac
+  libs_ready || return 0
   cinfo "-> Checking the libraries of the pending update..."
   if ! libs_pending "$1"; then
     # no "==> WARNING:" here: after one the service answers no further question, and warn must go on

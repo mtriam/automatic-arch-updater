@@ -496,7 +496,7 @@ item_idle() {
   IDLE=""
   case "$key" in
     au.libs)
-      command -v scanelf >/dev/null 2>&1 || IDLE="pax-utils is not installed (optional dependency)" ;;
+      libs_ready || IDLE="pax-utils is not installed (optional dependency)" ;;
     au.newsfail)
       local n=${KIDX[au.news]-}
       if [ -n "$n" ] && [ "${VS[n]:-${V[n]}}" = skip ]; then IDLE="Arch Linux news is set to skip"; fi ;;

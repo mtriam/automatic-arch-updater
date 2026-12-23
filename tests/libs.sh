@@ -46,6 +46,12 @@ as_user() { case "$1" in id) echo 1000 ;; env) return 1 ;; *) "$@" ;; esac; }
 lm "warn: not checked goes on" warn 1 "" 0
 lm "stop: not checked holds the service" stop 1 y 1
 
+save_fn libs_ready; libs_ready() { return 1; }
+lm "without pax-utils: stop does nothing" stop 1 "" 0
+eq "libs: without pax-utils nothing is said" "" "$(cat "$LT/out")"
+restore_fn libs_ready
+eq "libs: default is warn" warn "$(grep -m1 '^au\.libs|' src/common.sh | cut -d'|' -f4)"
+
 # advice, record and reminder
 save_fn st; got=""; st() { got+="$2"$'\n'; }
 pacman() {
