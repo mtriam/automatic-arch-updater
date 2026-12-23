@@ -1129,6 +1129,19 @@ ab_rpc_info() {
   jq -r 'if .type != "error" and (.results|type)=="array" then .results[] | [.Name,.PackageBase,.Version,(.Maintainer // "-")] | @tsv else error("missing AUR results") end' <<<"$json"
 }
 
+# names that the AUR has but the VAUR rows do not. A locally built package is in neither: nothing to report.
+ab_vaur_missing() { # vaur-rows name...
+  local rows=$1 n out
+  local -a absent=()
+  shift
+  for n in "$@"; do
+    grep -qxF -- "$n" < <(cut -f1 <<<"$rows") || absent+=("$n")
+  done
+  [ "${#absent[@]}" -gt 0 ] || return 0
+  out=$(AAU_AB_SOURCE=aur ab_rpc_info "${absent[@]}" 2>/dev/null) || return 1
+  cut -f1 <<<"$out"
+}
+
 # facts of the checked-out clone, from makepkg --printsrcinfo (the PKGBUILD itself, not the committed
 # .SRCINFO): h:<scheme://host> of every source, i:<file>:<sha256> of every install script
 ab_facts() {
@@ -2096,11 +2109,16 @@ step_autobuild_run() {
     || { cinfo "-> AUR auto-build skipped: no usable answer from the $(ab_src) RPC"; return 0; }
   cinfo "-> AUR auto-build source: $(ab_src)"
   if ab_vaur; then
-    for n in "${cand[@]}"; do
-      grep -qxF -- "$n" < <(cut -f1 <<<"$rows") && continue
-      cinfo "-> AUR auto-build: $n not built: not in VAUR (unsafe, held or not published)"
-      ab_note "$n: not in VAUR"
-    done
+    local absent
+    if absent=$(ab_vaur_missing "$rows" "${cand[@]}"); then
+      while read -r n; do
+        [[ $n =~ $AB_NAME_RE ]] || continue
+        cinfo "-> AUR auto-build: $n not built: not in VAUR (unsafe, held or not published)"
+        ab_note "$n: not in VAUR"
+      done <<<"$absent"
+    else
+      cinfo "-> AUR auto-build: could not ask the AUR about the packages that are not in VAUR"
+    fi
   fi
 
   [ -n "$rows" ] || {
