@@ -101,6 +101,7 @@ apply_opts() {
       aur.enable)  mode_val "$i"; if [ "$MV" = yes ] && [ "$(aur_master)" = yes ]; then AAU_AUR_ON=1; else AAU_AUR_ON=0; fi; export AAU_AUR_ON ;;
       ab.enable)   if [ "${V[i]}" = yes ]; then AAU_AB=1; else AAU_AB=0; fi; export AAU_AB ;;
       ab.mode)     AAU_AB_MODE=${V[i]}; export AAU_AB_MODE ;;
+      ab.source)   AAU_AB_SOURCE=${V[i]}; export AAU_AB_SOURCE ;;
       ab.allow)    AAU_AB_ALLOW=${V[i]}; export AAU_AB_ALLOW ;;
       ab.vcs)      AAU_AB_VCS=${V[i]}; export AAU_AB_VCS ;;
       ab.cooldown) AAU_AB_DAYS=$((10#${V[i]})); export AAU_AB_DAYS ;;
@@ -966,6 +967,11 @@ AB_DIR=/var/cache/aau-build      # clones, build trees, results (owned by aau-bu
 AB_STATE=/var/lib/aau/aur        # baselines (root-owned): c:commit m:maintainer h:host i:file:sha256
 AB_PKGS=/var/lib/aau/pkgs        # verified packages (root-owned) handed to pacman -U
 AUR_URL=https://aur.archlinux.org
+AB_VAUR_URL=https://vaur.butterfly.so
+# where the auto-build gets recipes and package data (ab.source): VAUR unless "aur" is chosen, never a fallback
+ab_vaur() { [ "${AAU_AB_SOURCE:-vaur}" != aur ]; }
+ab_url() { if ab_vaur; then printf '%s' "$AB_VAUR_URL"; else printf '%s' "$AUR_URL"; fi; }
+ab_src() { if ab_vaur; then printf VAUR; else printf AUR; fi; }
 AB_NAME_RE='^[A-Za-z0-9@_+][A-Za-z0-9@._+-]*$'
 AB_VER_RE='^[A-Za-z0-9._+:~-]+$'
 AB_FILE_RE='^[A-Za-z0-9@_+][A-Za-z0-9@._+:~-]*$'   # package file names: an epoch gives "name-1:1.0-1-x86_64.pkg.tar.zst"
@@ -1104,11 +1110,14 @@ ab_cleanup() {
   ab_home_reset
 }
 
-# fresh shallow clone as aau-build; prints the commit
+# fresh clone as aau-build; prints the commit
 ab_sync() {
   local d=$AB_DIR/src/$1
   ab_run rm -rf -- "$d" </dev/null >/dev/null 2>&1
-  ab_run timeout 120 git clone -q --depth 1 -- "$AUR_URL/$1.git" "$d" </dev/null >/dev/null 2>&1 || return 1
+  # VAUR serves git over dumb HTTP, which cannot make shallow clones
+  local -a depth=()
+  ab_vaur || depth=(--depth 1)
+  ab_run timeout 120 git clone -q "${depth[@]}" -- "$(ab_url)/$1.git" "$d" </dev/null >/dev/null 2>&1 || return 1
   ab_run git -C "$d" rev-parse HEAD </dev/null 2>/dev/null
 }
 
@@ -1116,8 +1125,8 @@ ab_rpc_info() {
   local json name
   local -a args=()
   for name in "$@"; do args+=(--data-urlencode "arg[]=$name"); done
-  json=$(ab_run curl -gfsS -m 30 -G "$AUR_URL/rpc" -d v=5 -d type=info "${args[@]}" </dev/null 2>/dev/null) || return 1
-  jq -r 'if (.results|type)=="array" then .results[] | [.Name,.PackageBase,.Version,(.Maintainer // "-")] | @tsv else error("missing AUR results") end' <<<"$json"
+  json=$(ab_run curl -gfsS -m 30 -G "$(ab_url)/rpc" -d v=5 -d type=info "${args[@]}" </dev/null 2>/dev/null) || return 1
+  jq -r 'if .type != "error" and (.results|type)=="array" then .results[] | [.Name,.PackageBase,.Version,(.Maintainer // "-")] | @tsv else error("missing AUR results") end' <<<"$json"
 }
 
 # facts of the checked-out clone, from makepkg --printsrcinfo (the PKGBUILD itself, not the committed
@@ -1376,7 +1385,7 @@ ab_refresh() { # base maintainer [pkgname]
   # strict: a baseline without a recipe record is completed from the installed state (once; otherwise only a reviewed state replaces it)
   if [ -n "$rec" ] && [ "${AAU_AB_MODE:-normal}" = strict ] && ! grep -qxF -- 'z:recipe' <<<"$rec"; then need=1; fi
   if [ -n "$rec" ]; then
-    c=$(ab_run timeout 60 git ls-remote "$AUR_URL/$1.git" HEAD </dev/null 2>/dev/null | awk '$2 == "HEAD" { print $1; exit }')
+    c=$(ab_run timeout 60 git ls-remote "$(ab_url)/$1.git" HEAD </dev/null 2>/dev/null | awk '$2 == "HEAD" { print $1; exit }')
     if [ "$need" = 0 ] && [ -n "$c" ] && [ "$(sed -n 's/^c://p' <<<"$rec" | head -1)" = "$c" ]; then
       if [ "$rv" = 1 ]; then cinfo "-> AUR auto-build: $3: the current AUR commit is already recorded as accepted (strict)"; fi
       if [ -n "${3:-}" ]; then ab_reviewed_drop "$3"; fi
@@ -1585,17 +1594,23 @@ ab_prepare() { # base maintainer pkgname
   if [ "${AAU_AB_SCAN:-1}" = 1 ] && ab_scan_ignored "$3"; then
     cinfo "-> AUR auto-build: $3 is on the ignore list, aur-scan skipped"
   elif [ "${AAU_AB_SCAN:-1}" = 1 ]; then
-    ab_run timeout 180 aur-scan check --no-deps --no-confirm --fail-on high "$3" \
+    # VAUR: scan the files that will be built; by name aur-scan would fetch the AUR recipe
+    local -a scan=("$3")
+    ! ab_vaur || scan=(--local "$AB_DIR/src/$1")
+    ab_run timeout 180 aur-scan check --no-deps --no-confirm --fail-on high "${scan[@]}" \
       </dev/null >"$STATE_DIR/ab-scan-$1.log" 2>&1; sc=$?
     if [ "$sc" != 0 ]; then
       # a timeout or a network error is no finding about the package: not now, no security alarm (same rule as aurck)
       if [ "$sc" = 124 ]; then AB_WHY="aur-scan timed out (checked again next round)"; return 1; fi
+      if grep -qF -- "unexpected argument '--local'" "$STATE_DIR/ab-scan-$1.log" 2>/dev/null; then
+        AB_WHY="this aur-scan cannot scan local files (needed for VAUR): update aur-scanner"; return 1
+      fi
       if grep -qiE 'network error|error sending request' "$STATE_DIR/ab-scan-$1.log" 2>/dev/null; then
         AB_WHY="aur-scan could not reach AUR (checked again next round)"; return 1
       fi
       AB_WHY="aur-scan did not pass (log: $STATE_DIR/ab-scan-$1.log)"; AB_REFUSE=1; return 1
     fi
-    c2=$(ab_run timeout 60 git ls-remote "$AUR_URL/$1.git" HEAD </dev/null 2>/dev/null | awk '$2 == "HEAD" { print $1; exit }')
+    c2=$(ab_run timeout 60 git ls-remote "$(ab_url)/$1.git" HEAD </dev/null 2>/dev/null | awk '$2 == "HEAD" { print $1; exit }')
     [ -n "$c2" ] || { AB_WHY="could not re-check the repository after the scan"; return 1; }
     [ "$c2" = "$c" ] || { AB_WHY="the repository changed during the scan (checked again next round)"; return 1; }
   fi
@@ -2078,9 +2093,21 @@ step_autobuild_run() {
 
   ab_cleanup || { cerr "could not reset the AUR build directory"; return 1; }
   rows=$(ab_rpc_info "${cand[@]}" 2>/dev/null) \
-    || { cinfo "-> AUR auto-build skipped: no usable answer from the AUR RPC"; return 0; }
+    || { cinfo "-> AUR auto-build skipped: no usable answer from the $(ab_src) RPC"; return 0; }
+  cinfo "-> AUR auto-build source: $(ab_src)"
+  if ab_vaur; then
+    for n in "${cand[@]}"; do
+      grep -qxF -- "$n" < <(cut -f1 <<<"$rows") && continue
+      cinfo "-> AUR auto-build: $n not built: not in VAUR (unsafe, held or not published)"
+      ab_note "$n: not in VAUR"
+    done
+  fi
 
-  [ -n "$rows" ] || { cinfo "-> AUR auto-build: no AUR packages from the allowlists found"; return 0; }
+  [ -n "$rows" ] || {
+    cinfo "-> AUR auto-build: no $(ab_src) packages from the allowlists found"
+    [ -z "$AB_NOTE" ] || st aur_note "AUR auto-build: ${AB_NOTE:0:300}"
+    return 0
+  }
   update_preflight; pf=$?
   [ "$pf" = 0 ] || return "$pf"
 
@@ -2126,12 +2153,17 @@ step_autobuild_run() {
         fi
       fi
     elif [ "$newer" -le 0 ]; then
+      # VAUR behind the installed version: its older recipe must not become the baseline
+      if [ "$newer" -lt 0 ] && ab_vaur; then
+        cinfo "-> AUR auto-build: $n: VAUR has $aver, older than the installed $inst: waiting for VAUR"
+        continue
+      fi
       if [ "$newer" -eq 0 ] && [ -n "${NEEDRB[$n]-}" ]; then
         AB_REBUILD=1
         cinfo "-> AUR auto-build: $n is current (installed $inst) but linked against changed libraries: it is built again"
         ab_refresh "$base" "$maint" "$n"
       else
-        cinfo "-> AUR auto-build: $n is up to date (installed $inst, AUR $aver)"
+        cinfo "-> AUR auto-build: $n is up to date (installed $inst, $(ab_src) $aver)"
         ab_refresh "$base" "$maint" "$n"
         continue
       fi

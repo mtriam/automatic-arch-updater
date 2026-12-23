@@ -272,6 +272,16 @@ Pipeline for each package, stopping at the first "no":
    any update. The baseline is updated only after a successful install; a failed
    build is not retried for 6 hours.
 
+### Source (`ab.source`)
+
+- **vaur** (default): build files and versions come from VAUR (vaur.butterfly.so), an
+  AI-reviewed copy of the AUR run by a third party. Packages it lists as unsafe or held,
+  or does not have, are not built. It can lag the AUR, and there is no fallback to it.
+  aur-scanner scans the downloaded files.
+- **aur**: the AUR itself.
+
+All gates above apply to both. Manual runs use paru with its own configuration.
+
 ### Modes (`ab.mode`)
 
 - **normal** (default): every gate above.
