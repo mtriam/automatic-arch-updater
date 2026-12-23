@@ -890,7 +890,7 @@ hm_trusted() {
 # exit 1 is split by hm's own message "no mirror list was updated" (= no healthy mirror).
 hm_before() {
   [ "${AAU_HM:-0}" = 1 ] || return 0
-  local hrc kind act why q msg out
+  local hrc kind act why q msg out detail
   if ! hm_trusted; then
     cwarn "hm is switched on in the config, but $HM_BIN is missing or not root-owned (reinstall: ./install.sh)"
     return 0
@@ -907,6 +907,8 @@ hm_before() {
     3) kind=api ;;
     *) kind=error ;;
   esac
+  # the reason (first matching line of hm), for the warnings and the notification
+  detail=$(sed -nE 's/^WARNING: (left unchanged|no mirror list was updated|mirror status unavailable): //p; s/^hm: cannot get the mirror status: //p' "$out" | head -n 1 | tr -d '[:cntrl:]')
   rm -f -- "$out"
   case "$kind" in
     ok) return 0 ;;
@@ -920,7 +922,7 @@ hm_before() {
   case "$act" in go|warn|ask|stop) ;; *) act=ask ;; esac
   # the service cannot ask: ask = stop (also when the config has no separate service value)
   if [ "${AAU_AUTO:-0}" = 1 ] && [ "$act" = ask ]; then act=stop; fi
-  msg="hm: $why (exit $hrc)"
+  msg="hm: $why (exit $hrc)${detail:+: ${detail:0:400}}"
   q="Mirror check: $why. Continue with the update anyway?"
   case "$act" in
     go)
@@ -935,6 +937,7 @@ hm_before() {
       if [ "${AAU_AUTO:-0}" = 1 ]; then
         # a question nobody answers: the expect part stops the service (exit 3, "needs you") and notifies you
         cinfo "-> $msg"
+        st warn "$msg"
         ask_yn "$q"
         return 1
       fi

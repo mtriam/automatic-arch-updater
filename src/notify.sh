@@ -344,11 +344,39 @@ notify_test() {
   AAU_NOTIFY_WAIT=300 notify_wait_action "${nargs[@]}" "${aa[@]}" -- "$(T "aau: test")" "$(T "Buttons: Show logs, Run update")"
 }
 
+# Mirror check: what happened and what to do. $1 = kind, $2 = reason text of hm. 1 = not recognized.
+hm_advice() {
+  local rest=$2 item name cachy="" arch="" empty="" api="" out=""
+  [ -n "$rest" ] || return 1
+  if [ "$1" = "mirror status unavailable" ]; then
+    [[ $rest != *"CachyOS: "* ]] || api="CachyOS"
+    [[ $rest != *"Arch Linux: "* ]] || api+="${api:+, }Arch Linux"
+    [ -n "$api" ] || return 1
+    T "Mirror status unavailable (%s), lists unchanged. Check the network or wait." "$api"
+    return 0
+  fi
+  while [ -n "$rest" ]; do
+    item=${rest%%"; "*}
+    if [[ $rest == *"; "* ]]; then rest=${rest#*"; "}; else rest=""; fi
+    name=${item%%": "*}
+    case ${item#*": "} in
+      "none of the mirrors listed by the API is healthy"*)
+        if [[ $name == cachyos* ]]; then cachy+="${cachy:+, }$name"; else arch+="${arch:+, }$name"; fi ;;
+      "no active mirror") empty+="${empty:+, }$name" ;;
+    esac
+  done
+  [ -z "$cachy" ] || out+="$(T "Mirrors %s: none is synced now, list unchanged. This usually passes; checked again next run." "$cachy")"$'\n'
+  [ -z "$arch" ] || out+="$(T "Mirrors %s: none is up to date (https), list unchanged. If this repeats, refresh /etc/pacman.d/mirrorlist." "$arch")"$'\n'
+  [ -z "$empty" ] || out+="$(T "Mirrors %s: no active server in the list. Check the file in /etc/pacman.d." "$empty")"$'\n'
+  [ -n "$out" ] || return 1
+  printf '%s' "${out%$'\n'}"
+}
+
 # The warnings of aau itself (st warn, English) are translated; a warning that is not listed stays as it is.
 warn_text() {
   local s=$1 why
   local check='^AUR check failed \(exit ([0-9]+)\): (.*)$' missing="^AUR check could not run: '(.*)' is missing$"
-  local hm='^hm: (mirror lists left unchanged|no healthy mirror found|mirror status unavailable) \(exit ([0-9]+)\)$'
+  local hm='^hm: (mirror lists left unchanged|no healthy mirror found|mirror status unavailable) \(exit ([0-9]+)\)(: (.*))?$'
   local ign='^warning: ([^ ]+): ignoring package upgrade \((.*)\)$'
   local appimage='^AppImage update failed \(.* upgrade appimage: (.*)\) - see the log$'
   if [[ $s == "AUR check found problems: "* ]]; then T "AUR check found problems: %s" "${s#*: }"
@@ -366,6 +394,7 @@ warn_text() {
   elif [[ $s == "Arch news could not be checked: "* ]]; then T "Arch news could not be checked: %s" "${s#*: }"
   elif [[ $s =~ $appimage ]]; then T "AppImage update failed: %s" "${BASH_REMATCH[1]}"
   elif [[ $s =~ $hm ]]; then
+    hm_advice "${BASH_REMATCH[1]}" "${BASH_REMATCH[4]}" && return 0
     case ${BASH_REMATCH[1]} in
       "mirror lists left unchanged") T "Mirror check: mirror lists left unchanged (exit %s)" "${BASH_REMATCH[2]}" ;;
       "no healthy mirror found") T "Mirror check: no healthy mirror found (exit %s)" "${BASH_REMATCH[2]}" ;;
@@ -497,7 +526,11 @@ auto_notify() {
     [[ $w == "AUR auto-build refused "* ]] && continue
     nw=$((nw + 1))
     notify_class_visible warn && has_warn=1
-    [ "$nw" -le "$maxw" ] && { w=$(warn_text "$w"); notify_add warn "⚠ ${w:0:200}"; }
+    if [ "$nw" -le "$maxw" ]; then
+      local cap=200
+      [[ $w != "hm: "* ]] || cap=400
+      w=$(warn_text "$w"); notify_add warn "⚠ ${w:0:$cap}"
+    fi
   done < <(st_all warn | awk '!seen[$0]++')
   [ "$nw" -gt "$maxw" ] && notify_add warn "$(T "… and %s more warning(s): aau --warnings" "$((nw - maxw))")"
 
@@ -522,6 +555,7 @@ auto_notify() {
       fi
       urgency=critical; title=$(T "aau: needs you")
       case "$stop" in
+        *"Mirror check: "*) NL=("$(T "Update paused by the mirror check: it is retried on the next run, or run 'aau'")" "${NL[@]}") ;;
         *"Select the news"*) NL=("$(T "New Arch Linux news: read them with 'aau' (updates wait until then)")" "${NL[@]}") ;;
         *) NL=("$(T "Stopped: %s - run 'aau'" "${stop:0:200}")" "${NL[@]}") ;;
       esac ;;
@@ -542,6 +576,8 @@ auto_notify() {
     notify_add warn "$(T "Update completed with warnings")"
     notify_class_visible warn && has_warn=1
   fi
+  local changed
+  changed="$(st_get repo_updated)$(st_get aur_updated)$(st_get flatpak_updated)$(st_get appimage_updated)"
   [ "$rc" = 0 ] || [ "$rc" = 2 ] || NL+=("$(T "Details: aau --log")")
   if [ "${#NL[@]}" -eq 0 ]; then
     [ "$NL_CANDIDATE" = 0 ] || return 0
@@ -552,9 +588,13 @@ auto_notify() {
     uptodate=1; title=$(T "aau: up to date"); NL=("$(T "No updates available")")
   elif [ "$rc" = 0 ]; then
     title=$(T "aau: system updated"); [ "$updated" = 1 ] || title=$(T "aau: notice")
-    [ "$has_warn" = 0 ] || title=$(T "aau: updated, with warnings")
+    if [ "$has_warn" = 1 ]; then
+      title=$(T "aau: warnings")
+      [ -z "$changed" ] || title=$(T "aau: updated, with warnings")
+    fi
   elif [ "$rc" = 2 ]; then
     title=$(T "aau: updated, with warnings")
+    [ -n "$changed" ] || title=$(T "aau: warnings")
     if [ "$has_warn" = 0 ]; then
       title=$(T "aau: system updated"); [ "$updated" = 1 ] || title=$(T "aau: notice")
     fi

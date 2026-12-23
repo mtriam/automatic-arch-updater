@@ -1,6 +1,14 @@
 # tests/notify.sh - notification policy, throttling and service state tracking
 source src/notify.sh
 
+R="none of the mirrors listed by the API is healthy (no active mirror would be left)"
+eq "hm advice: cachyos" "Mirrors cachyos-v4: none is synced now, list unchanged. This usually passes; checked again next run." \
+  "$(NT_LANGS="" warn_text "hm: mirror lists left unchanged (exit 2): cachyos-v4: $R")"
+eq "hm advice: arch" "Mirrors arch: none is up to date (https), list unchanged. If this repeats, refresh /etc/pacman.d/mirrorlist." \
+  "$(NT_LANGS="" warn_text "hm: no healthy mirror found (exit 1): arch: $R")"
+eq "hm advice: no detail" "Mirror check: mirror lists left unchanged (exit 2)" \
+  "$(NT_LANGS="" warn_text "hm: mirror lists left unchanged (exit 2)")"
+
 unset AAU_NOTIFY AAU_NOTIFY_ENABLE AAU_NOTIFY_LEVEL AAU_NOTIFY_UPDATED AAU_NOTIFY_WAITING
 unset AAU_NOTIFY_REBOOT AAU_NOTIFY_RESTART AAU_NOTIFY_AUR AAU_NOTIFY_WARN AAU_NOTIFY_NEEDS
 unset AAU_NOTIFY_FAILED AAU_NOTIFY_REFUSED AAU_NOTIFY_BUTTONS AAU_NOTIFY_ACTIONS AAU_NOTIFY_ICONS AAU_NOTIFY_SUCCESS
@@ -198,7 +206,7 @@ NT_ENABLED=yes; NT_LEVEL=on; NT_WARN=yes; NT_FAILED=no; NT_REPEAT_SECONDS=86400
 rm -f "$STATE_DIR/notify.last"; : > "$TMPD/notify-sent"
 printf 'warn=something odd\n' > "$AAU_STATUS"
 auto_notify 2 >/dev/null
-grep -qF 'aau: updated, with warnings' "$TMPD/notify-sent" &&
+grep -qF 'aau: warnings' "$TMPD/notify-sent" &&
   ok || bad "auto_notify: exit 2 is reported although failure alerts are off" "warnings report" "$(tr '\n' ' ' < "$TMPD/notify-sent")"
 NT_FAILED=yes
 

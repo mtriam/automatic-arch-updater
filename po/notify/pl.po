@@ -182,3 +182,21 @@ msgid "AUR auto-build skipped: only %s MB free on the build disk"
 msgstr "Pominięto automatyczną budowę AUR: tylko %s MB wolnego miejsca na dysku budowania"
 msgid "AUR auto-build skipped: the AUR check failed"
 msgstr "Pominięto automatyczną budowę AUR: kontrola AUR nie powiodła się"
+
+msgid "Mirror status unavailable (%s), lists unchanged. Check the network or wait."
+msgstr "Nie można pobrać statusu mirrorów (%s), listy bez zmian. Sprawdź sieć lub poczekaj."
+
+msgid "Mirrors %s: none is synced now, list unchanged. This usually passes; checked again next run."
+msgstr "Mirrory %s: żaden nie jest teraz zsynchronizowany, lista bez zmian. Zwykle mija samo; sprawdzę przy następnym przebiegu."
+
+msgid "Mirrors %s: none is up to date (https), list unchanged. If this repeats, refresh /etc/pacman.d/mirrorlist."
+msgstr "Mirrory %s: żaden nie jest aktualny (https), lista bez zmian. Jeśli to się powtarza, odśwież /etc/pacman.d/mirrorlist."
+
+msgid "Mirrors %s: no active server in the list. Check the file in /etc/pacman.d."
+msgstr "Mirrory %s: brak aktywnego serwera na liście. Sprawdź plik w /etc/pacman.d."
+
+msgid "Update paused by the mirror check: it is retried on the next run, or run 'aau'"
+msgstr "Kontrola mirrorów wstrzymała aktualizację: ponowię przy następnym przebiegu lub uruchom 'aau'"
+
+msgid "aau: warnings"
+msgstr "aau: ostrzeżenia"

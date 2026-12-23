@@ -20,7 +20,7 @@ eq "hm hides routine output and displays diagnostics" $'Checking the mirrors ...
 AAU_HM=0 MOCK_HM_RC=1 AAU_AUTO=0 hmcase "switched off" 0 0 0
 AAU_HM=1 MOCK_HM_RC=1 MOCK_HM_OUT=$NONE AAU_HM_NONE=ask AAU_AUTO=0 MOCK_ASK_RC=0 hmcase "no healthy mirror, you say yes" 0 0 1
 AAU_HM=1 MOCK_HM_RC=1 MOCK_HM_OUT=$NONE AAU_HM_NONE=ask AAU_AUTO=0 MOCK_ASK_RC=1 hmcase "no healthy mirror, you say no" 2 0 1
-AAU_HM=1 MOCK_HM_RC=1 MOCK_HM_OUT=$NONE AAU_HM_NONE=ask AAU_AUTO=1 hmcase "no healthy mirror, service (ask = stop)" 1 0 1
+AAU_HM=1 MOCK_HM_RC=1 MOCK_HM_OUT=$NONE AAU_HM_NONE=ask AAU_AUTO=1 hmcase "no healthy mirror, service (ask = stop)" 1 1 1
 AAU_HM=1 MOCK_HM_RC=1 MOCK_HM_OUT=$NONE AAU_HM_NONE=go AAU_AUTO=0 hmcase "no healthy mirror, go" 0 0 0
 AAU_HM=1 MOCK_HM_RC=1 MOCK_HM_OUT="boom" AAU_AUTO=0 hmcase "hm itself failed" 1 0 0
 AAU_HM=1 MOCK_HM_RC=2 AAU_HM_PARTIAL=warn AAU_AUTO=0 hmcase "partial, warn" 0 1 0
@@ -28,6 +28,11 @@ AAU_HM=1 MOCK_HM_RC=2 AAU_HM_PARTIAL=go AAU_AUTO=0 hmcase "partial, go" 0 0 0
 AAU_HM=1 MOCK_HM_RC=2 AAU_HM_PARTIAL=stop AAU_AUTO=0 hmcase "partial, stop" 1 0 0
 AAU_HM=1 MOCK_HM_RC=3 AAU_HM_API=warn AAU_AUTO=0 hmcase "status unavailable, warn" 0 1 0
 AAU_HM=1 MOCK_HM_RC=3 AAU_HM_API=stop AAU_AUTO=0 hmcase "status unavailable, stop" 1 0 0
+R="none of the mirrors listed by the API is healthy (no active mirror would be left)"
+: > "$AAU_STATUS"
+AAU_HM=1 MOCK_HM_RC=2 MOCK_HM_OUT="WARNING: left unchanged: cachyos-v4: $R" AAU_HM_PARTIAL=warn AAU_AUTO=0 hm_before >/dev/null 2>&1
+eq "hm: the warning names the reason" "hm: mirror lists left unchanged (exit 2): cachyos-v4: $R" "$(st_get warn)"
+: > "$AAU_STATUS"
 restore_fn as_root; restore_fn ask_yn; restore_fn hm_trusted
 
 # ---- preflight (df, mountpoint, pgrep, pacman-conf, fstab and the battery directory are stubs or temp files)
