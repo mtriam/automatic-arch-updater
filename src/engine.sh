@@ -139,6 +139,8 @@ apply_opts() {
       ab.cputotal) AAU_AB_CPU_TOTAL=${V[i]}; export AAU_AB_CPU_TOTAL ;;
       ab.cpuwin)   AAU_AB_CPU_WIN=${V[i]}; export AAU_AB_CPU_WIN ;;
       ab.retry)    AAU_AB_RETRY=${V[i]}; export AAU_AB_RETRY ;;
+      ab.prio)     AAU_AB_PRIO=${V[i]}; export AAU_AB_PRIO ;;
+      ab.timeout)  AAU_AB_TIMEOUT_H=${V[i]}; export AAU_AB_TIMEOUT_H ;;
       up.ac)       if [ "${V[i]}" = yes ]; then AAU_UP_AC=1; else AAU_UP_AC=0; fi; export AAU_UP_AC ;;
       up.minbat)   AAU_UP_MINBAT=${V[i]}; export AAU_UP_MINBAT ;;
       ab.ac)       if [ "${V[i]}" = yes ]; then AAU_AB_AC=1; else AAU_AB_AC=0; fi; export AAU_AB_AC ;;
@@ -1068,14 +1070,22 @@ ab_sandbox() {
 ab_run() {
   local net=1
   local -a pri=() AB_UNIT=()
-  # AB_LOW=1 (set by ab_build): the compile runs at idle priority (CPU: nice 19 + SCHED_IDLE, disk: ionice idle)
-  [ "${AB_LOW:-0}" = 1 ] && pri=(nice -n 19 ionice -c 3 chrt -i 0)
+  local -a slice=()
+  # AB_LOW=1 (set by ab_build): the build runs with the priority of ab.prio. nice only counts inside one group of
+  # processes; what protects the user's programs is the weight of the slice (ab_prio_apply).
+  if [ "${AB_LOW:-0}" = 1 ]; then
+    case "${AAU_AB_PRIO:-idle}" in
+      normal) ;;
+      low)    pri=(nice -n 19 ionice -c 2 -n 7); slice=(--slice="$AB_SLICE") ;;
+      *)      pri=(nice -n 19 ionice -c 3 chrt -i 0); slice=(--slice="$AB_SLICE") ;;
+    esac
+  fi
   if [ "${1:-}" = -n ]; then
     shift
     [ "${AAU_AB_NET:-0}" = 1 ] || net=0
   fi
   ab_sandbox "$net"
-  systemd-run "${AB_UNIT[@]}" -- /usr/bin/env -i PATH=/usr/local/bin:/usr/bin LC_ALL=C HOME="$AB_DIR" \
+  systemd-run "${AB_UNIT[@]}" "${slice[@]}" -- /usr/bin/env -i PATH=/usr/local/bin:/usr/bin LC_ALL=C HOME="$AB_DIR" \
     GIT_TERMINAL_PROMPT=0 "${pri[@]}" "$@"
 }
 
@@ -1701,13 +1711,31 @@ ab_building_clear() {
   return 0
 }
 
-ab_build() { # base -> 0 = built
-  local d=$AB_DIR/src/$1 o=$AB_DIR/out/$1 lg=$STATE_DIR/ab-$1.log hb rc=0 f2
+# no dash in the name: "a-b.slice" would be inside a.slice, and the weight must count against user.slice
+AB_SLICE=aaubuild.slice
+ab_prio_apply() {
+  local -a w=()
+  case "${AAU_AB_PRIO:-idle}" in
+    normal) return 0 ;;
+    low)    w=(CPUWeight=20 IOWeight=20) ;;
+    *)      w=(CPUWeight=idle IOWeight=1) ;;
+  esac
+  # not a warning: in the service a warning stops the run, and the build still has nice
+  systemctl set-property --runtime "$AB_SLICE" "${w[@]}" >/dev/null 2>&1 ||
+    cinfo "-> AUR auto-build: could not lower the weight of $AB_SLICE, the build has nice / ionice only"
+  return 0
+}
+
+ab_build() { # base -> 0 = built; AB_TIMED_OUT=1: stopped by the time limit
+  local d=$AB_DIR/src/$1 o=$AB_DIR/out/$1 lg=$STATE_DIR/ab-$1.log hb rc=0 f2 t0 src
+  local limit=$(( ${AAU_AB_TIMEOUT_H:-2} * 3600 ))
+  AB_TIMED_OUT=0
   ab_run rm -rf -- "$o" </dev/null >/dev/null 2>&1
   ab_run mkdir -m 700 -p -- "$o" </dev/null >/dev/null 2>&1 || return 1
   cinfo "-> AUR auto-build: $1: downloading sources and preparing (full log: $lg)"
   ab_building_set "$1"
   ab_beat "$1" & hb=$!
+  ab_prio_apply
   AB_LOW=1
   ab_run bash -c 'cd "$1" && export BUILDDIR="$1" SRCDEST="$1" PKGDEST="$1" SRCPKGDEST="$1" LOGDEST="$1" && exec timeout 900 makepkg --nobuild -f --noconfirm --noprogressbar' _ "$d" \
     </dev/null >"$lg" 2>&1 || rc=1
@@ -1724,8 +1752,14 @@ ab_build() { # base -> 0 = built
   fi
   if [ "$rc" = 0 ]; then
     cinfo "-> AUR auto-build: $1: compiling and packaging (no network), progress every minute"
-    ab_run -n bash -c 'cd "$1" && export BUILDDIR="$1" SRCDEST="$1" PKGDEST="$2" SRCPKGDEST="$1" LOGDEST="$1" && exec timeout 7200 makepkg --noprepare --noextract -f --noconfirm --noprogressbar' _ "$d" "$o" \
-      </dev/null >>"$lg" 2>&1 || rc=1
+    t0=$SECONDS; src=0
+    ab_run -n bash -c 'cd "$1" && export BUILDDIR="$1" SRCDEST="$1" PKGDEST="$2" SRCPKGDEST="$1" LOGDEST="$1" && exec timeout -k 60 "$3" makepkg --noprepare --noextract -f --noconfirm --noprogressbar' _ "$d" "$o" "$limit" \
+      </dev/null >>"$lg" 2>&1 || src=$?
+    if [ "$src" != 0 ]; then
+      rc=1
+      # 124: stopped by timeout; 137: it had to be killed
+      if { [ "$src" = 124 ] || [ "$src" = 137 ]; } && [ $((SECONDS - t0)) -ge "$limit" ]; then AB_TIMED_OUT=1; fi
+    fi
   fi
   kill "$hb" 2>/dev/null; { wait "$hb"; } 2>/dev/null
   AB_LOW=0
@@ -2280,8 +2314,13 @@ step_autobuild_run() {
     elif [ "${AB_REFUSED:-0}" = 1 ]; then
       date +%s > "$AB_STATE/.fail-$base"   # refused inside the build (already reported by ab_refuse)
     else
-      cinfo "-> AUR auto-build: $base failed (log: $STATE_DIR/ab-$base.log)"
-      ab_note "$n: build failed (log ab-$base.log)"
+      if [ "${AB_TIMED_OUT:-0}" = 1 ]; then
+        cinfo "-> AUR auto-build: $base stopped by the build time limit (${AAU_AB_TIMEOUT_H:-2} h). Raise \"Build time limit\" or set \"Build priority\" to low in aau --config"
+        ab_note "$n: stopped by the build time limit of ${AAU_AB_TIMEOUT_H:-2} h (log ab-$base.log)"
+      else
+        cinfo "-> AUR auto-build: $base failed (log: $STATE_DIR/ab-$base.log)"
+        ab_note "$n: build failed (log ab-$base.log)"
+      fi
       date +%s > "$AB_STATE/.fail-$base"
     fi
   done 3<<<"$rows"

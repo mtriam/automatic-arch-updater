@@ -280,7 +280,7 @@ declare -A SECKEYS=(
   [service.update]="au.news au.newsfail pm.install au.services au.reboot"
   [service.questions]="pm.pgp pm.replace pm.remove pm.delete pm.provider"
   [service.cleanup]="au.orphans au.cache au.dl au.pacnew au.flatpak"
-  [service.autobuild]="ab.enable ab.source ab.mode ab.allow ab.vcs ab.cooldown ab.deps"
+  [service.autobuild]="ab.enable ab.source ab.mode ab.allow ab.vcs ab.cooldown ab.deps ab.prio ab.timeout"
   [service.autoupd]="up.ac up.minbat"
   [service.autowhen]="ab.ac ab.minbat ab.minmem ab.cpuwait ab.cpucore ab.cputotal ab.cpuwin ab.retry"
   [notifications.notify]="nt.enable nt.level nt.success nt.updated nt.waiting nt.reboot nt.restart nt.aur nt.warn nt.pacwarn nt.warnmax nt.needs nt.failed nt.refused nt.stale nt.buttons nt.icons nt.repeat"
@@ -335,7 +335,7 @@ rowpill() {
   if [ "${T[i]}" = text ]; then
     read -ra a <<<"${V[i]}"
     if [ "${#a[@]}" -eq 0 ]; then l=none; else l=${#a[@]}; fi
-    case "${K[i]}" in svc.every|ab.cooldown|au.keepn|nt.warnmax|nt.stale|nt.repeat|ab.minmem|ab.cpucore|ab.cputotal|ab.cpuwin|ab.retry|up.minbat|ab.minbat) l=${V[i]} ;; esac
+    case "${K[i]}" in svc.every|ab.cooldown|au.keepn|nt.warnmax|nt.stale|nt.repeat|ab.minmem|ab.cpucore|ab.cputotal|ab.cpuwin|ab.retry|ab.timeout|up.minbat|ab.minbat) l=${V[i]} ;; esac
     case "${K[i]}" in
       au.keep|au.allow|ab.allow|ab.vcs)
         list_match_count "${K[i]}" "${V[i]}"
@@ -787,7 +787,7 @@ risk_values_line() {
   local -a labs=() vals=()
   if [ "${T[i]}" = text ]; then
     case "${K[i]}" in
-      svc.every|au.keepn|ab.minmem|ab.cpucore|ab.cputotal|ab.cpuwin|ab.retry|up.minbat|ab.minbat) labs=(any); vals=(1h); cur=any ;;
+      svc.every|au.keepn|ab.minmem|ab.cpucore|ab.cputotal|ab.cpuwin|ab.retry|ab.timeout|up.minbat|ab.minbat) labs=(any); vals=(1h); cur=any ;;
       ab.cooldown) labs=("0-2 days" "3+ days"); vals=(0 3)
                    if [[ ${V[i]} =~ ^[0-9]+$ ]] && [ "${V[i]}" -lt 3 ]; then cur="0-2 days"; else cur="3+ days"; fi ;;
       au.keep)     labs=("all kept" "some removed"); vals=("$SERVICES_KEEP_DEFAULT" "x")
@@ -889,8 +889,10 @@ pane_risk() {
       au.keepn)   note="One value for both modes. It counts only while \"Delete old downloaded packages\" is on in a mode; 1 = no downgrade from the cache (aau --rollback needs the old files)" ;;
       au.keep)    note="One list for both modes. It counts only while a restart setting (Manual or Automatic) is smart" ;;
       ab.minmem)  note="Postponed, not failed: while less memory is available the build waits and the service looks again after the retry interval. Memory used for caching counts as available. 0 = no check" ;;
-      ab.cpuwait) note="Postponed, not failed: nothing is recorded as a failure and no notification is sent. Builds that do start still run at idle priority" ;;
+      ab.cpuwait) note="Postponed, not failed: nothing is recorded as a failure and no notification is sent. Builds that do start run with the Build priority setting" ;;
       up.minbat)  note="Counts only on battery power: a desktop, or a laptop on the charger, is never held back. The update is postponed, not failed, and tried again in the next round. A manual aau run ignores it" ;;
+      ab.prio)    note="Automatic builds only. idle and low weigh the whole build against your programs (aaubuild.slice); nice alone does that only inside one group of processes" ;;
+      ab.timeout) note="Per package, compiling only. A stopped build is tried again after 6 hours, like any failed one" ;;
       ab.ac)      note="Postponed, not failed: nothing is recorded as a failure and no notification is sent. Repository updates are governed by When to update, not by this" ;;
       ab.minbat)  note="Matters only with Build only on AC power = no. Postponed, not failed: the service looks again after the retry interval" ;;
       ab.retry)   note="Between rounds the agent only measures CPU and memory; the update round itself starts when the machine is quiet (and never later than the regular interval)" ;;
@@ -1154,7 +1156,7 @@ wrap_to() {
 # list_summary IDX -> LS: short form of a text item (first entries, then "+N more")
 list_summary() {
   local i=$1 a=() n max=4 noun=entries matched
-  case "${K[i]}" in svc.every|ab.cooldown|au.keepn|nt.warnmax|nt.stale|nt.repeat|ab.minmem|ab.cpucore|ab.cputotal|ab.cpuwin|ab.retry|up.minbat|ab.minbat) LS=${V[i]:-(none)}; return 0 ;; esac
+  case "${K[i]}" in svc.every|ab.cooldown|au.keepn|nt.warnmax|nt.stale|nt.repeat|ab.minmem|ab.cpucore|ab.cputotal|ab.cpuwin|ab.retry|ab.timeout|up.minbat|ab.minbat) LS=${V[i]:-(none)}; return 0 ;; esac
   read -ra a <<<"${V[i]}"; n=${#a[@]}
   case "${K[i]}" in
     au.keep|au.allow)
@@ -1504,7 +1506,7 @@ read_raw() {
 
 # text options with a number (or interval) that left / right can change
 stepped_key() {
-  case "$1" in au.keepn|ab.cooldown|nt.warnmax|nt.stale|nt.repeat|ab.minmem|ab.cpucore|ab.cputotal|ab.cpuwin|ab.retry|up.minbat|ab.minbat) return 0 ;; esac
+  case "$1" in au.keepn|ab.cooldown|nt.warnmax|nt.stale|nt.repeat|ab.minmem|ab.cpucore|ab.cputotal|ab.cpuwin|ab.retry|ab.timeout|up.minbat|ab.minbat) return 0 ;; esac
   return 1
 }
 
@@ -1534,6 +1536,7 @@ step_value() {
     ab.cpucore|ab.cputotal|up.minbat|ab.minbat) max=100; s=5 ;;
     ab.cpuwin)   min=1; max=60 ;;
     ab.retry)    min=1; max=999; s=5 ;;
+    ab.timeout)  min=1; max=24 ;;
     *) return 0 ;;
   esac
   v=$((10#$v))
@@ -1675,6 +1678,7 @@ text_check() {
     ab.cpucore|ab.cputotal|up.minbat|ab.minbat) valid_pct "$v" || TERR="invalid: percent (0-100, 0 = off)" ;;
     ab.cpuwin)   valid_win "$v" || TERR="invalid: seconds (1-60)" ;;
     ab.retry)    valid_retry "$v" || TERR="invalid: minutes (1-999)" ;;
+    ab.timeout)  valid_hours "$v" || TERR="invalid: hours (1-24)" ;;
     au.keep)     [ -n "$v" ] || TERR="the list cannot be empty (r = built-in)" ;;
   esac
   return 0
@@ -1897,9 +1901,10 @@ edit_draw_list() {
 tui_edit_text() {
   local i=$1 EB EP err="" hint new norm single=0 voff=0
   local -a a=()
-  case "${K[i]}" in svc.every|ab.cooldown|au.keepn|nt.warnmax|nt.stale|nt.repeat|ab.minmem|ab.cpucore|ab.cputotal|ab.cpuwin|ab.retry|up.minbat|ab.minbat) single=1 ;; esac
+  case "${K[i]}" in svc.every|ab.cooldown|au.keepn|nt.warnmax|nt.stale|nt.repeat|ab.minmem|ab.cpucore|ab.cputotal|ab.cpuwin|ab.retry|ab.timeout|up.minbat|ab.minbat) single=1 ;; esac
   case "${K[i]}" in
     svc.every)   hint='Interval: 90s, 30m, 2h, 1d (at least 60s).' ;;
+    ab.timeout)  hint='Longest compile time of one package in an automatic build, in hours (1-24).' ;;
     ab.cooldown) hint='Days to wait after the newest AUR commit (0-999).' ;;
     au.keepn)    hint='Versions of every installed package kept in the cache (1-99).' ;;
     nt.warnmax)  hint='Maximum warning lines in a notification (1-20).' ;;
@@ -2688,6 +2693,7 @@ cli_valid() { # idx service(0|1) value
     ab.cpucore|ab.cputotal|up.minbat|ab.minbat) valid_pct "$v"; return ;;
     ab.cpuwin)   valid_win "$v"; return ;;
     ab.retry)    valid_retry "$v"; return ;;
+    ab.timeout)  valid_hours "$v"; return ;;
     au.keep)     [ -n "$v" ] && [ "$(clean_list "$v")" = "$v" ]; return ;;
   esac
   if [ "${T[i]}" = text ]; then [ "$(clean_list "$v")" = "$v" ]; return; fi

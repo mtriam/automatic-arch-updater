@@ -531,6 +531,34 @@ eq "apply_opts: the power settings reach the engine" "1 25 0 50" \
    "$( fresh; setv up.ac yes; setv up.minbat 25; setv ab.ac no; setv ab.minbat 50; apply_opts; echo "$AAU_UP_AC $AAU_UP_MINBAT $AAU_AB_AC $AAU_AB_MINBAT" )"
 reset_catalog; set_flags; TABID=general
 
+# ---- ab.prio / ab.timeout (priority and time limit of the automatic build)
+eq "ab.prio: default is idle" "idle|" "$(getv ab.prio)"
+eq "ab.prio: allowed values" "idle low normal" "$(opts_of "$(idx_of ab.prio)")"
+eq "ab.timeout: default is 2 hours" "2" "$(getv ab.timeout | cut -d'|' -f1)"
+rc_is "cli_valid: time limit 24" 0 cli_valid "$(idx_of ab.timeout)" 0 24
+rc_is "cli_valid: time limit 0" 1 cli_valid "$(idx_of ab.timeout)" 0 0
+rc_is "cli_valid: time limit 25" 1 cli_valid "$(idx_of ab.timeout)" 0 25
+eq "apply_opts: priority and limit" "low 5" \
+   "$( fresh; setv ab.prio low; setv ab.timeout 5; apply_opts; echo "$AAU_AB_PRIO $AAU_AB_TIMEOUT_H" )"
+run_prio() { ( ab_sandbox() { AB_UNIT=(); }; systemd-run() { echo "$*"; }; AB_DIR=/x; AB_LOW=1; AAU_AB_PRIO=$1; ab_run true ); }
+eq "ab_run idle: slice and SCHED_IDLE" 1 "$(run_prio idle | grep -c -- '--slice=aaubuild.slice.*chrt -i 0 true')"
+eq "ab_run low: slice without SCHED_IDLE" "1 0" "$(run_prio low | grep -c -- '--slice=aaubuild.slice.*nice -n 19') $(run_prio low | grep -c chrt)"
+eq "ab_run normal: nothing lowered" 0 "$(run_prio normal | grep -cE 'slice|nice|chrt')"
+slice_set() { ( systemctl() { echo "$*" >&3; }; AAU_AB_PRIO=$1; ab_prio_apply 3>&1 ); }
+eq "slice weight idle" "set-property --runtime aaubuild.slice CPUWeight=idle IOWeight=1" "$(slice_set idle)"
+eq "slice weight normal: untouched" "" "$(slice_set normal)"
+# the compile ends with 124 after the limit (SECONDS is moved on by the mock): reported as a time limit
+timed() { # exit code of the compile, seconds it took
+  ( ab_run() { case "$*" in *--noextract*) SECONDS=$((SECONDS + T_SEC)); return "$T_RC" ;; esac; }
+    ab_beat() { :; }; ab_kill_all() { :; }; ab_prio_apply() { :; }; cinfo() { :; }
+    AB_DIR=/x; STATE_DIR=$(mktemp -d); AAU_AB_MODE=relaxed; AAU_AB_TIMEOUT_H=1; T_RC=$1; T_SEC=$2
+    ab_build foo; echo "$? $AB_TIMED_OUT"; rm -rf "$STATE_DIR" )
+}
+eq "ab_build: stopped by the limit" "1 1" "$(timed 124 3600)"
+eq "ab_build: an early 124 is an ordinary failure" "1 0" "$(timed 124 5)"
+eq "ab_build: an ordinary failure" "1 0" "$(timed 4 3600)"
+eq "ab_build: success" "0 0" "$(timed 0 10)"
+
 # ---- auto-build risk per package: VAUR review, scan, ignore list, installed packages
 save_fn has_chaotic_pkgs
 has_chaotic_pkgs() { return 1; }

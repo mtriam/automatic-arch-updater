@@ -178,10 +178,12 @@ ab.allow|aur|b||text|aau|aau setting|Packages to build|List installed AUR packag
 ab.cooldown|aur|b|3|text|aau|aau setting|Wait before building (days)|Wait this many days after the newest AUR commit before building automatically. This gives others time to spot problems. 0 disables the wait. Recommended: 3.
 ab.vcs|aur|b||text|aau|aau setting|-git packages to build|List installed -git packages or globs for automatic builds. This is less safe: source code comes directly from upstream and is not reviewed; only the PKGBUILD is scanned. Only HTTPS git sources with commit hashes are accepted. List trusted projects only.
 ab.deps|aur|b|no|opt|aau|aau setting|Install what a build needs|Allows the service to install missing repository dependencies of an approved build as root, after the system is fully upgraded. The PKGBUILD can request extra packages without your review; AUR dependencies are never installed. Build-only dependencies remain as orphans. Recommended: no, unless a listed package needs this.
+ab.prio|aur|b|idle|opt|aau|aau setting|Build priority|How much an automatic AUR build may get in the way of your work. idle (default): the build gets the processor and the disk mainly when nothing else wants them; while the computer is busy (for example a game) a build can take very long and reach the time limit. low: a small share even while the computer is busy. normal: no lowering. Manual runs (paru) are not changed. Recommended: idle.
+ab.timeout|aur|b|2|text|aau|aau setting|Build time limit (hours)|The longest one package may compile in an automatic build (1-24); after that it is stopped and counts as failed. Downloading and prepare() keep their own limit of 15 minutes. While the service builds, a manual aau run has to wait, so a long limit can mean a long wait. Recommended: 2.
 ab.ac|aur|b|no|opt|aau|aau setting|Build only on AC power|yes = an automatic AUR build starts only on AC power; on battery it is postponed, not failed, and the service looks again after the retry interval. no (default) allows builds on battery subject to the minimum battery level. Repository updates are not affected (see When to update). A desktop without a battery is never held back.
 ab.minbat|aur|b|40|text|aau|aau setting|Minimum battery for builds (%)|On battery power an automatic AUR build waits while the charge is below this level (0-100). 0 = no limit. It matters only with Build only on AC power = no, because with yes every build on battery already waits. Without a battery, or while charging, it never waits. Recommended: 40.
 ab.minmem|aur|b|3|text|aau|aau setting|Free memory needed (GB)|Free memory the machine needs before the service starts an automatic AUR build. Big packages such as browsers can use many GB while linking, and a build that runs out of memory is killed and not tried again for 6 hours. While less is available the build is postponed, not failed; memory used for caching counts as available. 0 turns the check off. Recommended: 3.
-ab.cpuwait|aur|b|no|opt|aau|aau setting|Wait for a quiet CPU|Postpones automatic AUR builds while the CPU is busy, for example while you play. The CPU is watched for a few seconds before each package. Builds already run at idle priority; this keeps them from starting at all, so they cannot cost frames, boost clocks or heat. A game that loads mostly the GPU may not raise the CPU load enough to be noticed. no starts builds whenever the other checks pass. Recommended: no.
+ab.cpuwait|aur|b|no|opt|aau|aau setting|Wait for a quiet CPU|Postpones automatic AUR builds while the CPU is busy, for example while you play. The CPU is watched for a few seconds before each package. Build priority already lowers a running build; this keeps it from starting at all, so they cannot cost frames, boost clocks or heat. A game that loads mostly the GPU may not raise the CPU load enough to be noticed. no starts builds whenever the other checks pass. Recommended: no.
 ab.cpucore|aur|b|80|text|aau|aau setting|Busiest core limit (%)|A build waits when any single core was at least this busy during the measuring time. Games often keep one or two cores at full load while the whole CPU stays low. 0 = do not look at single cores. Counts only with "Wait for a quiet CPU" = yes. Recommended: 80.
 ab.cputotal|aur|b|40|text|aau|aau setting|Whole CPU limit (%)|A build waits when the average load of all cores was at least this high during the measuring time. 0 = do not look at the whole CPU. Counts only with "Wait for a quiet CPU" = yes. Recommended: 40.
 ab.cpuwin|aur|b|5|text|aau|aau setting|Measuring time (seconds)|How long the CPU is watched before each package (1-60). A longer time smooths out short spikes, a shorter one reacts faster. Counts only with "Wait for a quiet CPU" = yes. Recommended: 5.
@@ -367,12 +369,14 @@ opts_of() {
   [ "${K[$1]}" = svc.every ] && { echo "interval: 90s, 30m, 2h, 1d (min 60s)"; return; }
   [ "${K[$1]}" = ab.mode ] && { echo "relaxed normal strict"; return; }
   [ "${K[$1]}" = ab.source ] && { echo "vaur aur"; return; }
+  [ "${K[$1]}" = ab.prio ] && { echo "idle low normal"; return; }
   [ "${K[$1]}" = ab.cooldown ] && { echo "days: 0-999"; return; }
   case "${K[$1]}" in
     ab.minmem)              echo "GB: 0-128 (0 = off)"; return ;;
     ab.cpucore|ab.cputotal|up.minbat|ab.minbat) echo "percent: 0-100 (0 = off)"; return ;;
     ab.cpuwin)              echo "seconds: 1-60"; return ;;
     ab.retry)               echo "minutes: 1-999"; return ;;
+    ab.timeout)             echo "hours: 1-24"; return ;;
   esac
   [ "${K[$1]}" = au.keepn ] && { echo "number of versions: 1-99"; return; }
   [ "${K[$1]}" = nt.level ] && { echo "alert on all"; return; }
@@ -578,6 +582,7 @@ load_config() {
         ab.cpucore|ab.cputotal|up.minbat|ab.minbat) valid_pct "$v" && V[i]=$v ;;
         ab.cpuwin)   valid_win "$v" && V[i]=$v ;;
         ab.retry)    valid_retry "$v" && V[i]=$v ;;
+        ab.timeout)  valid_hours "$v" && V[i]=$v ;;
         au.keep)     # this list cannot be empty (the menu refuses it too); the old default (with .service) becomes the new one
                      if [ -n "$v" ]; then
                        if [ "$v" = "$(services_keep_old_default)" ]; then v=$SERVICES_KEEP_DEFAULT; fi
@@ -709,3 +714,4 @@ valid_gb()    { [[ $1 =~ ^([0-9]|[1-9][0-9]|1[01][0-9]|12[0-8])$ ]]; }   # 0-128
 valid_pct()   { [[ $1 =~ ^(100|[1-9]?[0-9])$ ]]; }                         # 0-100
 valid_win()   { [[ $1 =~ ^([1-9]|[1-5][0-9]|60)$ ]]; }                     # 1-60
 valid_retry() { [[ $1 =~ ^[1-9][0-9]{0,2}$ ]]; }                           # 1-999
+valid_hours() { [[ $1 =~ ^([1-9]|1[0-9]|2[0-4])$ ]]; }                  # 1-24
