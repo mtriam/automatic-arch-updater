@@ -71,7 +71,7 @@ build_rules() {
     act_=${V[i]}
     if [ "${AUTO:-0}" = 1 ] && [ -n "${VS[i]-}" ]; then act_=${VS[i]}; fi   # the service profile (aau-root, agent)
     [ "$act_" = stop ] && act_=ask   # "stop" (service value) = the question stops the run = ask
-    case "${K[i]}:$act_" in au.pacnew:ask) act_=ah ;; au.pacnew:yes) act_=yh ;; au.reboot:warn|au.pacnew:notify|au.orphans:notify) act_=no ;; au.services:smart) act_=skip ;; esac
+    case "${K[i]}:$act_" in au.pacnew:ask) act_=ah ;; au.reboot:warn|au.pacnew:notify|au.orphans:notify) act_=no ;; au.services:smart) act_=skip ;; esac
     printf '%s\t%s\t%s\n' "$act_" "${T[i]}" "$(item_regex "$i")"
   done
   # AUR review: the keyboard stays yours over the pager, and accepting is always your own answer
@@ -3577,14 +3577,13 @@ proc dispatch {line} {
         if {[match $re $line]} { set action $a; break }
     }
     tlog "dispatch: action=$action"
-    if {$::auto && [lsearch -exact {ask hold yh ah} $action] >= 0} {
+    if {$::auto && [lsearch -exact {ask hold ah} $action] >= 0} {
         abort_auto "a question needs you ($action): $line"
     }
     switch -- $action {
         yes     { reply $line 1 }
         no      { reply $line 2 }
         hold    { return [hold] }
-        yh      { reply $line 1; return [hold] }
         ah      { manual; if {$::pending_enter} { return "" }; if {$hold_line ne ""} { return $hold_line }; return [hold] }
         default { return [manual] }
     }

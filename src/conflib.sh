@@ -15,7 +15,7 @@ config_text() {
     echo "# Actions: yes  = answer yes automatically"
     echo "#          no   = answer no automatically"
     echo "#          ask  = you answer (type + Enter, then aau continues)"
-    echo "#          (pacnew: yes = answers yes, then you keep the keyboard; Ctrl-] = back)"
+    echo "#          (pacnew: you keep the keyboard for pacdiff; Ctrl-] = back)"
     echo "#          skip = press Enter for you (list questions only)"
     echo "#          stop = (service lines only) the service stops and notifies you; the same as ask there"
     echo "# One config for both: the service STOPS and notifies you at every ask / hold,"

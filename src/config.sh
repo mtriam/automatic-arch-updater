@@ -241,7 +241,7 @@ fit() {
 pill_v() {
   local c='' label=$1
   case "$1" in
-    yes|go|on|normal|vaur) c=$GRN ;; no|relaxed|aur) c=$RED ;; ask|stop|warn|alert) c=$YEL ;; hold|yh|smart|notify|strict) c=$CYN ;; skip|all) c=$BLU ;;
+    yes|go|on|normal|vaur) c=$GRN ;; no|relaxed|aur) c=$RED ;; ask|stop|warn|alert) c=$YEL ;; hold|smart|notify|strict) c=$CYN ;; skip|all) c=$BLU ;;
   esac
   if [ "${2:-0}" = 1 ]; then c=$DIM; else c=$c$B; fi
   # a 7-letter value (relaxed) keeps the pill 10 columns wide
@@ -1243,7 +1243,7 @@ pane_lines() { # idx cols
     if [ "${K[i]}" = au.update ]; then PANE+=("  ${GRN}${B}yes${R} goes on at once   ${YEL}${B}ask${R} you confirm (manual runs only; the service always goes on)"); elif [ "${K[i]}" = au.reboot ] && on_service "$i"; then PANE+=("  ${YEL}${B}warn${R} (W) the service only notifies you   ${RED}${B}yes${R} restarts by itself: buttons Restart now / Postpone / Cancel, then 60 s"); elif [ "${K[i]}" = pm.install ] && on_service "$i"; then PANE+=("  ${GRN}${B}yes${R} installs without asking   ${YEL}${B}stop${R} the service stops before the install and notifies you (you answer in aau)"); elif [ "${K[i]}" = au.pacnew ] && on_service "$i"; then PANE+=("  ${YEL}${B}stop${R} the service stops and notifies you (pacdiff needs you)   ${CYN}${B}notify${R} (N) skips them, you are only reminded   ${RED}${B}no${R} skips them silently"); elif [ "${K[i]}" = au.orphans ] && on_service "$i"; then PANE+=("  ${GRN}${B}yes${R} removes them   ${CYN}${B}notify${R} (N) leaves them, you are reminded   ${RED}${B}no${R} leaves them silently"); elif on_service "$i"; then PANE+=("  ${GRN}${B}yes${R} answers yes   ${RED}${B}no${R} answers no   ${YEL}${B}stop${R} the service stops and notifies you (you answer in aau)"); else PANE+=("  ${GRN}${B}yes${R} answers yes   ${RED}${B}no${R} answers no   ${YEL}${B}ask${R} you type the answer"); fi
     PANE+=("")
   fi
-  if [ "${K[i]}" = au.pacnew ] && [ "$COL" != 1 ]; then PANE[6]="  ${YEL}${B}ask${R} you type the answer (y + Enter), then you keep the keyboard"; PANE[7]="  ${GRN}${B}yes${R} aau answers yes, then you keep the keyboard   ${RED}${B}no${R} answers no"; PANE[8]="  Ctrl-] = back to automatic mode"; fi
+  if [ "${K[i]}" = au.pacnew ] && [ "$COL" != 1 ]; then PANE[6]="  ${YEL}${B}ask${R} you type the answer (y + Enter), then you keep the keyboard"; PANE[7]="  ${RED}${B}no${R} answers no: the files stay for later"; PANE[8]="  Ctrl-] = back to automatic mode"; fi
 }
 
 declare -A KLC=()
@@ -1582,7 +1582,7 @@ set_val() { # idx value
     fi
   done
   case "$2" in
-    hold) MSG="${YEL}hold is not a value: pacnew = yes keeps the keyboard${R}" ;;
+    hold) MSG="${YEL}hold is not a value: pacnew = ask keeps the keyboard${R}" ;;
     skip) MSG="${YEL}skip is only for list questions (news, services, choices)${R}" ;;
     *)    MSG="${YEL}$2 is not available for this question${R}" ;;
   esac

@@ -44,7 +44,7 @@ How the two fit together: there is ONE config (/etc/aau/aau.conf, root-owned; sa
 Actions: yes  answer yes automatically
          no   answer no automatically
          ask  you answer (service: stops and waits for you)
-         (pacnew: "yes" = answers yes, then you keep the keyboard (Ctrl-] = back). In the service it stops it)
+         (pacnew: you keep the keyboard for pacdiff (Ctrl-] = back). In the service it stops it)
          skip press Enter for you (list questions only)
 Output:  empty lines are removed (AAU_SQUEEZE=0 aau keeps them)
 Summary: warnings/errors listed again at the end (menu option; AAU_SUMMARY=1 aau)

@@ -202,7 +202,7 @@ au.cache|cleanup|b|yes|yn|Arch-Update|Would you like to remove it from the cache
 au.keepn|cleanup|b|3|text|aau|aau setting|Package versions kept on disk|How many cached versions of each installed package to keep (1-99). 3 allows downgrading to two older versions; 1 keeps only the installed version, so cached downgrades are unavailable. Shared by both modes; used only when cache cleanup is enabled.
 au.dl|cleanup|b|yes|yn|aau|Would you like to remove this stale download directory now?;;Would you like to remove these stale download directories now?|Delete unfinished downloads|yes removes interrupted downloads older than 24 hours, only when no package manager is running; no keeps them. Independent of package-cache cleanup. These files are incomplete and cannot be installed.
 au.reboot|update|b|no|yn|Arch-Update|Would you like to reboot now?|Reboot after kernel update|Appears when an update replaces the running kernel. Manual: no never reboots (recommended); ask prompts; yes reboots now. Automatic: warn only notifies (recommended); yes restarts. If logged in, a notification gives 60 seconds to restart, postpone or cancel; otherwise reboot is immediate. If buttons are unavailable, no automatic restart occurs. Cancel with systemctl stop aau-reboot.timer.
-au.pacnew|cleanup|b|yes|yn|Arch-Update|Would you like to process this file now?;;Would you like to process these files now?|Handle .pacnew / .pacsave files|These are updated config files beside your edited versions. Manual yes opens pacdiff for merging; ask prompts first; no skips. Automatic cannot merge: notify skips and reminds you; stop pauses the run until you merge them.
+au.pacnew|cleanup|b|ask|yn|Arch-Update|Would you like to process this file now?;;Would you like to process these files now?|Handle .pacnew / .pacsave files|These are updated config files beside your edited versions. Manual: ask asks first and opens pacdiff for merging when you answer yes; no skips. Automatic cannot merge: notify skips and reminds you; stop pauses the run until you merge them.
 au.flatpak|cleanup|b|ask|yn|Arch-Update|Would you like to remove this Flatpak unused package now?;;Would you like to remove these Flatpak unused packages now?|Remove unused Flatpak runtimes|Appears only when unused Flatpak runtimes exist. ask lets you decide; yes removes them; no keeps them.
 fp.update|update|b|yes|opt|aau|aau setting|Update Flatpak apps|Updates available Flatpak apps in Manual and Automatic modes. no skips Flatpak updates; unused runtimes are handled separately.
 ai.update|update|b|no|opt|aau|aau setting|Update AppImages|Updates your AppImages in Manual and Automatic modes by running shelly upgrade appimage as your user, after the Flatpak step. Needs Shelly (optional dependency); without it the row is greyed out, but the value is kept and applies as soon as Shelly is installed. Pending updates are counted and listed before the run, and the notification says what was updated. The output goes to the run log; a failed update is a warning and is reported in the notification. AppImages are not sandboxed and not reviewed by aau. no skips them.
@@ -390,7 +390,7 @@ opts_of() {
   [ "${T[$1]}" = opt ] && { echo "yes no"; return; }
   if [ "${K[$1]}" = au.services ]; then echo "ask skip all smart"
   elif [ "${T[$1]}" = list ]; then echo "ask skip"
-  elif [ "${K[$1]}" = au.pacnew ]; then echo "ask yes no"
+  elif [ "${K[$1]}" = au.pacnew ]; then echo "ask no"
   else echo "yes no ask"; fi
 }
 
