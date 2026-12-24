@@ -1251,7 +1251,7 @@ declare -A KLC=()
 build_keylines() { # [idx]
   local i=${1:-} key o k out=""
   [ -n "$KL2" ] || KL2=" $(ky 'f /') ${DIM}find${R}    $(ky '. ,') ${DIM}match${R}      $(ky i) ${DIM}full text${R}    $(ky '?') ${DIM}panel${R}     $(ky '!') ${DIM}risks only${R}"
-  [ -n "$KL3" ] || KL3=" $(ky w) ${DIM}save${R}    $(ky x) ${DIM}save & quit${R}    $(ky 'q/Esc') ${DIM}quit${R}    $(ky d) ${DIM}diff${R}    $(ky u) ${DIM}undo${R}    $(ky R) ${DIM}reset all${R}"
+  [ -n "$KL3" ] || KL3=" $(ky 'q/Esc') ${DIM}quit${R}    $(ky w) ${DIM}save${R}    $(ky x) ${DIM}save & quit${R}    $(ky d) ${DIM}diff${R}    $(ky u) ${DIM}undo${R}    $(ky R) ${DIM}reset all${R}"
   key="$i|${COL:-0}"
   if [ -n "${KLC[$key]+x}" ]; then KL1=${KLC[$key]}; return 0; fi
   if [ -z "$i" ]; then

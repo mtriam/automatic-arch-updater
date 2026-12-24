@@ -1060,7 +1060,7 @@ BTN_RIGHT = curses.BUTTON3_PRESSED | curses.BUTTON3_CLICKED
 HINTS = [
     [("↑ ↓", "entry"), ("S-↑ S-↓", "jump 10"), ("f", "filter"), ("m", "source"), ("e", "expand"), ("/", "search"), ("?", "legend")],
     [("← →", "scroll"), ("S-← S-→", "scroll 10"), ("PgUp PgDn", "page"), ("Home End", "top/bottom"), ("c", "copy log")],
-    [("[ ]", "warnings"), ("v", "versions"), ("s", "scriptlets"), ("u", "undo"), ("r", "reload"), ("Tab", "notices"), ("q", "quit")],
+    [("q", "quit"), ("[ ]", "warnings"), ("v", "versions"), ("s", "scriptlets"), ("u", "undo"), ("r", "reload"), ("Tab", "notices")],
 ]
 
 
@@ -1442,7 +1442,7 @@ def notifications_view(stdscr, days, show_all=False):
         if h >= 8 and w >= 40:
             tab_bar(stdscr, w, 2)
             hint_line(stdscr, 1, w, [("↑ ↓", "scroll"), ("PgUp PgDn", "page"), ("Home End", "top/bottom")])
-            hint_line(stdscr, 2, w, [("Tab", "warnings"), ("a", "all / filtered"), ("r", "reload"), ("q", "quit")])
+            hint_line(stdscr, 2, w, [("q", "quit"), ("Tab", "warnings"), ("a", "all / filtered"), ("r", "reload")])
             put(stdscr, 3, 0, "─" * (w - 1), S["dim"], w - 1)
             for r in range(rows):
                 i = top + r
@@ -2028,7 +2028,7 @@ def warnings_view(stdscr):
         if shown:
             tab_bar(stdscr, w, 3)
             hint_line(stdscr, 1, w, [("↑ ↓", "select"), ("PgUp PgDn", "page"), ("Home End", "first/last")])
-            hint_line(stdscr, 2, w, [("Enter Tab", "open in log"), ("i", "ignore"), ("I", "rules"), ("Esc", "back"), ("r", "reload"), ("q", "quit")])
+            hint_line(stdscr, 2, w, [("q", "quit"), ("Enter Tab", "open in log"), ("i", "ignore"), ("I", "rules"), ("Esc", "back"), ("r", "reload")])
             put(stdscr, 3, 0, "─" * (w - 1), S["dim"], w - 1)
             for r, (t, sty) in enumerate(doc[top:top + page]):
                 attr = S.get(sty, 0)
