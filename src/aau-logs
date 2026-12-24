@@ -1394,6 +1394,8 @@ def ab_left(seconds):
 
 def ab_reason(row, now):
     """the text of the third column; the remaining time goes first so that a narrow terminal cannot cut it off"""
+    if "was" not in row and row["code"] == "refused" and "config file" in row["reason"]:
+        return "update by hand (u): " + row["reason"]   # first, so that nothing cuts it off
     if "was" in row:
         return "%s → %s" % (row["was"], row["version"] or "not installed")
     if row.get("until") and ab_state(row)[0].endswith("cooldown"):
@@ -1417,6 +1419,15 @@ def ab_can(row):
     if row["code"] in ("refused", "note") and row["reason"].startswith(AB_ACCEPTABLE):
         return "a"
     return "r" if ab_state(row)[0] == "⏸ failed" else ""
+
+
+def ab_has_update(row):
+    """False when there is nothing that u (a full update by hand) would do for this package"""
+    return ab_state(row)[0] not in ("✓ no action", "⌂ local", "↑ updated", "– removed")
+
+
+def ab_has_diff(row):
+    return ab_has_update(row) and os.path.isfile(os.path.join(SVC_STATE, "ab-%s.confdiff" % row["name"]))
 
 
 def ab_log_name(row):
@@ -1479,6 +1490,10 @@ def ab_load():
     if text is None:
         return [], "no data yet: b runs the service" if err == "missing" else err
     rows = ab_parse(text)
+    for r in rows:   # the run after a config refusal only says "failed less than 6 h ago": keep the real reason
+        if r["reason"].startswith("the last build failed") and \
+                os.path.isfile(os.path.join(SVC_STATE, "ab-%s.confdiff" % r["name"])):
+            r["code"], r["reason"] = "refused", "changed config file(s) in /etc"
     # the file has the versions of the last service run; pacman may have been used since
     installed = ab_installed([r["name"] for r in rows]) if rows else {}
     for r in rows:
@@ -1555,6 +1570,9 @@ def ab_show_file(stdscr, name):
     return ""
 
 
+AB_ROW_LINES = 4   # lines of one reason in the list of the AUR tab
+
+
 def ab_detail_doc(row, text, err, width, now):
     """lines of the details window as (text, style): the row in full, then what the service wrote about it"""
     label, sty, step = ab_state(row)
@@ -1579,7 +1597,7 @@ def ab_details(stdscr, row, back):
     text, err = read_text(os.path.join(SVC_STATE, "ab-%s.status" % row["name"]))
     scroll, hover = 0, None
     can = ab_can(row)
-    actions = [] if row["code"] == "local" else [("d", "diff"), ("l", ab_log_name(row)[1])]
+    actions = [] if row["code"] == "local" else [("d", "diff")] * ab_has_diff(row) + [("l", ab_log_name(row)[1])]
     actions += [(key, label) for key, label in (("a", "accept"), ("r", "retry")) if key in can]
     while True:
         h, w = stdscr.getmaxyx()
@@ -1636,20 +1654,43 @@ def aur_view(stdscr):
         stdscr.erase()
         page = max(1, h - 9)
         sel = max(0, min(sel, len(rows) - 1))
-        top = max(0, min(top, sel), sel - page + 1)
+        lines = []   # the row of each screen line of the list
         if h >= 10 and w >= 40:
+            row = rows[sel] if rows else None
             tab_bar(stdscr, w, 4)
-            hint_line(stdscr, 1, w, [("q", "quit"), ("Enter", "details"), ("d", "diff"), ("l", "build log")])
-            can = ab_can(rows[sel]) if rows else ""
+            hint_line(stdscr, 1, w, [("q", "quit"), ("Enter", "details")] +
+                      [("d", "diff")] * bool(row and ab_has_diff(row)) + [("l", "build log")])
+            can = ab_can(row) if row else ""
             hint_line(stdscr, 2, w, [(key, label) for key, label in (("a", "accept recipe"), ("r", "retry")) if key in can]
-                      + [("b", "run service"), ("u", "update"), ("R", "reload")])
+                      + [("b", "run service")] + [("u", "update")] * (not row or ab_has_update(row))
+                      + [("R", "reload")])
             put(stdscr, 3, 0, "─" * (w - 1), S["dim"], w - 1)
-            for n, row in enumerate(rows[top:top + page]):
-                label, sty, _ = ab_state(row)
-                on = curses.A_REVERSE if top + n == sel else 0
-                put(stdscr, 4 + n, 1, "%-24.24s " % row["name"], on, w - 2)
-                put(stdscr, 4 + n, 27, "%-12s " % label, S.get(sty, 0) | on, w - 28)
-                put(stdscr, 4 + n, 41, ab_reason(row, time.time()), on, w - 42)
+            below = w - 42 < 30   # narrow terminal: the reason goes under the name
+            col, first = (4, 1) if below else (41, 0)
+            texts = []
+            for r in rows:
+                part = wrapl(ab_reason(r, time.time()), max(1, w - col - 1))
+                if len(part) > AB_ROW_LINES:   # the rest is in the details window
+                    part = part[:AB_ROW_LINES]
+                    part[-1] = part[-1][:max(0, w - col - 2)] + "…"
+                texts.append([""] * first + part)
+            top = max(0, min(top, sel))
+            while top < sel and sum(map(len, texts[top:sel + 1])) > page:
+                top += 1
+            while top > 0 and sum(map(len, texts[top - 1:])) <= page:
+                top -= 1
+            for i in range(top, len(rows)):
+                label, sty, _ = ab_state(rows[i])
+                on = curses.A_REVERSE if i == sel else 0
+                for n, text in enumerate(texts[i]):
+                    if len(lines) >= page:
+                        break
+                    y = 4 + len(lines)
+                    if not n:
+                        put(stdscr, y, 1, "%-24.24s " % rows[i]["name"], on, w - 2)
+                        put(stdscr, y, 27, "%-12s " % label, S.get(sty, 0) | on, w - 28)
+                    put(stdscr, y, col, text, on, w - col - 1)
+                    lines.append(i)
             put(stdscr, h - 4, 0, "─" * (w - 1), S["dim"], w - 1)
             if rows:
                 row = rows[sel]
@@ -1665,10 +1706,10 @@ def aur_view(stdscr):
             put(stdscr, h - 1, 1, note, S["warn"] if msg or running else S["dim"], w - 2)
         else:
             put(stdscr, 0, 0, "terminal too small, Esc = back, q = quit", 0, w - 1)
-        return h, w, page
+        return h, w, lines
 
     while True:
-        h, w, page = paint()
+        h, w, lines = paint()
         stdscr.refresh()
         cooling = any(r["until"] > time.time() for r in rows)
         k = read_key(stdscr, REFRESH_MS if running else 60000 if cooling else -1)
@@ -1714,6 +1755,10 @@ def aur_view(stdscr):
             msg = "accept cannot change anything for this package"
         elif k == ord("r") and row and "r" not in ab_can(row):
             msg = "no failed build to retry for this package"
+        elif k == ord("d") and row and not ab_has_diff(row):
+            msg = "no config diff for this package"
+        elif k == ord("u") and row and not ab_has_update(row):
+            msg = "nothing to update for this package"
         elif k == ord("d") and row:
             msg = ab_show_file(stdscr, "ab-%s.confdiff" % row["name"])
         elif k == ord("l") and row:
@@ -1747,10 +1792,10 @@ def aur_view(stdscr):
                 return "notices"
             if tab == 3:
                 return "warnings"
-            if bs & BTN_LEFT and 4 <= my < 4 + page and top + my - 4 < len(rows):
-                if sel == top + my - 4:   # a second click opens the details
+            if bs & BTN_LEFT and 4 <= my < 4 + len(lines):
+                if sel == lines[my - 4]:   # a second click opens the details
                     curses.ungetch(10)
-                sel = top + my - 4
+                sel = lines[my - 4]
             sel += -WHEEL if bs & BTN_UP else WHEEL if bs & BTN_DOWN else 0
 
 

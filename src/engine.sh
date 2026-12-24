@@ -405,8 +405,10 @@ step_news() {
   # text from the network goes between \002 and \003: the expect part shows and logs it but matches NO rule
   # against it (see raw_block), so it can neither answer a question nor stop the run. news_clean removes
   # every control character, so the text cannot contain the markers itself.
-  printf '\002%s\n\003' "$out"
   n=$(printf '%s\n' "$out" | grep -cE '^ *[0-9]+\)')
+  printf '\n'
+  cinfo "Arch Linux news ($n newest, [NEW] = not seen yet):"
+  printf '\002%s\n\003' "$out"
   IFS= read -r -p "-> Select the news to read (e.g. 1 3 5, 0 = all, Enter = continue): " sel || sel=""
   ids=$(pick "$n" "$sel" | sort -nu | tr '\n' ' ')
   # shellcheck disable=SC2086
@@ -2510,6 +2512,7 @@ step_autobuild_run() {
       continue
     fi
     cinfo "-> AUR auto-build: building $base $lbl"
+    [ -z "${STATE_DIR:-}" ] || rm -f -- "$STATE_DIR/ab-$n.confdiff"   # only the diff of this build may stay
     AB_REFUSED=0; AB_REPORTED=0; ab_build "$base"; bok=$?
     ab_showlog "$base" "$bok"
     if [ "$bok" = 0 ]; then

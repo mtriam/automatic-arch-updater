@@ -453,6 +453,21 @@ eq("AUR: retry only after a failed build", ["r", "r", "r", "", ""],
     "the last build failed less than 6 h ago", "cooling down", "retry allowed: waits for the service")])
 eq("AUR: nothing to do on a row updated by hand", "", m.ab_can(row("refused", "maintainer a -> b", was="0-1")))
 eq("AUR: scan finding opens the scan log", "ab-scan-p.log", m.ab_log_name(row("refused", "aur-scan did not pass"))[0])
+eq("AUR: u only when something can be updated", [False, False, True, True],
+   [m.ab_has_update(row(*x)) for x in (("ok", ""), ("local", ""), ("note", "cooling down"), ("refused", "maintainer a -> b"))])
+eq("AUR: a config refusal says manual update first", "update by hand (u): changed config file(s): ./etc/a",
+   m.ab_reason(row("refused", "changed config file(s): ./etc/a"), 0))
+with tempfile.TemporaryDirectory() as d, patch.object(m, "SVC_STATE", d), \
+     patch.object(m.subprocess, "run", side_effect=FileNotFoundError):
+    r = row("refused", "changed config file(s): ./etc/a")
+    eq("AUR: no diff, no d", False, m.ab_has_diff(r))
+    with open(os.path.join(d, "ab-p.confdiff"), "w") as f:
+        f.write("x\n")
+    eq("AUR: d with a diff, not on a current package", [True, False], [m.ab_has_diff(r), m.ab_has_diff(row("ok", ""))])
+    with open(os.path.join(d, "ab-status.tsv"), "w") as f:
+        f.write("p\tp\t1\t1-1\tnote\tthe last build failed less than 6 h ago\n")
+    loaded = m.ab_load()[0][0]
+    eq("AUR: the pause keeps the config refusal", ("✗ refused", ""), (m.ab_state(loaded)[0], m.ab_can(loaded)))
 eq("AUR details: without the file", True,
    "next service run" in m.ab_detail_doc(rows[0], None, "missing", 80, 0)[-1][0])
 
