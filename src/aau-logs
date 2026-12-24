@@ -1381,7 +1381,7 @@ def ab_parse(text):
             row = dict(zip(("name", "base", "when", "version", "code", "reason"), f))
             row["until"] = int(f[6]) if len(f) == 7 and re.fullmatch("[0-9]{1,12}", f[6]) else 0
             rows.append(row)
-    order = {"refused": 0, "note": 1, "unknown": 2, "ok": 3}
+    order = {"refused": 0, "note": 1, "unknown": 2, "ok": 3, "local": 4}
     return sorted(rows, key=lambda r: (order.get(r["code"], 1), r["name"]))
 
 
@@ -1405,11 +1405,15 @@ def ab_reason(row, now):
 def ab_state(row):
     """(label, style, next step)"""
     code, why = row["code"], row["reason"]
+    if code == "local" and ("was" not in row or row["version"]):   # rebuilding your own package is no news
+        return "⌂ local", "dim", "nothing to do: your own package, the service leaves it alone"
     if "was" in row:   # updated or removed by hand: what the service said is about the old version
         if not row["version"]:
             return "– removed", "dim", "run the service (b) to refresh the list"
         return "↑ updated", "add", "changed since the last check: run the service (b)"
     if code == "refused":
+        if "local package" in why:
+            return "✗ refused", "err", "not your package: take it off the auto-build lists (aau --config)"
         if "config file" in why:
             return "✗ refused", "err", "look at the diff (d), then install it yourself (u)"
         return "✗ refused", "err", "review the recipe (a) or update yourself (u)"
@@ -1519,13 +1523,81 @@ def ab_show_file(stdscr, name):
     return ""
 
 
+def ab_detail_doc(row, text, err, width, now):
+    """lines of the details window as (text, style): the row in full, then what the service wrote about it"""
+    label, sty, step = ab_state(row)
+    try:
+        seen = time.strftime("%d.%m %H:%M", time.localtime(int(row["when"])))
+    except (ValueError, OverflowError, OSError):
+        seen = "?"
+    lines = [("state:     " + label, sty), ("reason:    " + (ab_reason(row, now) or "-"), "norm"),
+             ("next:      " + step, "key"), ("installed: " + (row["version"] or "-"), "norm"),
+             ("checked:   " + seen, "dim"), ("", "norm")]
+    if text is None:
+        lines.append(("more details appear after the next service run (b)" if err == "missing" else err, "dim"))
+    else:
+        body = [CTRL_RE.sub("", ANSI_RE.sub("", ln.expandtabs(4))) for ln in text.strip("\n").split("\n")]
+        for ln in body:   # the config diff is indented by four spaces
+            lines.append((ln, "add" if ln.startswith("    +") else "err" if ln.startswith("    -") else "norm"))
+    return [(part, style) for ln, style in lines for part in wrapl(ln, max(width, 20))]
+
+
+def ab_details(stdscr, row, back):
+    """window over the AUR tab. Returns the key of the chosen action, or "" """
+    text, err = read_text(os.path.join(SVC_STATE, "ab-%s.status" % row["name"]))
+    scroll, hover = 0, None
+    actions = [] if row["code"] == "local" else [("d", "diff"), ("l", "build log"), ("a", "accept"), ("r", "retry")]
+    while True:
+        h, w = stdscr.getmaxyx()
+        stdscr.erase()
+        back()
+        iw = max(1, w - 8)
+        buttons = button_rows([(key, label, ("key", key)) for key, label in actions] +
+                              [("PgUp", "up", ("key", curses.KEY_PPAGE)), ("PgDn", "down", ("key", curses.KEY_NPAGE)),
+                               ("Esc", "back", ("key", "\x1b"))], iw)
+        doc = ab_detail_doc(row, text, err, iw, time.time())
+        fixed = 1 + len(buttons)   # position line, buttons
+        page = max(1, min(len(doc), h - 2 - fixed))
+        scroll = max(0, min(scroll, len(doc) - page))
+        box = Box(stdscr, "%s %s" % (row["name"], row["version"]), page + fixed)
+        for y, (t, sty) in enumerate(doc[scroll:scroll + page]):
+            box.text(y, 0, t, S.get(sty, 0))
+        if len(doc) > page:
+            box.text(page, 0, "↑ ↓, wheel: lines %d-%d of %d" % (scroll + 1, scroll + page, len(doc)), S["dim"])
+        draw_buttons(box, page + 1, buttons, hover)
+        stdscr.refresh()
+        stdscr.timeout(-1)
+        k, click, hover = box_input(stdscr, box, hover)
+        if click and click[0] == "wheel":
+            scroll += -WHEEL if k == curses.KEY_PPAGE else WHEEL
+            continue
+        if k in ("\x1b", "q", "\n", "\r", curses.KEY_ENTER):
+            return ""
+        if any(k == key for key, _ in actions):
+            return k
+        if k == curses.KEY_UP:
+            scroll -= 1
+        elif k == curses.KEY_DOWN:
+            scroll += 1
+        elif k == curses.KEY_PPAGE:
+            scroll -= page
+        elif k == curses.KEY_NPAGE:
+            scroll += page
+        elif k == curses.KEY_HOME:
+            scroll = 0
+        elif k == curses.KEY_END:
+            scroll = len(doc)
+
+
 def aur_view(stdscr):
     """Returns "quit", "logs", "notices" or "warnings"."""
     rows, msg = ab_load()
     sel = top = 0
     exe = shutil.which("aau") or "/usr/bin/aau"
     running = service_running()
-    while True:
+
+    def paint():
+        nonlocal sel, top
         h, w = stdscr.getmaxyx()
         stdscr.erase()
         page = max(1, h - 9)
@@ -1558,6 +1630,10 @@ def aur_view(stdscr):
             put(stdscr, h - 1, 1, note, S["warn"] if msg or running else S["dim"], w - 2)
         else:
             put(stdscr, 0, 0, "terminal too small, Esc = back, q = quit", 0, w - 1)
+        return h, w, page
+
+    while True:
+        h, w, page = paint()
         stdscr.refresh()
         cooling = any(r["until"] > time.time() for r in rows)
         k = read_key(stdscr, REFRESH_MS if running else 60000 if cooling else -1)
@@ -1596,7 +1672,11 @@ def aur_view(stdscr):
             rows, msg = ab_load()
             running = service_running()
         elif k in (10, 13, curses.KEY_ENTER) and row:
-            run_outside(stdscr, [exe, "--ab-status", row["name"]])
+            chosen = ab_details(stdscr, row, paint)
+            if chosen:   # handled like the same key in the list
+                curses.ungetch(ord(chosen))
+        elif k in (ord("a"), ord("r")) and row and row["code"] == "local":
+            msg = "a local package: nothing to accept or retry"
         elif k == ord("d") and row:
             msg = ab_show_file(stdscr, "ab-%s.confdiff" % row["name"])
         elif k == ord("l") and row:
@@ -1630,6 +1710,8 @@ def aur_view(stdscr):
             if tab == 3:
                 return "warnings"
             if bs & BTN_LEFT and 4 <= my < 4 + page and top + my - 4 < len(rows):
+                if sel == top + my - 4:   # a second click opens the details
+                    curses.ungetch(10)
                 sel = top + my - 4
             sel += -WHEEL if bs & BTN_UP else WHEEL if bs & BTN_DOWN else 0
 

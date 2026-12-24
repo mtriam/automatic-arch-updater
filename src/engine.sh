@@ -1113,6 +1113,12 @@ ab_snapshot() {
       "$(pacman -Q -- "$n" 2>/dev/null | awk '{print $2}')" "${v%%|*}" "${v#*|}" \
       "${AB_UNTIL[$n]:+$'\t'${AB_UNTIL[$n]}}"
   done > "$f.tmp" && mv -f -- "$f.tmp" "$f"
+  # the details window of the AUR tab: what --ab-status says, without the questions to the network
+  for n in "${AB_CAND[@]}"; do
+    [[ $n =~ $AB_NAME_RE ]] || continue
+    f=$STATE_DIR/ab-$n.status
+    if AB_OFFLINE=1 ab_status "$n" > "$f.tmp" 2>/dev/null; then mv -f -- "$f.tmp" "$f"; else rm -f -- "$f.tmp" "$f"; fi
+  done
   return 0
 }
 AB_REFUSE=0   # set by ab_prepare: 1 = it said no on security grounds (not just "not now")
@@ -1203,6 +1209,45 @@ ab_vaur_missing() { # vaur-rows name...
   [ "${#absent[@]}" -gt 0 ] || return 0
   out=$(AAU_AB_SOURCE=aur ab_rpc_info "${absent[@]}" 2>/dev/null) || return 1
   cut -f1 <<<"$out"
+}
+
+# local packages, as in the AUR check (aurck): a candidate that no AUR knows and that was never seen there was
+# built on this machine. The kind goes into the same history; a name recorded as local that the AUR has now was
+# taken by somebody else and is never built.
+declare -gA AB_TAKEN=()
+ab_known_local() { [ "$(aur_seen_read | awk -v n="$1" '$2 == n { print $1; exit }')" = local ]; }
+ab_local_mark() { # rows names-only-in-the-AUR complete(0 = the AUR was not asked) name...
+  local rows=$1 absent=$2 complete=$3 n kind new
+  local -A known=() hist=()
+  shift 3
+  AB_TAKEN=()
+  while IFS=$'\t' read -r n _; do [ -z "$n" ] || known[$n]=1; done <<<"$rows"
+  while read -r n; do [ -z "$n" ] || known[$n]=1; done <<<"$absent"
+  while read -r kind n; do
+    [[ $kind =~ ^(aur|local)$ && $n =~ $AB_NAME_RE ]] && [ -z "${hist[$n]-}" ] && hist[$n]=$kind
+  done < <(aur_seen_read)
+  new=$(mktemp) || return 0
+  for n in "$@"; do
+    if [ -n "${known[$n]-}" ]; then
+      if [ "${hist[$n]-}" = local ]; then
+        AB_TAKEN[$n]=1
+        ab_refuse "$n" "was a local package, now the name is in the AUR: not built"
+      else
+        printf 'aur %s\n' "$n" >> "$new"
+      fi
+    elif [ "$complete" = 1 ]; then
+      if [ "${hist[$n]-}" = aur ]; then
+        ab_st "$n" note "no longer in the AUR (removed or renamed)"
+      else
+        cinfo "-> AUR auto-build: $n is a local package (not in the AUR): left alone"
+        ab_st "$n" local "not in the AUR: built on this machine"
+        printf 'local %s\n' "$n" >> "$new"
+      fi
+    fi
+  done
+  aur_seen_add "$new"
+  rm -f -- "$new"
+  return 0
 }
 
 # facts of the checked-out clone, from makepkg --printsrcinfo (the PKGBUILD itself, not the committed
@@ -1548,6 +1593,7 @@ ab_allowed_vcs() {
 # the root part builds it itself, after the cooldown. Same classification as in step_autobuild.
 ab_handles() {
   [ "${AAU_AB:-0}" = 1 ] || return 1
+  ! ab_known_local "$1" || return 1   # never built by the service: it must not be waited for
   case "$1" in
     *-git) ab_allowed_vcs "$1" ;;
     *-svn|*-hg|*-bzr|*-darcs|*-nightly) return 1 ;;
@@ -2334,8 +2380,8 @@ step_autobuild_run() {
   rows=$(ab_rpc_info "${cand[@]}" 2>/dev/null) \
     || { cinfo "-> AUR auto-build skipped: no usable answer from the $(ab_src) RPC"; return 0; }
   cinfo "-> AUR auto-build source: $(ab_src)"
+  local absent="" complete=1
   if ab_vaur; then
-    local absent
     if absent=$(ab_vaur_missing "$rows" "${cand[@]}"); then
       while read -r n; do
         [[ $n =~ $AB_NAME_RE ]] || continue
@@ -2343,9 +2389,11 @@ step_autobuild_run() {
         ab_note "$n: not in VAUR"
       done <<<"$absent"
     else
+      complete=0
       cinfo "-> AUR auto-build: could not ask the AUR about the packages that are not in VAUR"
     fi
   fi
+  ab_local_mark "$rows" "$absent" "$complete" "${cand[@]}"
 
   [ -n "$rows" ] || {
     cinfo "-> AUR auto-build: no $(ab_src) packages from the allowlists found"
@@ -2362,7 +2410,7 @@ step_autobuild_run() {
   done < <(ab_rebuild_names)
   AB_RB_WARN=""
   for n in "${cand[@]}"; do
-    [ -z "${NEEDRB[$n]-}" ] || AB_RB_WARN+="${AB_RB_WARN:+ }$n"
+    [ -z "${NEEDRB[$n]-}" ] || ab_known_local "$n" || AB_RB_WARN+="${AB_RB_WARN:+ }$n"
   done
   if [ -n "$AB_RB_WARN" ]; then
     cinfo "-> WARNING: do not restart until this run has finished: $AB_RB_WARN will not start until it is rebuilt (linked against changed libraries)"
@@ -2372,6 +2420,7 @@ step_autobuild_run() {
   while IFS=$'\t' read -r -u 3 n base aver maint; do
     [[ $n =~ $AB_NAME_RE && $base =~ $AB_NAME_RE && $aver =~ $AB_VER_RE ]] || continue
     [[ $maint =~ ^[A-Za-z0-9._-]+$ ]] || maint="?"
+    [ -z "${AB_TAKEN[$n]-}" ] || continue
     [ -z "${seen[$base]-}" ] || continue
     seen[$base]=1
     inst=$(pacman -Q -- "$n" 2>/dev/null | awk '{print $2}')
@@ -3070,13 +3119,16 @@ ab_status() { # [name ...]
     printf '  mode:             %s, source %s, auto-build %s\n' "${AAU_AB_MODE:-normal}" "$(ab_src)" \
       "$([ "${AAU_AB:-0}" = 1 ] && echo on || echo off)"
     ab_allowed "$n" || ab_allowed_vcs "$n" || echo "  lists:            not on ab.allow / ab.vcs"
+    ! ab_known_local "$n" || echo "  package:          local (built on this machine): the auto-build leaves it alone"
     rec=$(ab_rec_get "$base") || rec=""
     c=$(sed -n 's/^c://p' <<<"$rec" | head -n 1)
     printf '  accepted commit:  %s\n' "${c:-none (no baseline)}"
-    h=$(ab_run timeout 60 git ls-remote "$(ab_url)/$base.git" HEAD </dev/null 2>/dev/null | awk '$2 == "HEAD" { print $1; exit }')
-    printf '  recipe HEAD:      %s\n' "${h:-unknown}"
+    if [ "${AB_OFFLINE:-0}" != 1 ]; then
+      h=$(ab_run timeout 60 git ls-remote "$(ab_url)/$base.git" HEAD </dev/null 2>/dev/null | awk '$2 == "HEAD" { print $1; exit }')
+      printf '  recipe HEAD:      %s\n' "${h:-unknown}"
+    fi
     url=$(sed -nE 's/^u:[^:]*:([^:]+::)?git\+(https:\/\/[^# ]+).*/\2/p' <<<"$rec" | head -n 1)
-    if [[ $url =~ ^https://[A-Za-z0-9.-]+/[A-Za-z0-9._/+~@-]+$ ]]; then
+    if [ "${AB_OFFLINE:-0}" != 1 ] && [[ $url =~ ^https://[A-Za-z0-9.-]+/[A-Za-z0-9._/+~@-]+$ ]]; then
       head=$(ab_run timeout 60 git ls-remote "$url" HEAD </dev/null 2>/dev/null | head -n 1 | cut -f1)
       printf '  upstream HEAD:    %s\n' "${head:-unknown}"
     fi

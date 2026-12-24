@@ -433,4 +433,14 @@ with patch.object(m.subprocess, "run", return_value=NS(returncode=0, stderr=""))
     eq("AUR: service start", (True, "service started"), m.service_start())
     eq("AUR: service start does not wait", True, "--no-block" in run.call_args.args[0])
 
+# ---- AUR tab: local packages and the details window
+rows = m.ab_parse("mine\tmine\t1\t1-1\tlocal\tnot in the AUR\nok\tok\t1\t1-1\tok\t\n")
+eq("AUR: local packages come last", ["ok", "mine"], [r["name"] for r in rows])
+eq("AUR: local state", "⌂ local", m.ab_state(rows[1])[0])
+eq("AUR: a rebuilt local package stays local", "⌂ local", m.ab_state(dict(rows[1], was="0-1"))[0])
+doc = m.ab_detail_doc(rows[0], "\nok (ok)\n    +new\x1b[31m\n    -old\n", "", 60, 0)
+eq("AUR details: diff colors, no escapes", [("    +new", "add"), ("    -old", "err")], doc[-2:])
+eq("AUR details: without the file", True,
+   "next service run" in m.ab_detail_doc(rows[0], None, "missing", 80, 0)[-1][0])
+
 sys.exit(1 if fails else 0)

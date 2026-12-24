@@ -190,5 +190,31 @@ unset M
   AB_ST=(); AB_CAND=(a-git); ab_note "a-git: cooling down"; AB_UNTIL[a-git]=123; ab_snapshot
   cut -f6,7 "$STATE_DIR/ab-status.tsv" > "$TMPD/snap2.out"
 )
+# ---- local packages in the auto-build (as in aurck), details file of the AUR tab
+(
+  STATE_DIR="$TMPD/loc"; AAU_STATE_DIR="$TMPD/loc"; AUR_SEEN_SHARED="$TMPD/loc/shared"; mkdir -p "$STATE_DIR"
+  source src/aurck.sh; AUR_SEEN_SHARED="$TMPD/loc/shared"
+  printf 'local taken\naur gone\n' > "$AUR_SEEN_SHARED"
+  AB_ST=(); AB_CAND=(known mine other taken gone)
+  ab_local_mark $'known\tknown\t1-1\tbob\ntaken\ttaken\t1-1\teve' other 1 "${AB_CAND[@]}" >/dev/null
+  for n in "${AB_CAND[@]}"; do v=${AB_ST[$n]-}; printf '%s=%s ' "$n" "${v%%|*}"; done > "$TMPD/loc.kinds"
+  printf '%s' "${!AB_TAKEN[@]}" > "$TMPD/loc.taken"
+  aur_seen_read | grep -E ' (mine|known|other)$' | sort | j > "$TMPD/loc.hist"
+  AAU_AB=1; AAU_AB_ALLOW='*'
+  { ab_handles mine; echo -n "$? "; ab_handles known; echo -n "$?"; } > "$TMPD/loc.handles"
+  AB_ST=(); ab_local_mark "" "" 0 mine; printf '%s' "${AB_ST[mine]-none}" > "$TMPD/loc.noaur"
+  pacman() { printf '%s 1.0-1\n' "${@: -1}"; }
+  ab_base_of() { printf '%s' "$1"; }
+  ab_run() { echo network >> "$TMPD/loc.net"; }
+  AB_CAND=(mine); ab_snapshot
+)
+eq "local: kinds of the candidates" "known= mine=local other= taken=refused gone=note " "$(cat "$TMPD/loc.kinds")"
+eq "local: a name taken in the AUR is held" taken "$(cat "$TMPD/loc.taken")"
+eq "local: history" "aur known aur other local mine" "$(cat "$TMPD/loc.hist")"
+eq "local: not waited for by the restart" "1 0" "$(cat "$TMPD/loc.handles")"
+eq "local: nothing is decided when the AUR was not asked" none "$(cat "$TMPD/loc.noaur")"
+eq "snapshot: details file of the AUR tab" 1 "$(grep -c 'package: *local' "$TMPD/loc/ab-mine.status")"
+eq "snapshot: the details ask nothing on the network" no "$([ -e "$TMPD/loc.net" ] && echo yes || echo no)"
+
 eq "snapshot: a cooldown keeps its end time" $'cooling down\t123' "$(cat "$TMPD/snap2.out")"
 eq "snapshot: this round wins, an unchecked package keeps its line" $'a-git\tok\t\nb-git\tok\t' "$(cat "$TMPD/snap.out")"
