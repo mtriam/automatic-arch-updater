@@ -173,3 +173,14 @@ eq "pin: a clone of the prepared source checks out the pinned commit" "$M" "$(ca
 eq "source directory: name::url" "x-git" "$(ab_src_dirname 'x-git::git+https://e.org/a.git')"
 eq "source directory: from the URL" "a" "$(ab_src_dirname 'git+https://e.org/a.git#branch=main')"
 unset M
+
+# ---- status snapshot for the AUR tab
+(
+  STATE_DIR="$TMPD/snap"; rm -rf "$STATE_DIR"; mkdir -p "$STATE_DIR"
+  pacman() { printf '%s 1.0-1\n' "${@: -1}"; }
+  ab_base_of() { printf '%s' "$1"; }
+  AB_ST=(); AB_CAND=(a-git b-git); ab_st a-git ok; ab_note "a-git: cooling down"; ab_st b-git ok; ab_snapshot
+  AB_ST=(); ab_st a-git ok; ab_snapshot
+  cut -f1,5,6 "$STATE_DIR/ab-status.tsv" > "$TMPD/snap.out"
+)
+eq "snapshot: this round wins, an unchecked package keeps its line" $'a-git\tok\t\nb-git\tok\t' "$(cat "$TMPD/snap.out")"

@@ -25,7 +25,7 @@ save_fn cycle; save_fn tui_edit_text; save_fn tab_set
   eq "mouse: clicks" "tab $t edit 1 cycle 1 -1 cycle 0 1" "$(j < "$TMPD/mouse.calls")"
 restore_fn cycle; restore_fn tui_edit_text; restore_fn tab_set
 # aau-logs: the tab bar
-eq "logs tabs: positions, keys, switching" "1 2 3 0 0 2 True" "$(python3 - <<'PY'
+eq "logs tabs: positions, keys, switching" "1 2 3 4 0 4 2 True" "$(python3 - <<'PY'
 import importlib.machinery, importlib.util
 from unittest.mock import patch
 l = importlib.machinery.SourceFileLoader("logs", "src/aau-logs")
@@ -103,3 +103,11 @@ IROW=29 IFIRST=10 ILAST=20; KEY=$'\e[<0;12;29M'; key_click "$KEY"; got=$KEY
 hover_update 20 29; got+=" $HOVER"; IROW=0 HOVER="" FSPAN=()
 eq "mouse: i full text" "i i" "$got"
 unset -f fk
+eq "logs AUR tab: parsing, order, unsafe names, states" "bad-git:✗ refused new-git:◷ cooldown ok-git:✓ no action" "$(python3 - <<'PY'
+import importlib.machinery, importlib.util
+l = importlib.machinery.SourceFileLoader("logs", "src/aau-logs")
+m = importlib.util.module_from_spec(importlib.util.spec_from_loader("logs", l)); l.exec_module(m)
+rows = m.ab_parse("ok-git\tok-git\t1\t1-1\tok\t\n../x\tx\t1\t1\tok\t\nnew-git\tnew-git\t1\t1-1\tnote\tcooling down\nbad-git\tbad-git\t1\t1-1\trefused\tchanged config file(s): ./etc/a\n")
+print(" ".join(r["name"] + ":" + m.ab_state(r)[0] for r in rows))
+PY
+)"

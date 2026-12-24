@@ -1073,7 +1073,7 @@ def put_segs(win, y, x, segs, limit):
     return x
 
 
-TABS = ("Logs", "Notifications", "Warnings")   # keys 1, 2, 3
+TABS = ("Logs", "Notifications", "Warnings", "AUR")   # keys 1, 2, 3, 4
 
 
 def tab_spans(w):
@@ -1092,7 +1092,7 @@ def tab_hit(w, mx):
 
 def tab_key(k):
     """the number (1-3) of a tab key, or 0"""
-    return k - ord("0") if ord("1") <= k <= ord("3") else 0
+    return k - ord("0") if ord("1") <= k <= ord("4") else 0
 
 
 def hover_target(mx, my):
@@ -1368,6 +1368,180 @@ def run_rollback(stdscr, timestamp):
     mouse_track(True)
 
 
+# ------------------------------------------------------------------ AUR auto-build (tab 4)
+AB_NAME = re.compile(r"^[A-Za-z0-9@_+][A-Za-z0-9@._+-]*$")
+
+
+def ab_parse(text):
+    """rows of ab-status.tsv; a line with an unusable name is dropped (names end up in paths and commands)"""
+    rows = []
+    for line in text.split("\n"):
+        f = [CTRL_RE.sub("", ANSI_RE.sub("", x)) for x in line.split("\t")]
+        if len(f) == 6 and AB_NAME.match(f[0]) and AB_NAME.match(f[1]):
+            rows.append(dict(zip(("name", "base", "when", "version", "code", "reason"), f)))
+    order = {"refused": 0, "note": 1, "unknown": 2, "ok": 3}
+    return sorted(rows, key=lambda r: (order.get(r["code"], 1), r["name"]))
+
+
+def ab_state(row):
+    """(label, style, next step)"""
+    code, why = row["code"], row["reason"]
+    if code == "refused":
+        if "config file" in why:
+            return "✗ refused", "err", "look at the diff (d), then install it yourself (u)"
+        return "✗ refused", "err", "review the recipe (a) or update yourself (u)"
+    if code == "ok":
+        return "✓ no action", "add", "nothing to do"
+    if "cooling" in why or "old yet" in why:
+        return "◷ cooldown", "warn", "wait, or update yourself (u)"
+    if "failed" in why:
+        return "⏸ failed", "warn", "read the build log (l), then retry (r) and run the service (b)"
+    if code == "note":
+        return "… waiting", "warn", "details: Enter"
+    return "? unchecked", "dim", "run the service (b)"
+
+
+def ab_load():
+    text, err = read_text(os.path.join(SVC_STATE, "ab-status.tsv"))
+    if text is None:
+        return [], "no data yet: b runs the service" if err == "missing" else err
+    return ab_parse(text), ""
+
+
+def run_outside(stdscr, argv):
+    """leave curses, run a command on the normal screen, come back"""
+    mouse_track(False)
+    curses.def_prog_mode()
+    curses.endwin()
+    try:
+        print("aau-logs: %s\n" % " ".join(argv))
+        subprocess.run(argv)
+        input("\nEnter = back to aau-logs ")
+    except (OSError, EOFError, KeyboardInterrupt) as e:
+        print(e)
+    curses.reset_prog_mode()
+    stdscr.clear()
+    stdscr.refresh()
+    mouse_track(True)
+
+
+def ab_show_file(stdscr, name):
+    """a state file of the service in the pager"""
+    text, err = read_text(os.path.join(SVC_STATE, name))
+    if text is None:
+        return "no %s" % name if err == "missing" else err
+    mouse_track(False)
+    curses.def_prog_mode()
+    curses.endwin()
+    body = "\n".join(CTRL_RE.sub("", ANSI_RE.sub("", ln)).expandtabs(4) for ln in text.split("\n"))
+    try:
+        subprocess.run(["less"], input=body.encode("utf-8", "replace"))
+    except OSError:
+        print(body)
+        input("\nEnter = back to aau-logs ")
+    curses.reset_prog_mode()
+    stdscr.clear()
+    stdscr.refresh()
+    mouse_track(True)
+    return ""
+
+
+def aur_view(stdscr):
+    """Returns "quit", "logs", "notices" or "warnings"."""
+    rows, msg = ab_load()
+    sel = top = 0
+    exe = shutil.which("aau") or "/usr/bin/aau"
+    while True:
+        h, w = stdscr.getmaxyx()
+        stdscr.erase()
+        page = max(1, h - 9)
+        sel = max(0, min(sel, len(rows) - 1))
+        top = max(0, min(top, sel), sel - page + 1)
+        if h >= 10 and w >= 40:
+            tab_bar(stdscr, w, 4)
+            hint_line(stdscr, 1, w, [("Enter", "details"), ("d", "diff"), ("l", "build log"), ("q", "quit")])
+            hint_line(stdscr, 2, w, [("a", "accept recipe"), ("r", "retry"), ("b", "run service"),
+                                     ("u", "update"), ("R", "reload")])
+            put(stdscr, 3, 0, "─" * (w - 1), S["dim"], w - 1)
+            for n, row in enumerate(rows[top:top + page]):
+                label, sty, _ = ab_state(row)
+                on = curses.A_REVERSE if top + n == sel else 0
+                put(stdscr, 4 + n, 1, "%-24.24s " % row["name"], on, w - 2)
+                put(stdscr, 4 + n, 27, "%-12s " % label, S.get(sty, 0) | on, w - 28)
+                put(stdscr, 4 + n, 41, row["reason"] or row["version"], on, w - 42)
+            put(stdscr, h - 4, 0, "─" * (w - 1), S["dim"], w - 1)
+            if rows:
+                row = rows[sel]
+                try:
+                    seen = time.strftime("%d.%m %H:%M", time.localtime(int(row["when"])))
+                except (ValueError, OverflowError, OSError):
+                    seen = "?"
+                put(stdscr, h - 3, 1, "%s %s  (checked %s)" % (row["name"], row["version"], seen), 0, w - 2)
+                put(stdscr, h - 2, 1, "next: " + ab_state(row)[2], S["key"], w - 2)
+            put(stdscr, h - 1, 1, msg or "%d package(s)" % len(rows), S["warn"] if msg else S["dim"], w - 2)
+        else:
+            put(stdscr, 0, 0, "terminal too small, Esc = back, q = quit", 0, w - 1)
+        stdscr.refresh()
+        k = read_key(stdscr)
+        msg = ""
+        row = rows[sel] if rows else None
+        if k == ord("q"):
+            return "quit"
+        if k == 27 or tab_key(k) == 1:
+            return "logs"
+        if k == 9:
+            return "logs"
+        if tab_key(k) == 2:
+            return "notices"
+        if tab_key(k) == 3:
+            return "warnings"
+        if k == curses.KEY_UP:
+            sel -= 1
+        elif k == curses.KEY_DOWN:
+            sel += 1
+        elif k == curses.KEY_HOME:
+            sel = 0
+        elif k == curses.KEY_END:
+            sel = len(rows) - 1
+        elif k == ord("R"):
+            rows, msg = ab_load()
+        elif k in (10, 13, curses.KEY_ENTER) and row:
+            run_outside(stdscr, [exe, "--ab-status", row["name"]])
+        elif k == ord("d") and row:
+            msg = ab_show_file(stdscr, "ab-%s.confdiff" % row["name"])
+        elif k == ord("l") and row:
+            msg = ab_show_file(stdscr, "ab-%s.log" % row["base"])
+        elif k == ord("a") and row:
+            run_outside(stdscr, [exe, "--accept-aur", row["name"]])
+        elif k == ord("r") and row:
+            run_outside(stdscr, [exe, "--ab-retry", row["name"]])
+        elif k == ord("b"):
+            run_outside(stdscr, ["systemctl", "start", "aau-run.service"])
+            rows, msg = ab_load()
+        elif k == ord("u"):
+            run_outside(stdscr, [exe])
+            rows, msg = ab_load()
+        elif k == curses.KEY_MOUSE:
+            try:
+                _, mx, my, _, bs = get_mouse()
+            except curses.error:
+                continue
+            code = hint_hit(mx, my) if bs & BTN_LEFT else None
+            if code is not None:
+                curses.ungetch(code)
+                continue
+            tab = tab_hit(w, mx) if bs & BTN_LEFT and my == 0 else 0
+            if bs & BTN_RIGHT or tab == 1:
+                return "logs"
+            if tab == 2:
+                return "notices"
+            if tab == 3:
+                return "warnings"
+            if bs & BTN_LEFT and 4 <= my < 4 + page and top + my - 4 < len(rows):
+                sel = top + my - 4
+            sel += -WHEEL if bs & BTN_UP else WHEEL if bs & BTN_DOWN else 0
+
+
 # ------------------------------------------------------------------ notifications (Tab)
 class Notif:
     pass
@@ -1465,6 +1639,8 @@ def notifications_view(stdscr, days, show_all=False):
         msg = ""
         if k == 9 or tab_key(k) == 3:
             return "warnings"
+        if tab_key(k) == 4:
+            return "aur"
         if tab_key(k) == 1:
             return False
         if k == 27:
@@ -1506,6 +1682,8 @@ def notifications_view(stdscr, days, show_all=False):
                 return False
             if tab == 3:
                 return "warnings"
+            if tab == 4:
+                return "aur"
             top += -WHEEL if bs & BTN_UP else WHEEL if bs & BTN_DOWN else 0
 
 
@@ -2056,6 +2234,8 @@ def warnings_view(stdscr):
             return "logs"
         if tab_key(k) == 2:
             return "notices"
+        if tab_key(k) == 4:
+            return "aur"
         if k in (9, 10, 13, curses.KEY_ENTER):
             return (rows[sel]["log"], rows[sel]["text"]) if shown and rows else "logs"
         if k == ord("q"):
@@ -2093,6 +2273,8 @@ def warnings_view(stdscr):
                 return "logs"
             if tab == 2:
                 return "notices"
+            if tab == 4:
+                return "aur"
             if bs & BTN_LEFT and shown and 4 <= my < 4 + page:
                 line = top + my - 4
                 hit = next((i for i, (a, b) in enumerate(spans) if a <= line < b), None)
@@ -2103,19 +2285,22 @@ def warnings_view(stdscr):
             sel += -WHEEL if bs & BTN_UP else WHEEL if bs & BTN_DOWN else 0
 
 
-def tab_views(stdscr, warnings_first=False, show_all=False):
-    """the views behind Tab: Notices -> Warnings -> Logs. True = quit the program, False = back to the logs,
+def tab_views(stdscr, warnings_first=False, show_all=False, aur_first=False):
+    """the views behind Tab: Notices, Warnings, AUR. True = quit the program, False = back to the logs,
     (log name, text) = back to the logs at that warning."""
-    notices = not warnings_first
+    view = "aur" if aur_first else "warnings" if warnings_first else "notices"
     while True:
-        if notices:
+        if view == "notices":
             result = notifications_view(stdscr, DAYS, show_all)
-            if result != "warnings":
-                return result
-        result = warnings_view(stdscr)
-        if result != "notices":
-            return result if isinstance(result, tuple) else result == "quit"
-        notices = True
+        elif view == "warnings":
+            result = warnings_view(stdscr)
+        else:
+            result = aur_view(stdscr)
+        if isinstance(result, tuple):
+            return result
+        if result not in ("notices", "warnings", "aur"):
+            return result is True or result == "quit"
+        view = result
 
 
 def ui(stdscr, filt, mouse=True, start_notifications=False):
@@ -2306,7 +2491,7 @@ def ui(stdscr, filt, mouse=True, start_notifications=False):
         if k in (ord("q"), 27):
             return
         elif k == 9 or tab_key(k) > 1:
-            jump = tab_views(stdscr, tab_key(k) == 3)
+            jump = tab_views(stdscr, tab_key(k) == 3, aur_first=tab_key(k) == 4)
             if jump is True:
                 return
         elif k == curses.KEY_UP:
@@ -2345,7 +2530,7 @@ def ui(stdscr, filt, mouse=True, start_notifications=False):
             if bs & BTN_LEFT and my == 0:
                 tab = tab_hit(w, mx)
                 if tab > 1:
-                    jump = tab_views(stdscr, tab == 3)
+                    jump = tab_views(stdscr, tab == 3, aur_first=tab == 4)
                     if jump is True:
                         return
             elif bs & BTN_LEFT and mx < lw and head <= my < head + rows and st["ltop"] + my - head < len(vis):

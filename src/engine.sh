@@ -1089,7 +1089,30 @@ ab_run() {
     GIT_TERMINAL_PROMPT=0 "${pri[@]}" "$@"
 }
 
-ab_note() { AB_NOTE+="${AB_NOTE:+; }$1"; }
+declare -gA AB_ST=()   # package -> "code|reason" of this round, for the AUR tab of aau --log
+AB_CAND=()
+ab_st() { if [[ $1 =~ $AB_NAME_RE ]]; then AB_ST[$1]="$2|$(ab_clean "${3:-}")"; fi; }
+ab_note() {
+  AB_NOTE+="${AB_NOTE:+; }$1"
+  [[ $1 != *": "* ]] || ab_st "${1%%: *}" note "${1#*: }"
+}
+# written by the service after each round; group readable, so the viewer needs no sudo. A package that this round did
+# not get to keeps its previous line.
+ab_snapshot() {
+  local f=${STATE_DIR:-}/ab-status.tsv n v line
+  [ -n "${STATE_DIR:-}" ] && [ -d "$STATE_DIR" ] && [ "${#AB_CAND[@]}" -gt 0 ] || return 0
+  for n in "${AB_CAND[@]}"; do
+    v=${AB_ST[$n]-}
+    if [ -z "$v" ]; then
+      line=$(N=$n awk -F'\t' '$1 == ENVIRON["N"]' "$f" 2>/dev/null | head -n 1)
+      if [ -n "$line" ]; then printf '%s\n' "$line"; continue; fi
+      v="unknown|"
+    fi
+    printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$n" "$(ab_base_of "$n")" "$(date +%s)" \
+      "$(pacman -Q -- "$n" 2>/dev/null | awk '{print $2}')" "${v%%|*}" "${v#*|}"
+  done > "$f.tmp" && mv -f -- "$f.tmp" "$f"
+  return 0
+}
 AB_REFUSE=0   # set by ab_prepare: 1 = it said no on security grounds (not just "not now")
 
 # A package the auto-build REFUSED on security grounds (as opposed to "not now": cooldown, no baseline, failed
@@ -1104,6 +1127,7 @@ ab_refuse() { # name reason
   printf '\002-> AUR auto-build REFUSED %s: %s\n\003' "$n" "$r"
   st ab_refused "$n: $r"
   st warn "AUR auto-build refused $n: $r"
+  ab_st "$n" refused "$r"
   [ -n "${STATE_DIR:-}" ] && [ -d "$STATE_DIR" ] || return 0
   if ! tail -n 200 -- "$f" 2>/dev/null | AB_N=$n AB_R=$r awk -F'\t' '$2 == ENVIRON["AB_N"] && $3 == ENVIRON["AB_R"] { f = 1 } END { exit !f }'; then
     printf '%s\t%s\t%s\n' "$(date '+%F %T')" "$n" "$r" >> "$f"
@@ -2222,8 +2246,10 @@ ab_rebuild_names() {
 # the auto-build with the "Restart when done" notification (started by step_autobuild_run) stopped on every way out
 step_autobuild() {
   local rc
+  AB_ST=(); AB_CAND=()
   step_autobuild_run; rc=$?
   rb_after_stop
+  ab_snapshot
   return "$rc"
 }
 
@@ -2278,6 +2304,7 @@ step_autobuild_run() {
   done < <(pacman -Qm 2>/dev/null)
   [ "${#cand[@]}" -gt 0 ] || { [ -z "$AB_NOTE" ] || st aur_note "AUR auto-build: ${AB_NOTE:0:300}"; return 0; }
   [ "${#cand[@]}" -le 100 ] || cand=("${cand[@]:0:100}")
+  AB_CAND=("${cand[@]}")
   if [ "${AAU_AB_MODE:-normal}" = relaxed ]; then
     cinfo "-> AUR auto-build mode: relaxed (no baseline comparison, no check of the built package; aur-scan if enabled, cooldown, version and integrity checks stay)"
   elif [ "${AAU_AB_MODE:-normal}" = strict ]; then
@@ -2341,6 +2368,7 @@ step_autobuild_run() {
     inst=$(pacman -Q -- "$n" 2>/dev/null | awk '{print $2}')
     [ -n "$inst" ] || continue
     ab_home_reset || { cerr "could not reset the AUR build directory"; return 1; }
+    ab_st "$n" ok
     AB_ISVCS=0; AB_UPHEAD=""; AB_REBUILD=0; [ -z "${ISVCS[$n]-}" ] || AB_ISVCS=1
     if [ "$AB_ISVCS" = 1 ] && [ "${AAU_AB_MODE:-normal}" = strict ] && ab_reviewed_ok "$n"; then
       ab_refresh "$base" "$maint" "$n"
@@ -2381,6 +2409,7 @@ step_autobuild_run() {
     if ab_gate_wait; then
       cinfo "-> AUR auto-build: waiting ($AB_WHY); $n is built when the machine is quiet (next look in ${AAU_AB_RETRY:-5} min)"
       st ab_wait 1
+      ab_st "$n" note "waiting for a quiet machine: $AB_WHY"
       break
     fi
     if [ "$aurck_done" = 0 ]; then
