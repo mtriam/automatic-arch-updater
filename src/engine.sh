@@ -3459,7 +3459,7 @@ proc raw_block {} {
         -re {([^\x03]*)\x03} { emit $expect_out(1,string) }
         -re {[^\x03]+}       { emit $expect_out(0,string); exp_continue }
         timeout {}
-        eof {}
+        eof { finish_run "" }
     }
 }
 
@@ -3542,7 +3542,8 @@ proc passthrough {} {
     log_user 1
     interact \
         "\035" { return } \
-        -o -nobuffer -re {[\r\n]} { return }
+        -o -nobuffer -re {[\r\n]} { return } \
+        eof { finish_run "" }
     log_user 0
     set at_start 1
 }
@@ -3667,7 +3668,10 @@ proc proxy {mode} {
                     set done 1
                 }
             }
-            -i $proc_id eof { set done 1 }
+            -i $proc_id eof {
+                catch {stty -raw echo}
+                finish_run $expect_out(buffer)
+            }
             timeout { }
         }
     }
@@ -3767,9 +3771,40 @@ proc secret {} {
     log_user 1
     interact {
         \r { send "\r"; return }
+        -o eof { finish_run "" }
     }
     log_user 0
     set at_start 1
+}
+
+# the program has ended: report and exit with its code. Also called from the keyboard loops: once they have seen
+# the end, the spawn id is closed and the main loop must not be entered again
+proc finish_run {out} {
+    global env warn_lines
+    show $out
+    finish_repo_upgrade failed
+    tlog "eof"
+    foreach l $warn_lines { status warn $l }
+    print_summary
+    set rc 255
+    if {![catch {wait} res] && [llength $res] == 4} {
+        lassign $res wpid wsid oserr wval
+        if {$oserr == 0} { set rc $wval }
+    }
+    if {$rc == 4} {
+        send_user "Update postponed.\r\n"
+        exit 4
+    }
+    if {$rc != 0} {
+        send_user "❌ exit code $rc (see $env(AAU_LOG))\r\n"
+        exit $rc
+    }
+    if {[llength $warn_lines]} {
+        send_user "⚠️  Finished, but warnings or errors were reported (see $env(AAU_LOG))\r\n"
+        exit 2
+    }
+    send_user "✅ Update completed successfully\r\n"
+    exit 0
 }
 
 # ---- run ----
@@ -3866,32 +3901,7 @@ expect {
         passthrough
         exp_continue
     }
-    eof {
-        show $expect_out(buffer)
-        finish_repo_upgrade failed
-        tlog "eof"
-        foreach l $warn_lines { status warn $l }
-        print_summary
-        set rc 255
-        if {![catch {wait} res] && [llength $res] == 4} {
-            lassign $res wpid wsid oserr wval
-            if {$oserr == 0} { set rc $wval }
-        }
-        if {$rc == 4} {
-            send_user "Update postponed.\r\n"
-            exit 4
-        }
-        if {$rc != 0} {
-            send_user "❌ exit code $rc (see $env(AAU_LOG))\r\n"
-            exit $rc
-        }
-        if {[llength $warn_lines]} {
-            send_user "⚠️  Finished, but warnings or errors were reported (see $env(AAU_LOG))\r\n"
-            exit 2
-        }
-        send_user "✅ Update completed successfully\r\n"
-        exit 0
-    }
+    eof { finish_run $expect_out(buffer) }
 }
 EOF
 
