@@ -38,8 +38,8 @@ msgstr "Εμφάνιση αρχείων καταγραφής"
 
 msgid "Run update"
 msgstr "Εκτέλεση ενημέρωσης"
-msgid "Restart services"
-msgstr "Επανεκκίνηση υπηρεσιών"
+msgid "Restart the computer when convenient."
+msgstr "Επανεκκινήστε τον υπολογιστή όταν σας βολεύει."
 
 msgid "aau: test"
 msgstr "aau: δοκιμή"

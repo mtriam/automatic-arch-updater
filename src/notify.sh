@@ -324,7 +324,6 @@ notify_wait_action() {
   case "$c" in
     logs)   launch_gui /usr/bin/aau-logs ;;
     update) launch_gui bash -c '"$1"; printf "\n"; read -r -p "aau finished: Enter closes this window " _' _ "$INSTALL_BIN" ;;
-    restart) launch_gui bash -c '"$1" --restart-services; printf "\n"; read -r -p "Enter closes this window " _' _ "$INSTALL_BIN" ;;
   esac
   return 0
 }
@@ -515,7 +514,13 @@ auto_notify() {
   [ "$(st_get reboot)" = 1 ] && notify_add reboot "$(T "Reboot needed: a newer kernel is installed")"
   v=$(st_get reboot_hint); [ -n "$v" ] && [ "$(st_get reboot)" != 1 ] && notify_add reboot "$(T "Reboot recommended: updated %s" "$v")"
   v=$(st_get restarted);       [ -n "$v" ] && notify_add restart "$(T "Restarted service(s): %s" "$v")"
-  v=$(st_get stale);           [ -n "$v" ] && notify_add restart "$(T "Service(s) still running old code: %s" "$v")"
+  v=$(st_get stale)
+  if [ -n "$v" ]; then
+    # no button: restarting some of these services ends the session, a restart of the computer is the safe way
+    w=$(T "Service(s) still running old code: %s" "$v")
+    [ "$(st_get reboot)" = 1 ] || w+=$'\n'"$(T "Restart the computer when convenient.")"
+    notify_add restart "$w"
+  fi
   v=$(st_get orphans);         [ -n "$v" ] && notify_add waiting "$(T "%s orphan package(s) left: run 'aau' to remove them" "$v")"
   v=$(st_get pacnew);          [ -n "$v" ] && notify_add waiting "$(T "%s .pacnew/.pacsave file(s) to review: run 'aau'" "$v")"
   v=$(st_get rebuild); [ -n "$v" ] && notify_add waiting "$(T "%s AUR package(s) linked against changed libraries, rebuild: %s" "$v" "$(st_get rebuild_names | cut -c1-120)")"
@@ -630,7 +635,6 @@ auto_notify() {
     [ -n "$(st_get "$k")" ] && notify_class_visible waiting && need=1
   done
   [ "$uptodate" = 1 ] || acts+=("logs=$(T "Show logs")")
-  [ -z "$(st_get stale)" ] || ! notify_class_visible restart || acts+=("restart=$(T "Restart services")")
   [ "$need" = 0 ] || acts+=("update=$(T "Run update")")
   if [ "${#acts[@]}" -gt 0 ] && notify_has_actions; then
     for a in "${acts[@]}"; do aa+=(-A "$a"); done

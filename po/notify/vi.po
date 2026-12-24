@@ -38,8 +38,8 @@ msgstr "Xem nhật ký"
 
 msgid "Run update"
 msgstr "Chạy cập nhật"
-msgid "Restart services"
-msgstr "Khởi động lại dịch vụ"
+msgid "Restart the computer when convenient."
+msgstr "Hãy khởi động lại máy tính khi thuận tiện."
 
 msgid "aau: test"
 msgstr "aau: thử nghiệm"

@@ -28,8 +28,8 @@ msgstr "로그 표시"
 
 msgid "Run update"
 msgstr "업데이트 실행"
-msgid "Restart services"
-msgstr "서비스 다시 시작"
+msgid "Restart the computer when convenient."
+msgstr "편한 때에 컴퓨터를 다시 시작하세요."
 
 msgid "aau: test"
 msgstr "aau: 테스트"

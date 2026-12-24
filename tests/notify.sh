@@ -304,7 +304,7 @@ else
   echo "skipping the postponed/refusal translation tests (no msgfmt or python3)"
 fi
 
-# ---- services on old code: the notification button and what it runs (aau --restart-services)
+# ---- services on old code: a reminder to restart the computer, no restart button (aau --restart-services stays)
 NT_ENABLED=yes; NT_LEVEL=on; NT_RESTART=yes; NT_WAITING=yes; NT_LANGS=""; NT_REPEAT_SECONDS=86400
 save_fn notify_wait_action
 notify_has_actions() { return 0; }
@@ -312,12 +312,14 @@ notify_wait_action() { printf '%s\n' "$*" >> "$TMPD/notify-actions"; }
 rm -f "$STATE_DIR/notify.last"; : > "$TMPD/notify-actions"
 printf 'stale=a.service b.service\n' > "$AAU_STATUS"
 auto_notify 0 >/dev/null; wait
-grep -qF 'restart=Restart services' "$TMPD/notify-actions" &&
-  ok || bad "stale services get a restart button" "restart action" "$(cat "$TMPD/notify-actions")"
+grep -qF 'restart=' "$TMPD/notify-actions" && bad "stale services get no restart button" absent present || ok
+grep -qF 'Restart the computer when convenient.' "$TMPD/notify-actions" &&
+  ok || bad "stale services: the reboot hint" "hint" "$(cat "$TMPD/notify-actions")"
 rm -f "$STATE_DIR/notify.last"; : > "$TMPD/notify-actions"
-printf 'orphans=1\n' > "$AAU_STATUS"
+printf 'stale=a.service\nreboot=1\n' > "$AAU_STATUS"
 auto_notify 0 >/dev/null; wait
-grep -qF 'restart=' "$TMPD/notify-actions" && bad "no restart button without stale services" absent present || ok
+grep -qF 'Restart the computer when convenient.' "$TMPD/notify-actions" &&
+  bad "no second reboot line when a reboot is already asked for" absent present || ok
 restore_fn notify_wait_action
 notify_has_actions() { return 1; }
 

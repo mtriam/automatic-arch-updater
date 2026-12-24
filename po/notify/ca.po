@@ -38,8 +38,8 @@ msgstr "Mostra els registres"
 
 msgid "Run update"
 msgstr "Executa l'actualització"
-msgid "Restart services"
-msgstr "Reinicia els serveis"
+msgid "Restart the computer when convenient."
+msgstr "Reinicieu l’ordinador quan us vagi bé."
 
 msgid "aau: test"
 msgstr "aau: prova"

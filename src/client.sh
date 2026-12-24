@@ -8,7 +8,7 @@ aau                  run the update yourself (first run: opens the setup menu)
 aau --install [30m]  install and start the service: aau-agent.service (you) + aau-run.service (root)
                      (every 1h by default; 90s, 30m, 2h, 1d; min 60s; saved to the config).
                      Run it again with a new interval to change it. A package upgrade restarts the agent.
-aau --restart-services  restart services still running old code (asks which; also a notification button)
+aau --restart-services  restart services still running old code (asks which)
 aau --remove         stop and remove the service (the binary and your config stay)
                      pause / stop / start: tray menu (a pause lasts at most 7 days and survives reboots)
 aau --agent          what aau-agent.service runs (user): starts aau-run.service (the root part, it runs the AUR check), AUR/Flatpak, notifies

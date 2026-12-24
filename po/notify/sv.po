@@ -28,8 +28,8 @@ msgstr "Visa loggar"
 
 msgid "Run update"
 msgstr "Kör uppdatering"
-msgid "Restart services"
-msgstr "Starta om tjänster"
+msgid "Restart the computer when convenient."
+msgstr "Starta om datorn när det passar."
 
 msgid "aau: test"
 msgstr "aau: test"

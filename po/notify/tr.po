@@ -28,8 +28,8 @@ msgstr "Günlükleri göster"
 
 msgid "Run update"
 msgstr "Güncellemeyi çalıştır"
-msgid "Restart services"
-msgstr "Hizmetleri yeniden başlat"
+msgid "Restart the computer when convenient."
+msgstr "Uygun olduğunuzda bilgisayarı yeniden başlatın."
 
 msgid "aau: test"
 msgstr "aau: test"

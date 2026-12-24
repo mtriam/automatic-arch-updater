@@ -28,8 +28,8 @@ msgstr "Mostra log"
 
 msgid "Run update"
 msgstr "Esegui aggiornamento"
-msgid "Restart services"
-msgstr "Riavvia i servizi"
+msgid "Restart the computer when convenient."
+msgstr "Riavvia il computer quando ti è comodo."
 
 msgid "aau: test"
 msgstr "aau: prova"

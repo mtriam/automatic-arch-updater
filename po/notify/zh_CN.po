@@ -28,8 +28,8 @@ msgstr "显示日志"
 
 msgid "Run update"
 msgstr "运行更新"
-msgid "Restart services"
-msgstr "重启服务"
+msgid "Restart the computer when convenient."
+msgstr "请在方便时重新启动计算机。"
 
 msgid "aau: test"
 msgstr "aau：测试"

@@ -38,8 +38,8 @@ msgstr "Паказаць журналы"
 
 msgid "Run update"
 msgstr "Запусціць абнаўленне"
-msgid "Restart services"
-msgstr "Перазапусціць службы"
+msgid "Restart the computer when convenient."
+msgstr "Перазагрузіце камп’ютар, калі будзе зручна."
 
 msgid "aau: test"
 msgstr "aau: тэст"

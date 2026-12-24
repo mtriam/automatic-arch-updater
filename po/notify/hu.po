@@ -28,8 +28,8 @@ msgstr "Naplók megjelenítése"
 
 msgid "Run update"
 msgstr "Frissítés futtatása"
-msgid "Restart services"
-msgstr "Szolgáltatások újraindítása"
+msgid "Restart the computer when convenient."
+msgstr "Indítsa újra a számítógépet, amikor alkalmas."
 
 msgid "aau: test"
 msgstr "aau: teszt"

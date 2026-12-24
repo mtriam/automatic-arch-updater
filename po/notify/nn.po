@@ -38,8 +38,8 @@ msgstr "Vis loggar"
 
 msgid "Run update"
 msgstr "Køyr oppdatering"
-msgid "Restart services"
-msgstr "Start tenester på nytt"
+msgid "Restart the computer when convenient."
+msgstr "Start datamaskina på nytt når det høver."
 
 msgid "aau: test"
 msgstr "aau: test"

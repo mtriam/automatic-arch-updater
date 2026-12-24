@@ -469,7 +469,7 @@ step_services() {
   return 0
 }
 
-# aau --restart-services (also the notification button): look again what runs old code NOW (the notification may be
+# aau --restart-services: look again what runs old code NOW (a notification about it may be
 # hours old) and restart your choice. Enter = all but the protected ones; a protected one only when you pick it.
 restart_services_now() {
   local list i u sel mark rc=0

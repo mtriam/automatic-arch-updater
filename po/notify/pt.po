@@ -28,8 +28,8 @@ msgstr "Mostrar registros"
 
 msgid "Run update"
 msgstr "Executar atualização"
-msgid "Restart services"
-msgstr "Reiniciar serviços"
+msgid "Restart the computer when convenient."
+msgstr "Reinicie o computador quando lhe for conveniente."
 
 msgid "aau: test"
 msgstr "aau: teste"

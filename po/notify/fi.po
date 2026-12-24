@@ -38,8 +38,8 @@ msgstr "Näytä lokit"
 
 msgid "Run update"
 msgstr "Suorita päivitys"
-msgid "Restart services"
-msgstr "Käynnistä palvelut uudelleen"
+msgid "Restart the computer when convenient."
+msgstr "Käynnistä tietokone uudelleen, kun sinulle sopii."
 
 msgid "aau: test"
 msgstr "aau: testi"

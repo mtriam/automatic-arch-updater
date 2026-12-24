@@ -38,8 +38,8 @@ msgstr "Tomaran nîşan bide"
 
 msgid "Run update"
 msgstr "Rojanekirinê bimeşîne"
-msgid "Restart services"
-msgstr "Servîsan ji nû ve bide destpêkirin"
+msgid "Restart the computer when convenient."
+msgstr "Dema ku guncaw be, komputerê ji nû ve bide destpêkirin."
 
 msgid "aau: test"
 msgstr "aau: ceribandin"

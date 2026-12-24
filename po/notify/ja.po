@@ -28,8 +28,8 @@ msgstr "ログを表示"
 
 msgid "Run update"
 msgstr "更新を実行"
-msgid "Restart services"
-msgstr "サービスを再起動"
+msgid "Restart the computer when convenient."
+msgstr "都合のよいときにコンピューターを再起動してください。"
 
 msgid "aau: test"
 msgstr "aau: テスト"
