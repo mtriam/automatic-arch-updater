@@ -1520,6 +1520,7 @@ step_value() {
   if [ "$k" = nt.repeat ] || [ "$k" = nt.stale ] || [ "$k" = svc.bootdelay ]; then
     local -a steps=("${REPEAT_STEPS[@]}")
     [ "$k" = nt.repeat ] || steps=(0 "${steps[@]}")
+    [ "$k" != svc.bootdelay ] || steps=(0 1m 2m "${steps[@]:2}")
     cur=$(parse_interval "$v") || return 0
     for x in "${steps[@]}"; do
       sec=$(parse_interval "$x")
