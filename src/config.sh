@@ -276,7 +276,7 @@ declare -A SECKEYS=(
   [general.cache]="au.keepn"
   [general.restart]="au.keep au.allow"
   [general.desktop]="desk.aau desk.config desk.logs desk.tray"
-  [service.run]="svc.every aur.enable fp.update ai.update"
+  [service.run]="svc.every svc.bootdelay aur.enable fp.update ai.update"
   [service.update]="au.news au.newsfail pm.install au.services au.reboot"
   [service.questions]="pm.pgp pm.replace pm.remove pm.delete pm.provider"
   [service.cleanup]="au.orphans au.cache au.dl au.pacnew au.flatpak"
@@ -335,7 +335,7 @@ rowpill() {
   if [ "${T[i]}" = text ]; then
     read -ra a <<<"${V[i]}"
     if [ "${#a[@]}" -eq 0 ]; then l=none; else l=${#a[@]}; fi
-    case "${K[i]}" in svc.every|ab.cooldown|au.keepn|nt.warnmax|nt.stale|nt.repeat|ab.minmem|ab.cpucore|ab.cputotal|ab.cpuwin|ab.retry|ab.timeout|up.minbat|ab.minbat) l=${V[i]} ;; esac
+    case "${K[i]}" in svc.every|svc.bootdelay|ab.cooldown|au.keepn|nt.warnmax|nt.stale|nt.repeat|ab.minmem|ab.cpucore|ab.cputotal|ab.cpuwin|ab.retry|ab.timeout|up.minbat|ab.minbat) l=${V[i]} ;; esac
     case "${K[i]}" in
       au.keep|au.allow|ab.allow|ab.vcs)
         list_match_count "${K[i]}" "${V[i]}"
@@ -787,7 +787,7 @@ risk_values_line() {
   local -a labs=() vals=()
   if [ "${T[i]}" = text ]; then
     case "${K[i]}" in
-      svc.every|au.keepn|ab.minmem|ab.cpucore|ab.cputotal|ab.cpuwin|ab.retry|ab.timeout|up.minbat|ab.minbat) labs=(any); vals=(1h); cur=any ;;
+      svc.every|svc.bootdelay|au.keepn|ab.minmem|ab.cpucore|ab.cputotal|ab.cpuwin|ab.retry|ab.timeout|up.minbat|ab.minbat) labs=(any); vals=(1h); cur=any ;;
       ab.cooldown) labs=("0-2 days" "3+ days"); vals=(0 3)
                    if [[ ${V[i]} =~ ^[0-9]+$ ]] && [ "${V[i]}" -lt 3 ]; then cur="0-2 days"; else cur="3+ days"; fi ;;
       au.keep)     labs=("all kept" "some removed"); vals=("$SERVICES_KEEP_DEFAULT" "x")
@@ -1156,7 +1156,7 @@ wrap_to() {
 # list_summary IDX -> LS: short form of a text item (first entries, then "+N more")
 list_summary() {
   local i=$1 a=() n max=4 noun=entries matched
-  case "${K[i]}" in svc.every|ab.cooldown|au.keepn|nt.warnmax|nt.stale|nt.repeat|ab.minmem|ab.cpucore|ab.cputotal|ab.cpuwin|ab.retry|ab.timeout|up.minbat|ab.minbat) LS=${V[i]:-(none)}; return 0 ;; esac
+  case "${K[i]}" in svc.every|svc.bootdelay|ab.cooldown|au.keepn|nt.warnmax|nt.stale|nt.repeat|ab.minmem|ab.cpucore|ab.cputotal|ab.cpuwin|ab.retry|ab.timeout|up.minbat|ab.minbat) LS=${V[i]:-(none)}; return 0 ;; esac
   read -ra a <<<"${V[i]}"; n=${#a[@]}
   case "${K[i]}" in
     au.keep|au.allow)
@@ -1507,7 +1507,7 @@ read_raw() {
 
 # text options with a number (or interval) that left / right can change
 stepped_key() {
-  case "$1" in au.keepn|ab.cooldown|nt.warnmax|nt.stale|nt.repeat|ab.minmem|ab.cpucore|ab.cputotal|ab.cpuwin|ab.retry|ab.timeout|up.minbat|ab.minbat) return 0 ;; esac
+  case "$1" in svc.bootdelay|au.keepn|ab.cooldown|nt.warnmax|nt.stale|nt.repeat|ab.minmem|ab.cpucore|ab.cputotal|ab.cpuwin|ab.retry|ab.timeout|up.minbat|ab.minbat) return 0 ;; esac
   return 1
 }
 
@@ -1517,9 +1517,9 @@ REPEAT_STEPS=(1m 5m 10m 15m 30m 1h 2h 3h 4h 6h 8h 12h 1d 2d 3d 4d 5d 6d 7d 14d 3
 step_value() {
   local k=$1 v=$2 d=$3 min=0 max=0 s=1 cur x sec
   SV=$v
-  if [ "$k" = nt.repeat ] || [ "$k" = nt.stale ]; then
+  if [ "$k" = nt.repeat ] || [ "$k" = nt.stale ] || [ "$k" = svc.bootdelay ]; then
     local -a steps=("${REPEAT_STEPS[@]}")
-    [ "$k" != nt.stale ] || steps=(0 "${steps[@]}")
+    [ "$k" = nt.repeat ] || steps=(0 "${steps[@]}")
     cur=$(parse_interval "$v") || return 0
     for x in "${steps[@]}"; do
       sec=$(parse_interval "$x")
@@ -1821,6 +1821,7 @@ text_check() {
     ab.cooldown) [[ $v =~ ^[0-9]{1,3}$ ]] || TERR="invalid: number of days (0-999)" ;;
     au.keepn)    [[ $v =~ ^[1-9][0-9]?$ ]] || TERR="invalid: number of versions (1-99)" ;;
     nt.warnmax)  [[ $v =~ ^([1-9]|1[0-9]|20)$ ]] || TERR="invalid: warning lines (1-20)" ;;
+    svc.bootdelay) valid_stale "$v" || TERR="invalid: e.g. 5m, 1h (min 60s, 0 = off)" ;;
     nt.stale)    valid_stale "$v" || TERR="invalid: e.g. 12h, 3d (min 60s, 0 = off)" ;;
     nt.repeat)   valid_interval "$v" || TERR="invalid: e.g. 1h, 6h, 1d (min 60s)" ;;
     ab.minmem)   valid_gb "$v" || TERR="invalid: gigabytes (0-128, 0 = off)" ;;
@@ -2050,13 +2051,14 @@ edit_draw_list() {
 tui_edit_text() {
   local i=$1 EB EP err="" hint new norm single=0 voff=0
   local -a a=()
-  case "${K[i]}" in svc.every|ab.cooldown|au.keepn|nt.warnmax|nt.stale|nt.repeat|ab.minmem|ab.cpucore|ab.cputotal|ab.cpuwin|ab.retry|ab.timeout|up.minbat|ab.minbat) single=1 ;; esac
+  case "${K[i]}" in svc.every|svc.bootdelay|ab.cooldown|au.keepn|nt.warnmax|nt.stale|nt.repeat|ab.minmem|ab.cpucore|ab.cputotal|ab.cpuwin|ab.retry|ab.timeout|up.minbat|ab.minbat) single=1 ;; esac
   case "${K[i]}" in
     svc.every)   hint='Interval: 90s, 30m, 2h, 1d (at least 60s).' ;;
     ab.timeout)  hint='Longest compile time of one package in an automatic build, in hours (1-24).' ;;
     ab.cooldown) hint='Days to wait after the newest AUR commit (0-999).' ;;
     au.keepn)    hint='Versions of every installed package kept in the cache (1-99).' ;;
     nt.warnmax)  hint='Maximum warning lines in a notification (1-20).' ;;
+    svc.bootdelay) hint='Wait after boot before the first update: e.g. 5m, 1h (0 = no wait).' ;;
     nt.stale)    hint='Time without a successful service run before warning: e.g. 12h, 3d (0 = never).' ;;
     nt.repeat)   hint='Repeat interval: e.g. 1h, 6h, 1d (at least 60s).' ;;
     ab.minmem)   hint='Free memory needed before a build starts, in GB (0-128, 0 = no check).' ;;
@@ -2861,6 +2863,7 @@ cli_valid() { # idx service(0|1) value
     au.keepn)    [[ $v =~ ^[1-9][0-9]?$ ]]; return ;;
     nt.warnmax)  [[ $v =~ ^([1-9]|1[0-9]|20)$ ]]; return ;;
     nt.stale)    valid_stale "$v"; return ;;
+    svc.bootdelay) valid_stale "$v"; return ;;
     nt.repeat)   valid_interval "$v"; return ;;
     ab.minmem)   valid_gb "$v"; return ;;
     ab.cpucore|ab.cputotal|up.minbat|ab.minbat) valid_pct "$v"; return ;;

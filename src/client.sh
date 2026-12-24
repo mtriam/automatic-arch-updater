@@ -96,6 +96,29 @@ conf_every() {
 }
 
 
+# svc.bootdelay from the config -> CONF_BOOTDELAY in seconds (default 5 min, 0 = off)
+conf_bootdelay() {
+  local v
+  CONF_BOOTDELAY=300
+  conf_trusted || return 0
+  v=$(awk -F'\t' '$2 == "svc.bootdelay" { print $1 }' "$CONF" 2>/dev/null | tail -n 1)
+  v=${v//[[:space:]]/}
+  if [ -n "$v" ] && valid_stale "$v"; then CONF_BOOTDELAY=$(parse_interval "$v"); fi
+  return 0
+}
+
+# 0 = the system started less than svc.bootdelay ago: BOOT_LEFT = seconds still to wait
+boot_wait() {
+  local up
+  BOOT_LEFT=0
+  read -r up _ < "${AAU_UPTIME_FILE:-/proc/uptime}" 2>/dev/null || return 1
+  up=${up%%.*}
+  [[ $up =~ ^[0-9]+$ ]] || return 1
+  conf_bootdelay
+  [ "$up" -lt "$CONF_BOOTDELAY" ] || return 1
+  BOOT_LEFT=$((CONF_BOOTDELAY - up))
+}
+
 # ab.retry (minutes) from the config -> CONF_RETRY in seconds (default 5 min)
 conf_retry() {
   local v
@@ -1187,7 +1210,7 @@ agent_quiet_now() {
 # what aau-agent.service runs: wall-clock ticks (a resume from sleep is noticed within 30 s).
 # The interval is re-read from /etc/aau/aau.conf on every tick; --every / AAU_AUTO_INTERVAL is the fallback.
 agent_loop() {
-  local base=${EVERY:-${AAU_AUTO_INTERVAL:-1h}} cur="" new secs=3600 last=0 retry=0 prev now rc warned_bad="" paused="" wait_at=0 early=0
+  local base=${EVERY:-${AAU_AUTO_INTERVAL:-1h}} cur="" new secs=3600 last=0 retry=0 prev now rc warned_bad="" paused="" wait_at=0 early=0 boot_said=0
   valid_interval "$base" || { echo "aau: bad interval '$base' (use e.g. 90s, 30m, 2h, 1d; at least 60s)" >&2; return 1; }
   trap 'exit 0' INT TERM
   echo "aau --agent: aau-run.service (with the AUR check) -> AUR/Flatpak -> notification; interval from $CONF (fallback $base)"
@@ -1224,7 +1247,12 @@ agent_loop() {
       if agent_quiet_now; then early=1; fi
     fi
     if [ -z "$paused" ] && { [ "$now" -ge $((last + secs)) ] || [ "$early" = 1 ]; } && [ "$now" -ge "$retry" ]; then
-      if wait_net 180; then
+      if boot_wait; then
+        if [ "$boot_said" = 0 ]; then
+          boot_said=1
+          printf '%s aau --agent: just booted, first round at about %s (svc.bootdelay)\n' "$(date '+%F %T')" "$(date -d "@$((now + BOOT_LEFT))" '+%T')"
+        fi
+      elif wait_net 180; then
         ( agent_cycle ); rc=$?
         last=$(date +%s)
         wait_at=0

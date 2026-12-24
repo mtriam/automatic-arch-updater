@@ -174,3 +174,13 @@ o=$( STATE_DIR=$rbd; step_autobuild_run() { sleep 1 & RB_ASK_PID=$!; echo "$RB_A
      step_autobuild; echo "rc=$?" )
 eq "step_autobuild: exit code of the build is kept" "rc=4" "$o"
 if kill -0 "$(cat "$TMPD/rb.pid")" 2>/dev/null; then bad "step_autobuild: the notification job is stopped" "not running" "still running"; kill "$(cat "$TMPD/rb.pid")" 2>/dev/null; else ok; fi
+
+# svc.bootdelay: no service round right after the system started
+eval "$(sed -n '/^conf_bootdelay() {/,/^}/p;/^boot_wait() {/,/^}/p' src/client.sh)"
+(
+  CONF="$TMPD/boot.conf"; AAU_UPTIME_FILE="$TMPD/uptime"
+  conf_trusted() { return 0; }
+  bw() { echo "$1.50 0.00" > "$AAU_UPTIME_FILE"; printf '%b' "$2" > "$CONF"; if boot_wait; then echo "wait $BOOT_LEFT"; else echo go; fi; }
+  printf '%s|%s|%s|%s|%s' "$(bw 60 '')" "$(bw 300 '')" "$(bw 60 '0\tsvc.bootdelay\n')" "$(bw 400 '10m\tsvc.bootdelay\n')" "$(bw 60 'bad\tsvc.bootdelay\n')"
+) > "$TMPD/boot.out"
+eq "boot delay: default, elapsed, off, custom, invalid" "wait 240|go|go|wait 200|wait 240" "$(cat "$TMPD/boot.out")"

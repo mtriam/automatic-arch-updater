@@ -155,6 +155,7 @@ SEP=$'\x1f'
 read -r -d '' CATALOG <<'EOT'
 svc.enable|service|b|yes|opt|aau|aau setting|Automatic updates|Enables the background service. It runs one update at a time as root and sends reports to your desktop. If needed, saving with w installs it; sudo is required. This shows the actual systemd state and is not stored in the config file.
 svc.every|service|b|1h|text|aau|aau setting|Check for updates every|How often the service checks: for example 30m, 2h or 1d (minimum 60s). Use left/right for common values or Enter to type one. Changes apply within about 30 seconds; no restart is needed.
+svc.bootdelay|service|b|5m|text|aau|aau setting|Wait after boot|After the computer starts, the service waits this long before its first update, so you can still pause it, for example after restoring a snapshot. Counted from the start of the system. Manual runs are not delayed. 0 = no wait.
 up.ac|update|b|no|opt|aau|aau setting|Update only on AC power|Automatic mode only. yes = the service updates only while the computer runs on AC power; on battery the update is postponed, not failed, and tried again in the next round. A desktop without a battery is never held back. Manual runs ignore this. no allows updates on battery (see the minimum level below).
 up.minbat|update|b|30|text|aau|aau setting|Minimum battery for updates (%)|Automatic mode only. On battery power the service postpones the update while the charge is below this level (0-100). 0 = no limit. Without a battery, or while charging, it never waits. The update is postponed, not failed, and tried again in the next round. Manual runs ignore this. Recommended: 30.
 opt.summary|display|b|no|opt|aau|aau setting|Repeat warnings and errors at the end|Repeats warnings and errors after an update so they do not scroll away. Nothing is added when there is nothing to report. no hides the summary. AAU_SUMMARY=1 overrides this for one run.
@@ -579,6 +580,7 @@ load_config() {
                        if [ $((v % 24)) = 0 ]; then v=$((v / 24))d; else v=${v}h; fi
                      fi
                      valid_stale "$v" && V[i]=$v ;;
+        svc.bootdelay) valid_stale "$v" && V[i]=$v ;;
         nt.repeat)   valid_interval "$v" && V[i]=$v ;;
         ab.minmem)   valid_gb "$v" && V[i]=$v ;;
         ab.cpucore|ab.cputotal|up.minbat|ab.minbat) valid_pct "$v" && V[i]=$v ;;
