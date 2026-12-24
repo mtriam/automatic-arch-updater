@@ -11,6 +11,7 @@ getv() { local i; i=$(idx_of "$1"); printf '%s|%s' "${V[i]}" "${VS[i]}"; }
 reset_catalog
 eq "config: mouse-wheel navigation defaults on" "yes|" "$(getv opt.mouse)"
 eq "config: one logs window defaults on" "yes|" "$(getv opt.onelogs)"
+eq "config: one config window defaults on" "yes|" "$(getv opt.oneconf)"
 setv au.news ask skip; setv pm.install ask yes; setv au.reboot ask yes; setv au.pacnew ask notify; setv au.orphans ask notify
 setv au.services smart stop; setv hm.none ask stop; setv pr.noreview yes; setv opt.hm yes; setv aur.master yes
 setv opt.mouse no; setv ab.mode relaxed; setv ab.ac yes

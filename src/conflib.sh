@@ -42,16 +42,29 @@ config_text() {
     done
 }
 
+# CONF_NOW: what the config file holds right now ("none" = no file)
+CONF_STAMP=""   # set by the menu only (never taken from the environment)
+conf_stamp() {
+  if [ -f "$CONF" ]; then CONF_NOW=$(sha256sum < "$CONF"); else CONF_NOW=none; fi
+}
+
+# 1 = could not save, 3 = CONF_STAMP is set (the menu) and the file is not the one that was read
 save_config() {
   # no temp file that your user can write: the text goes through a pipe straight into a root-owned file
   as_root install -d -m 755 -o root -g root -- "${CONF%/*}" || return 1
-  # the previous file (hand-written comments, keys this version does not know) stays next to the new one
-  if [ -f "$CONF" ] && [ ! -L "$CONF" ]; then as_root cp -p -- "$CONF" "$CONF.bak" || return 1; fi
-  if ( set -o pipefail; config_text | as_root tee -- "$CONF.new" >/dev/null ) \
-     && as_root chown root:root -- "$CONF.new" \
-     && as_root chmod 644 -- "$CONF.new" \
-     && as_root mv -f -- "$CONF.new" "$CONF"; then
-    return 0
+  if ( set -o pipefail; config_text | as_root tee -- "$CONF.new" >/dev/null ); then
+    # checked after the sudo password was typed, so a save made while the prompt waited is seen
+    if [ -n "$CONF_STAMP" ]; then
+      conf_stamp
+      [ "$CONF_NOW" = "$CONF_STAMP" ] || { as_root rm -f -- "$CONF.new"; return 3; }
+    fi
+    # the previous file (hand-written comments, keys this version does not know) stays next to the new one
+    if { [ ! -f "$CONF" ] || [ -L "$CONF" ] || as_root cp -p -- "$CONF" "$CONF.bak"; } \
+       && as_root chown root:root -- "$CONF.new" \
+       && as_root chmod 644 -- "$CONF.new" \
+       && as_root mv -f -- "$CONF.new" "$CONF"; then
+      return 0
+    fi
   fi
   as_root rm -f -- "$CONF.new" 2>/dev/null
   return 1

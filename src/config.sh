@@ -271,7 +271,7 @@ declare -A SECKEYS=(
   [service.mirrors]="hm.partial hm.none hm.api"
   [manual.mirrors]="hm.partial hm.none hm.api"
   [general.display]="opt.squeeze opt.summary"
-  [general.config]="opt.mouse opt.onelogs"
+  [general.config]="opt.mouse opt.onelogs opt.oneconf"
   [general.upgrade]="au.libs"
   [general.cache]="au.keepn"
   [general.restart]="au.keep au.allow"
@@ -1482,6 +1482,7 @@ read_raw() {
     [ -z "${1:-}" ] || { KEY=__idle; return 0; }
     # idle or interrupted: the window size is read only after SIGWINCH, and now and then as a fallback
     idle=$((idle + 1))
+    if [ "${TAKE_OK:-0}" = 1 ] && one_asked; then KEY=__take; return 0; fi
     if [ "$WINCHED" = 1 ] || [ $((idle % 5)) -eq 0 ]; then
       WINCHED=0
       cur=$(stty size 2>/dev/null)
@@ -1632,6 +1633,145 @@ interval_cycle() {
   if [ "${V[i]}" != "${p[cur]}" ]; then V[i]=${p[cur]}; DIRTY=1; CHG=1; fi
 }
 
+# ====================================================================== one window (opt.oneconf)
+# A new instance asks the old one to leave and takes over what was not saved yet. The old one looks at the request
+# only while it waits in the menu itself: a dialog, the editor, the search line or a sudo prompt do not answer.
+ONE_FD=""; ONE_PATH=""; ONE_OWNER=""; TAKE_OK=0; TAKE_WAIT=4; HAND_SAVED=0; HAND_CLASH=0
+
+one_window_enabled() {
+  local i
+  if [ -n "${AAU_ONE_WINDOW:-}" ]; then [ "$AAU_ONE_WINDOW" != 0 ]; return; fi
+  i=$(idx_of opt.oneconf); [ "$i" -lt 0 ] || [ "${V[i]}" != no ]
+}
+
+# ONE_SCOPE: the graphical session is one place; every console or SSH login is its own
+one_scope() {
+  local n
+  if [ -n "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ] && [ -z "${SSH_CONNECTION:-}" ]; then ONE_SCOPE=gui; return 0; fi
+  n=${XDG_SESSION_ID:-}
+  [ -n "$n" ] || n=$(tty 2>/dev/null) || n="tty"
+  n=${n//[^a-zA-Z0-9_]/-}
+  ONE_SCOPE=tty-${n#-}
+}
+
+# 0 = this instance is the one (or there is no way to tell); 1 = the old one is busy, ONE_OWNER = where it runs
+one_claim() {
+  local base=${XDG_RUNTIME_DIR:-$USER_STATE} fd end
+  ONE_FD=""
+  command -v flock >/dev/null 2>&1 || return 0
+  one_scope
+  ONE_PATH=$base/aau-config-$ONE_SCOPE.lock
+  mkdir -p -- "$base" 2>/dev/null
+  ( : >>"$ONE_PATH" ) 2>/dev/null || return 0
+  exec {fd}>>"$ONE_PATH"
+  if ! flock -n "$fd"; then
+    : >"$ONE_PATH.take"
+    end=$((SECONDS + TAKE_WAIT))
+    until flock -n "$fd"; do
+      if [ "$SECONDS" -ge "$end" ]; then
+        rm -f -- "$ONE_PATH.take"
+        ONE_OWNER=$(cat -- "$ONE_PATH" 2>/dev/null); ONE_OWNER=${ONE_OWNER:-another terminal}
+        exec {fd}>&-
+        return 1
+      fi
+      sleep 0.05
+    done
+  fi
+  rm -f -- "$ONE_PATH.take"
+  tty >"$ONE_PATH" 2>/dev/null
+  ONE_FD=$fd
+}
+
+one_release() {
+  [ -n "$ONE_FD" ] || return 0
+  flock -u "$ONE_FD"   # also when a child process still holds the descriptor
+  exec {ONE_FD}>&-
+  ONE_FD=""
+}
+
+one_asked() {
+  local t
+  [ -n "$ONE_FD" ] && [ -e "$ONE_PATH.take" ] || return 1
+  t=$(stat -c %Y -- "$ONE_PATH.take" 2>/dev/null) || return 1
+  [ $((EPOCHSECONDS - t)) -le "$TAKE_WAIT" ]
+}
+
+# the values that differ from the snapshot (all of them with "1"): kind, key, value in the file, value here
+handoff_dump() { # all(0|1)
+  local i
+  printf '@saved\t%s\n' "${SAVED:-0}"
+  for ((i = 0; i < ${#K[@]}; i++)); do
+    if [ "$1" = 1 ] || [ "${V[i]}" != "${SNAP_V[i]-}" ]; then
+      printf 'v\t%s\t%s\t%s\n' "${K[i]}" "${SNAP_V[i]-}" "${V[i]}"
+    fi
+    if is_split "$i" && { [ "$1" = 1 ] || [ "${VS[i]-}" != "${SNAP_VS[i]-}" ]; }; then
+      printf 's\t%s\t%s\t%s\n' "${K[i]}" "${SNAP_VS[i]-}" "${VS[i]-}"
+    fi
+  done
+}
+
+# puts a dump on top of the loaded values. HAND_CLASH: values that the file has changed too (ours win, unsaved)
+handoff_apply() { # file
+  local line kind key base val cur i s
+  HAND_SAVED=0; HAND_CLASH=0
+  while IFS= read -r line; do
+    kind=${line%%$'\t'*}; line=${line#*$'\t'}
+    if [ "$kind" = @saved ]; then HAND_SAVED=$line; continue; fi
+    key=${line%%$'\t'*}; line=${line#*$'\t'}
+    base=${line%%$'\t'*}; val=${line#*$'\t'}
+    i=$(idx_of "$key"); [ "$i" -ge 0 ] || continue
+    s=0; cur=${V[i]}
+    if [ "$kind" = s ]; then is_split "$i" || continue; s=1; cur=${VS[i]-}; fi
+    if [ "$key" = svc.enable ]; then case $val in yes|no) ;; *) continue ;; esac
+    else cli_valid "$i" "$s" "$val" || continue; fi
+    [ "$cur" = "$base" ] || [ "$cur" = "$val" ] || HAND_CLASH=$((HAND_CLASH + 1))
+    if [ "$s" = 1 ]; then VS[i]=$val; else V[i]=$val; fi
+  done <"$1"
+}
+
+# old instance: hand over and leave. It leaves only after the new one has read the changes (removed the file);
+# 1 = nobody did, this instance stays as it was
+one_handoff() {
+  local all=0 state=$ONE_PATH.state n=0
+  rm -f -- "$ONE_PATH.take"
+  dirty_check
+  if [ "$DIRTY" = 0 ] && [ "${SAVED:-0}" = 0 ]; then one_release; return 0; fi
+  conf_exists || all=1
+  ( umask 077; handoff_dump "$all" >"$state.tmp" ) && mv -f -- "$state.tmp" "$state" || return 1
+  flock -u "$ONE_FD"
+  while [ -e "$state" ]; do
+    sleep 0.1; n=$((n + 1))
+    if [ "$n" -ge 30 ] && flock -n "$ONE_FD"; then
+      if [ -e "$state" ]; then rm -f -- "$state"; return 1; fi
+      break
+    fi
+  done
+  one_release
+}
+
+# new instance: take what the old one left
+handoff_take() {
+  HAND_SAVED=0; HAND_CLASH=0
+  [ -n "$ONE_FD" ] && [ -f "$ONE_PATH.state" ] || return 1
+  handoff_apply "$ONE_PATH.state"
+  rm -f -- "$ONE_PATH.state"
+}
+
+# the file was saved by someone else since it was read: load it again and put our changes on top (not saved)
+conf_merge() {
+  local tmp
+  if conf_exists && ! conf_trusted; then return 1; fi
+  tmp=$(mktemp) || return 1
+  handoff_dump 0 >"$tmp"
+  K=(); S=(); L=(); D=(); T=(); DOM=(); IDS=(); TI=(); DE=(); V=(); VS=(); HAVE=(); SD=()
+  load_catalog; collect_extras
+  conf_stamp; CONF_STAMP=$CONF_NOW
+  load_config; init_svc_item; snap_take
+  handoff_apply "$tmp"
+  rm -f -- "$tmp"
+  dirty_check
+}
+
 # save from inside the menu: leave the alternate screen so the sudo prompt is readable
 tui_save() {
   local rc
@@ -1639,7 +1779,16 @@ tui_save() {
   scr_leave
   echo "Saving $CONF (sudo may ask for your password; the previous file stays as $CONF.bak)..."
   save_config; rc=$?
-  if [ "$rc" = 0 ]; then
+  if [ "$rc" = 3 ]; then
+    if conf_merge; then
+      SAVE_ERROR="file changed elsewhere: merged, check (d) and save again"
+      [ "$HAND_CLASH" = 0 ] || SAVE_ERROR="file changed elsewhere: $HAND_CLASH of yours replace newer values, check (d)"
+      CHG=1; oflags=   # dynamic scope: tui() rebuilds its rows
+    else
+      SAVE_ERROR="$CONF changed elsewhere and cannot be read safely: not saved"
+    fi
+  elif [ "$rc" = 0 ]; then
+    [ -z "$CONF_STAMP" ] || { conf_stamp; CONF_STAMP=$CONF_NOW; }
     if sync_desktop_entries; then SAVE_ERROR=""
     else SAVE_ERROR="config saved, but desktop entries could not be updated"; rc=1
     fi
@@ -2013,7 +2162,8 @@ dirty_check() {
   return 0
 }
 
-# returns 0 when saved, 1 when left without saving, 2 when there is no terminal
+# returns 0 when saved, 1 when left without saving, 2 when there is no terminal,
+# 3 when a new window took over, 4 when the old window was busy
 tui() {
   if ! { [ -t 0 ] && [ -t 1 ]; }; then
     echo "aau --config needs a terminal" >&2; return 2
@@ -2026,6 +2176,15 @@ tui() {
   snap_take
   # first config: switch on what this machine uses; it counts as a change until it is saved
   if ! conf_exists; then detect_defaults; dirty_check; fi
+  local moved=0 taken=0
+  if one_window_enabled; then
+    if ! one_claim; then
+      printf 'AAU Config is already open on %s and busy there (a dialog, the editor, the search line or sudo).\nFinish or close it there.\n' "$ONE_OWNER"
+      read -rp "Enter closes this window "
+      return 4
+    fi
+    if handoff_take; then taken=1; SAVED=$HAND_SAVED; dirty_check; fi
+  fi
   build_keylines
   term_size
   set_flags; tabs_visible
@@ -2040,6 +2199,10 @@ tui() {
   if [ -n "$DETECTED" ]; then
     MSG="${CYN}detected here and switched on: $DETECTED (w = save)${R}"
   fi
+  if [ "$taken" = 1 ] && [ "$DIRTY" = 1 ]; then
+    MSG="${CYN}moved here with $NMOD unsaved change(s) (d = show, w = save)${R}"
+    [ "$HAND_CLASH" = 0 ] || MSG="${YEL}moved here: $HAND_CLASH change(s) replace newer values in the file (d = show)${R}"
+  fi
   trap 'tui_restore; exit 130' INT TERM
   trap 'WINCHED=1' WINCH
 
@@ -2047,9 +2210,14 @@ tui() {
   while :; do
     # more keys waiting: do not draw this frame (at most 8 in a row)
     if [ "$SKIP" -lt 8 ] && key_pending; then SKIP=$((SKIP + 1)); else SKIP=0; render; fi
-    HOVERABLE=1; read_key || break
-    HOVERABLE=0
+    HOVERABLE=1; TAKE_OK=1; read_key || break
+    HOVERABLE=0; TAKE_OK=0
     [ "$KEY" != __hover ] || continue
+    if [ "$KEY" = __take ]; then
+      if one_handoff; then moved=1; break; fi
+      MSG="${YEL}the other window did not take over: still here${R}"; SKIP=0
+      continue
+    fi
     n=${#ITEMROWS[@]}
     crow_=${ITEMROWS[CUR]}; idx=${RREF[crow_]}; rk=i$idx
     vp=$((ROWS - 8 - PANEH)); [ "$vp" -lt 5 ] && vp=5
@@ -2136,7 +2304,9 @@ tui() {
           ask_save
           case "$KEY" in
             y|Y) if tui_save; then SAVED=1; break; else MSG="${RED}${B}${SAVE_ERROR}${R}"; fi ;;
-            n|N) break ;;
+            n|N) # discarded: what follows (the service switch) goes by the saved values
+                 [ "$SAVED" != 1 ] || { V=("${SNAP_V[@]}"); VS=("${SNAP_VS[@]}"); }
+                 break ;;
             *)   MSG="" ;;
           esac
         else
@@ -2157,8 +2327,11 @@ tui() {
     [ "$CUR" -ge "$n" ] && CUR=$((n - 1))
   done
 
+  TAKE_OK=0
+  one_release
   trap - INT TERM WINCH
   tui_restore
+  if [ "$moved" = 1 ]; then echo "AAU Config moved to another window."; return 3; fi
   [ "$SAVED" = 1 ] && result=0
   [ "$result" = 0 ] && echo "Saved: $CONF"
   return $result

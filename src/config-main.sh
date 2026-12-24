@@ -15,6 +15,7 @@ aau-config --help      this text
 The config is /etc/aau/aau.conf (root-owned; saving it asks for sudo, the previous file stays as aau.conf.bak).
 Menu: w saves and stays, x saves and quits, q / Esc quits. f or / finds an option, i shows the full text, d the changes, ? folds the panel.
 Desktop launchers in General are applied when saved; the tray is the only item configured to autostart.
+One menu window per session: a new aau-config takes over, with the unsaved changes (AAU_ONE_WINDOW=0 = off).
 The General tab controls the mouse in config and logs. AAU_CONFIG_MOUSE=0 disables it for this run.
 EOT
 }
@@ -24,10 +25,12 @@ case "${1:-}" in
   -V|--version) echo "aau-config $AAU_VERSION"; exit 0 ;;
   ""|-c|--config)
     conf_exists || echo "No configuration yet - w = save, the defaults are recommended."
-    load_catalog; collect_extras; load_config
+    load_catalog; collect_extras
+    conf_stamp; CONF_STAMP=$CONF_NOW   # saving checks that nobody else wrote the file meanwhile
+    load_config
     tui; rc=$?
     [ "$rc" = 0 ] && restart_after_config
-    [ "$rc" != 1 ] || rc=0   # leaving the menu without saving is not an error (2 = no terminal stays one)
+    case $rc in 1|3|4) rc=0 ;; esac   # not saved, moved or busy is not an error (2 = no terminal stays one)
     exit $rc ;;
   --defaults)
     load_catalog; collect_extras
