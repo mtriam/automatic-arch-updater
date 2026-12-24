@@ -1394,14 +1394,41 @@ def ab_left(seconds):
 
 def ab_reason(row, now):
     """the text of the third column; the remaining time goes first so that a narrow terminal cannot cut it off"""
-    if "was" not in row and row["code"] == "refused" and "config file" in row["reason"]:
-        return "update by hand (u): " + row["reason"]   # first, so that nothing cuts it off
     if "was" in row:
         return "%s → %s" % (row["was"], row["version"] or "not installed")
     if row.get("until") and ab_state(row)[0].endswith("cooldown"):
         left = row["until"] - now
         return "%s · %s" % (ab_left(left) + " left" if left > 0 else "over, run the service", row["reason"])
-    return row["reason"] or row["version"]
+    if not row["reason"]:
+        return row["version"]
+    press = ab_press(row)   # first, so that nothing cuts it off
+    return "%s: %s" % (press, ab_why(row["reason"])) if press else ab_why(row["reason"])
+
+
+def ab_why(reason):
+    """the reason without the advice for the command line (also when the service cut it off)"""
+    for pattern, new in ((r" \(after reviewing, update with aau.*$", ""), (" - " + AB_STALE + ".*$", ""),
+                         (r"^no baseline: .*$", "no accepted recipe yet"),
+                         (r"^(strict: the baseline has no recipe record yet).*$", r"\1"),
+                         (r" \(log:? [^)]*\)?$", "")):
+        reason = re.sub(pattern, new, reason)
+    return reason
+
+
+def ab_press(row):
+    """the keys of this tab that deal with the reason, "" when there is nothing to press"""
+    can, why = ab_can(row), row["reason"]
+    if "a" in can:
+        return "press a to review, then b"
+    if "r" in can:
+        return "press l for the log, r to retry"
+    if why.startswith(AB_MARKED):
+        return "press b"
+    if row["code"] != "refused" or "local package" in why:
+        return ""
+    if "config file" in why:
+        return "press u to update by hand"
+    return "press l for the scan log" if why.startswith("aur-scan did not pass") else "press Enter for details"
 
 
 # reasons that an accepted recipe removes (ab_gate, ab_gate_recipe and ab_prepare in the engine)
@@ -1585,7 +1612,8 @@ def ab_detail_doc(row, text, err, width, now):
         seen = time.strftime("%d.%m %H:%M", time.localtime(int(row["when"])))
     except (ValueError, OverflowError, OSError):
         seen = "?"
-    lines = [("state:     " + label, sty), ("reason:    " + (ab_reason(row, now) or "-"), "norm"),
+    lines = [("state:     " + label, sty), ("reason:    " + (row["reason"] if row["reason"] and "was" not in row
+                              and not ab_state(row)[0].endswith("cooldown") else ab_reason(row, now) or "-"), "norm"),
              ("next:      " + step, "key"), ("installed: " + (row["version"] or "-"), "norm"),
              ("checked:   " + seen, "dim"), ("", "norm")]
     if text is None:
@@ -1628,7 +1656,7 @@ def ab_details(stdscr, row, back):
         if click and click[0] == "wheel":
             scroll += -WHEEL if k == curses.KEY_PPAGE else WHEEL
             continue
-        if k in ("\x1b", "q", "\n", "\r", curses.KEY_ENTER):
+        if click == ("outside",) or k in ("\x1b", "q", "\n", "\r", curses.KEY_ENTER):
             return ""
         if any(k == key for key, _ in actions):
             return k
@@ -1663,10 +1691,10 @@ def ab_ask_refresh(stdscr, back):
         draw_buttons(box, len(text) + 1, buttons, hover)
         stdscr.refresh()
         stdscr.timeout(-1)
-        k, _, hover = box_input(stdscr, box, hover)
+        k, click, hover = box_input(stdscr, box, hover)
         if k in ("\n", "\r", curses.KEY_ENTER):
             return True
-        if k in ("\x1b", "q"):
+        if click == ("outside",) or k in ("\x1b", "q"):
             return False
 
 
@@ -2156,6 +2184,8 @@ def box_input(stdscr, box, hover):
     except curses.error:
         return None, None, hover
     target = box.hit(mx, my)
+    if bs & BTN_LEFT and (my < box.top or not box.x <= mx < box.x + box.iw + 4):
+        return None, ("outside",), None   # the AUR windows close on it, the rule windows ignore it
     if bs & (BTN_UP | BTN_DOWN):
         return (curses.KEY_PPAGE if bs & BTN_UP else curses.KEY_NPAGE), ("wheel",), target
     if bs & BTN_RIGHT:

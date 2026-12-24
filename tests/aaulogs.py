@@ -455,7 +455,7 @@ eq("AUR: nothing to do on a row updated by hand", "", m.ab_can(row("refused", "m
 eq("AUR: scan finding opens the scan log", "ab-scan-p.log", m.ab_log_name(row("refused", "aur-scan did not pass"))[0])
 eq("AUR: u only when something can be updated", [False, False, True, True],
    [m.ab_has_update(row(*x)) for x in (("ok", ""), ("local", ""), ("note", "cooling down"), ("refused", "maintainer a -> b"))])
-eq("AUR: a config refusal says manual update first", "update by hand (u): changed config file(s): ./etc/a",
+eq("AUR: a config refusal says manual update first", "press u to update by hand: changed config file(s): ./etc/a",
    m.ab_reason(row("refused", "changed config file(s): ./etc/a"), 0))
 with tempfile.TemporaryDirectory() as d, patch.object(m, "SVC_STATE", d), \
      patch.object(m.subprocess, "run", side_effect=FileNotFoundError):
@@ -476,6 +476,22 @@ for key, answer in (("\n", True), ("\x1b", False)):
         screen = Mock()
         screen.getmaxyx.return_value = (24, 80)
         eq("AUR: refresh window, key %r" % key, answer, m.ab_ask_refresh(screen, lambda: None))
+eq("AUR: the list names the keys, not commands",
+   ["press a to review, then b: recipe variable changed: x", "press a to review, then b: no accepted recipe yet",
+    "press a to review, then b: recipe function changed: f", "press l for the log, r to retry: build failed",
+    "press l for the scan log: aur-scan did not pass", "cooling down"],
+   [m.ab_reason(row(*x), 0) for x in (
+       ("refused", "recipe variable changed: x (after reviewing, update with aau or use aau --accept-aur ne)"),
+       ("note", "no baseline: update p once by hand with aau, or use aau --accept-aur p"),
+       ("refused", "recipe function changed: f - the baseline was NOT refreshed, so upda"),
+       ("note", "build failed (log ab-p.log)"), ("refused", "aur-scan did not pass (log: /var/lib/aau/ab-scan-p.log)"),
+       ("note", "cooling down"))])
+with patch.object(m, "Box"), patch.object(m, "draw_buttons"), \
+     patch.object(m, "box_input", return_value=(None, ("outside",), None)):
+    screen = Mock()
+    screen.getmaxyx.return_value = (24, 80)
+    eq("AUR: a click outside closes the windows", (False, ""),
+       (m.ab_ask_refresh(screen, lambda: None), m.ab_details(screen, row("ok", ""), lambda: None)))
 eq("AUR details: without the file", True,
    "next service run" in m.ab_detail_doc(rows[0], None, "missing", 80, 0)[-1][0])
 
