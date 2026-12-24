@@ -1409,6 +1409,7 @@ AB_ACCEPTABLE = ("maintainer ", "new source host ", "source without checksum", "
                  "recipe variable changed", "recipe function changed", "source list changed",
                  "local source file (patch) changed", "top-level commands of the PKGBUILD",
                  "checksum changed without", "commit hash in ", "no baseline", "strict: the baseline has no recipe")
+AB_STALE = "the baseline was NOT refreshed"   # the package is current, only its accepted recipe is behind (ab_refresh)
 AB_MARKED = ("recipe accepted", "retry allowed")   # written by --accept-aur and --ab-retry until the next run
 
 
@@ -1423,6 +1424,8 @@ def ab_can(row):
 
 def ab_has_update(row):
     """False when there is nothing that u (a full update by hand) would do for this package"""
+    if AB_STALE in row["reason"] and "was" not in row:
+        return False
     return ab_state(row)[0] not in ("✓ no action", "⌂ local", "↑ updated", "– removed")
 
 
@@ -1452,6 +1455,8 @@ def ab_state(row):
         if "config file" in why:
             return "✗ refused", "err", "look at the diff (d), then install it yourself (u)"
         if why.startswith(AB_ACCEPTABLE):
+            if AB_STALE in why:
+                return "✗ refused", "err", "review the recipe (a), then run the service (b)"
             return "✗ refused", "err", "review the recipe (a) or update yourself (u)"
         if why.startswith("aur-scan did not pass"):
             return "✗ refused", "err", "read the scan log (l), or update yourself (u)"
@@ -1641,6 +1646,30 @@ def ab_details(stdscr, row, back):
             scroll = len(doc)
 
 
+def ab_ask_refresh(stdscr, back):
+    """window after u: the list is still the report of the last service run. True = run the service now"""
+    hover = None
+    while True:
+        stdscr.erase()
+        back()
+        iw = max(1, stdscr.getmaxyx()[1] - 8)
+        text = [part for ln in ("This list still shows the last service run.",
+                                "Run the service now to refresh it? It may also build and install.")
+                for part in wrapl(ln, max(iw, 20))]
+        buttons = button_rows([("Enter", "run service", ("key", "\n")), ("Esc", "later", ("key", "\x1b"))], iw)
+        box = Box(stdscr, "Refresh the list", len(text) + 1 + len(buttons))
+        for y, ln in enumerate(text):
+            box.text(y, 0, ln)
+        draw_buttons(box, len(text) + 1, buttons, hover)
+        stdscr.refresh()
+        stdscr.timeout(-1)
+        k, _, hover = box_input(stdscr, box, hover)
+        if k in ("\n", "\r", curses.KEY_ENTER):
+            return True
+        if k in ("\x1b", "q"):
+            return False
+
+
 def aur_view(stdscr):
     """Returns "quit", "logs", "notices" or "warnings"."""
     rows, msg = ab_load()
@@ -1776,6 +1805,9 @@ def aur_view(stdscr):
         elif k == ord("u"):
             run_outside(stdscr, [exe])
             rows, msg = ab_load()
+            running = service_running()
+            if not running and ab_ask_refresh(stdscr, paint):
+                running, msg = service_start()
         elif k == curses.KEY_MOUSE:
             try:
                 _, mx, my, _, bs = get_mouse()

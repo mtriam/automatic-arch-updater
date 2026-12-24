@@ -468,6 +468,14 @@ with tempfile.TemporaryDirectory() as d, patch.object(m, "SVC_STATE", d), \
         f.write("p\tp\t1\t1-1\tnote\tthe last build failed less than 6 h ago\n")
     loaded = m.ab_load()[0][0]
     eq("AUR: the pause keeps the config refusal", ("✗ refused", ""), (m.ab_state(loaded)[0], m.ab_can(loaded)))
+stale = row("refused", "recipe variable changed: x - the baseline was NOT refreshed, so updates of it will be refused")
+eq("AUR: a current package with an old baseline offers accept, not u", ("a", False, "review the recipe (a), then run the service (b)"),
+   (m.ab_can(stale), m.ab_has_update(stale), m.ab_state(stale)[2]))
+for key, answer in (("\n", True), ("\x1b", False)):
+    with patch.object(m, "Box"), patch.object(m, "draw_buttons"), patch.object(m, "box_input", return_value=(key, None, None)):
+        screen = Mock()
+        screen.getmaxyx.return_value = (24, 80)
+        eq("AUR: refresh window, key %r" % key, answer, m.ab_ask_refresh(screen, lambda: None))
 eq("AUR details: without the file", True,
    "next service run" in m.ab_detail_doc(rows[0], None, "missing", 80, 0)[-1][0])
 
