@@ -440,6 +440,19 @@ eq("AUR: local state", "⌂ local", m.ab_state(rows[1])[0])
 eq("AUR: a rebuilt local package stays local", "⌂ local", m.ab_state(dict(rows[1], was="0-1"))[0])
 doc = m.ab_detail_doc(rows[0], "\nok (ok)\n    +new\x1b[31m\n    -old\n", "", 60, 0)
 eq("AUR details: diff colors, no escapes", [("    +new", "add"), ("    -old", "err")], doc[-2:])
+def row(code, reason, **more):
+    return dict(name="p", base="p", when="1", version="1-1", code=code, reason=reason, until=0, **more)
+
+
+eq("AUR: accept only where it helps", ["a", "a", "a", "", "", ""],
+   [m.ab_can(row(*x)) for x in (("refused", "maintainer a -> b"), ("refused", "recipe function changed: build"),
+    ("note", "no baseline: update p once"), ("refused", "aur-scan did not pass (log: x)"),
+    ("refused", "changed config file(s): ./etc/a"), ("ok", ""))])
+eq("AUR: retry only after a failed build", ["r", "r", "r", "", ""],
+   [m.ab_can(row("note", why)) for why in ("build failed (log ab-p.log)", "stopped by the build time limit of 2 h",
+    "the last build failed less than 6 h ago", "cooling down", "retry allowed: waits for the service")])
+eq("AUR: nothing to do on a row updated by hand", "", m.ab_can(row("refused", "maintainer a -> b", was="0-1")))
+eq("AUR: scan finding opens the scan log", "ab-scan-p.log", m.ab_log_name(row("refused", "aur-scan did not pass"))[0])
 eq("AUR details: without the file", True,
    "next service run" in m.ab_detail_doc(rows[0], None, "missing", 80, 0)[-1][0])
 

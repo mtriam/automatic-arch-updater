@@ -21,6 +21,7 @@ case "${1:-}" in
     command -v flock >/dev/null 2>&1 || { echo "aau: --accept-aur needs flock" >&2; exit 127; }
     shift
     load_catalog; load_config; apply_opts
+    STATE_DIR=$(state_dir)
     ab_accept_aur "$@"; exit $? ;;
   --ab-status|--ab-retry)
     [ "$(id -u)" = 0 ] || { echo "aau-root: run aau $1" >&2; exit 1; }

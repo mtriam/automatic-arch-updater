@@ -1402,6 +1402,30 @@ def ab_reason(row, now):
     return row["reason"] or row["version"]
 
 
+# reasons that an accepted recipe removes (ab_gate, ab_gate_recipe and ab_prepare in the engine)
+AB_ACCEPTABLE = ("maintainer ", "new source host ", "source without checksum", "new or changed install script ",
+                 "recipe variable changed", "recipe function changed", "source list changed",
+                 "local source file (patch) changed", "top-level commands of the PKGBUILD",
+                 "checksum changed without", "commit hash in ", "no baseline", "strict: the baseline has no recipe")
+AB_MARKED = ("recipe accepted", "retry allowed")   # written by --accept-aur and --ab-retry until the next run
+
+
+def ab_can(row):
+    """the actions that can change something for this package: "a" accept, "r" retry"""
+    if row["code"] == "local" or "was" in row:
+        return ""
+    if row["code"] in ("refused", "note") and row["reason"].startswith(AB_ACCEPTABLE):
+        return "a"
+    return "r" if ab_state(row)[0] == "⏸ failed" else ""
+
+
+def ab_log_name(row):
+    """(file, label) of the log that explains this row: the scan log for a finding of aur-scan"""
+    if row["reason"].startswith("aur-scan did not pass"):
+        return "ab-scan-%s.log" % row["base"], "scan log"
+    return "ab-%s.log" % row["base"], "build log"
+
+
 def ab_state(row):
     """(label, style, next step)"""
     code, why = row["code"], row["reason"]
@@ -1416,14 +1440,22 @@ def ab_state(row):
             return "✗ refused", "err", "not your package: take it off the auto-build lists (aau --config)"
         if "config file" in why:
             return "✗ refused", "err", "look at the diff (d), then install it yourself (u)"
-        return "✗ refused", "err", "review the recipe (a) or update yourself (u)"
+        if why.startswith(AB_ACCEPTABLE):
+            return "✗ refused", "err", "review the recipe (a) or update yourself (u)"
+        if why.startswith("aur-scan did not pass"):
+            return "✗ refused", "err", "read the scan log (l), or update yourself (u)"
+        return "✗ refused", "err", "see the details (Enter), or update yourself (u)"
     if code == "ok":
         return "✓ no action", "add", "nothing to do"
     if "cooling" in why or "old yet" in why:
         left = row.get("until", 0) - time.time()
         wait = "wait %s" % ab_left(left) if left > 0 else "run the service (b)" if row.get("until") else "wait"
         return "◷ cooldown", "warn", wait + ", or update yourself (u)"
-    if "failed" in why:
+    if why.startswith(AB_MARKED):
+        return "→ pending", "warn", "run the service (b)"
+    if why.startswith("no baseline") or why.startswith("strict: the baseline has no recipe"):
+        return "… waiting", "warn", "review the recipe (a) or update it once yourself (u)"
+    if "failed" in why or "build time limit" in why or "no matching package" in why:
         return "⏸ failed", "warn", "read the build log (l), then retry (r) and run the service (b)"
     if code == "note":
         return "… waiting", "warn", "details: Enter"
@@ -1546,7 +1578,9 @@ def ab_details(stdscr, row, back):
     """window over the AUR tab. Returns the key of the chosen action, or "" """
     text, err = read_text(os.path.join(SVC_STATE, "ab-%s.status" % row["name"]))
     scroll, hover = 0, None
-    actions = [] if row["code"] == "local" else [("d", "diff"), ("l", "build log"), ("a", "accept"), ("r", "retry")]
+    can = ab_can(row)
+    actions = [] if row["code"] == "local" else [("d", "diff"), ("l", ab_log_name(row)[1])]
+    actions += [(key, label) for key, label in (("a", "accept"), ("r", "retry")) if key in can]
     while True:
         h, w = stdscr.getmaxyx()
         stdscr.erase()
@@ -1606,8 +1640,9 @@ def aur_view(stdscr):
         if h >= 10 and w >= 40:
             tab_bar(stdscr, w, 4)
             hint_line(stdscr, 1, w, [("q", "quit"), ("Enter", "details"), ("d", "diff"), ("l", "build log")])
-            hint_line(stdscr, 2, w, [("a", "accept recipe"), ("r", "retry"), ("b", "run service"),
-                                     ("u", "update"), ("R", "reload")])
+            can = ab_can(rows[sel]) if rows else ""
+            hint_line(stdscr, 2, w, [(key, label) for key, label in (("a", "accept recipe"), ("r", "retry")) if key in can]
+                      + [("b", "run service"), ("u", "update"), ("R", "reload")])
             put(stdscr, 3, 0, "─" * (w - 1), S["dim"], w - 1)
             for n, row in enumerate(rows[top:top + page]):
                 label, sty, _ = ab_state(row)
@@ -1675,16 +1710,19 @@ def aur_view(stdscr):
             chosen = ab_details(stdscr, row, paint)
             if chosen:   # handled like the same key in the list
                 curses.ungetch(ord(chosen))
-        elif k in (ord("a"), ord("r")) and row and row["code"] == "local":
-            msg = "a local package: nothing to accept or retry"
+        elif k == ord("a") and row and "a" not in ab_can(row):
+            msg = "accept cannot change anything for this package"
+        elif k == ord("r") and row and "r" not in ab_can(row):
+            msg = "no failed build to retry for this package"
         elif k == ord("d") and row:
             msg = ab_show_file(stdscr, "ab-%s.confdiff" % row["name"])
         elif k == ord("l") and row:
-            msg = ab_show_file(stdscr, "ab-%s.log" % row["base"])
-        elif k == ord("a") and row:
-            run_outside(stdscr, [exe, "--accept-aur", row["name"]])
-        elif k == ord("r") and row:
-            run_outside(stdscr, [exe, "--ab-retry", row["name"]])
+            msg = ab_show_file(stdscr, ab_log_name(row)[0])
+        elif k in (ord("a"), ord("r")) and row:
+            run_outside(stdscr, [exe, "--accept-aur" if k == ord("a") else "--ab-retry", row["name"]])
+            rows, msg = ab_load()
+            if any(r["name"] == row["name"] and r["reason"].startswith(AB_MARKED) for r in rows):
+                msg = "done: b runs the service"
         elif k == ord("b"):
             if service_running():
                 running, msg = True, "the service is already running"

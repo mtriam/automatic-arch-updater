@@ -3101,6 +3101,19 @@ ab_already_accepted() { # base maintainer commit
 }
 
 # 2. why is (or is not) a package built? Read only: nothing in the state is written.
+# the AUR tab shows the last service run: after accept or retry the row says so at once. Its details are dropped,
+# they describe the state before. cp -p keeps the group that lets the viewer read the file.
+ab_status_mark() { # base reason
+  local f=${STATE_DIR:-}/ab-status.tsv n
+  [ -n "${STATE_DIR:-}" ] && [ -f "$f" ] && cp -p -- "$f" "$f.tmp" || return 0
+  while IFS= read -r n; do
+    [[ ! $n =~ $AB_NAME_RE ]] || rm -f -- "$STATE_DIR/ab-$n.status"
+  done < <(B=$1 awk -F'\t' '$2 == ENVIRON["B"] { print $1 }' "$f")
+  B=$1 R=$2 awk -F'\t' -v OFS='\t' '$2 == ENVIRON["B"] { $5 = "note"; $6 = ENVIRON["R"]; NF = 6 } { print }' \
+    "$f" > "$f.tmp" && mv -f -- "$f.tmp" "$f"
+  return 0
+}
+
 ab_status() { # [name ...]
   local -a names=("$@")
   local n base inst rec c t h left url head f="${STATE_DIR:-}/ab-refused.log"
@@ -3170,7 +3183,10 @@ ab_retry() { # name ...
     [[ $n =~ $AB_NAME_RE ]] && pacman -Q -- "$n" >/dev/null 2>&1 ||
       { cerr "not an installed package: $(ab_clean "$n")"; return 1; }
     base=$(ab_base_of "$n")
-    rm -f -- "$AB_STATE/.fail-$base" || return 1
+    if [ -e "$AB_STATE/.fail-$base" ]; then
+      rm -f -- "$AB_STATE/.fail-$base" || return 1
+      ab_status_mark "$base" "retry allowed: waits for the service"
+    fi
     cinfo "$n: the next service round may try again (cooldown and all checks still apply)"
   done
 }
@@ -3280,6 +3296,7 @@ ab_accept_aur() {
     elif [ -n "$f" ] && ab_rec_put "$base" "$c" "$maint" <<<"$f"; then
       accepted=$((accepted + 1))
       cinfo "Accepted AUR recipe: $base ($c)"
+      ab_status_mark "$base" "recipe accepted: waits for the service"
     else
       cerr "$base: could not record the AUR recipe"
       rc=1

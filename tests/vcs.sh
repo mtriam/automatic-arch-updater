@@ -216,5 +216,18 @@ eq "local: nothing is decided when the AUR was not asked" none "$(cat "$TMPD/loc
 eq "snapshot: details file of the AUR tab" 1 "$(grep -c 'package: *local' "$TMPD/loc/ab-mine.status")"
 eq "snapshot: the details ask nothing on the network" no "$([ -e "$TMPD/loc.net" ] && echo yes || echo no)"
 
+# ---- accept and retry mark the row of the AUR tab at once
+(
+  STATE_DIR="$TMPD/mark"; mkdir -p "$STATE_DIR"
+  printf 'a\tbase\t1\t1-1\trefused\tmaintainer x -> y\t9\nb\tother\t1\t1-1\tok\t\n' > "$STATE_DIR/ab-status.tsv"
+  chmod 640 "$STATE_DIR/ab-status.tsv"; : > "$STATE_DIR/ab-a.status"; : > "$STATE_DIR/ab-b.status"
+  ab_status_mark base "recipe accepted"
+)
+eq "mark: only the rows of that base change" $'a\tbase\t1\t1-1\tnote\trecipe accepted\nb\tother\t1\t1-1\tok\t' \
+   "$(cat "$TMPD/mark/ab-status.tsv")"
+eq "mark: the file keeps its mode" 640 "$(stat -c %a "$TMPD/mark/ab-status.tsv")"
+eq "mark: old details are dropped" "no yes" \
+   "$([ -e "$TMPD/mark/ab-a.status" ] && echo yes || echo no) $([ -e "$TMPD/mark/ab-b.status" ] && echo yes || echo no)"
+
 eq "snapshot: a cooldown keeps its end time" $'cooling down\t123' "$(cat "$TMPD/snap2.out")"
 eq "snapshot: this round wins, an unchecked package keeps its line" $'a-git\tok\t\nb-git\tok\t' "$(cat "$TMPD/snap.out")"
