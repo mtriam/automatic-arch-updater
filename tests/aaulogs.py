@@ -417,4 +417,20 @@ with patch.object(m.curses, "curs_set"), patch.object(m, "init_styles"), \
     m.ui(Mock(), 1, mouse=False, start_notifications=True)
     eq("closing notifications never loads transaction history", False, load_history.called)
 
+# ---- AUR tab: live versions, remaining cooldown, service start without waiting
+with tempfile.TemporaryDirectory() as d, patch.object(m, "SVC_STATE", d):
+    with open(os.path.join(d, "ab-status.tsv"), "w") as f:
+        f.write("a-git\ta-git\t1\t1-1\tnote\tcooling down\t200000\nb\tb\t1\t1-1\tok\t\nc\tc\t1\t1-1\tok\t\n")
+    answer = NS(stdout="a-git 1-1\nb 2-1\n", stderr="error: package 'c' was not found\n", returncode=1)
+    with patch.object(m.subprocess, "run", return_value=answer):
+        rows = {r["name"]: r for r in m.ab_load()[0]}
+    eq("AUR: remaining cooldown", "1d 1h left · cooling down", m.ab_reason(rows["a-git"], 200000 - 90000))
+    eq("AUR: updated by hand", ("2-1", "↑ updated"), (rows["b"]["version"], m.ab_state(rows["b"])[0]))
+    eq("AUR: removed by hand", "– removed", m.ab_state(rows["c"])[0])
+    with patch.object(m.subprocess, "run", side_effect=FileNotFoundError):
+        eq("AUR: no pacman keeps the recorded versions", ["1-1"] * 3, [r["version"] for r in m.ab_load()[0]])
+with patch.object(m.subprocess, "run", return_value=NS(returncode=0, stderr="")) as run:
+    eq("AUR: service start", (True, "service started"), m.service_start())
+    eq("AUR: service start does not wait", True, "--no-block" in run.call_args.args[0])
+
 sys.exit(1 if fails else 0)

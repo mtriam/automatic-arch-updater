@@ -183,4 +183,12 @@ unset M
   AB_ST=(); ab_st a-git ok; ab_snapshot
   cut -f1,5,6 "$STATE_DIR/ab-status.tsv" > "$TMPD/snap.out"
 )
+(
+  STATE_DIR="$TMPD/snap2"; mkdir -p "$STATE_DIR"
+  pacman() { printf '%s 1.0-1\n' "${@: -1}"; }
+  ab_base_of() { printf '%s' "$1"; }
+  AB_ST=(); AB_CAND=(a-git); ab_note "a-git: cooling down"; AB_UNTIL[a-git]=123; ab_snapshot
+  cut -f6,7 "$STATE_DIR/ab-status.tsv" > "$TMPD/snap2.out"
+)
+eq "snapshot: a cooldown keeps its end time" $'cooling down\t123' "$(cat "$TMPD/snap2.out")"
 eq "snapshot: this round wins, an unchecked package keeps its line" $'a-git\tok\t\nb-git\tok\t' "$(cat "$TMPD/snap.out")"

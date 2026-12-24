@@ -1090,8 +1090,9 @@ ab_run() {
 }
 
 declare -gA AB_ST=()   # package -> "code|reason" of this round, for the AUR tab of aau --log
+declare -gA AB_UNTIL=()   # package -> epoch when its cooldown ends (only while it is cooling down)
 AB_CAND=()
-ab_st() { if [[ $1 =~ $AB_NAME_RE ]]; then AB_ST[$1]="$2|$(ab_clean "${3:-}")"; fi; }
+ab_st() { if [[ $1 =~ $AB_NAME_RE ]]; then AB_ST[$1]="$2|$(ab_clean "${3:-}")"; unset "AB_UNTIL[$1]"; fi; }
 ab_note() {
   AB_NOTE+="${AB_NOTE:+; }$1"
   [[ $1 != *": "* ]] || ab_st "${1%%: *}" note "${1#*: }"
@@ -1108,8 +1109,9 @@ ab_snapshot() {
       if [ -n "$line" ]; then printf '%s\n' "$line"; continue; fi
       v="unknown|"
     fi
-    printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$n" "$(ab_base_of "$n")" "$(date +%s)" \
-      "$(pacman -Q -- "$n" 2>/dev/null | awk '{print $2}')" "${v%%|*}" "${v#*|}"
+    printf '%s\t%s\t%s\t%s\t%s\t%s%s\n' "$n" "$(ab_base_of "$n")" "$(date +%s)" \
+      "$(pacman -Q -- "$n" 2>/dev/null | awk '{print $2}')" "${v%%|*}" "${v#*|}" \
+      "${AB_UNTIL[$n]:+$'\t'${AB_UNTIL[$n]}}"
   done > "$f.tmp" && mv -f -- "$f.tmp" "$f"
   return 0
 }
@@ -1628,7 +1630,7 @@ ab_vcs_age() { # base [pkgname]
   local d=$AB_DIR/src/$1.up f="$AB_STATE/.hist-$1" days=$((10#${AAU_AB_DAYS:-3}))
   local head now cut h t ct pick="" ptime=0 hist="" inst="" hex="" full=""
   local -a br=()
-  AB_PIN=""
+  AB_PIN=""; AB_READY=""
   [ "$days" -gt 0 ] || return 0
   case "$AB_UPREF" in refs/heads/*) br=(--branch "${AB_UPREF#refs/heads/}") ;; esac
   ab_run rm -rf -- "$d" </dev/null >/dev/null 2>&1
@@ -1652,7 +1654,12 @@ ab_vcs_age() { # base [pkgname]
   done <<<"$hist"
   # entries older than the chosen one are never needed again
   { awk -v p="$ptime" '$2 >= p' <<<"$hist" | tail -n 2000 > "$f.tmp" && mv -f -- "$f.tmp" "$f"; } 2>/dev/null || true
-  [ -n "$pick" ] || { AB_WHY="no upstream commit is $days day(s) old yet (cooling down)"; return 1; }
+  if [ -z "$pick" ]; then
+    # the first commit seen that is still too young is the next one to become old enough
+    t=$(awk -v c="$cut" '$2 > c { print $2; exit }' <<<"$hist")
+    [ -z "$t" ] || AB_READY=$((t + days * 86400))
+    AB_WHY="no upstream commit is $days day(s) old yet (cooling down)"; return 1
+  fi
   # never go back: does the installed commit already contain the chosen one?
   [ -z "${2:-}" ] || inst=$(pacman -Q -- "$2" 2>/dev/null | awk '{print $2}')
   [ -z "$inst" ] || hex=$(ab_hex_of "$inst")
@@ -1731,7 +1738,7 @@ ab_seen() { # key commit ctime
 # 0 = may be built now (sets AB_COMMIT, AB_FACTS); 1 = not now (sets AB_WHY)
 ab_prepare() { # base maintainer pkgname
   local c c2 ct f why ff sc miss relaxed=0 rc2
-  AB_WHY=""; AB_REFUSE=0
+  AB_WHY=""; AB_REFUSE=0; AB_READY=""
   [ "${AAU_AB_MODE:-normal}" != relaxed ] || relaxed=1
   [ "$relaxed" = 1 ] || [ -f "$AB_STATE/$1" ] || { AB_WHY="no baseline: update $3 once by hand with aau, or use aau --accept-aur $3"; return 1; }
   ff=$(cat -- "$AB_STATE/.fail-$1" 2>/dev/null); [[ $ff =~ ^[0-9]{1,12}$ ]] || ff=0
@@ -1740,7 +1747,9 @@ ab_prepare() { # base maintainer pkgname
   ct=$(ab_run git -C "$AB_DIR/src/$1" log -1 --format=%ct </dev/null 2>/dev/null)
   [[ $ct =~ ^[0-9]+$ ]] || { AB_WHY="no commit date"; return 1; }
   ct=$(ab_seen "$1" "$c" "$ct")
-  if [ $(( $(date +%s) - ct )) -lt $(( 10#${AAU_AB_DAYS:-3} * 86400 )) ]; then AB_WHY="cooling down"; return 1; fi
+  if [ $(( $(date +%s) - ct )) -lt $(( 10#${AAU_AB_DAYS:-3} * 86400 )) ]; then
+    AB_READY=$(( ct + 10#${AAU_AB_DAYS:-3} * 86400 )); AB_WHY="cooling down"; return 1
+  fi
   if [ "$AB_ISVCS" = 1 ] && [ -n "$AB_UPHEAD" ]; then ab_vcs_age "$1" "$3" || return 1; fi
   if [ "$relaxed" = 1 ]; then
     f=""   # relaxed: no baseline comparison (aur-scan, cooldown and the technical checks below still apply)
@@ -2246,7 +2255,7 @@ ab_rebuild_names() {
 # the auto-build with the "Restart when done" notification (started by step_autobuild_run) stopped on every way out
 step_autobuild() {
   local rc
-  AB_ST=(); AB_CAND=()
+  AB_ST=(); AB_UNTIL=(); AB_CAND=()
   step_autobuild_run; rc=$?
   rb_after_stop
   ab_snapshot
@@ -2436,6 +2445,7 @@ step_autobuild_run() {
       else
         cinfo "-> AUR auto-build: $n $lbl not built now ($AB_WHY)"
         ab_note "$n: $AB_WHY"
+        [ -z "${AB_READY:-}" ] || AB_UNTIL[$n]=$AB_READY
       fi
       continue
     fi

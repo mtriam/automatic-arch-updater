@@ -139,16 +139,18 @@ with tempfile.TemporaryDirectory() as tmp:
     eq("view: q quits", "quit", logs.warnings_view(screen))
     eq("view: too small to show = not marked", "2026-03-01 10:00:00", w.read_mark(logs.USER_STATE))
     screen.getmaxyx.return_value = (20, 80)
-    screen.getch.return_value = 9
+    screen.getch.return_value = 10
     with patch.object(curses, "color_pair", return_value=0), patch.dict(
             logs.S, {k: 0 for k in ("title", "dim", "key", "warn", "err")}):
-        eq("view: Tab opens the selected row", ("aau-b.log", "STOP: new"), logs.warnings_view(screen))
+        eq("view: Enter opens the selected row", ("aau-b.log", "STOP: new"), logs.warnings_view(screen))
         screen.getch.side_effect = [curses.KEY_DOWN, 10]
         eq("view: Down + Enter opens the next row", ("aau-a.log", "warning: old"), logs.warnings_view(screen))
         screen.getch.side_effect = [10]
         eq("view: the selected row is remembered", ("aau-a.log", "warning: old"), logs.warnings_view(screen))
         screen.getch.side_effect = [27]
         eq("view: Esc goes back without a jump", "logs", logs.warnings_view(screen))
+        screen.getch.side_effect = [9]
+        eq("view: Tab goes on to the AUR tab", "aur", logs.warnings_view(screen))
         screen.getch.side_effect = None
     eq("view: marked", "2026-03-01 10:01:00", w.read_mark(logs.USER_STATE))
     rows, _latest, err = logs.load_warnings()

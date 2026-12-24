@@ -1377,15 +1377,38 @@ def ab_parse(text):
     rows = []
     for line in text.split("\n"):
         f = [CTRL_RE.sub("", ANSI_RE.sub("", x)) for x in line.split("\t")]
-        if len(f) == 6 and AB_NAME.match(f[0]) and AB_NAME.match(f[1]):
-            rows.append(dict(zip(("name", "base", "when", "version", "code", "reason"), f)))
+        if len(f) in (6, 7) and AB_NAME.match(f[0]) and AB_NAME.match(f[1]):
+            row = dict(zip(("name", "base", "when", "version", "code", "reason"), f))
+            row["until"] = int(f[6]) if len(f) == 7 and re.fullmatch("[0-9]{1,12}", f[6]) else 0
+            rows.append(row)
     order = {"refused": 0, "note": 1, "unknown": 2, "ok": 3}
     return sorted(rows, key=lambda r: (order.get(r["code"], 1), r["name"]))
+
+
+def ab_left(seconds):
+    """remaining time, rounded up to whole minutes, as 2d 5h, 5h 12m or 12m"""
+    d, m = divmod((max(0, int(seconds)) + 59) // 60, 1440)
+    h, m = divmod(m, 60)
+    return "%dd %dh" % (d, h) if d else "%dh %02dm" % (h, m) if h else "%dm" % m
+
+
+def ab_reason(row, now):
+    """the text of the third column; the remaining time goes first so that a narrow terminal cannot cut it off"""
+    if "was" in row:
+        return "%s → %s" % (row["was"], row["version"] or "not installed")
+    if row.get("until") and ab_state(row)[0].endswith("cooldown"):
+        left = row["until"] - now
+        return "%s · %s" % (ab_left(left) + " left" if left > 0 else "over, run the service", row["reason"])
+    return row["reason"] or row["version"]
 
 
 def ab_state(row):
     """(label, style, next step)"""
     code, why = row["code"], row["reason"]
+    if "was" in row:   # updated or removed by hand: what the service said is about the old version
+        if not row["version"]:
+            return "– removed", "dim", "run the service (b) to refresh the list"
+        return "↑ updated", "add", "changed since the last check: run the service (b)"
     if code == "refused":
         if "config file" in why:
             return "✗ refused", "err", "look at the diff (d), then install it yourself (u)"
@@ -1393,7 +1416,9 @@ def ab_state(row):
     if code == "ok":
         return "✓ no action", "add", "nothing to do"
     if "cooling" in why or "old yet" in why:
-        return "◷ cooldown", "warn", "wait, or update yourself (u)"
+        left = row.get("until", 0) - time.time()
+        wait = "wait %s" % ab_left(left) if left > 0 else "run the service (b)" if row.get("until") else "wait"
+        return "◷ cooldown", "warn", wait + ", or update yourself (u)"
     if "failed" in why:
         return "⏸ failed", "warn", "read the build log (l), then retry (r) and run the service (b)"
     if code == "note":
@@ -1401,11 +1426,59 @@ def ab_state(row):
     return "? unchecked", "dim", "run the service (b)"
 
 
+def ab_installed(names):
+    """{name: installed version now, "" = not installed}; a name pacman says nothing about is left out"""
+    try:
+        p = subprocess.run(["pacman", "-Q", "--", *names], capture_output=True, text=True, errors="replace",
+                           env=dict(os.environ, LC_ALL="C"), timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    found = dict(ln.split(" ") for ln in p.stdout.split("\n") if ln.count(" ") == 1)
+    found.update((name, "") for name in re.findall(r"package '([^']+)' was not found", p.stderr))
+    return found
+
+
 def ab_load():
     text, err = read_text(os.path.join(SVC_STATE, "ab-status.tsv"))
     if text is None:
         return [], "no data yet: b runs the service" if err == "missing" else err
-    return ab_parse(text), ""
+    rows = ab_parse(text)
+    # the file has the versions of the last service run; pacman may have been used since
+    installed = ab_installed([r["name"] for r in rows]) if rows else {}
+    for r in rows:
+        v = installed.get(r["name"])
+        if v is not None and r["version"] and v != r["version"]:
+            r["was"], r["version"] = r["version"], CTRL_RE.sub("", v)
+    return rows, ""
+
+
+RUN_UNIT = "aau-run.service"
+
+
+def service_state():
+    """"activating" while a run is going, "inactive" or "failed" after it, "" when systemctl cannot tell"""
+    try:
+        return subprocess.run(["systemctl", "is-active", RUN_UNIT], stdin=subprocess.DEVNULL, capture_output=True,
+                              text=True, timeout=5).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def service_running():
+    return service_state() in ("activating", "active", "reloading", "deactivating")
+
+
+def service_start():
+    """ask systemd to start the service and return at once -> (started, message for the status line)"""
+    try:   # --no-ask-password: a password prompt would be drawn over the screen
+        p = subprocess.run(["systemctl", "--no-ask-password", "--no-block", "start", RUN_UNIT],
+                           stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace", timeout=10)
+    except (OSError, subprocess.SubprocessError) as e:
+        return False, "service not started: %s" % e
+    if p.returncode:
+        why = CTRL_RE.sub("", ANSI_RE.sub("", p.stderr.strip().split("\n")[0]))
+        return False, "service not started: %s" % (why or "systemctl exit %d" % p.returncode)
+    return True, "service started"
 
 
 def run_outside(stdscr, argv):
@@ -1451,6 +1524,7 @@ def aur_view(stdscr):
     rows, msg = ab_load()
     sel = top = 0
     exe = shutil.which("aau") or "/usr/bin/aau"
+    running = service_running()
     while True:
         h, w = stdscr.getmaxyx()
         stdscr.erase()
@@ -1459,7 +1533,7 @@ def aur_view(stdscr):
         top = max(0, min(top, sel), sel - page + 1)
         if h >= 10 and w >= 40:
             tab_bar(stdscr, w, 4)
-            hint_line(stdscr, 1, w, [("Enter", "details"), ("d", "diff"), ("l", "build log"), ("q", "quit")])
+            hint_line(stdscr, 1, w, [("q", "quit"), ("Enter", "details"), ("d", "diff"), ("l", "build log")])
             hint_line(stdscr, 2, w, [("a", "accept recipe"), ("r", "retry"), ("b", "run service"),
                                      ("u", "update"), ("R", "reload")])
             put(stdscr, 3, 0, "─" * (w - 1), S["dim"], w - 1)
@@ -1468,7 +1542,7 @@ def aur_view(stdscr):
                 on = curses.A_REVERSE if top + n == sel else 0
                 put(stdscr, 4 + n, 1, "%-24.24s " % row["name"], on, w - 2)
                 put(stdscr, 4 + n, 27, "%-12s " % label, S.get(sty, 0) | on, w - 28)
-                put(stdscr, 4 + n, 41, row["reason"] or row["version"], on, w - 42)
+                put(stdscr, 4 + n, 41, ab_reason(row, time.time()), on, w - 42)
             put(stdscr, h - 4, 0, "─" * (w - 1), S["dim"], w - 1)
             if rows:
                 row = rows[sel]
@@ -1478,13 +1552,28 @@ def aur_view(stdscr):
                     seen = "?"
                 put(stdscr, h - 3, 1, "%s %s  (checked %s)" % (row["name"], row["version"], seen), 0, w - 2)
                 put(stdscr, h - 2, 1, "next: " + ab_state(row)[2], S["key"], w - 2)
-            put(stdscr, h - 1, 1, msg or "%d package(s)" % len(rows), S["warn"] if msg else S["dim"], w - 2)
+            note = msg or "%d package(s)" % len(rows)
+            if running:
+                note += " · service running (journalctl -fu %s)" % RUN_UNIT
+            put(stdscr, h - 1, 1, note, S["warn"] if msg or running else S["dim"], w - 2)
         else:
             put(stdscr, 0, 0, "terminal too small, Esc = back, q = quit", 0, w - 1)
         stdscr.refresh()
-        k = read_key(stdscr)
+        cooling = any(r["until"] > time.time() for r in rows)
+        k = read_key(stdscr, REFRESH_MS if running else 60000 if cooling else -1)
+        if k == -1:   # timeout: look at the service again, redraw the remaining times
+            if running and not service_running():
+                running = False
+                rows, msg = ab_load()
+                msg = msg or ("service failed: journalctl -u %s" % RUN_UNIT if service_state() == "failed"
+                              else "service finished")
+            continue
         msg = ""
         row = rows[sel] if rows else None
+        # these wait for the lock of a service run (up to 30 min) with nothing on the screen
+        if k in (ord("a"), ord("r"), ord("u")) and service_running():
+            running, msg = True, "wait until the service has finished"
+            continue
         if k == ord("q"):
             return "quit"
         if k == 27 or tab_key(k) == 1:
@@ -1505,6 +1594,7 @@ def aur_view(stdscr):
             sel = len(rows) - 1
         elif k == ord("R"):
             rows, msg = ab_load()
+            running = service_running()
         elif k in (10, 13, curses.KEY_ENTER) and row:
             run_outside(stdscr, [exe, "--ab-status", row["name"]])
         elif k == ord("d") and row:
@@ -1516,8 +1606,10 @@ def aur_view(stdscr):
         elif k == ord("r") and row:
             run_outside(stdscr, [exe, "--ab-retry", row["name"]])
         elif k == ord("b"):
-            run_outside(stdscr, ["systemctl", "start", "aau-run.service"])
-            rows, msg = ab_load()
+            if service_running():
+                running, msg = True, "the service is already running"
+            else:
+                running, msg = service_start()
         elif k == ord("u"):
             run_outside(stdscr, [exe])
             rows, msg = ab_load()
@@ -2180,7 +2272,8 @@ def rules_view(stdscr, rows, back=None):
 
 def warnings_view(stdscr):
     """the Tab view: warnings.log, newest first, one row selected. Showing it marks everything as read.
-    Returns "quit", "logs" (Esc), "notices" (the 2 tab) or (log name, text) of the row to open in the logs (Enter / Tab)."""
+    Returns "quit", "logs" (Esc), "notices" (the 2 tab), "aur" (Tab) or (log name, text) of the row to open in the
+    logs (Enter)."""
     global _WARN_POS
     rows, latest, err = load_warnings()
     key, top = _WARN_POS
@@ -2205,8 +2298,8 @@ def warnings_view(stdscr):
         shown = h >= 8 and w >= 40
         if shown:
             tab_bar(stdscr, w, 3)
-            hint_line(stdscr, 1, w, [("↑ ↓", "select"), ("PgUp PgDn", "page"), ("Home End", "first/last")])
-            hint_line(stdscr, 2, w, [("q", "quit"), ("Enter Tab", "open in log"), ("i", "ignore"), ("I", "rules"), ("Esc", "back"), ("r", "reload")])
+            hint_line(stdscr, 1, w, [("↑ ↓", "select"), ("PgUp PgDn", "page"), ("Home End", "first/last"), ("Tab", "AUR")])
+            hint_line(stdscr, 2, w, [("q", "quit"), ("Enter", "open in log"), ("i", "ignore"), ("I", "rules"), ("Esc", "back"), ("r", "reload")])
             put(stdscr, 3, 0, "─" * (w - 1), S["dim"], w - 1)
             for r, (t, sty) in enumerate(doc[top:top + page]):
                 attr = S.get(sty, 0)
@@ -2234,9 +2327,9 @@ def warnings_view(stdscr):
             return "logs"
         if tab_key(k) == 2:
             return "notices"
-        if tab_key(k) == 4:
+        if k == 9 or tab_key(k) == 4:
             return "aur"
-        if k in (9, 10, 13, curses.KEY_ENTER):
+        if k in (10, 13, curses.KEY_ENTER):
             return (rows[sel]["log"], rows[sel]["text"]) if shown and rows else "logs"
         if k == ord("q"):
             return "quit"
