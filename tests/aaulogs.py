@@ -26,7 +26,7 @@ def eq(name, want, got):
         fails += 1
         print("FAIL: %s\n  expected: %r\n  actual:   %r" % (name, want, got))
 
-with patch.dict(os.environ, {"AAU_CONFIG_MOUSE": ""}), \
+with patch.dict(os.environ, {"AAU_CONFIG_MOUSE": "", "AAU_ONE_WINDOW": "0"}), \
      patch.object(m.shutil, "which", return_value="/test/aau-config"), \
      patch.object(m.subprocess, "check_output", return_value="no\n") as config:
     with patch.object(sys.stdin, "isatty", return_value=True), \

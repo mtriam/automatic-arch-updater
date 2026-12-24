@@ -33,6 +33,7 @@ Other : aau-logs --dump [N]  print the N newest entries as plain text (no TUI)
         (Up/Down select a warning, Enter or Tab open it in the log of its run, Esc goes back)
         aau-logs --no-color  --dump without colors
         aau-logs --no-mouse  do not grab the mouse (the terminal keeps its text selection)
+        One window: a new aau-logs takes the place of the open one (opt.onelogs; AAU_ONE_WINDOW=0 for this run).
         The mouse follows opt.mouse in AAU Config. AAU_CONFIG_MOUSE=0 disables it for this run.
         aau-logs --version
         aau-logs --help
@@ -41,6 +42,7 @@ import copy
 import curses
 from collections import Counter
 import datetime as dt
+import fcntl
 import gettext
 import locale
 import os
@@ -51,6 +53,7 @@ import sys
 import tempfile
 import textwrap
 import threading
+import time
 
 __version__ = "@VERSION@"   # stamped by build.sh
 
@@ -1109,10 +1112,99 @@ def mouse_track(on):
             pass
 
 
-def read_key(win):
-    """getch(); pointer motion only moves the highlight and is not passed on"""
+# ---- one window (opt.onelogs): a new instance asks the old one to leave and takes its place.
+# Only read_key() looks at the request, and only the main views wait there: a dialog, the search line or a running
+# command do not answer, so nothing is closed in the middle of something.
+TAKE_WAIT = 3.0    # seconds: how long the new instance waits, and how old a request may be
+TAKE_POLL = 250    # ms
+ONE = {"lock": None, "request": None}
+
+
+class TakenOver(BaseException):
+    """another window asked to take over"""
+
+
+def one_scope():
+    """the graphical session is one place; every console or SSH login is its own"""
+    if (os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY")) and not os.environ.get("SSH_CONNECTION"):
+        return "gui"
+    name = os.environ.get("XDG_SESSION_ID")
+    if not name:
+        try:
+            name = os.ttyname(0)
+        except OSError:
+            name = "tty"
+    return "tty-" + re.sub(r"\W", "-", name).strip("-")
+
+
+def one_claim():
+    """None = this instance is the one (or there is no way to tell); else where the busy old one runs"""
+    base = os.environ.get("XDG_RUNTIME_DIR") or USER_STATE
+    path = os.path.join(base, "aau-logs-%s.lock" % one_scope())
+    request = path + ".take"
+    try:
+        os.makedirs(base, exist_ok=True)
+        lock = open(path, "a+", encoding="utf-8")
+    except OSError:
+        return None
+
+    def mine():
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return True
+        except BlockingIOError:
+            return False
+
+    def drop_request():
+        try:
+            os.unlink(request)
+        except OSError:
+            pass
+
+    try:
+        if not mine():
+            open(request, "w").close()
+            end = time.monotonic() + TAKE_WAIT
+            while not mine():
+                if time.monotonic() > end:
+                    drop_request()
+                    lock.seek(0)
+                    owner = lock.read().strip() or "another terminal"
+                    lock.close()
+                    return owner
+                time.sleep(0.05)
+        drop_request()
+        lock.truncate(0)
+        lock.write(os.ttyname(0) if os.isatty(0) else "another terminal")
+        lock.flush()
+    except OSError:
+        return None
+    ONE["lock"], ONE["request"] = lock, request
+    return None
+
+
+def one_asked():
+    try:
+        return abs(time.time() - os.stat(ONE["request"]).st_mtime) < TAKE_WAIT
+    except OSError:
+        return False
+
+
+def read_key(win, delay=-1):
+    """getch() that waits delay ms (-1: for ever); pointer motion only moves the highlight and is not passed on.
+    Raises TakenOver when a new window asks for this one's place."""
+    end = None if delay < 0 else time.monotonic() + delay / 1000
     while True:
+        wait = -1 if end is None else max(0, int((end - time.monotonic()) * 1000))
+        if ONE["lock"]:
+            wait = TAKE_POLL if wait < 0 else min(wait, TAKE_POLL)
+        win.timeout(wait)
         k = win.getch()
+        if k == -1 and ONE["lock"]:
+            if one_asked():
+                raise TakenOver()
+            if end is None or time.monotonic() < end:
+                continue
         if k != curses.KEY_MOUSE or not MOUSE["on"]:
             return k
         try:
@@ -1369,7 +1461,6 @@ def notifications_view(stdscr, days, show_all=False):
         else:
             put(stdscr, 0, 0, "terminal too small, Tab = back, q = quit", 0, w - 1)
         stdscr.refresh()
-        stdscr.timeout(-1)
         k = read_key(stdscr)
         msg = ""
         if k == 9 or tab_key(k) == 3:
@@ -1959,7 +2050,6 @@ def warnings_view(stdscr):
         if shown and unmarked:   # only what was really on the screen counts as seen
             aau_warnings.write_mark(USER_STATE, latest)
             unmarked = False
-        stdscr.timeout(-1)
         k = read_key(stdscr)
         msg = ""
         if k == 27 or tab_key(k) == 1:
@@ -2098,8 +2188,7 @@ def ui(stdscr, filt, mouse=True, start_notifications=False):
         stdscr.erase()
         if h < 12 or w < 60:
             put(stdscr, 0, 0, "terminal too small (need 60x12), q = quit", 0, w - 1)
-            stdscr.timeout(-1)
-            k = stdscr.getch()
+            k = read_key(stdscr)
             if k in (ord("q"), 27):
                 return
             continue
@@ -2199,8 +2288,7 @@ def ui(stdscr, filt, mouse=True, start_notifications=False):
 
         running = any(getattr(r, "running", False) for it_ in data.items for r in it_.runs)
         pending = not data.rollback_applied
-        stdscr.timeout(150 if pending else REFRESH_MS if running else -1)
-        k = read_key(stdscr)
+        k = read_key(stdscr, 150 if pending else REFRESH_MS if running else -1)
         if k == -1:                      # timeout: an aau run is going, look again
             if running and not pending:
                 reload()
@@ -2355,16 +2443,27 @@ def ui(stdscr, filt, mouse=True, start_notifications=False):
 DAYS = 90
 
 
+def config_value(key):
+    """the value of a setting, "" when it cannot be read"""
+    exe = shutil.which("aau-config") or "/usr/bin/aau-config"
+    try:
+        return subprocess.check_output([exe, "--get", key], stderr=subprocess.DEVNULL, text=True, timeout=2).strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
 def mouse_enabled():
     override = os.environ.get("AAU_CONFIG_MOUSE")
     if override:
         return override != "0"
-    exe = shutil.which("aau-config") or "/usr/bin/aau-config"
-    try:
-        return subprocess.check_output([exe, "--get", "opt.mouse"], stderr=subprocess.DEVNULL,
-                                       text=True, timeout=2).strip() != "no"
-    except (OSError, subprocess.SubprocessError):
-        return True   # keep the default if the setting is unavailable
+    return config_value("opt.mouse") != "no"   # keep the default if the setting is unavailable
+
+
+def one_window_enabled():
+    override = os.environ.get("AAU_ONE_WINDOW")
+    if override:
+        return override != "0"
+    return config_value("opt.onelogs") != "no"
 
 
 def main():
@@ -2423,10 +2522,24 @@ def main():
     except locale.Error:
         pass   # locale from the environment is not generated: stay in the C locale
     os.environ.setdefault("ESCDELAY", "25")   # Esc / q without the 1 s wait of curses
+    busy = one_claim() if one_window_enabled() else None
+    if busy:
+        print("AAU logs is already open on %s and busy there (a dialog, the search line or a running command).\n"
+              "Finish or close it there." % busy)
+        try:
+            input("Enter closes this window ")
+        except (EOFError, KeyboardInterrupt):
+            pass
+        return 0
+    taken = False
     try:
         curses.wrapper(ui, filt, mouse and mouse_enabled(), start_notifications)
+    except TakenOver:
+        taken = True
     finally:
         mouse_track(False)
+    if taken:
+        print("AAU logs moved to another window.")
     return 0
 
 
