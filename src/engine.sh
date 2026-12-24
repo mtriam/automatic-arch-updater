@@ -1005,7 +1005,7 @@ AB_NAME_RE='^[A-Za-z0-9@_+][A-Za-z0-9@._+-]*$'
 AB_VER_RE='^[A-Za-z0-9._+:~-]+$'
 AB_FILE_RE='^[A-Za-z0-9@_+][A-Za-z0-9@._+:~-]*$'   # package file names: an epoch gives "name-1:1.0-1-x86_64.pkg.tar.zst"
 AB_NOTE=""; AB_FILES=(); AB_NAMES=(); AB_COMMIT=""; AB_FACTS=""; AB_WHY=""
-AB_ISVCS=0; AB_UPHEAD=""; AB_UPREF=""; AB_UPURL=""; AB_REFUSED=0; AB_DB_FRESH=0
+AB_ISVCS=0; AB_UPHEAD=""; AB_UPREF=""; AB_UPURL=""; AB_UPDIR=""; AB_PIN=""; AB_REFUSED=0; AB_DB_FRESH=0
 AB_REBUILD=0   # 1 = the package in work is current but linked against changed libraries: the same version is built again
 AB_RB_WARN=""  # allowlisted packages that wait for a rebuild in this run (named in the "do not restart" warnings)
 RB_PENDING=""  # packages that still need a rebuild at the end of the run (step_rebuild); step_reboot warns about them
@@ -1563,10 +1563,11 @@ ab_vcs_state() {
 
 ab_vcs_compare() { # installed-version vercmp(AUR, installed) source-info
   local line u fr hex pinned=0 br
-  AB_UPHEAD=""; AB_UPREF=""; AB_UPURL=""; AB_WHY=""
+  AB_UPHEAD=""; AB_UPREF=""; AB_UPURL=""; AB_UPDIR=""; AB_PIN=""; AB_WHY=""
   line=$(LC_ALL=C tr -cd '[:alnum:]:/._+@=~# \n-' <<<"$3" |
     sed -nE 's/^[[:space:]]*source = ([^:= ]+::)?git\+(https:\/\/[^# ]+)(#(.*))?$/\2 \4/p' | head -1)
   read -r u fr <<<"$line"
+  AB_UPDIR=$(ab_src_dirname "$(sed -nE 's/^[[:space:]]*source = (([^:= ]+::)?git\+https:\/\/.*)$/\1/p' <<<"$3" | head -n 1)") || AB_UPDIR=""
   [[ ${u:-} =~ ^https://[A-Za-z0-9.-]+/[A-Za-z0-9._/+~@-]+$ ]] || { AB_WHY="no https git source in the PKGBUILD"; return 2; }
   case "${fr:-}" in
     "")       AB_UPREF=HEAD ;;
@@ -1594,21 +1595,71 @@ ab_vcs_compare() { # installed-version vercmp(AUR, installed) source-info
   return 0
 }
 
-# upstream commit age (blobless shallow bare clone as aau-build); AB_UPHEAD becomes the HEAD of THIS clone
-ab_vcs_age() {
-  local d=$AB_DIR/src/$1.up ct h
+# Cooldown of the upstream code. A busy project always has a young HEAD, so waiting for HEAD to age would never
+# build it. Instead every HEAD the service sees is remembered with the time it was first seen (.hist-<base>), and
+# the newest one that was seen (and committed) at least ab.cooldown days ago and is still part of HEAD's history is
+# built: AB_UPHEAD becomes that commit, AB_PIN tells ab_build to check out exactly it. Commit dates alone are not
+# trusted (they can be backdated). ab.cooldown 0 builds HEAD.
+ab_vcs_age() { # base [pkgname]
+  local d=$AB_DIR/src/$1.up f="$AB_STATE/.hist-$1" days=$((10#${AAU_AB_DAYS:-3}))
+  local head now cut h t ct pick="" ptime=0 hist="" inst="" hex="" full=""
   local -a br=()
+  AB_PIN=""
+  [ "$days" -gt 0 ] || return 0
   case "$AB_UPREF" in refs/heads/*) br=(--branch "${AB_UPREF#refs/heads/}") ;; esac
   ab_run rm -rf -- "$d" </dev/null >/dev/null 2>&1
-  ab_run timeout 300 git clone -q --bare --depth 1 --filter=blob:none "${br[@]}" "$AB_UPURL" "$d" \
+  # history without files (--filter=tree:0): needed to ask what contains what
+  ab_run timeout 300 git clone -q --bare --single-branch --filter=tree:0 "${br[@]}" "$AB_UPURL" "$d" \
     </dev/null >/dev/null 2>&1 || { AB_WHY="could not read the upstream repository"; return 1; }
-  h=$(ab_run git -C "$d" rev-parse HEAD </dev/null 2>/dev/null)
-  ct=$(ab_run git -C "$d" log -1 --format=%ct </dev/null 2>/dev/null)
-  [[ $h =~ ^[0-9a-f]{40,64}$ && $ct =~ ^[0-9]+$ ]] || { AB_WHY="unreadable upstream commit"; return 1; }
-  ct=$(ab_seen "$1.up" "$h" "$ct")
-  AB_UPHEAD=$h
-  if [ $(( $(date +%s) - ct )) -lt $(( 10#${AAU_AB_DAYS:-3} * 86400 )) ]; then AB_WHY="upstream commit is too new (cooling down)"; return 1; fi
+  head=$(ab_run git -C "$d" rev-parse HEAD </dev/null 2>/dev/null)
+  [[ $head =~ ^[0-9a-f]{40,64}$ ]] || { AB_WHY="unreadable upstream commit"; return 1; }
+  now=$(date +%s); cut=$((now - days * 86400))
+  [ -f "$f" ] && [ ! -L "$f" ] && hist=$(cat -- "$f")
+  # continue from the single entry older versions kept
+  if [ -z "$hist" ] && [ -f "$AB_STATE/.seen-$1.up" ]; then hist=$(cat -- "$AB_STATE/.seen-$1.up"); fi
+  hist=$(grep -aE '^[0-9a-f]{40,64} [0-9]{1,12}$' <<<"$hist")
+  grep -q -- "^$head " <<<"$hist" || hist+="${hist:+$'\n'}$head $now"
+  while read -r h t; do
+    [ "$t" -le "$cut" ] && [ "$t" -ge "$ptime" ] || continue
+    ab_run git -C "$d" merge-base --is-ancestor "$h" "$head" </dev/null >/dev/null 2>&1 || continue
+    ct=$(ab_run git -C "$d" log -1 --format=%ct "$h" </dev/null 2>/dev/null)
+    [[ $ct =~ ^[0-9]+$ ]] && [ "$ct" -le "$cut" ] || continue
+    pick=$h; ptime=$t
+  done <<<"$hist"
+  # entries older than the chosen one are never needed again
+  { awk -v p="$ptime" '$2 >= p' <<<"$hist" | tail -n 2000 > "$f.tmp" && mv -f -- "$f.tmp" "$f"; } 2>/dev/null || true
+  [ -n "$pick" ] || { AB_WHY="no upstream commit is $days day(s) old yet (cooling down)"; return 1; }
+  # never go back: does the installed commit already contain the chosen one?
+  [ -z "${2:-}" ] || inst=$(pacman -Q -- "$2" 2>/dev/null | awk '{print $2}')
+  [ -z "$inst" ] || hex=$(ab_hex_of "$inst")
+  [ -z "$hex" ] || full=$(ab_run git -C "$d" rev-parse --verify -q "$hex^{commit}" </dev/null 2>/dev/null)
+  if [ -n "$full" ] && ab_run git -C "$d" merge-base --is-ancestor "$pick" "$full" </dev/null >/dev/null 2>&1; then
+    # a rebuild against changed libraries uses the installed commit again
+    [ "${AB_REBUILD:-0}" = 1 ] || { AB_WHY="the installed commit already includes the newest one that is $days day(s) old"; return 1; }
+    pick=$full
+  fi
+  AB_UPHEAD=$pick; AB_PIN=$pick
   return 0
+}
+
+# the directory makepkg expects in SRCDEST for a git source ("name::url" or the last part of the URL)
+ab_src_dirname() { # source-value
+  local s=$1
+  if [[ $s == *::* ]]; then s=${s%%::*}; else s=${s%%#*}; s=${s%%\?*}; s=${s%/}; s=${s##*/}; s=${s%.git}; fi
+  [[ $s =~ ^[A-Za-z0-9_+][A-Za-z0-9._+@~-]*$ ]] || return 1
+  printf '%s' "$s"
+}
+
+# prepare that directory with the branch set to AB_PIN; "makepkg --holdver" then does not fetch over it
+ab_pin_source() { # build-dir
+  local m ref
+  [ -n "$AB_UPDIR" ] || return 1
+  m=$1/$AB_UPDIR
+  ab_run rm -rf -- "$m" </dev/null >/dev/null 2>&1
+  ab_run timeout 900 git clone -q --origin=origin --mirror "$AB_UPURL" "$m" </dev/null || return 1
+  ref=$AB_UPREF
+  [ "$ref" != HEAD ] || ref=$(ab_run git -C "$m" symbolic-ref HEAD </dev/null) || return 1
+  ab_run git -C "$m" update-ref "$ref" "$AB_PIN" </dev/null
 }
 
 # a VCS build is accepted only if it is newer than what is installed and was built from the HEAD we checked
@@ -1666,7 +1717,7 @@ ab_prepare() { # base maintainer pkgname
   [[ $ct =~ ^[0-9]+$ ]] || { AB_WHY="no commit date"; return 1; }
   ct=$(ab_seen "$1" "$c" "$ct")
   if [ $(( $(date +%s) - ct )) -lt $(( 10#${AAU_AB_DAYS:-3} * 86400 )) ]; then AB_WHY="cooling down"; return 1; fi
-  if [ "$AB_ISVCS" = 1 ] && [ -n "$AB_UPHEAD" ]; then ab_vcs_age "$1" || return 1; fi
+  if [ "$AB_ISVCS" = 1 ] && [ -n "$AB_UPHEAD" ]; then ab_vcs_age "$1" "$3" || return 1; fi
   if [ "$relaxed" = 1 ]; then
     f=""   # relaxed: no baseline comparison (aur-scan, cooldown and the technical checks below still apply)
   else
@@ -1786,8 +1837,15 @@ ab_build() { # base -> 0 = built; AB_TIMED_OUT=1: stopped by the time limit
   ab_beat "$1" & hb=$!
   ab_prio_apply
   AB_LOW=1
-  ab_run bash -c 'cd "$1" && export BUILDDIR="$1" SRCDEST="$1" PKGDEST="$1" SRCPKGDEST="$1" LOGDEST="$1" && exec timeout 900 makepkg --nobuild -f --noconfirm --noprogressbar' _ "$d" \
-    </dev/null >"$lg" 2>&1 || rc=1
+  : >"$lg"
+  local -a hold=()
+  if [ -n "${AB_PIN:-}" ]; then
+    cinfo "-> AUR auto-build: $1: building upstream commit ${AB_PIN:0:12} (cooldown)"
+    hold=(--holdver)
+    ab_pin_source "$d" >>"$lg" 2>&1 || { rc=1; echo "aau: could not check out upstream commit $AB_PIN" >>"$lg"; }
+  fi
+  [ "$rc" != 0 ] || ab_run bash -c 'cd "$1" && shift && export BUILDDIR="$PWD" SRCDEST="$PWD" PKGDEST="$PWD" SRCPKGDEST="$PWD" LOGDEST="$PWD" && exec timeout 900 makepkg --nobuild -f --noconfirm --noprogressbar "$@"' _ "$d" "${hold[@]}" \
+    </dev/null >>"$lg" 2>&1 || rc=1
   if [ "$rc" = 0 ] && [ "${AAU_AB_MODE:-normal}" != relaxed ]; then
     # the same facts again, now WITH network and after the download and prepare() phase: a PKGBUILD that shows
     # something else without network, or changes its own files while preparing, is refused
@@ -2983,15 +3041,23 @@ ab_status() { # [name ...]
       head=$(ab_run timeout 60 git ls-remote "$url" HEAD </dev/null 2>/dev/null | head -n 1 | cut -f1)
       printf '  upstream HEAD:    %s\n' "${head:-unknown}"
     fi
-    for t in "$base" "$base.up"; do
-      h=""; left=""
-      [ -f "$AB_STATE/.seen-$t" ] && read -r h left < "$AB_STATE/.seen-$t"
-      [[ $left =~ ^[0-9]{1,12}$ ]] || continue
+    h=""; left=""
+    [ -f "$AB_STATE/.seen-$base" ] && read -r h left < "$AB_STATE/.seen-$base"
+    if [[ $left =~ ^[0-9]{1,12}$ ]]; then
       left=$(( left + 10#${AAU_AB_DAYS:-3} * 86400 - $(date +%s) ))
       [ "$left" -gt 0 ] || left=0
-      printf '  cooldown:         %s h left (%s %s, first seen by the service; a later commit date makes it longer)\n' \
-        "$(( (left + 3599) / 3600 ))" "$([ "$t" = "$base" ] && echo recipe || echo upstream)" "${h:0:12}"
-    done
+      printf '  recipe cooldown:  %s h left (%s, first seen by the service; a later commit date makes it longer)\n' \
+        "$(( (left + 3599) / 3600 ))" "${h:0:12}"
+    fi
+    if [ -f "$AB_STATE/.hist-$base" ]; then
+      left=$(( $(date +%s) - 10#${AAU_AB_DAYS:-3} * 86400 ))
+      h=$(awk -v c="$left" '$2 <= c { h = $1 } END { print h }' "$AB_STATE/.hist-$base")
+      if [ -n "$h" ]; then printf '  upstream ripe:    %s (old enough; checked again before a build)\n' "${h:0:12}"
+      else
+        t=$(awk 'NR == 1 { print $2 }' "$AB_STATE/.hist-$base")
+        [[ $t =~ ^[0-9]{1,12}$ ]] && printf '  upstream ripe:    none yet, first in %s h\n' "$(( (t - left + 3599) / 3600 ))"
+      fi
+    fi
     t=$(cat -- "$AB_STATE/.fail-$base" 2>/dev/null); left=0
     [[ $t =~ ^[0-9]{1,12}$ ]] && left=$(( t + 21600 - $(date +%s) ))
     if [ "$left" -gt 0 ]; then printf '  failed build:     blocked for %s min (aau --ab-retry %s)\n' "$(( (left + 59) / 60 ))" "$n"; fi

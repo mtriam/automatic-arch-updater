@@ -140,3 +140,36 @@ restore_fn ab_missing_deps
 unset MOCK_MISS MOCK_SCAN_CALLS AAU_AB_DEPS
 restore_fn ab_sync; restore_fn ab_run; restore_fn ab_facts; restore_fn ab_gate
 unset AAU_AB_DAYS AAU_AB_SCAN AB_ISVCS MOCK_SCAN_RC MOCK_SCAN_OUT
+
+# ---- cooldown of upstream: the newest commit that is old enough is built, not HEAD
+(
+  G="$TMPD/pin"; rm -rf "$G"; mkdir -p "$G/state" "$G/dir/src"
+  export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t GIT_CONFIG_GLOBAL=/dev/null
+  git init -q -b main "$G/up"
+  mk() { GIT_COMMITTER_DATE="@$(( $(date +%s) - $2 )) +0000" git -C "$G/up" commit -q --allow-empty -m "$1"; git -C "$G/up" rev-parse HEAD; }
+  old=$(mk a 900000); mid=$(mk b 500000); new=$(mk c 10)
+  ab_run() { "$@"; }
+  pacman() { printf 'x-git %s\n' "$INST"; }
+  AB_DIR="$G/dir"; AB_STATE="$G/state"; AB_UPURL="file://$G/up"; AB_UPREF=HEAD; AAU_AB_DAYS=3; AB_REBUILD=0; INST=""
+  now=$(date +%s)
+  run() { AB_UPHEAD=$new; ab_vcs_age x x-git; echo "$? $AB_PIN"; }
+  r=$(run); printf '%s\n' "$r" > "$G/r1"
+  printf '%s %s\n%s %s\n' "$old" $((now - 800000)) "$mid" $((now - 400000)) > "$G/state/.hist-x"
+  run > "$G/r2"
+  INST="r2.g${mid:0:12}-1"; run > "$G/r3"
+  AB_REBUILD=1; run > "$G/r4"; AB_REBUILD=0
+  INST="r1.g${old:0:12}-1"; run > "$G/r5"
+  AB_UPDIR=x-git; AB_PIN=$mid; ab_pin_source "$G/dir/src" >/dev/null 2>&1
+  git clone -q -s "$G/dir/src/x-git" "$G/wc"; git -C "$G/wc" rev-parse HEAD > "$G/r6"
+  printf '%s\n' "$mid" > "$G/mid"
+)
+M=$(cat "$TMPD/pin/mid")
+eq "cooldown: nothing seen long enough ago" "1 " "$(cat "$TMPD/pin/r1")"
+eq "cooldown: the newest ripe commit, not HEAD" "0 $M" "$(cat "$TMPD/pin/r2")"
+eq "cooldown: never goes back behind the installed commit" "1 " "$(cat "$TMPD/pin/r3")"
+eq "cooldown: a rebuild uses the installed commit" "0 $M" "$(cat "$TMPD/pin/r4")"
+eq "cooldown: an older installed commit is updated" "0 $M" "$(cat "$TMPD/pin/r5")"
+eq "pin: a clone of the prepared source checks out the pinned commit" "$M" "$(cat "$TMPD/pin/r6")"
+eq "source directory: name::url" "x-git" "$(ab_src_dirname 'x-git::git+https://e.org/a.git')"
+eq "source directory: from the URL" "a" "$(ab_src_dirname 'git+https://e.org/a.git#branch=main')"
+unset M
