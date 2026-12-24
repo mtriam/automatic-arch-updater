@@ -1391,8 +1391,48 @@ ab_gate() { # base maintainer facts
 # lists that is now installed in the new version, a root-owned marker "<version> <epoch>" is left; the service's next
 # round takes that state (and only that state) over as the new accepted recipe (ab_refresh). Needs sudo (manual run).
 AB_REVIEW_MAX=172800   # a marker is valid for 2 days and is used once
+# package name -> pkgbase, from the local pacman database
+ab_base_of() {
+  local v db b=""
+  v=$(pacman -Q -- "$1" 2>/dev/null | awk '{print $2}')
+  db=$(pacman-conf DBPath 2>/dev/null)
+  [ -z "$v" ] || b=$(awk '$0 == "%BASE%" { getline; print; exit }' "${db:-/var/lib/pacman/}local/$1-$v/desc" 2>/dev/null)
+  [[ $b =~ $AB_NAME_RE ]] || b=$1
+  printf '%s' "$b"
+}
+
+# "git ls-tree -r HEAD" on stdin -> one hash of the recipe files. Contents, not commit ids, so that a mirror (VAUR)
+# with the same files matches; .SRCINFO is derived from the PKGBUILD and left out.
+ab_tree_fp() {
+  local l
+  l=$(grep -av $'\t\\.SRCINFO$') && [ -n "$l" ] || return 1
+  printf '%s\n' "$l" | sha256sum | cut -d' ' -f1
+}
+
+# manual run (normal user): the recipe paru has checked out, i.e. the one you were asked to review and that was built
+ab_paru_fp() { # base
+  local conf dir="" c
+  conf=${PARU_CONF:-${XDG_CONFIG_HOME:-${RHOME:-$HOME}/.config}/paru/paru.conf}
+  [ -f "$conf" ] || conf=/etc/paru.conf
+  [ ! -f "$conf" ] || dir=$(sed -nE 's/^[[:space:]]*CloneDir[[:space:]]*=[[:space:]]*(.*[^[:space:]])[[:space:]]*$/\1/p' "$conf" | tail -n 1)
+  dir=${dir:-${XDG_CACHE_HOME:-${RHOME:-$HOME}/.cache}/paru/clone}
+  dir=${dir/#\~/${RHOME:-$HOME}}
+  c=$(as_user git -C "$dir/$1" ls-tree -r --full-tree HEAD 2>/dev/null) || return 1
+  ab_tree_fp <<<"$c"
+}
+
+# service: is the freshly cloned recipe of base $2 the one recorded in the marker of package $1?
+ab_reviewed_same() { # name base
+  local v="" t="" fp="" now
+  read -r v t fp < "$AB_STATE/.reviewed-$1" || return 1
+  [[ $fp =~ ^[0-9a-f]{64}$ ]] || return 1
+  now=$(ab_run git -C "$AB_DIR/src/$2" ls-tree -r --full-tree HEAD </dev/null 2>/dev/null) || return 1
+  now=$(ab_tree_fp <<<"$now") || return 1
+  [ "$now" = "$fp" ]
+}
+
 ab_mark_reviewed() { # the "name old -> new" lines of the AUR updates
-  local nm ov nv iv
+  local nm ov nv iv fp
   [ "${AAU_NOREVIEW:-0}" != 1 ] || return 0   # built without review: nothing was reviewed by you
   [ "${AAU_AB:-0}" = 1 ] && [ "${AAU_AB_MODE:-normal}" = strict ] || return 0
   while read -r nm ov _ nv; do
@@ -1401,8 +1441,12 @@ ab_mark_reviewed() { # the "name old -> new" lines of the AUR updates
     iv=$(pacman -Q -- "$nm" 2>/dev/null | awk '{print $2}')
     [ -n "$iv" ] && [ "$iv" != "$ov" ] || continue
     [ "$iv" = "$nv" ] || [ "$nv" = latest-commit ] || [[ $nm == *-git ]] || continue
+    if ! fp=$(ab_paru_fp "$(ab_base_of "$nm")"); then
+      cwarn "strict: cannot read the recipe paru built for $nm: review it with: aau --accept-aur $nm"
+      continue
+    fi
     if as_root test -d "$AB_STATE" &&
-       printf '%s %s\n' "$iv" "$(date +%s)" | as_root tee -- "$AB_STATE/.reviewed-$nm" >/dev/null; then
+       printf '%s %s %s\n' "$iv" "$(date +%s)" "$fp" | as_root tee -- "$AB_STATE/.reviewed-$nm" >/dev/null; then
       cinfo "-> strict: $nm $iv installed by you: the auto-build takes this state as the new accepted recipe"
     else
       cwarn "strict: could not record the manual review of $nm"
@@ -1413,9 +1457,10 @@ ab_mark_reviewed() { # the "name old -> new" lines of the AUR updates
 
 # 0 = a valid marker of package $1: left by a manual run, for the version that is installed now, not older than 2 days
 ab_reviewed_ok() {
-  local f="$AB_STATE/.reviewed-$1" v="" t="" inst
+  local f="$AB_STATE/.reviewed-$1" v="" t="" fp="" inst
   [[ $1 =~ $AB_NAME_RE ]] && [ -f "$f" ] && [ ! -L "$f" ] || return 1
-  read -r v t < "$f" || return 1
+  read -r v t fp < "$f" || return 1
+  [[ $fp =~ ^[0-9a-f]{64}$ ]] || return 1
   [[ $t =~ ^[0-9]{1,12}$ ]] || return 1
   inst=$(pacman -Q -- "$1" 2>/dev/null | awk '{print $2}')
   [ -n "$v" ] && [ "$v" = "$inst" ] && [ $(( $(date +%s) - t )) -le "$AB_REVIEW_MAX" ]
@@ -1448,6 +1493,10 @@ ab_refresh() { # base maintainer [pkgname]
     if [ "$rv" = 1 ]; then cinfo "-> AUR auto-build: $3: the current AUR commit is already recorded as accepted (strict)"; fi
     if [ -n "${3:-}" ]; then ab_reviewed_drop "$3"; fi
     return 0
+  fi
+  if [ "$rv" = 1 ] && ! ab_reviewed_same "$3" "$1"; then
+    cinfo "-> AUR auto-build: $3: the recipe differs from the one you installed by hand: it is checked like any other change (strict)"
+    ab_reviewed_drop "$3"; rv=0
   fi
   f=$(ab_facts "$1") || return 0
   if [ -n "$rec" ] && [ "$rv" = 0 ]; then
@@ -1796,6 +1845,26 @@ ab_mtree_filter() {
     }' | LC_ALL=C sort
 }
 
+# Changed etc/ and boot/ files, old -> new. The old text is the installed file, shown only while it still is what
+# the package shipped: your own edits (which may hold secrets) never reach the log.
+ab_confdiff() { # package-file name old-mtree new-mtree
+  local f=$1 nm=$2 p digest old have out=""
+  while IFS=$'\t' read -r p digest; do
+    p=${p#./}
+    [ -n "$p" ] && [[ $p != *\\* ]] || continue
+    old=$(P="./$p" awk -F'\t' '$1 == ENVIRON["P"] { print $2; exit }' <<<"$3")
+    if [ -z "$old" ]; then have=/dev/null
+    elif [ -f "/$p" ] && [ ! -L "/$p" ] && [ "$(sha256sum < "/$p" | cut -d' ' -f1)" = "$old" ]; then have="/$p"
+    else out+="/$p: changed, but your copy differs from the packaged one: no diff shown"$'\n'; continue; fi
+    out+=$(ab_run bsdtar -xOf "$f" "$p" </dev/null 2>/dev/null | diff -u --label "/$p (installed package)" \
+             --label "/$p (new package)" "$have" - 2>/dev/null)$'\n'
+  done < <(LC_ALL=C comm -13 <(printf '%s\n' "$3") <(printf '%s\n' "$4"))
+  out=$(printf '%s' "$out" | LC_ALL=C tr -d '\000-\010\013-\037\177' | strip_c1 | cut -c1-200 | head -n 200)
+  [ -n "$out" ] || return 0
+  printf '\002-> AUR auto-build: %s: changed config files (at most 200 lines):\n%s\n\003' "$nm" "$out"
+  [ -z "${STATE_DIR:-}" ] || [ ! -d "$STATE_DIR" ] || printf '%s\n' "$out" > "$STATE_DIR/ab-$nm.confdiff"
+}
+
 # what the built package does that the installed one did not: the review the service cannot do by eye.
 # 0 = ok, 1 = refused (AB_WHY). Runs on the package as built by aau-build; compares with what root has installed.
 ab_pkg_gate() { # package-file name
@@ -1856,7 +1925,8 @@ ab_pkg_gate() { # package-file name
     cn=$(ab_run bsdtar -xOf "$f" .MTREE </dev/null 2>/dev/null | ab_run sh -c "$AB_MTREE_SH" 2>/dev/null | ab_mtree_filter)
     [ -n "$co" ] && [ -n "$cn" ] || { AB_WHY="cannot compare the config files (etc/, boot/) with the installed package"; return 1; }
     t=$(LC_ALL=C comm -13 <(printf '%s\n' "$co") <(printf '%s\n' "$cn") | cut -f1 | head -3 | paste -sd' ' -)
-    [ -z "$t" ] || { AB_WHY="changed config file(s): $t"; return 1; }
+    [ -z "$t" ] || { AB_WHY="changed config file(s): $t"; ab_confdiff "$f" "$nm" "$co" "$cn"; return 1; }
+    [ -z "${STATE_DIR:-}" ] || rm -f -- "$STATE_DIR/ab-$nm.confdiff"
   fi
   # .INSTALL runs as root in pacman -U: it must be identical to the one of the installed package
   if grep -qx '\.INSTALL' < <(ab_run bsdtar -tf "$f" </dev/null 2>/dev/null); then
@@ -2876,9 +2946,81 @@ ab_facts_shown() { # facts
   [ -z "$bad" ] || { echo "${bad# }"; return 1; }
 }
 
+ab_already_accepted() { # base maintainer commit
+  local rec f
+  rec=$(ab_rec_get "$1") || return 1
+  grep -qxF -- 'z:recipe' <<<"$rec" && [ "$(sed -n 's/^c://p' <<<"$rec" | head -n 1)" = "$3" ] || return 1
+  f=$(ab_facts "$1") || return 1
+  ab_gate "$1" "$2" "$f" >/dev/null && ab_gate_recipe "$rec" "$f" >/dev/null
+}
+
+# 2. why is (or is not) a package built? Read only: nothing in the state is written.
+ab_status() { # [name ...]
+  local -a names=("$@")
+  local n base inst rec c t h left url head f="${STATE_DIR:-}/ab-refused.log"
+  if [ "${#names[@]}" = 0 ]; then
+    while read -r n _; do
+      [[ $n =~ $AB_NAME_RE ]] || continue
+      if ab_allowed "$n" || ab_allowed_vcs "$n"; then names+=("$n"); fi
+    done < <(pacman -Qm 2>/dev/null)
+  fi
+  [ "${#names[@]}" -gt 0 ] || { cinfo "No installed package is on the auto-build lists"; return 0; }
+  for n in "${names[@]}"; do
+    [[ $n =~ $AB_NAME_RE ]] && inst=$(pacman -Q -- "$n" 2>/dev/null | awk '{print $2}') && [ -n "$inst" ] ||
+      { cerr "not an installed package: $(ab_clean "$n")"; return 1; }
+    base=$(ab_base_of "$n")
+    printf '\n%s (%s)\n  installed:        %s\n' "$n" "$base" "$inst"
+    printf '  mode:             %s, source %s, auto-build %s\n' "${AAU_AB_MODE:-normal}" "$(ab_src)" \
+      "$([ "${AAU_AB:-0}" = 1 ] && echo on || echo off)"
+    ab_allowed "$n" || ab_allowed_vcs "$n" || echo "  lists:            not on ab.allow / ab.vcs"
+    rec=$(ab_rec_get "$base") || rec=""
+    c=$(sed -n 's/^c://p' <<<"$rec" | head -n 1)
+    printf '  accepted commit:  %s\n' "${c:-none (no baseline)}"
+    h=$(ab_run timeout 60 git ls-remote "$(ab_url)/$base.git" HEAD </dev/null 2>/dev/null | awk '$2 == "HEAD" { print $1; exit }')
+    printf '  recipe HEAD:      %s\n' "${h:-unknown}"
+    url=$(sed -nE 's/^u:[^:]*:([^:]+::)?git\+(https:\/\/[^# ]+).*/\2/p' <<<"$rec" | head -n 1)
+    if [[ $url =~ ^https://[A-Za-z0-9.-]+/[A-Za-z0-9._/+~@-]+$ ]]; then
+      head=$(ab_run timeout 60 git ls-remote "$url" HEAD </dev/null 2>/dev/null | head -n 1 | cut -f1)
+      printf '  upstream HEAD:    %s\n' "${head:-unknown}"
+    fi
+    for t in "$base" "$base.up"; do
+      h=""; left=""
+      [ -f "$AB_STATE/.seen-$t" ] && read -r h left < "$AB_STATE/.seen-$t"
+      [[ $left =~ ^[0-9]{1,12}$ ]] || continue
+      left=$(( left + 10#${AAU_AB_DAYS:-3} * 86400 - $(date +%s) ))
+      [ "$left" -gt 0 ] || left=0
+      printf '  cooldown:         %s h left (%s %s, first seen by the service; a later commit date makes it longer)\n' \
+        "$(( (left + 3599) / 3600 ))" "$([ "$t" = "$base" ] && echo recipe || echo upstream)" "${h:0:12}"
+    done
+    t=$(cat -- "$AB_STATE/.fail-$base" 2>/dev/null); left=0
+    [[ $t =~ ^[0-9]{1,12}$ ]] && left=$(( t + 21600 - $(date +%s) ))
+    if [ "$left" -gt 0 ]; then printf '  failed build:     blocked for %s min (aau --ab-retry %s)\n' "$(( (left + 59) / 60 ))" "$n"; fi
+    if ab_reviewed_ok "$n"; then echo "  manual review:    waiting to be taken over by the next service round"; fi
+    h=$(N=$n awk -F'\t' '$2 == ENVIRON["N"] { l = $1 "  " $3 } END { print l }' "$f" 2>/dev/null)
+    printf '  last refusal:     %s\n' "${h:-none}"
+    if [ -f "${STATE_DIR:-}/ab-$n.confdiff" ]; then
+      echo "  config diff of the last config refusal:"
+      sed 's/^/    /' "$STATE_DIR/ab-$n.confdiff"
+    fi
+  done
+}
+
+# 4. forget the 6 h pause after a failed or refused build. Cooldown and gates are untouched.
+ab_retry() { # name ...
+  local n base
+  [ "$#" -gt 0 ] || { cerr "usage: aau --ab-retry PACKAGE ..."; return 1; }
+  for n in "$@"; do
+    [[ $n =~ $AB_NAME_RE ]] && pacman -Q -- "$n" >/dev/null 2>&1 ||
+      { cerr "not an installed package: $(ab_clean "$n")"; return 1; }
+    base=$(ab_base_of "$n")
+    rm -f -- "$AB_STATE/.fail-$base" || return 1
+    cinfo "$n: the next service round may try again (cooldown and all checks still apply)"
+  done
+}
+
 ab_accept_aur() {
   local AAU_AB_MODE=strict pending="" foreign n inst base aver maint rows batch c f vs info recipe answer
-  local offset rc=0 accepted=0 review_ended=0 bad
+  local offset rc=0 accepted=0 review_ended=0 bad skipped=0
   local -A AB_SEEN=()
   local -a candidates=()
   local -A installed=() selected=() found=() shown=()
@@ -2943,6 +3085,12 @@ ab_accept_aur() {
         continue
       fi
     fi
+    # without names: nothing to ask when this very commit is recorded and passes all gates
+    if [ "$#" = 0 ] && ab_already_accepted "$base" "$maint" "$c"; then
+      cinfo "$base: the AUR recipe is already accepted ($c)"
+      shown[$base]=1; skipped=$((skipped + 1))
+      continue
+    fi
     if ! recipe=$(ab_run sh -c '[ -f "$1" ] && [ ! -L "$1" ] && cat -- "$1"' _ "$AB_DIR/src/$base/PKGBUILD" </dev/null 2>/dev/null); then
       cerr "$base: could not read the PKGBUILD"
       rc=1
@@ -2989,8 +3137,10 @@ ab_accept_aur() {
     cinfo "Accepted $accepted AUR recipe(s)"
   elif [ "$rc" -ne 0 ]; then
     cinfo "No AUR recipes were saved"
-  elif [ "${#shown[@]}" -gt 0 ]; then
+  elif [ "${#shown[@]}" -gt "$skipped" ]; then
     cinfo "No AUR recipes accepted. All displayed recipes were skipped."
+  elif [ "$skipped" -gt 0 ]; then
+    cinfo "Nothing new to accept"
   else
     cinfo "No pending AUR updates to review"
   fi

@@ -9,7 +9,7 @@ export HOME=/root
 export AAU_PART=root
 AUTO=1
 # one aau run at a time (service vs. your manual "aau"): re-exec under flock; -o keeps the lock fd away from the children
-if [ -z "${AAU_LOCKED:-}" ] && command -v flock >/dev/null 2>&1; then
+if [ "${1:-}" != --ab-status ] && [ -z "${AAU_LOCKED:-}" ] && command -v flock >/dev/null 2>&1; then
   export AAU_LOCKED=1
   [ -e /run/aau.lock ] || ( umask 022; : > /run/aau.lock )
   exec flock -o -w 1800 -E 75 /run/aau.lock "$0" "$@"
@@ -22,6 +22,13 @@ case "${1:-}" in
     shift
     load_catalog; load_config; apply_opts
     ab_accept_aur "$@"; exit $? ;;
+  --ab-status|--ab-retry)
+    [ "$(id -u)" = 0 ] || { echo "aau-root: run aau $1" >&2; exit 1; }
+    cmd=$1; shift
+    load_catalog; load_config; apply_opts
+    STATE_DIR=$(state_dir)
+    if [ "$cmd" = --ab-retry ]; then ab_retry "$@"; else ab_status "$@"; fi
+    exit $? ;;
   -a|--auto) shift ;;
   *) echo "aau-root: started only by aau-run.service (use /usr/bin/aau)" >&2; exit 1 ;;
 esac

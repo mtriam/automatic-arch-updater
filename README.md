@@ -115,6 +115,8 @@ aau --log             # open the latest detailed log
 aau --warnings        # recent warnings, errors, and stops (● = unread; --no-mark keeps them unread)
 aau --refused         # AUR auto-build refusals and reasons
 aau --accept-aur      # review and accept pending AUR recipes without building
+aau --ab-status       # why a package is (not) built automatically
+aau --ab-retry PKG    # drop the 6 h pause after a failed or refused build
 aau --rollback -n     # preview a rollback
 aau --help            # all commands
 ```

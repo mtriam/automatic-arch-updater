@@ -32,6 +32,8 @@ aau --rollback [-n] [N|TIMESTAMP]  undo a pacman transaction by number or start 
 aau --check          self-test of the rule order only (not of the expect run)
 aau --aurck [-v] [--vaur] [pkg]  the built-in AUR check by hand (updates run it when relevant packages are pending; AAU_AURCK=0 skips it)
 aau --accept-aur [pkg ...]  show PKGBUILDs and confirm each recipe for strict without building
+aau --ab-status [pkg ...]   auto-build state: accepted commit, cooldown, pause after a failure, last refusal, config diff
+aau --ab-retry pkg ...      drop the 6 h pause after a failed or refused build (cooldown and checks stay)
 one run now:         systemctl start aau-run.service (as you; log: aau --log -s)
 aau --version        versions of the installed AAU programs (differences = partial install)
 aau --help           this text
@@ -1316,7 +1318,7 @@ case "${1:-}" in
   --rollback-package-states) rollback_package_states; exit $? ;;
   --rollback)    shift; aau_rollback "$@"; exit $? ;;
   --aurck)       shift; load_catalog; load_config; run_aurck "$@"; exit $? ;;
-  --accept-aur)  [ -x "$ROOT_BIN" ] || { echo "aau: $ROOT_BIN is missing (reinstall: ./install.sh)" >&2; exit 1; }
+  --accept-aur|--ab-status|--ab-retry)  [ -x "$ROOT_BIN" ] || { echo "aau: $ROOT_BIN is missing (reinstall: ./install.sh)" >&2; exit 1; }
                  as_root "$ROOT_BIN" "$@"; exit $? ;;
   --install)     EVERY=${2:-}; install_service; exit $? ;;
   --remove)      remove_service; exit $? ;;
