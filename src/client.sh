@@ -888,6 +888,29 @@ status_rebuild() {
   done < <(awk 'NF { print $NF }' <<<"$out")
 }
 
+# repository packages the library check (au.libs) recorded as broken, by the service and by your manual runs.
+# Only what is still broken now is listed; the records are not changed (the next run cleans them up).
+status_libs() {
+  local f all="" pkg libs lib keep=""
+  [ "${AAU_LIBS:-warn}" != no ] || { srow libs-state error "Check libraries before update is no"; return 0; }
+  libs_ready || { srow libs-state missing; return 0; }
+  if [ -d "$SVC_STATE" ] && ! { [ -r "$SVC_STATE" ] && [ -x "$SVC_STATE" ]; }; then
+    srow libs-state error "the records of the service are not readable (log in again after aau --install)"
+  fi
+  for f in "$SVC_STATE/libs.broken" "$(state_dir)/libs.broken"; do
+    [ -r "$f" ] && all+=$(cat -- "$f")$'\n'
+  done
+  while IFS= read -r -u 5 lib; do
+    pkg=${lib%%: *}; lib=${lib#*: }
+    [[ $pkg =~ $AB_NAME_RE && $lib =~ ^[A-Za-z0-9._+-]+$ ]] || continue
+    ! libs_still "$pkg" "$lib" || keep+="$pkg: $lib"$'\n'
+  done 5< <(awk 'NF && !seen[$0]++' <<<"$all")
+  [ -n "$keep" ] || return 0
+  while IFS=$'\t' read -r -u 5 pkg libs; do
+    srow libs "$pkg" "$libs" "$(libs_hint "$pkg")"
+  done 5< <(libs_group "$keep")
+}
+
 status_orphans() {
   local out rc name ver err
   out=$(LC_ALL=C pacman -Qdt 2>/dev/null); rc=$?
@@ -909,6 +932,7 @@ status_data() {
   status_restart
   status_pacnew
   status_rebuild
+  status_libs
   status_orphans
   srow end   # a reader that does not see it got a cut-off answer
 }

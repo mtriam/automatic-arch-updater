@@ -34,7 +34,7 @@ Other : aau-logs --dump [N]  print the N newest entries as plain text (no TUI)
         (Up/Down select a warning, Enter open it in the log of its run, Esc goes back)
         tab Status: state of the automatic updates, unread Arch news that stop them, versions held after a
         rollback (x releases), IgnorePkg / IgnoreGroup, restart needs (s restarts services), .pacnew / .pacsave
-        files (Enter: $DIFFPROG, else diff in $VIEWER), packages to rebuild, orphans. u runs aau, p checks with sudo, r reloads.
+        files (Enter: $DIFFPROG, else diff in $VIEWER), foreign packages to rebuild, broken repository packages, orphans. u runs aau, p checks with sudo, r reloads.
         aau-logs --no-color  --dump without colors
         aau-logs --no-mouse  do not grab the mouse (the terminal keeps its text selection)
         One window: a new aau-logs takes the place of the open one (opt.onelogs; AAU_ONE_WINDOW=0 for this run).
@@ -2941,11 +2941,17 @@ def status_items(data, now):
         elif not get("pacnew"):
             add("none", "dim")
 
-    head("Packages to rebuild (missing libraries)")
+    head("Foreign (AUR) packages to rebuild (missing libraries)")
     for name, *_ in get("rebuild"):
         add(name, "warn")
     if not problem("rebuild-state", "not checked: needs rebuild-detector") and not get("rebuild"):
         add("none", "dim")
+
+    head("Broken repository packages (library check)")
+    for name, libs, hint, *_ in get("libs"):
+        add("%s needs %s; %s" % (name, libs, hint), "warn")
+    if not problem("libs-state", "not checked: needs pax-utils") and not get("libs"):
+        add("none recorded", "dim")
 
     head("Orphan packages (list only)")
     for name, ver, *_ in get("orphan"):

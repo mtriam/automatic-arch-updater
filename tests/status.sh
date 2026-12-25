@@ -17,6 +17,11 @@ eval "$(sed -n '/^# =* aau --status-data/,/^# =* aau --plan/p' src/client.sh)"
   uname() { echo 6.0; }
   pacdiff() { echo /etc/a.pacnew; }
   checkrebuild() { printf 'foreign\tbar\n'; }
+  AAU_STATE_DIR=$TMPD/nouser; AAU_LIBS=warn
+  printf 'foo: libgone.so.1\nfixed: libback.so.2\n' > "$SVC_STATE/libs.broken"
+  libs_ready() { return 0; }
+  libs_still() { [ "$1" = foo ]; }
+  libs_hint() { echo 'wait for a rebuild on your mirror'; }
   probe_root() { "$@"; }
   svc_keep() { [ "$1" = dbus.service ]; }
   bash() { printf 'dbus.service\nsshd.service\n'; }
@@ -44,6 +49,7 @@ stale-state|noroot
 pacnew-state|partial
 pacnew|/etc/a.pacnew
 rebuild|bar
+libs|foo|libgone.so.1|wait for a rebuild on your mirror
 orphan|lonely|1.0-1
 end
 == root
@@ -54,4 +60,4 @@ auto-block|the last run stopped and needs you: a choice needs you: -> Select the
 news|2026-01-02|Manual step'
 eq "status data" "$want" "$(cat "$TMPD/status-result")"
 unset -f srow status_can_root status_auto status_news status_held status_ignored status_restart status_pacnew \
-  status_rebuild status_orphans status_data
+  status_rebuild status_libs status_orphans status_data

@@ -578,6 +578,10 @@ with patch.object(m.subprocess, "run", return_value=NS(returncode=0, stdout="aut
     eq("status: a cut-off answer is not shown", None, m.status_collect()[0])
 with patch.object(m.subprocess, "run", return_value=NS(returncode=1, stdout="", stderr="usage: aau\n")):
     eq("status: an older aau", (None, "status not available: usage: aau"), m.status_collect())
+text = "\n".join(t for t, _, _ in m.status_items(m.status_parse("libs\topencv\tlibx.so.1\twait\nend\n"), now))
+eq("status: a broken repository package", True, "opencv needs libx.so.1; wait" in text)
+text = "\n".join(t for t, _, _ in m.status_items(m.status_parse("libs-state\tmissing\nend\n"), now))
+eq("status: library check without pax-utils", True, "needs pax-utils" in text)
 eq("status: the file a .pacsave.1 belongs to", "/etc/x.conf", m.STATUS_SUFFIX_RE.sub("", "/etc/x.conf.pacsave.1"))
 
 with tempfile.TemporaryDirectory() as d:
