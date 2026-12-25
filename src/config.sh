@@ -84,6 +84,7 @@ foot_hit() {
       enter) HITKEY="" ;; esc) HITKEY=$'\e' ;; ctrlu) HITKEY=$'\x15' ;; ctrlw) HITKEY=$'\x17' ;;
       up) HITKEY=$'\e[A' ;; down) HITKEY=$'\e[B' ;; right) HITKEY=$'\e[C' ;; left) HITKEY=$'\e[D' ;;
       pgup) HITKEY=$'\e[5~' ;; pgdn) HITKEY=$'\e[6~' ;; home) HITKEY=$'\e[H' ;; end) HITKEY=$'\e[F' ;;
+      space) HITKEY=" " ;; rowall) HITKEY=a ;; add) HITKEY=+ ;;
     esac
     FHIT=$l:$id
     return 0
@@ -2063,8 +2064,220 @@ edit_draw_list() {
   printf '%s' "$out"
 }
 
+# ---- "Packages not to check": a table of [x] = skip. The value stays "name[:atoll,vaur,scan] ..."
+# mask bits: 1 = atoll, 2 = vaur, 4 = scan. Indexed arrays: an entry may be a glob ("*").
+declare -a SK_N=() SK_M=()
+
+skip_find() { # name -> SKI (-1 = no entry)
+  for ((SKI = 0; SKI < ${#SK_N[@]}; SKI++)); do [ "${SK_N[SKI]}" != "$1" ] || return 0; done
+  SKI=-1
+}
+skip_add() { # entry: entries of one name add up
+  local n=$1 m=7 re='^(.*):((atoll|vaur|scan)(,(atoll|vaur|scan))*)$' c
+  if [[ $n =~ $re ]]; then
+    n=${BASH_REMATCH[1]}; c=${BASH_REMATCH[2]}; m=0
+    [[ $c != *atoll* ]] || m=$((m | 1))
+    [[ $c != *vaur* ]] || m=$((m | 2))
+    [[ $c != *scan* ]] || m=$((m | 4))
+  fi
+  skip_find "$n"
+  if [ "$SKI" -ge 0 ]; then SK_M[SKI]=$((SK_M[SKI] | m)); else SKI=${#SK_N[@]}; SK_N+=("$n"); SK_M+=("$m"); fi
+}
+skip_parse() { # value
+  local t; local -a a=()
+  SK_N=(); SK_M=()
+  read -ra a <<<"$1"
+  for t in ${a[@]+"${a[@]}"}; do skip_add "$t"; done
+}
+skip_value() { # -> SKV; an entry with nothing checked is dropped
+  local k m c
+  SKV=""
+  for ((k = 0; k < ${#SK_N[@]}; k++)); do
+    m=${SK_M[k]}; c=""
+    [ "$m" -ne 0 ] || continue
+    if [ "$m" -ne 7 ]; then
+      (( !(m & 1) )) || c=atoll
+      (( !(m & 2) )) || c+=${c:+,}vaur
+      (( !(m & 4) )) || c+=${c:+,}scan
+      c=:$c
+    fi
+    SKV+=${SKV:+ }${SK_N[k]}$c
+  done
+}
+skip_is_glob() { [[ $1 == *[\*\?\[]* ]]; }
+skip_cover() { # name -> SKC: what the patterns already skip for it
+  local k
+  SKC=0
+  for ((k = 0; k < ${#SK_N[@]}; k++)); do
+    skip_is_glob "${SK_N[k]}" || continue
+    [[ $1 == ${SK_N[k]} ]] && SKC=$((SKC | SK_M[k]))   # glob intentionally unquoted
+  done
+  return 0
+}
+
+tui_skip() {
+  local i=$1 key bit title ncol=0 all=0 n cur=0 col=0 top=0 adding=0 buf="" note="" redraw=1
+  local wn=14 iw vh j k d line cell m mark foot orig cx b x y s
+  local -a bits=() heads=() pk=() from=() rn=() rf=() rg=() dl=()
+  local -A seen=()
+  for key in ck.atoll:1:ATOLL ck.vaur:2:VAUR ck.scan:4:SCAN; do
+    IFS=: read -r key bit title <<<"$key"
+    abv "$key"
+    [ "$AV" != no ] || continue
+    bits+=("$bit"); heads+=("$title"); all=$((all | bit))
+  done
+  ncol=${#bits[@]}
+  if [ "$ncol" -eq 0 ]; then MSG="${DIM}all package checks are off: nothing to skip${R}"; return 0; fi
+
+  list_match_cache_reset
+  load_foreign_package_names
+  if [ "$FOREIGN_PACKAGE_QUERY" = ok ]; then
+    for n in ${FOREIGN_PACKAGE_NAMES[@]+"${FOREIGN_PACKAGE_NAMES[@]}"}; do seen[$n]=aur; done
+  fi
+  abv ck.chaotic
+  if [ "$AV" != no ]; then
+    while IFS= read -r n; do [ -z "$n" ] || seen[$n]=chaotic; done < <(chaotic_installed_names)
+  fi
+  unset 'seen[aau]' 'seen[chaotic-mirrorlist]'   # never checked anyway
+  if [ "${#seen[@]}" -gt 0 ]; then mapfile -t pk < <(printf '%s\n' "${!seen[@]}" | sort); fi
+  for n in ${pk[@]+"${pk[@]}"}; do from+=("${seen[$n]}"); done
+
+  skip_parse "${V[i]}"
+  skip_value; orig=$SKV
+
+  SKIP=0; HOVER=""
+  while :; do
+    # rows: installed packages, then the entries that are not an installed package name
+    rn=(); rf=(); rg=(); dl=(); wn=14
+    for ((k = 0; k < ${#pk[@]}; k++)); do
+      dl+=("${#rn[@]}"); rn+=("${pk[k]}"); rf+=("${from[k]}"); rg+=(0)
+    done
+    d=0
+    for ((k = 0; k < ${#SK_N[@]}; k++)); do
+      n=${SK_N[k]}
+      [ -z "${seen["$n"]-}" ] || continue
+      [ "$d" = 1 ] || { dl+=(-1); d=1; }
+      m=0
+      for s in ${pk[@]+"${pk[@]}"}; do [[ $s == $n ]] && m=$((m + 1)); done
+      dl+=("${#rn[@]}"); rn+=("$n"); rf+=("($m)"); rg+=(1)
+    done
+    for n in ${rn[@]+"${rn[@]}"}; do [ "${#n}" -le "$wn" ] || wn=${#n}; done
+    [ "$wn" -le $((COLS - 36)) ] || wn=$((COLS - 36))
+    [ "$wn" -ge 10 ] || wn=10
+    iw=$((wn + 11 + 7 * ncol)); [ "$iw" -ge 62 ] || iw=62
+    [ "$iw" -le $((COLS - 6)) ] || iw=$((COLS - 6))
+    [ "$cur" -lt "${#rn[@]}" ] || cur=$((${#rn[@]} - 1))
+    [ "$cur" -ge 0 ] || cur=0
+    vh=$((ROWS - 6)); [ "$vh" -ge 3 ] || vh=3
+    [ "$vh" -le "${#dl[@]}" ] || vh=${#dl[@]}
+    for ((d = 0; d < ${#dl[@]}; d++)); do [ "${dl[d]}" != "$cur" ] || break; done
+    [ "$d" -ge "$top" ] || top=$d
+    [ "$d" -lt $((top + vh)) ] || top=$((d - vh + 1))
+    [ "$top" -le $((${#dl[@]} - vh)) ] || top=$((${#dl[@]} - vh))
+    [ "$top" -ge 0 ] || top=0
+
+    local -a box=()
+    printf -v line '  %-*s  %-7s' "$wn" PACKAGE FROM
+    for s in "${heads[@]}"; do printf -v cell ' %-6s' "$s"; line+=$cell; done
+    box=("${DIM}${line}${R}")
+    for ((j = top; j < top + vh; j++)); do
+      k=${dl[j]}
+      if [ "$k" = -1 ]; then box+=("${DIM}  PATTERNS AND NOT INSTALLED${R}"); continue; fi
+      n=${rn[k]}; mark=" "; [ "$k" != "$cur" ] || mark="▸"
+      printf -v line '%s %-*s  %-7s' "$mark" "$wn" "${n:0:wn}" "${rf[k]}"
+      skip_find "$n"; m=0; [ "$SKI" -lt 0 ] || m=${SK_M[SKI]}
+      SKC=0; [ "${rg[k]}" = 1 ] || skip_cover "$n"
+      for ((b = 0; b < ncol; b++)); do
+        bit=${bits[b]}; cell="[ ]"
+        (( !(m & bit) )) || cell="[x]"
+        (( !(SKC & bit) )) || cell="${DIM}[*]${R}"
+        [ "$k" != "$cur" ] || [ "$b" != "$col" ] || cell="${REV}${cell}${R}"
+        line+="  ${cell}  "
+      done
+      box+=("$line")
+    done
+    [ "${#rn[@]}" -gt 0 ] || box+=("${DIM}  no packages: + adds a name or pattern${R}")
+    if [ "$adding" = 1 ]; then box+=("New name or pattern: ${buf}_  ${DIM}(Enter add, Esc back)${R}")
+    else box+=("${note:-${DIM}[x] = skip the check   [*] = set by a pattern below${R}}"); fi
+
+    [ "$redraw" = 0 ] || { INBOX=0; render; redraw=0; }
+    INBOX=1
+    foot="Space: toggle · a: row · +: add · Enter: save · Esc: cancel"
+    FKEYS=("Space: toggle|space" "a: row|rowall" "+: add|add" "Enter: save|enter" "Esc: cancel|esc")
+    box_draw "Packages not to check" "$foot" "$iw" "${box[@]}"
+    HOVERABLE=1; read_key || { MSG="${DIM}cancelled${R}"; break; }
+    HOVERABLE=0
+    [ "$KEY" != __hover ] || continue
+    foot_click "$KEY"
+    note=""
+    if [ "$KEY" = __resize ]; then redraw=1; continue; fi
+    if [ "$adding" = 1 ]; then
+      case "$KEY" in
+        "") s=$(clean_list "$buf" ck.ignore)
+            if [ -z "$s" ] || [ "$s" != "$buf" ] || [[ $buf == *" "* ]]; then note="${RED}not a valid name or pattern${R}"
+            else
+              [[ $s =~ $CK_SUFFIX_RE ]] || { skip_find "$s"; [ "$SKI" -ge 0 ] && [ "${SK_M[SKI]}" -ne 0 ]; } || {
+                [ "$SKI" -lt 0 ] || SK_M[SKI]=$all
+                [ "$SKI" -ge 0 ] || { SK_N+=("$s"); SK_M+=("$all"); SKI=$((${#SK_N[@]} - 1)); }
+              }
+              [[ ! $s =~ $CK_SUFFIX_RE ]] || skip_add "$s"
+              n=${SK_N[SKI]}
+              # the cursor goes to the row of this name (packages first, then the other entries in order)
+              k=0
+              for s in ${pk[@]+"${pk[@]}"}; do [ "$s" != "$n" ] || break; k=$((k + 1)); done
+              if [ "$k" -ge "${#pk[@]}" ]; then
+                for ((j = 0; j < SKI; j++)); do [ -n "${seen["${SK_N[j]}"]-}" ] || k=$((k + 1)); done
+              fi
+              cur=$k; adding=0; redraw=1
+            fi ;;
+        $'\e') adding=0 ;;
+        $'\x7f'|$'\b') buf=${buf%?} ;;
+        $'\x15') buf="" ;;
+        *) if [ "${#KEY}" -eq 1 ] && [[ $KEY != [[:cntrl:]] ]] && [ "${#buf}" -lt 80 ]; then buf+=$KEY; fi ;;
+      esac
+      continue
+    fi
+    # a click on a box selects and toggles it
+    if [[ $KEY == $'\e[<0;'*M ]]; then
+      s=${KEY#*<}; IFS=';' read -r b x y <<<"${s%M}"
+      KEY=__none; j=$((y - BOXY - 2)); cx=$((x - BOXX - 3 - wn - 11))
+      if [ "$j" -ge 0 ] && [ "$j" -lt "$vh" ] && [ "${dl[top + j]}" != -1 ]; then
+        cur=${dl[top + j]}
+        if [ "$cx" -ge 0 ] && [ $((cx / 7)) -lt "$ncol" ]; then col=$((cx / 7)); KEY=" "; fi
+      fi
+    fi
+    case "$KEY" in
+      "") skip_value
+          if [ "$SKV" != "$orig" ]; then V[i]=$SKV; DIRTY=1; CHG=1; MSG="${GRN}changed (w = write to $CONF)${R}"; fi
+          break ;;
+      $'\e'|q) MSG="${DIM}cancelled${R}"; break ;;
+      $'\e[A'|$'\e[<64;'*) cur=$((cur - 1)) ;;
+      $'\e[B'|$'\e[<65;'*) cur=$((cur + 1)) ;;
+      $'\e[D') [ "$col" -le 0 ] || col=$((col - 1)) ;;
+      $'\e[C') [ "$col" -ge $((ncol - 1)) ] || col=$((col + 1)) ;;
+      $'\e[5~') cur=$((cur - vh)) ;;
+      $'\e[6~') cur=$((cur + vh)) ;;
+      $'\e[H'|$'\e[1~') cur=0 ;;
+      $'\e[F'|$'\e[4~') cur=${#rn[@]} ;;
+      +) adding=1; buf="" ;;
+      " "|a)
+        [ "${#rn[@]}" -gt 0 ] || continue
+        n=${rn[cur]}
+        SKC=0; [ "${rg[cur]}" = 1 ] || skip_cover "$n"
+        if [ "$KEY" = a ]; then d=$((all & ~SKC)); else d=$((bits[col] & ~SKC)); fi
+        if [ "$d" -eq 0 ]; then note="${YEL}set by a pattern: change it in the pattern row${R}"; continue; fi
+        skip_find "$n"
+        [ "$SKI" -ge 0 ] || { SKI=${#SK_N[@]}; SK_N+=("$n"); SK_M+=(0); }
+        if (( (SK_M[SKI] & d) == d )); then SK_M[SKI]=$((SK_M[SKI] & ~d)); else SK_M[SKI]=$((SK_M[SKI] | d)); fi ;;
+    esac
+  done
+  SKIP=0; INBOX=0; HOVERABLE=0; HOVER=""; FKEYS=(); FSPAN=()
+  return 0
+}
+
 # edit a text item in a framed box (own mini editor; no readline, no history, no scrollback of the terminal)
 tui_edit_text() {
+  if [ "${K[$1]}" = ck.ignore ]; then tui_skip "$1"; return 0; fi
   local i=$1 EB EP err="" hint new norm single=0 voff=0
   local -a a=()
   case "${K[i]}" in svc.every|svc.bootdelay|ab.cooldown|au.keepn|nt.warnmax|nt.stale|nt.repeat|ab.minmem|ab.cpucore|ab.cputotal|ab.cpuwin|ab.retry|ab.timeout|up.minbat|ab.minbat) single=1 ;; esac

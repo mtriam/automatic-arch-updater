@@ -25,8 +25,9 @@ EOF
     AURCK_AUR_URL=http://aur.test ATOLL_IGNORE=/dev/null bash -c "$AURCK_SH" aurck "$@" 2>&1; }
   out=$(vrun --vaur good lag evil wait nope); rc=$?
   eq "vaur: problems = exit 1" 1 "$rc"
+  eq "vaur: Atoll off hides its column" "PACKAGE FROM VAUR" "$(awk 'NR == 1 {print $1, $2, $3}' <<<"$out")"
   for c in "good ok" "lag behind" "evil unsafe" "wait held" "nope missing"; do
-    eq "vaur: ${c% *} is ${c#* }" "${c#* }" "$(awk -v p="${c% *}" '$2 == p {print $5}' <<<"$out")"
+    eq "vaur: ${c% *} is ${c#* }" "${c#* }" "$(awk -v p="${c% *}" '$2 == p {print $4}' <<<"$out")"
   done
   out=$(vrun --vaur good); eq "vaur: a safe, current package passes" 0 "$?"
   out=$(AURCK_VAUR_BEHIND_OK=1 vrun --vaur good lag); eq "vaur: behind passes for builds from VAUR" 0 "$?"
@@ -35,7 +36,7 @@ EOF
   printf '#!/bin/sh\nfor a; do n=$a; done\n[ "$n" != evil ]\n' > "$TMPD/vbin/aur-scan"; chmod +x "$TMPD/vbin/aur-scan"
   vskip() { AAU_AURCK_IGNORE="$1" AURCK_SCAN=1 PATH="$TMPD/vbin:$PATH" HOME="$TMPD" NO_COLOR=1 AURCK_ATOLL="${AT:-0}" ATOLL_CHAOTIC=0 AURCK_VAUR=1 \
     AURCK_VAUR_URL=http://vaur.test AURCK_AUR_URL=http://aur.test ATOLL_IGNORE=/dev/null bash -c "$AURCK_SH" aurck 2>&1; }
-  vcols() { awk -v p="$2" '$2 == p {print $5, $6}' <<<"$1"; }
+  vcols() { awk -v p="$2" '$2 == p {print $4, $5}' <<<"$1"; }   # no ATOLL column: that check is off here
   out=$(vskip 'evil:scan lag wait nope')
   eq "skip: only the scan is skipped" "unsafe skip" "$(vcols "$out" evil)"
   out=$(vskip 'evil:vaur lag wait nope')
@@ -45,6 +46,7 @@ EOF
   out=$(vskip 'evil:scan evil:vaur,atoll lag wait nope')
   eq "skip: entries add up to the whole package" "" "$(vcols "$out" evil)"
   out=$(AT=1 vskip '*:atoll evil lag wait nope')
+  eq "vaur: Atoll on keeps its column" "PACKAGE FROM ATOLL VAUR SCAN" "$(awk 'NR == 1 {print $1, $2, $3, $4, $5}' <<<"$out")"
   eq "skip: no Atoll request for a skipped package" "skip ok ok" "$(awk '$2 == "good" {print $4, $5, $6}' <<<"$out")"
   out=$(vskip 'evil:scna lag wait nope')
   eq "skip: a misspelled check skips nothing" "unsafe FAIL(1)" "$(vcols "$out" evil)"
@@ -59,7 +61,7 @@ EOF
   }
   vlag() { PATH="$TMPD/vbin:$PATH" HOME="$TMPD" NO_COLOR=1 AURCK_SCAN=0 AURCK_ATOLL=0 ATOLL_CHAOTIC=0 ATOLL_IGNORE=/dev/null \
     AURCK_VAUR_URL="file://$TMPD/vgit/vaur.test" AURCK_AUR_URL="file://$TMPD/vgit/aur.test" \
-    bash -c "$AURCK_SH" aurck --vaur lag 2>&1 | awk '$2 == "lag" {print $5}'; }
+    bash -c "$AURCK_SH" aurck --vaur lag 2>&1 | awk '$2 == "lag" {print $4}'; }
   vrepo vaur 1 pkgver=1; vrepo aur 2 pkgver=1
   eq "vaur: only .SRCINFO differs = ok" ok "$(vlag)"
   vrepo aur 2 pkgver=2

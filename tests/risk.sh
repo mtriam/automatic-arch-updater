@@ -601,4 +601,10 @@ unset AAU_CK_IGNORE
 fresh; setv ck.scan yes; setv ck.ignore 'a:vaur b:scan'
 rc_is "skip list: a package that skips only VAUR is still scanned" 0 abr_scanned a
 rc_is "skip list: a package that skips the scan is not" 1 abr_scanned b
+skip_parse 'a b:scan b:vaur c:atoll,vaur,scan foo-*:scan'; skip_value
+eq "skip table: entries add up, all three = the bare name" "a b:vaur,scan c foo-*:scan" "$SKV"
+skip_cover foo-git; eq "skip table: a pattern covers its column" 4 "$SKC"
+skip_cover a; eq "skip table: a plain name is not a pattern" 0 "$SKC"
+SK_M[0]=0; skip_value; eq "skip table: nothing checked drops the entry" "b:vaur,scan c foo-*:scan" "$SKV"
+skip_parse '*'; skip_value; eq "skip table: a lone star survives" '*' "$SKV"
 fresh

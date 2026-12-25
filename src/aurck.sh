@@ -467,7 +467,7 @@ for n in "${names[@]}"; do
 
   line=" ${mc}${mark}${C_OFF} $(padn "${nc}${n}${C_OFF}" "$wn" "${#n}")"
   line+="  $(padn "$frm" "$wf" "${#frm}")"
-  line+="  $(padn "${at_c}${at_t}${C_OFF}" "$wa" "$at_v")"
+  [ "$ATOLL_ON" = 0 ] || line+="  $(padn "${at_c}${at_t}${C_OFF}" "$wa" "$at_v")"
   [ "$VAUR_ON" = 0 ] || line+="  $(padn "${vc}${vt}${C_OFF}" 7 "${#vt}")"
   if [ "$SCAN_ON" != 0 ]; then
     if [ -n "$note" ]; then
@@ -481,7 +481,8 @@ for n in "${names[@]}"; do
 done
 
 # header, then problems first, each group alphabetical
-hdr=$(printf '   %-*s  %-*s  %-*s' "$wn" PACKAGE "$wf" FROM "$wa" ATOLL)
+hdr=$(printf '   %-*s  %-*s' "$wn" PACKAGE "$wf" FROM)
+[ "$ATOLL_ON" = 0 ] || hdr+=$(printf '  %-*s' "$wa" ATOLL)
 [ "$VAUR_ON" = 0 ] || hdr+="  VAUR   "
 [ "$SCAN_ON" != 0 ] && hdr+="  SCAN"
 printf '%s%s%s\n' "$C_DIM" "$hdr" "$C_OFF"
