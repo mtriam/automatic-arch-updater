@@ -1357,6 +1357,7 @@ case "${1:-}" in
   --refused)     shift; show_refused "$@"; exit $? ;;
   --notifications) shift; show_notifications "$@"; exit $? ;;
   --notify-test) notify_test; exit $? ;;
+  --notify-wait) shift; notify_wait_action "$@"; exit 0 ;;   # internal: see notify_spawn_wait
   --restart-services)
                  load_catalog
                  if conf_exists; then load_config || exit 1; fi

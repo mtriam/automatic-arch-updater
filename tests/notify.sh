@@ -306,9 +306,9 @@ fi
 
 # ---- services on old code: a reminder to restart the computer, no restart button (aau --restart-services stays)
 NT_ENABLED=yes; NT_LEVEL=on; NT_RESTART=yes; NT_WAITING=yes; NT_LANGS=""; NT_REPEAT_SECONDS=86400
-save_fn notify_wait_action
+save_fn notify_spawn_wait
 notify_has_actions() { return 0; }
-notify_wait_action() { printf '%s\n' "$*" >> "$TMPD/notify-actions"; }
+notify_spawn_wait() { printf '%s\n' "$*" >> "$TMPD/notify-actions"; }
 rm -f "$STATE_DIR/notify.last"; : > "$TMPD/notify-actions"
 printf 'stale=a.service b.service\n' > "$AAU_STATUS"
 auto_notify 0 >/dev/null; wait
@@ -320,8 +320,16 @@ printf 'stale=a.service\nreboot=1\n' > "$AAU_STATUS"
 auto_notify 0 >/dev/null; wait
 grep -qF 'Restart the computer when convenient.' "$TMPD/notify-actions" &&
   bad "no second reboot line when a reboot is already asked for" absent present || ok
-restore_fn notify_wait_action
+restore_fn notify_spawn_wait
 notify_has_actions() { return 1; }
+
+# the waiting notify-send runs in its own unit, not as a child of the agent; without systemd-run it still waits
+: > "$TMPD/spawn"
+( systemd-run() { printf '%s\n' "$*" >> "$TMPD/spawn"; }; INSTALL_BIN=/usr/bin/aau; notify_spawn_wait -A logs=x -- t b )
+grep -qF -- '-- /usr/bin/aau --notify-wait -A logs=x -- t b' "$TMPD/spawn" &&
+  ok || bad "notification buttons get their own unit" "systemd-run ... --notify-wait" "$(cat "$TMPD/spawn")"
+eq "notification buttons: fallback without systemd-run" "waits -A logs=x" \
+  "$(systemd-run() { return 1; }; notify_wait_action() { echo "waits $*"; }; notify_spawn_wait -A logs=x; wait)"
 
 restart_case() { # answer -> the units handed to systemctl restart
   (

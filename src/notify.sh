@@ -317,8 +317,8 @@ launch_gui() {
 }
 
 notify_wait_action() {
-  local out c w=${AAU_NOTIFY_WAIT:-43200}
-  [[ $w =~ ^[0-9]+$ ]] || w=43200
+  local out c w=${AAU_NOTIFY_WAIT:-259200}   # 3 days: the buttons also work from the notification history
+  [[ $w =~ ^[0-9]+$ ]] || w=259200
   out=$(timeout "$w" notify-send "$@" 2>/dev/null </dev/null)
   c=$(printf '%s\n' "$out" | head -n 1 | tr -cd 'a-z')
   case "$c" in
@@ -326,6 +326,20 @@ notify_wait_action() {
     update) launch_gui bash -c '"$1"; printf "\n"; read -r -p "aau finished: Enter closes this window " _' _ "$INSTALL_BIN" ;;
   esac
   return 0
+}
+
+# The buttons only answer while the notify-send that sent the notification is alive. It gets a unit of its own:
+# as a child of aau-agent.service it was killed by every restart of the agent (upgrade of aau, aau --install).
+notify_spawn_wait() { # notify-send arguments
+  local v
+  local -a sargs=()
+  for v in AAU_TERMINAL TERMINAL AAU_NOTIFY_WAIT; do
+    [ -z "${!v:-}" ] || sargs+=(-E "$v=${!v}")
+  done
+  # --expand-environment=no: a "$" in the title or text stays as it is
+  systemd-run --user --collect --quiet --expand-environment=no --description="aau: notification buttons" \
+    "${sargs[@]}" -- "$INSTALL_BIN" --notify-wait "$@" 2>/dev/null && return 0
+  notify_wait_action "$@" &
 }
 
 notify_test() {
@@ -639,7 +653,7 @@ auto_notify() {
   [ "$need" = 0 ] || acts+=("update=$(T "Run update")")
   if [ "${#acts[@]}" -gt 0 ] && notify_has_actions; then
     for a in "${acts[@]}"; do aa+=(-A "$a"); done
-    notify_wait_action "${nargs[@]}" "${aa[@]}" -- "$etitle" "$ebody" &
+    notify_spawn_wait "${nargs[@]}" "${aa[@]}" -- "$etitle" "$ebody"
     sent=1
   else
     notify_send "${nargs[@]}" -- "$etitle" "$ebody" && sent=1
