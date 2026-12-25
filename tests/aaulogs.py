@@ -166,6 +166,16 @@ tx2.pk = [("+", "x", "1")]
 tx2.notes = [("warn", "warning: x")]
 eq("build_items: a warning in pacman.log makes the entry yellow", 2, m.build_items([tx2], [])[0].sev)
 
+# ---- two transactions in one run: one entry, the run log once
+two_a, two_b = m.Tx(t0 + 5 * s, "pacman -Su"), m.Tx(t0 + 25 * s, "pacman -U x")
+two_a.pk, two_b.pk = [("=", "foo", "1 -> 2")], [("=", "bar", "1 -> 2")]
+two = m.build_items([two_b, two_a], [svc, agent])
+eq("one run = one entry", 1, len(two))
+eq("its transactions, oldest first", [two_a, two_b], two[0].txs)
+eq("summed counts in the list", ("=2", "p="), m.left_segments(two[0])[6])
+two_doc = [t for t, _ in m.build_doc(two[0], 200, NS(run_log=lambda r: ("ok", ["LINE " + r.mode])))]
+eq("each run log once", (1, 1), (two_doc.count("LINE service"), two_doc.count("LINE agent")))
+
 # ---- runs without a history line (still going, or killed)
 with tempfile.TemporaryDirectory() as d:
     fresh_n, old_n, done_n = "aau-20260101-100000-11.log", "aau-20260101-090000-10.log", "aau-20260101-080000-9.log"
@@ -203,7 +213,7 @@ with tempfile.TemporaryDirectory() as d, patch.object(m, "USER_STATE", d), patch
     eq("run_info: a run with only AppImage updates", ("ai2", "add"), m.run_info([got[lg1]]))
 
 # ---- left pane layout: fitted to the longest entry, with a minimum and a cap
-it_ = NS(ts=t0, sev=1, tx=None, runs=[run(mode="manual")])
+it_ = NS(ts=t0, sev=1, txs=[], runs=[run(mode="manual")])
 eq("list_layout: one short entry", (3, 35), m.list_layout([it_], 200))
 eq("list_layout: empty list", (3, 30), m.list_layout([], 100))
 eq("list_layout: capped at half of the screen (but not below the minimum)", 30, m.list_layout([it_], 40)[1])
@@ -273,7 +283,7 @@ tx_n = m.Tx(t0, "pacman -S x")
 tx_n.pk, tx_n.done, tx_n.rbn = [("=", "x", "1-1")], True, 1
 eq("rollback_check: a plain reinstall has nothing to undo", None, m.rollback_check(tx_n, {}))
 tx_i.rb = (True, [])
-it_u = NS(ts=t0, sev=1, tx=tx_i, runs=[])
+it_u = NS(ts=t0, sev=1, txs=[tx_i], runs=[])
 eq("undoable: yes", True, m.undoable(it_u))
 eq("left_segments: the undo mark", (m.UNDO, "ok"), m.left_segments(it_u)[4])
 eq("left_segments: no mark without a transaction", (" ", "ok"), m.left_segments(it_)[4])
@@ -281,7 +291,7 @@ eq("left_segments: no mark without a transaction", (" ", "ok"), m.left_segments(
 # ---- dependency verdict and undo colors
 tx_k = m.Tx(t0, "pacman -Syu")
 tx_k.pk, tx_k.done, tx_k.rbn, tx_k.rb = [("=", "example-lib", "1-1 -> 2-1")], True, 9, (True, [])
-it_p = NS(ts=t0, sev=1, tx=tx_k, runs=[])
+it_p = NS(ts=t0, sev=1, txs=[tx_k], runs=[])
 tx_k.rbk = "partial"
 tx_k.rbwhy = ["repository package metadata unavailable"]
 eq("incomplete dependency check = yellow", (m.UNDO, "warn"), m.left_segments(it_p)[4])
