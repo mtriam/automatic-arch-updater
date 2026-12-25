@@ -400,6 +400,27 @@ list_logs() {
 # terminal output -> readable text: \r overwrites, cursor codes removed, colors (SGR) kept for less -R
 log_clean() { LC_ALL=C sed -E 's/\r$//; s/.*\r//; s/\x1b\][^\x07]*(\x07|\x1b\\)//g; s/\x1b\[[0-9;?]*[A-Za-ln-z]//g; /^spawn .* --core$/d'; }
 
+# $VIEWER, else $PAGER, else less; a value whose command is not installed is skipped. Fails when there is none.
+pager_cmd() {
+  local v w
+  for v in "${VIEWER:-}" "${PAGER:-}"; do
+    w=""; read -r w _ <<<"$v" || true
+    [ -n "$w" ] && command -v "$w" >/dev/null 2>&1 && { printf '%s' "$v"; return 0; }
+  done
+  command -v less >/dev/null 2>&1 && printf less
+}
+
+# stdin in the pager. less keeps the colors and starts at the end; other viewers get plain text.
+page_log() { # command
+  local w
+  read -r w _ <<<"$1"
+  if [ "${w##*/}" = less ]; then
+    sh -c "$1 -R +G"
+  else
+    LC_ALL=C sed -E 's/\x1b\[[0-9;]*m//g' | sh -c "$1"
+  fi
+}
+
 # aau --log [-s|-m] [-k] [-f] [N]
 view_log() {
   local src=all keep=0 follow=0 n=1 a sub="" lines="" f
@@ -424,13 +445,13 @@ view_log() {
     if [ -r "$f" ]; then tail -n 60 -f -- "$f"; else as_root tail -n 60 -f -- "$f"; fi | log_clean
     return 0
   fi
-  local txt rows
+  local txt rows pager
   if [ -r "$f" ]; then txt=$(cat -- "$f"); else txt=$(as_root cat -- "$f"); fi
   txt=$(printf '%s\n' "$txt" | log_clean)
   rows=$(tput lines 2>/dev/null || echo 24)
-  if [ -t 1 ] && command -v less >/dev/null 2>&1 \
+  if [ -t 1 ] && pager=$(pager_cmd) \
      && [ "$(printf '%s\n' "$txt" | wc -l)" -ge "$((rows - 1))" ]; then
-    printf '%s\n' "$txt" | less -R +G
+    printf '%s\n' "$txt" | page_log "$pager"
   else
     printf '%s\n' "$txt"
   fi

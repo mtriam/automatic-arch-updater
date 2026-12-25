@@ -186,6 +186,20 @@ with tempfile.TemporaryDirectory() as d:
                      "[ALPM-SCRIPTLET] ==> root: 1808"):
             f.write("[2026-01-01T10:00:00+0100] %s\n" % body)
     eq("parse_pacman: snapper numbers", {"root": (1807, 1808)}, m.parse_pacman(path)[0][0].snaps)
+    snap_doc = m.build_doc(m.build_items(m.parse_pacman(path)[0], [])[0], 200, NS(run_log=None))
+    eq("snapper: the clickable line", [("changes: root 1807..1808  [d]", "link")], [snap_doc[i] for i in snap_doc.snaps])
+    eq("snapper: its numbers", [("root", 1807, 1808)], list(snap_doc.snaps.values()))
+
+# ---- pager: VIEWER, then PAGER, then less
+for env_, want_ in (({}, ["less"]), ({"PAGER": "less"}, ["less"]), ({"PAGER": "cat -v"}, ["sh", "-c", "cat -v"]),
+                    ({"VIEWER": "sort -u", "PAGER": "cat"}, ["sh", "-c", "sort -u"]),
+                    ({"VIEWER": "no-such-pager-aau", "PAGER": "cat"}, ["sh", "-c", "cat"]),
+                    ({"VIEWER": "'", "PAGER": ""}, ["less"])):
+    with patch.dict(os.environ, env_):
+        for k_ in ("VIEWER", "PAGER"):
+            if k_ not in env_:
+                os.environ.pop(k_, None)
+        eq("pager %r" % env_, want_, m.pager_argv())
 
 # ---- runs without a history line (still going, or killed)
 with tempfile.TemporaryDirectory() as d:

@@ -18,6 +18,7 @@ Keys  : 1 2 3 the tabs Logs, Notifications, Warnings (or click them),
         (over the list it moves the entry),
         [ ] previous/next warning (wraps around, the whole current line is highlighted), f filter (all / changes / problems),
         m source (all / srv / aau), e expand / collapse repeated entries (xN),
+        d (or click the "changes:" line) files changed between the snapper snapshots of a transaction,
         v versions, s scriptlets, / search (package, pacman notes, log text; Esc clears it, a second Esc quits),
         u undo the selected transaction (runs "aau --rollback" with its start timestamp); a ↺ in the list marks the transactions
         that can be undone. Green = the package dependency check passed; yellow = the check is incomplete.
@@ -47,7 +48,9 @@ import gettext
 import locale
 import os
 import re
+import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -852,6 +855,7 @@ class Doc(list):
     def __init__(self, *args):
         super().__init__(*args)
         self.cont, self.runs = set(), {}
+        self.snaps = {}     # line index -> (snapper config, before, after): a click there opens the changes
 
     def span(self, i):
         """indexes of the whole logical line that starts at i"""
@@ -905,7 +909,10 @@ def build_doc(it, width, data, ver=True, script=False):
         state = "completed" if tx.done else ("FAILED / not completed" if tx.failed else "not completed")
         add("transaction: =%d  +%d  -%d  · %s" % (u, a, d, state), "err" if tx.failed else "dim")
         for conf, (first, last) in tx.snaps.items():
-            add("snapshots %s: %d..%d   (sudo snapper -c %s status %d..%d)" % (conf, first, last, conf, first, last), "dim")
+            start = len(out)
+            add("changes: %s %d..%d  [d]" % (conf, first, last), "link")
+            for i in range(start, len(out)):
+                out.snaps[i] = (conf, first, last)
         if tx.rb is not None:
             if tx.rb[0] and tx.rbk == "partial":
                 add("undo: possible, dependency check incomplete (press u for the plan)", "warn")
@@ -981,7 +988,7 @@ def build_doc(it, width, data, ver=True, script=False):
 
 # ------------------------------------------------------------------ dump mode
 ANSI_STYLE = {"err": "1;31", "warn": "33", "stop": "1;35", "add": "32", "sep": "1;36", "gray": "37",
-              "dim": "90", "ok": "1;32", "head": "1", "p+": "32", "p=": "33", "p-": "31", "red": "31", "norm": "0"}
+              "dim": "90", "link": "4;36", "ok": "1;32", "head": "1", "p+": "32", "p=": "33", "p-": "31", "red": "31", "norm": "0"}
 
 
 def do_dump(data, n, filt, color):
@@ -1017,7 +1024,7 @@ def init_styles():
             ("sep", curses.COLOR_CYAN, curses.A_BOLD), ("gray", 7, 0), ("dim", 8 if wide else 7, 0 if wide else curses.A_DIM),
             ("red", curses.COLOR_RED, 0),
             ("title", curses.COLOR_CYAN, curses.A_BOLD), ("key", curses.COLOR_YELLOW, curses.A_BOLD),
-            ("ok", curses.COLOR_GREEN, curses.A_BOLD)]
+            ("ok", curses.COLOR_GREEN, curses.A_BOLD), ("link", curses.COLOR_CYAN, curses.A_UNDERLINE)]
     for n, (name, fg, extra) in enumerate(defs, 1):
         try:
             curses.init_pair(n, fg, bg)
@@ -1379,36 +1386,42 @@ def tx_label(tx):
     return "%s  %s" % (tx.ts.strftime("%H:%M:%S"), names)
 
 
-def choose_tx(stdscr, txs):
-    """window of u in an entry with several transactions -> the one to undo, or None"""
+def choose(stdscr, title, labels, action):
+    """window with a list -> the index of the picked line, or None"""
     sel = top = 0
     hover = None
     while True:
         h, w = stdscr.getmaxyx()
         iw = max(1, w - 8)
-        buttons = button_rows([("Enter", "show plan", ("key", "\n")), ("Esc", "cancel", ("key", "\x1b"))], iw)
-        page = max(1, min(len(txs), h - 4 - len(buttons)))
+        buttons = button_rows([("Enter", action, ("key", "\n")), ("Esc", "cancel", ("key", "\x1b"))], iw)
+        page = max(1, min(len(labels), h - 4 - len(buttons)))
         top = min(max(top, sel - page + 1), sel)
-        box = Box(stdscr, "Undo which transaction?", page + 1 + len(buttons))
+        box = Box(stdscr, title, page + 1 + len(buttons))
         for row, i in enumerate(range(top, top + page)):
-            box.area(row, 0, iw, ("tx", i), hover, "%d  %s" % (i + 1, tx_label(txs[i])),
+            box.area(row, 0, iw, ("tx", i), hover, "%d  %s" % (i + 1, labels[i]),
                      curses.A_REVERSE if i == sel else 0)
         draw_buttons(box, page + 1, buttons, hover)
         stdscr.refresh()
         stdscr.timeout(-1)
         k, click, hover = box_input(stdscr, box, hover)
         if click and click[0] == "tx":
-            return txs[click[1]]
+            return click[1]
         if click == ("outside",) or k in ("\x1b", "q", curses.KEY_RESIZE):
             return None
         if k in ("\n", "\r", curses.KEY_ENTER):
-            return txs[sel]
+            return sel
         if k in (curses.KEY_UP, curses.KEY_PPAGE):
             sel = max(0, sel - 1)
         elif k in (curses.KEY_DOWN, curses.KEY_NPAGE):
-            sel = min(len(txs) - 1, sel + 1)
-        elif isinstance(k, str) and k in "123456789" and int(k) <= len(txs):
-            return txs[int(k) - 1]
+            sel = min(len(labels) - 1, sel + 1)
+        elif isinstance(k, str) and k in "123456789" and int(k) <= len(labels):
+            return int(k) - 1
+
+
+def choose_tx(stdscr, txs):
+    """window of u in an entry with several transactions -> the one to undo, or None"""
+    i = choose(stdscr, "Undo which transaction?", [tx_label(t) for t in txs], "show plan")
+    return None if i is None else txs[i]
 
 
 def run_rollback(stdscr, timestamp):
@@ -1642,6 +1655,72 @@ def run_outside(stdscr, argv):
     mouse_track(True)
 
 
+def pager_argv():
+    """$VIEWER, else $PAGER, else less; a value whose command is not installed is skipped"""
+    for var in ("VIEWER", "PAGER"):
+        value = os.environ.get(var, "").strip()
+        try:
+            words = shlex.split(value)
+        except ValueError:
+            continue
+        if words and shutil.which(words[0]):
+            # through sh, so that options and pipes in the variable work as they do for git and man
+            return ["less"] if value == "less" else ["sh", "-c", value]
+    return ["less"]
+
+
+def show_text(body):
+    """body in the pager; the caller has already left curses"""
+    argv = pager_argv()
+    # Ctrl-C belongs to the pager while it runs (a handler, not SIG_IGN: the child gets the default back)
+    old = signal.signal(signal.SIGINT, lambda *_: None)
+    try:
+        start = time.monotonic()
+        subprocess.run(argv, input=body.encode("utf-8", "replace"))
+        if time.monotonic() - start < 1:   # cat, less -F: keep the text on the screen
+            input("\nEnter = back to aau-logs ")
+    except OSError:
+        print(body)
+        input("\nEnter = back to aau-logs ")
+    except EOFError:
+        pass
+    finally:
+        signal.signal(signal.SIGINT, old)
+
+
+def plain(text):
+    return "\n".join(CTRL_RE.sub("", ANSI_RE.sub("", ln)).expandtabs(4) for ln in text.split("\n"))
+
+
+def show_snapper(stdscr, conf, first, last):
+    """files changed between two snapshots, in the pager -> message for the status line"""
+    argv = ["sudo", "snapper", "-c", conf, "status", "%d..%d" % (first, last)]
+    mouse_track(False)
+    curses.def_prog_mode()
+    curses.endwin()
+    msg = ""
+    try:
+        print("aau-logs: %s\n" % " ".join(argv), flush=True)
+        # only snapper runs as root; sudo asks for the password on the terminal itself
+        p = subprocess.run(argv, capture_output=True, text=True, errors="replace")
+        if p.returncode:
+            why = plain(p.stderr).strip().split("\n")[-1] or "exit %d" % p.returncode
+            msg = "no changes to show (snapshot deleted?): " + why
+        elif not p.stdout.strip():
+            msg = "no changed files between %d and %d" % (first, last)
+        else:
+            show_text(plain(p.stdout))
+    except OSError as e:
+        msg = "snapper: %s" % e
+    except KeyboardInterrupt:
+        msg = "cancelled"
+    curses.reset_prog_mode()
+    stdscr.clear()
+    stdscr.refresh()
+    mouse_track(True)
+    return msg
+
+
 def ab_show_file(stdscr, name):
     """a state file of the service in the pager"""
     text, err = read_text(os.path.join(SVC_STATE, name))
@@ -1650,12 +1729,7 @@ def ab_show_file(stdscr, name):
     mouse_track(False)
     curses.def_prog_mode()
     curses.endwin()
-    body = "\n".join(CTRL_RE.sub("", ANSI_RE.sub("", ln)).expandtabs(4) for ln in text.split("\n"))
-    try:
-        subprocess.run(["less"], input=body.encode("utf-8", "replace"))
-    except OSError:
-        print(body)
-        input("\nEnter = back to aau-logs ")
+    show_text(plain(text))
     curses.reset_prog_mode()
     stdscr.clear()
     stdscr.refresh()
@@ -2917,6 +2991,10 @@ def ui(stdscr, filt, mouse=True, start_notifications=False):
             elif bs & BTN_LEFT and mx < lw and head <= my < head + rows and st["ltop"] + my - head < len(vis):
                 st["sel"] = st["ltop"] + my - head
                 st["anchor"] = -1
+            elif bs & BTN_LEFT and mx >= lw + 2 and head <= my < head + rows:
+                snap = getattr(doc, "snaps", {}).get(st["top"] + my - head)
+                if snap:
+                    msg = show_snapper(stdscr, *snap)
             d = -WHEEL if bs & BTN_UP else WHEEL if bs & BTN_DOWN else 0
             if d and mx < lw:
                 st["sel"] += d
@@ -2987,6 +3065,14 @@ def ui(stdscr, filt, mouse=True, start_notifications=False):
                     run_rollback(stdscr, tx_.log_ts)
                     reload(retain_marks=False)
                     msg = "back from aau --rollback"
+        elif k == ord("d"):
+            snaps = list(dict.fromkeys(getattr(doc, "snaps", {}).values()))
+            if not snaps:
+                msg = "no snapper snapshots in this entry"
+            else:
+                i = 0 if len(snaps) == 1 else choose(
+                    stdscr, "Changes of which snapshots?", ["%s %d..%d" % s for s in snaps], "show files")
+                msg = "" if i is None else show_snapper(stdscr, *snaps[i])
         elif k == ord("r"):
             reload()
             msg = data.errs[0] if data.errs else "reloaded"
