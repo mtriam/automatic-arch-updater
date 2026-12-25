@@ -6,6 +6,7 @@ export LC_ALL=C
 export PYTHONDONTWRITEBYTECODE=1   # the tests import src/aau-logs: no src/__pycache__
 TMPD=$(mktemp -d) || exit 2
 export AAU_PAUSE_FILE="$TMPD/pause-until"
+export AAU_NOTIFY_HOOK_FILE="$TMPD/notify-hook"   # never the hook of this machine
 trap 'rm -rf "$TMPD"' EXIT
 TEST_LOG=$TMPD/test-output
 exec 3>&1

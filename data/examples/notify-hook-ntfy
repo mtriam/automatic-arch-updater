@@ -1,0 +1,18 @@
+#!/bin/bash
+# aau notify hook: ntfy (https://ntfy.sh). Install: sudo install -m 755 notify-hook-ntfy /etc/aau/notify-hook
+# $1 = urgency (normal | critical), $2 = title, the text on stdin; exit 0 = sent.
+# The topic is read from ~/.config/aau/ntfy-topic; on the public server it works as a password.
+
+# only the urgent ones: remove the "#" in front of the next line
+# [ "$1" = critical ] || exit 0
+
+server=https://ntfy.sh
+file=${XDG_CONFIG_HOME:-$HOME/.config}/aau/ntfy-topic
+read -r topic < "$file" || [ -n "$topic" ] || { echo "notify-hook: no topic in $file" >&2; exit 1; }
+[[ $topic =~ ^[A-Za-z0-9_-]+$ ]] || { echo "notify-hook: invalid topic in $file" >&2; exit 1; }
+prio=default
+[ "$1" != critical ] || prio=high
+
+# the address goes through --config, not the command line (other users can read that); ntfy takes up to 4096 bytes
+head -c 4000 | curl -fsS -m 20 -o /dev/null -H "Title: $2" -H "Priority: $prio" --data-binary @- \
+  --config <(printf 'url = "%s/%s"\n' "$server" "$topic")

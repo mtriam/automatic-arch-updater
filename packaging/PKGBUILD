@@ -13,6 +13,7 @@ optdepends=('paru: AUR updates'
             'flatpak: Flatpak updates'
             'shelly: AppImage updates (shelly upgrade appimage)'
             'libnotify: desktop notifications'
+            'msmtp: mail from the notify hook example'
             'gettext: localized pacman/paru questions'
             'git: AUR check and AUR auto-build'
             'base-devel: AUR auto-build (makepkg, fakeroot)'
@@ -60,6 +61,7 @@ package() {
     data/aau-tray-logs.desktop data/aau-tray-notifications.desktop data/aau-tray-warnings.desktop -t "$pkgdir/usr/share/aau/desktop"
   install -Dm644 data/icons/aau-config.svg data/icons/aau-logs.svg data/icons/aau-tray-*.svg \
     -t "$pkgdir/usr/share/icons/hicolor/scalable/apps"
+  install -Dm644 data/examples/notify-hook-ntfy data/examples/notify-hook-msmtp -t "$pkgdir/usr/share/aau/examples"
   install -Dm644 LICENSE -t "$pkgdir/usr/share/licenses/$pkgname"
   local mo lang
   for mo in build/locale/*/LC_MESSAGES/*.mo; do

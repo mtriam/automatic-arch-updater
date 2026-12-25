@@ -117,6 +117,13 @@ not an average, so one red option is never diluted by many safe ones.
   A "no successful update for ..." alert (`nt.stale`, 3 days by default) warns when
   the service silently stops succeeding.
 
+### Notify hook
+
+The agent runs `/etc/aau/notify-hook` (if present) as the normal user, never as root. It runs it only if the file and
+its directory belong to root and nobody else can write to them, so a program of the user cannot replace it. Title and
+text come partly from pacman and the network: they are passed as one argument and on stdin, without control
+characters, and are never evaluated. A hook must treat them as data too. It is stopped after 30 s.
+
 ## 2. Undo (`aau --rollback`)
 
 AAU can undo a completed pacman transaction, using what pacman itself logged in

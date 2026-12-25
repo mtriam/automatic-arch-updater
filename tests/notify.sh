@@ -341,3 +341,63 @@ eq "restart: Enter = all but the protected" "a.service b.service" "$(restart_cas
 eq "restart: 0 = all" "a.service dbus.service b.service" "$(restart_case 0)"
 eq "restart: a protected unit when picked" "dbus.service" "$(restart_case 2)"
 eq "restart: n = nothing" "" "$(restart_case n)"
+
+# ---- the notify hook
+save_fn notify_send
+NT_LANGS=""; hlog="$TMPD/hook-log"
+# the file checks are real; only the owner is faked (the tests do not run as root)
+stat() { if [ "$2" = %u ]; then echo "${HOOK_OWNER:-0}"; else command stat "$@"; fi; }
+rm -f "$NOTIFY_HOOK"; chmod 700 "$TMPD"
+rc_is "hook: no file" 1 hook_check
+printf '#!/bin/sh\n{ printf "%%s|%%s|" "$1" "$2"; cat; } >> "%s"\n' "$hlog" > "$NOTIFY_HOOK"
+chmod 644 "$NOTIFY_HOOK"; rc_is "hook: not executable" 1 hook_check
+chmod 775 "$NOTIFY_HOOK"; rc_is "hook: writable by the group" 1 hook_check
+chmod 755 "$NOTIFY_HOOK"; rc_is "hook: accepted" 0 hook_check
+HOOK_OWNER=1000; rc_is "hook: not owned by root" 1 hook_check; HOOK_OWNER=0
+mv "$NOTIFY_HOOK" "$TMPD/hook-real"; ln -s "$TMPD/hook-real" "$NOTIFY_HOOK"
+rc_is "hook: a symbolic link is refused" 1 hook_check
+rm "$NOTIFY_HOOK"; mv "$TMPD/hook-real" "$NOTIFY_HOOK"
+
+desk() { printf 'desktop\n' >> "$TMPD/desk-log"; return "${DESK_RC:-0}"; }
+hook_case() { # mode desktop-exit-status -> "rc desktop-calls hook-calls"
+  local rc
+  : > "$TMPD/desk-log"; : > "$hlog"
+  NT_HOOK=$1 DESK_RC=$2 notify_deliver critical title body desk >/dev/null; rc=$?
+  echo "$rc $(wc -l < "$TMPD/desk-log") $(wc -l < "$hlog")"
+}
+eq "hook fallback: desktop works" "0 1 0" "$(hook_case fallback 0)"
+eq "hook fallback: desktop fails" "0 1 1" "$(hook_case fallback 1)"
+eq "hook both" "0 1 1" "$(hook_case both 0)"
+eq "hook both: desktop fails, the hook counts" "0 1 1" "$(hook_case both 1)"
+eq "hook only" "0 0 1" "$(hook_case only 0)"
+eq "hook off" "1 1 0" "$(hook_case off 1)"
+: > "$hlog"; NT_HOOK=only notify_deliver normal $'a\nb' $'l1\nl2\x1b[0m $(id)' desk >/dev/null
+eq "hook: arguments and text, as data" 'normal|a b|l1 l2[0m $(id)' "$(j < "$hlog")"
+
+printf '#!/bin/sh\nexit 3\n' > "$NOTIFY_HOOK"
+eq "hook only: a failure is not delivered, no desktop" "1 0 0" "$(hook_case only 0)"
+eq "hook both: a failed hook, the desktop counts" "0 1 0" "$(hook_case both 0)"
+printf '#!/bin/sh\nexit 0\n' > "$NOTIFY_HOOK"
+rc_is "hook: one that does not read a long text succeeds" 0 notify_hook normal t "$(head -c 100000 /dev/zero | tr '\0' x)"
+printf '#!/bin/sh\nsleep 10\n' > "$NOTIFY_HOOK"
+AAU_NOTIFY_HOOK_TIMEOUT=1; rc_is "hook: stopped after the time limit" 1 notify_hook normal t b; unset AAU_NOTIFY_HOOK_TIMEOUT
+
+# through auto_notify: no desktop -> the hook, logged as sent; "only" never asks for buttons
+printf '#!/bin/sh\necho "$2" >> "%s"\n' "$hlog" > "$NOTIFY_HOOK"
+notify_send() { return 1; }
+NT_ENABLED=yes; NT_LEVEL=on; NT_SUCCESS=yes; NT_WAITING=yes; NT_HOOK=fallback
+rm -f "$STATE_DIR/notify.last" "$STATE_DIR/notifications.log"; : > "$hlog"
+printf 'orphans=3\n' > "$AAU_STATUS"
+auto_notify 0 >/dev/null
+eq "auto_notify: the hook replaces a missing desktop" "sent|aau: notice" "$(cut -f3 "$STATE_DIR/notifications.log")|$(cat "$hlog")"
+save_fn notify_has_actions; save_fn notify_wait_action
+notify_has_actions() { return 0; }; notify_wait_action() { echo buttons >> "$hlog"; }
+NT_HOOK=only; rm -f "$STATE_DIR/notify.last"; : > "$hlog"
+auto_notify 0 >/dev/null; wait
+eq "auto_notify: only = no desktop buttons" "aau: notice" "$(cat "$hlog")"
+rm -f "$NOTIFY_HOOK" "$STATE_DIR/notify.last"; : > "$hlog"
+auto_notify 0 >/dev/null; wait
+eq "auto_notify: only without a hook file uses the desktop" "buttons" "$(cat "$hlog")"
+restore_fn notify_has_actions; restore_fn notify_wait_action; restore_fn notify_send
+unset -f stat desk hook_case
+NT_HOOK=fallback

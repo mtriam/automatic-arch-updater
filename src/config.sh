@@ -244,8 +244,9 @@ pill_v() {
     yes|go|on|normal|vaur) c=$GRN ;; no|relaxed|aur) c=$RED ;; ask|stop|warn|alert) c=$YEL ;; hold|smart|notify|strict) c=$CYN ;; skip|all) c=$BLU ;;
   esac
   if [ "${2:-0}" = 1 ]; then c=$DIM; else c=$c$B; fi
-  # a 7-letter value (relaxed) keeps the pill 10 columns wide
-  if [ "${#label}" -gt 6 ]; then printf -v PV '%s‹ %s›%s' "$c" "$label" "$R"; else printf -v PV '%s‹ %-6s ›%s' "$c" "$label" "$R"; fi
+  # a 7-letter value (relaxed) or 8-letter one (fallback) keeps the pill 10 columns wide
+  if [ "${#label}" -gt 7 ]; then printf -v PV '%s‹%s›%s' "$c" "$label" "$R"
+  elif [ "${#label}" -gt 6 ]; then printf -v PV '%s‹ %s›%s' "$c" "$label" "$R"; else printf -v PV '%s‹ %-6s ›%s' "$c" "$label" "$R"; fi
 }
 
 # ====================================================================== tabs
@@ -283,7 +284,7 @@ declare -A SECKEYS=(
   [service.autobuild]="ab.enable ab.source ab.mode ab.allow ab.vcs ab.cooldown ab.deps ab.prio ab.timeout"
   [service.autoupd]="up.ac up.minbat"
   [service.autowhen]="ab.ac ab.minbat ab.minmem ab.cpuwait ab.cpucore ab.cputotal ab.cpuwin ab.retry"
-  [notifications.notify]="nt.enable nt.level nt.success nt.updated nt.waiting nt.reboot nt.restart nt.aur nt.warn nt.pacwarn nt.warnmax nt.needs nt.failed nt.refused nt.stale nt.buttons nt.icons nt.repeat"
+  [notifications.notify]="nt.enable nt.level nt.hook nt.success nt.updated nt.waiting nt.reboot nt.restart nt.aur nt.warn nt.pacwarn nt.warnmax nt.needs nt.failed nt.refused nt.stale nt.buttons nt.icons nt.repeat"
   [manual.update]="au.update au.news pm.install au.services au.reboot fp.update ai.update"
   [manual.questions]="pm.pgp pm.replace pm.remove pm.delete pm.provider"
   [manual.cleanup]="au.orphans au.cache au.dl au.pacnew au.flatpak"
@@ -495,6 +496,11 @@ item_idle() {
   local aur=0 cha=0 w key=${K[$1]}
   IDLE=""
   case "$key" in
+    nt.hook)
+      if ! hook_check; then
+        if [ "$HOOK_STATE" = none ]; then IDLE="there is no $NOTIFY_HOOK"
+        else IDLE="$NOTIFY_HOOK is not run: $HOOK_WHY"; fi
+      fi ;;
     au.libs)
       libs_ready || IDLE="pax-utils is not installed (optional dependency)" ;;
     au.newsfail)
@@ -668,6 +674,7 @@ risk_of() {
     au.services:all) if [ "$svc" = 1 ]; then RISK=3; else RISK=1; fi; return 0 ;;
     au.reboot:yes)   if [ "$svc" = 1 ]; then RISK=3; else RISK=2; fi; return 0 ;;
     nt.level:alert) RISK=1; return 0 ;;
+    nt.hook:only)   RISK=1; return 0 ;;
     nt.pacwarn:no)  RISK=1; return 0 ;;
     nt.enable:no|nt.needs:no|nt.failed:no|nt.refused:no) RISK=2; return 0 ;;
     nt.stale:0) RISK=1; return 0 ;;
@@ -842,6 +849,7 @@ risk_warning() {
     ab.vcs)      echo "nobody reviews the upstream code of -git packages (the scan reads only the PKGBUILD): list only projects you trust" ;;
     ab.deps)     echo "yes = the service installs repo packages a build file asks for, as root, unreviewed" ;;
     ab.cooldown) echo "a short cooldown leaves little time for others to notice a bad AUR update" ;;
+    nt.hook)     echo "only = no desktop: if the hook fails, you see it only in aau logs" ;;
     nt.pacwarn)  echo "no = pacman's plain warning: lines are not reported (only ==> WARNING/ERROR and error: count)" ;;
     nt.level)    echo "alert hides routine update results and reminders; needs-you and failure alerts stay visible" ;;
     nt.enable|nt.needs|nt.failed|nt.refused) echo "no can hide an update that stopped, failed or was refused by the AUR safety checks" ;;
@@ -1228,6 +1236,9 @@ pane_lines() { # idx cols
   elif [ "${K[i]}" = au.libs ]; then
     PANE+=("  ${RED}${B}no${R} (n) off   ${YEL}${B}warn${R} (W) report, go on")
     PANE+=("  ${RED}${B}stop${R} (S) hold the update (service: notify, manual: ask)")
+  elif [ "${K[i]}" = nt.hook ]; then
+    PANE+=("  ${B}fallback${R} desktop, else the hook   ${B}both${R} desktop and hook")
+    PANE+=("  ${B}only${R} the hook alone   ${B}off${R} never the hook")
   elif [ "${K[i]}" = pr.noreview ]; then
     PANE+=("  ${GRN}${B}no${R} you read the build files and accept them (manual runs only; Ctrl-] = back)")
     PANE+=("  ${RED}${B}yes${R} no review: paru builds what the AUR has now")
@@ -2795,6 +2806,8 @@ item_warn() {
     ab.cpuwait|ab.cpucore|ab.cputotal)
       kget ab.cpuwait; a1=$KG; kget ab.cpucore; a2=$KG; kget ab.cputotal; t=$KG
       if [ "$a1" = yes ] && [ "$a2" = 0 ] && [ "$t" = 0 ]; then m="Both CPU limits are 0: nothing is checked"; fi ;;
+    nt.hook)
+      if [ "$value" = only ] && ! hook_check; then m="only, but the hook cannot run: the desktop is used instead"; fi ;;
     nt.success)
       kget nt.level
       if [ "$value" = no ] && [ "$KG" = alert ]; then m="no is redundant at level alert: alert already hides routine reports"; fi ;;

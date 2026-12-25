@@ -24,7 +24,7 @@ aau --warnings [-a] [--no-mark] [N]  short log: last warnings/errors/stops, repe
                      unread ones (●) are always all shown; on a terminal they then count as read (--no-mark: not)
 aau --refused [N]    what the AUR auto-build refused and why (each refusal also sends its own critical notification)
 aau --notifications [N]  the last N notification events (including ones hidden by settings; default 10)
-aau --notify-test    send a test notification with the buttons (show logs, run update)
+aau --notify-test    send a test notification: desktop (with buttons) and the notify hook, if installed
 aau --doctor         check the installation: files, programs, config, service, last runs (alias: --status)
 aau --plan [--manual]  what a run would do now: updates, AUR check, where it would stop; installs nothing
 aau --rollback [-n] [N|TIMESTAMP]  undo a pacman transaction by number or start timestamp (-n = only show the plan): old versions come back from
@@ -636,6 +636,13 @@ aau_doctor() {
   dr_tool pacdiff opt ".pacnew handling (pacman-contrib)"
   dr_tool msgunfmt opt "localized questions (gettext)"
   dr_tool notify-send opt "notifications (libnotify)"
+  if ! hook_check && [ "$HOOK_STATE" = bad ] && [ "${NT_HOOK:-fallback}" != off ]; then
+    dr_warn "notify hook is not run: $HOOK_WHY"
+  elif [ "$HOOK_STATE" = ok ]; then
+    dr_ok "notify hook $NOTIFY_HOOK (setting: ${NT_HOOK:-fallback}; test: aau --notify-test)"
+  elif [ "${NT_HOOK:-fallback}" = only ]; then
+    dr_warn "Notify hook is 'only', but there is no $NOTIFY_HOOK: the desktop is used instead"
+  fi
   dr_tool pkexec opt "tray: Start / Stop without a terminal (polkit)"
   # the mirror check (opt.hm) runs aau-hm as root: it needs curl and jq, and the file itself (see "installed files")
   i=$(idx_of opt.hm)

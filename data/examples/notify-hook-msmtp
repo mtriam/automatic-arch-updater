@@ -1,0 +1,18 @@
+#!/bin/bash
+# aau notify hook: mail through msmtp. Install: sudo install -m 755 notify-hook-msmtp /etc/aau/notify-hook
+# $1 = urgency (normal | critical), $2 = title, the text on stdin; exit 0 = sent.
+# Needs ~/.msmtprc (mode 600) with a default account, and the recipient in ~/.config/aau/mail-to.
+# The service has no session to ask for a password: a passwordeval that needs one (gpg, keyring) will not work.
+
+# only the urgent ones: remove the "#" in front of the next line
+# [ "$1" = critical ] || exit 0
+
+file=${XDG_CONFIG_HOME:-$HOME/.config}/aau/mail-to
+read -r to < "$file" || [ -n "$to" ] || { echo "notify-hook: no recipient in $file" >&2; exit 1; }
+subject=$(printf '%s: %s' "${HOSTNAME:-host}" "$2" | base64 -w0)
+
+{
+  printf 'To: %s\nSubject: =?UTF-8?B?%s?=\n' "$to" "$subject"
+  printf 'MIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\n\n'
+  cat
+} | msmtp -- "$to"

@@ -1,4 +1,4 @@
-# Desktop notifications for the service (aau-agent.service, normal user).
+# Notifications of the service (aau-agent.service, normal user): desktop, and the notify hook.
 # The config is loaded by the agent once per round; the agent itself need not restart.
 
 notify_value() { # config-key environment-name [legacy-environment-name]
@@ -17,6 +17,9 @@ notify_apply_config() {
   [ "${AAU_NOTIFY:-}" = all ] && NT_LEVEL=all
   case "$NT_ENABLED" in yes|no) ;; *) NT_ENABLED=yes ;; esac
   case "$NT_LEVEL" in alert|on|all) ;; *) NT_LEVEL=on ;; esac
+
+  NT_HOOK=$(notify_value nt.hook AAU_NOTIFY_HOOK); NT_HOOK=${NT_HOOK:-fallback}
+  case "$NT_HOOK" in off|fallback|only|both) ;; *) NT_HOOK=fallback ;; esac
 
   NT_SUCCESS=$(notify_value nt.success AAU_NOTIFY_SUCCESS); NT_SUCCESS=${NT_SUCCESS:-yes}
   case "$NT_SUCCESS" in yes|no) ;; *) NT_SUCCESS=yes ;; esac
@@ -255,6 +258,46 @@ notify_send() {
   return "$rc"
 }
 
+# ---- the notify hook: $1 = urgency (normal | critical), $2 = title, the text on stdin; exit 0 = sent.
+# The text comes partly from pacman and the network: it is passed as data only, without control characters.
+notify_hook() { # urgency title body
+  local t b rc secs=${AAU_NOTIFY_HOOK_TIMEOUT:-30}
+  [[ $secs =~ ^[1-9][0-9]{0,2}$ ]] || secs=30
+  t=$(printf '%s' "$2" | LC_ALL=C tr -d '\000-\010\013-\037\177' | LC_ALL=C tr '\t\n' '  ')
+  b=$(printf '%s' "$3" | LC_ALL=C tr -d '\000-\010\013-\037\177')
+  # a here-string, not a pipe: a hook that does not read the text must not count as failed
+  timeout -k 5 "$secs" "$NOTIFY_HOOK" "$1" "$t" <<<"$b"
+  rc=$?
+  [ "$rc" = 0 ] && return 0
+  printf '%s aau: notify hook failed (exit %s%s): %s\n' "$(date '+%F %T')" "$rc" \
+    "$([ "$rc" != 124 ] || printf ', no answer in %ss' "$secs")" "$NOTIFY_HOOK"
+  return 1
+}
+
+# true when the desktop is left out: "only", and the hook can run (else the desktop, so nothing gets lost silently)
+notify_hook_only() { [ "${NT_HOOK:-fallback}" = only ] && hook_check; }
+
+# Send one notification the way nt.hook says. CMD [ARGS...] is the desktop way. 0 = at least one way delivered it.
+notify_deliver() { # urgency title body CMD [ARGS...]
+  local u=$1 t=$2 b=$3 mode=${NT_HOOK:-fallback} rc=1
+  shift 3
+  if [ "$mode" != off ]; then
+    if hook_check; then
+      case $mode in
+        only) notify_hook "$u" "$t" "$b"; return ;;
+        both) "$@" && rc=0
+              notify_hook "$u" "$t" "$b" && rc=0
+              return "$rc" ;;
+        *) "$@" && return 0
+           notify_hook "$u" "$t" "$b"; return ;;
+      esac
+    elif [ "$HOOK_STATE" = bad ]; then
+      printf '%s aau: notify hook not run: %s\n' "$(date '+%F %T')" "$HOOK_WHY"
+    fi
+  fi
+  "$@"
+}
+
 # "Updated N <what> package(s)" plus names when they fit in the notification. $3 = repo | AUR | Flatpak | AppImage.
 aau_line() {
   if [ -n "$2" ] && [ "${#2}" -le "${AAU_NOTIFY_LIST_MAX:-160}" ]; then
@@ -288,6 +331,9 @@ notify_has_actions() {
   case "$caps" in *"'actions'"*) return 0 ;; esac
   return 1
 }
+
+# the report with buttons waits for the click in the background: it counts as delivered
+notify_wait_background() { notify_wait_action "$@" & return 0; }
 
 gui_env() {
   local v s
@@ -329,15 +375,33 @@ notify_wait_action() {
 }
 
 notify_test() {
+  local hrc=1
   notify_load_config || return 1
   printf 'Service notifications: %s; level %s; routine successes %s; buttons %s; icons %s; repeat %ss; stale alert %s\n' \
     "$NT_ENABLED" "$NT_LEVEL" "$NT_SUCCESS" "$NT_BUTTONS" "$NT_ICONS" "$NT_REPEAT_SECONDS" "$NT_STALE"
+  # the hook is tried whenever it is in use, also with "fallback": else it could not be tested next to a desktop
+  hook_check
+  case $HOOK_STATE in
+    ok)   printf 'Notify hook: %s (%s)\n' "$NT_HOOK" "$NOTIFY_HOOK" ;;
+    none) printf 'Notify hook: %s, not installed (no %s)\n' "$NT_HOOK" "$NOTIFY_HOOK" ;;
+    *)    printf 'Notify hook: %s, NOT run: %s\n' "$NT_HOOK" "$HOOK_WHY" ;;
+  esac
+  if [ "$NT_HOOK" != off ] && [ "$HOOK_STATE" = ok ]; then
+    if notify_hook normal "$(T "aau: test")" "Test of the notify hook."; then
+      hrc=0; echo "aau: hook: test notification sent"
+    else
+      echo "aau: hook: NOT sent"
+    fi
+    [ "$NT_HOOK" != fallback ] || echo "aau: in service runs the hook is used only when the desktop cannot show a notification"
+    [ "$NT_HOOK" != only ] || return "$hrc"
+  fi
   local -a nargs=(-u normal -a aau) aa=(-A "logs=$(T "Show logs")" -A "update=$(T "Run update")")
   notify_icon_args dialog-information; nargs+=("${NOTIFY_ICON_ARGS[@]}")
   if ! notify_has_actions; then
     echo "aau: no buttons here (daemon without actions, no gdbus, old libnotify, or notification buttons disabled): notifications stay plain"
-    notify_send "${nargs[@]}" -- "$(T "aau: test")" "$(T "A plain notification: no buttons available.")"
-    return 0
+    notify_send "${nargs[@]}" -- "$(T "aau: test")" "$(T "A plain notification: no buttons available.")" && return 0
+    echo "aau: desktop: NOT delivered (no notify-send, no session bus or no notification daemon)"
+    return "$hrc"
   fi
   echo "aau: test notification sent: press a button (waits up to 5 min)"
   AAU_NOTIFY_WAIT=300 notify_wait_action "${nargs[@]}" "${aa[@]}" -- "$(T "aau: test")" "$(T "Buttons: Show logs, Run update")"
@@ -637,16 +701,15 @@ auto_notify() {
   done
   [ "$uptodate" = 1 ] || acts+=("logs=$(T "Show logs")")
   [ "$need" = 0 ] || acts+=("update=$(T "Run update")")
-  if [ "${#acts[@]}" -gt 0 ] && notify_has_actions; then
+  local -a desk=(notify_send "${nargs[@]}")
+  if [ "${#acts[@]}" -gt 0 ] && ! notify_hook_only && notify_has_actions; then
     for a in "${acts[@]}"; do aa+=(-A "$a"); done
-    notify_wait_action "${nargs[@]}" "${aa[@]}" -- "$etitle" "$ebody" &
-    sent=1
-  else
-    notify_send "${nargs[@]}" -- "$etitle" "$ebody" && sent=1
+    desk=(notify_wait_background "${nargs[@]}" "${aa[@]}")
   fi
+  notify_deliver "$urgency" "$title" "$body" "${desk[@]}" -- "$etitle" "$ebody" && sent=1
   if [ "$sent" = 1 ]; then notify_log "$urgency" "$title" "$body" sent; else notify_log "$urgency" "$title" "$body" undelivered; fi
   if [ "$sent" = 1 ] && [ "$updated" = 0 ]; then notify_record_repeat "$f" "$key" "$now"; fi
-  [ "$sent" = 1 ] || printf '%s aau: notification not delivered (no notify-send, or no session bus yet?)\n' "$(date '+%F %T')"
+  [ "$sent" = 1 ] || printf '%s aau: notification not delivered (no desktop to show it on, and no notify hook that sent it)\n' "$(date '+%F %T')"
   return 0
 }
 
@@ -674,13 +737,13 @@ refusal_notify() {
   key=$(printf '%s' "${RL[*]}" | sha1sum | cut -d' ' -f1)
   notify_repeat_due "$f" "$key" "$now" || { notify_log critical "$title" "$body" throttled; return 0; }
   notify_icon_args dialog-warning
-  if notify_send -u critical -t 0 -a aau "${NOTIFY_ICON_ARGS[@]}" -- \
+  if notify_deliver critical "$title" "$body" notify_send -u critical -t 0 -a aau "${NOTIFY_ICON_ARGS[@]}" -- \
     "$(esc_markup "$title")" "$(esc_markup "$body")"; then
     notify_log critical "$title" "$body" sent
     notify_record_repeat "$f" "$key" "$now"
   else
     notify_log critical "$title" "$body" undelivered
-    printf '%s aau: refusal notification not delivered (no notify-send, or no session bus yet?)\n' "$(date '+%F %T')"
+    printf '%s aau: refusal notification not delivered (no desktop to show it on, and no notify hook that sent it)\n' "$(date '+%F %T')"
   fi
   return 0
 }
@@ -696,7 +759,7 @@ service_failure_notify() {
   now=$(date +%s)
   notify_repeat_due "$f" aau-run-no-result "$now" || return 0
   notify_icon_args dialog-error
-  if notify_send -u critical -a aau "${NOTIFY_ICON_ARGS[@]}" -- "$title" "$body"; then
+  if notify_deliver critical "$title" "$body" notify_send -u critical -a aau "${NOTIFY_ICON_ARGS[@]}" -- "$title" "$body"; then
     notify_log critical "$title" "$body" sent
     notify_record_repeat "$f" aau-run-no-result "$now"
   else
@@ -747,7 +810,7 @@ stale_watch() {
   [ $((now - notified)) -ge "${NT_REPEAT_SECONDS:-86400}" ] || return 0
   printf '%s aau --agent: no successful update round for %s\n' "$(date '+%F %T')" "$age"
   notify_icon_args dialog-warning
-  if notify_send -u critical -a aau "${NOTIFY_ICON_ARGS[@]}" -- "$title" \
+  if notify_deliver critical "$title" "$detail" notify_send -u critical -a aau "${NOTIFY_ICON_ARGS[@]}" -- "$title" \
     "$detail"; then
     notify_log critical "$title" "$detail" sent
     printf '%s\n' "$now" > "$nf"

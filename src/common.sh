@@ -78,6 +78,28 @@ conf_trusted() {
   done
 }
 
+# The notify hook (nt.hook): a script of yours that passes a service notification on (phone, mail). The agent runs it
+# as you, but only root may create or change it: no other program of yours can swap in its own.
+NOTIFY_HOOK=${AAU_NOTIFY_HOOK_FILE:-/etc/aau/notify-hook}   # AAU_NOTIFY_HOOK_FILE: the tests set it
+
+# 0 = run it. HOOK_STATE = ok | none (no file) | bad (HOOK_WHY says why it is not run)
+hook_check() {
+  local p o m d=${NOTIFY_HOOK%/*}
+  HOOK_STATE=none; HOOK_WHY=""
+  [ -e "$NOTIFY_HOOK" ] || [ -L "$NOTIFY_HOOK" ] || return 1
+  HOOK_STATE=bad
+  if [ ! -f "$NOTIFY_HOOK" ] || [ -L "$NOTIFY_HOOK" ] || [ -L "$d" ]; then
+    HOOK_WHY="not a regular file (or a symbolic link)"; return 1
+  fi
+  for p in "$NOTIFY_HOOK" "$d"; do
+    o=$(stat -c %u -- "$p" 2>/dev/null) && m=$(stat -c %a -- "$p" 2>/dev/null) || { HOOK_WHY="cannot check $p"; return 1; }
+    [ "$o" = 0 ] && [ $((8#$m & 022)) -eq 0 ] || { HOOK_WHY="$p must belong to root and be writable by root only"; return 1; }
+  done
+  [ -x "$NOTIFY_HOOK" ] || { HOOK_WHY="not executable for you (sudo chmod 755 $NOTIFY_HOOK)"; return 1; }
+  HOOK_STATE=ok
+  return 0
+}
+
 # pause of the automatic updates (set from the tray): one epoch in a file of yours. A past value = when the last
 # pause ended. A value further than PAUSE_MAX ahead is ignored: nothing running as you can pause for ever.
 PAUSE_MAX=604800
@@ -235,6 +257,7 @@ desk.logs|desktop|b|yes|opt|aau|aau setting|Menu shortcut: AAU Logs|Shows “AAU
 desk.tray|desktop|b|yes|opt|aau|aau setting|Tray icon at login|Starts aau-tray when you sign in. no disables tray autostart.
 nt.enable|notify|b|yes|opt|aau|aau setting|Show notifications|Master switch for service notifications. no silences reports, errors, stale-run alerts and AUR build refusals. The automatic-reboot prompt has its own setting.
 nt.level|notify|b|on|opt|aau|aau setting|How much to notify|alert shows problems only. on also shows results and reminders. all also reports when there is nothing to do. Individual message groups below can still be disabled. AAU_NOTIFY=all or =0 overrides service notifications.
+nt.hook|notify|b|fallback|opt|aau|aau setting|Notify hook|Also sends service notifications through /etc/aau/notify-hook (your script: phone, mail). fallback: only when the desktop cannot show one; both: desktop and hook; only: hook alone; off: never. Examples: /usr/share/aau/examples. The settings on this tab decide what is sent.
 nt.success|notify|b|yes|opt|aau|aau setting|After a trouble-free update|yes reports every successful update; no keeps clean runs silent. Warnings, failures and action-needed notices still appear. This has no effect at alert level.
 nt.updated|notify|b|yes|opt|aau|aau setting|List updated packages|Includes the number and names of updated packages in service reports. Other notifications are controlled separately.
 nt.waiting|notify|b|yes|opt|aau|aau setting|Things waiting for you|Includes AUR updates to review, orphans, .pacnew files and packages to rebuild.
@@ -384,6 +407,7 @@ opts_of() {
   [ "${K[$1]}" = au.keepn ] && { echo "number of versions: 1-99"; return; }
   [ "${K[$1]}" = nt.level ] && { echo "alert on all"; return; }
   [ "${K[$1]}" = au.update ] && { echo "yes ask"; return; }
+  [ "${K[$1]}" = nt.hook ] && { echo "off fallback only both"; return; }
   [ "${K[$1]}" = au.newsfail ] && { echo "warn stop"; return; }
   [ "${K[$1]}" = au.libs ] && { echo "no warn stop"; return; }
   case "${K[$1]}" in hm.partial|hm.none|hm.api) echo "go warn ask stop"; return ;; esac

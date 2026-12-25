@@ -105,6 +105,37 @@ aau --defaults                # write recommended defaults
 
 See `aau-config --help` for advanced options, including setting values specific to the automatic service.
 
+### Notifications on a phone or by mail
+
+On a server, or when nobody is logged in to a desktop, the service can pass its notifications to a script of yours, `/etc/aau/notify-hook`. There is no such file by default. Two examples come with the package.
+
+With [ntfy](https://ntfy.sh) (needs `curl` and the ntfy app, subscribed to your topic):
+
+```bash
+mkdir -p ~/.config/aau
+(umask 077; echo "aau-$(openssl rand -hex 12)" > ~/.config/aau/ntfy-topic)
+cat ~/.config/aau/ntfy-topic    # subscribe to this name in the app
+sudo install -m 755 /usr/share/aau/examples/notify-hook-ntfy /etc/aau/notify-hook
+aau --notify-test
+```
+
+On the public server the topic name works as a password, and the server sees the text (package and service names).
+
+By mail: set up `~/.msmtprc` (mode 600) with your SMTP account as the default account, then:
+
+```bash
+mkdir -p ~/.config/aau
+echo you@example.org > ~/.config/aau/mail-to
+sudo install -m 755 /usr/share/aau/examples/notify-hook-msmtp /etc/aau/notify-hook
+aau --notify-test
+```
+
+**Notify hook** (`nt.hook`, **Alerts** tab) says when it runs: `fallback` (default) only when the desktop cannot show the notification, `both`, `only`, or `off`. The other settings on that tab decide what is sent, whichever way it goes. With `fallback`, a logged-in desktop you are away from counts as delivered; choose `both` to reach the phone then. The restart question after a kernel update stays on the desktop.
+
+For your own script: it gets the urgency (`normal` or `critical`) as `$1`, the title as `$2`, the text on stdin, and has 30 s; exit status 0 means sent. It runs as you, but must belong to root and be writable by root only. Keep passwords and tokens in files of yours, not in the script. To get only the urgent ones, add `[ "$1" = critical ] || exit 0`. To switch it off for good: `sudo rm /etc/aau/notify-hook`.
+
+No hook can report a machine that is down or a service that does not run.
+
 ## Logs and maintenance
 
 ```bash
