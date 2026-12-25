@@ -457,6 +457,18 @@ def is_agent_log(path):
         return False
 
 
+def run_alive(name):
+    """is the aau that writes this log still there? The name ends with its PID. None = cannot tell"""
+    try:
+        with open("/proc/%d/cmdline" % int(name[:-4].rsplit("-", 1)[1]), "rb") as f:
+            argv = f.read().split(b"\0")
+    except FileNotFoundError:
+        return False
+    except (OSError, ValueError, IndexError):
+        return None
+    return any(os.path.basename(a) in (b"aau", b"aau-root") for a in argv[:3])   # not a reused PID
+
+
 def unrecorded_runs(dirs, recorded):
     """Logs of runs without a history.log line (it is written at the END of a run): still going, or killed."""
     now, out = dt.datetime.now(), []
@@ -479,7 +491,9 @@ def unrecorded_runs(dirs, recorded):
                 r.start = mt
             r.rc = r.repo = r.aur = r.fp = r.ai = r.warn = 0
             r.stop = ""
-            r.running = now - mt < dt.timedelta(seconds=RUNNING_SECS)
+            # interrupted (Ctrl-C, closed terminal) = no history line either: ask for the process, not only the time
+            alive = run_alive(name)
+            r.running = now - mt < dt.timedelta(seconds=RUNNING_SECS) if alive is None else alive
             r.unfinished = not r.running
             r.ts = now if r.running else mt
             r.start = min(r.start, r.ts)

@@ -227,6 +227,13 @@ with tempfile.TemporaryDirectory() as d:
     t_ = (dt.datetime.now() - dt.timedelta(hours=2)).timestamp()
     for n_ in (old_n, done_n):
         os.utime(os.path.join(d, n_), (t_, t_))
+    with patch.object(m, "run_alive", return_value=False):
+        eq("unrecorded_runs: interrupted = unfinished at once", [False, False],
+           [r.running for r in m.unrecorded_runs([d], {(d, done_n)})])
+    eq("run_alive: the PID now belongs to something else", False, m.run_alive("aau-20260101-100000-%d.log" % os.getpid()))
+    eq("run_alive: no such PID", False, m.run_alive("aau-20260101-100000-999999999.log"))
+    alive_ = patch.object(m, "run_alive", return_value=None)   # the names below carry made-up PIDs
+    alive_.start()
     got = {r.lg: r for r in m.unrecorded_runs([d], {(d, done_n)})}
     eq("unrecorded_runs: a recorded log is skipped", sorted([fresh_n, old_n]), sorted(got))
     eq("unrecorded_runs: fresh = running", (True, False), (got[fresh_n].running, got[fresh_n].unfinished))
@@ -240,6 +247,7 @@ with tempfile.TemporaryDirectory() as d:
     eq("run_sev unfinished", 2, m.run_sev(got[old_n]))
     eq("run_info running", ("running...", "warn"), m.run_info([got[fresh_n]]))
     eq("run_info unfinished", ("unfinished", "warn"), m.run_info([got[old_n]]))
+    alive_.stop()
 
 # ---- history.log: the AppImage column is the 11th field; older lines (10 fields) mean 0
 with tempfile.TemporaryDirectory() as d, patch.object(m, "USER_STATE", d), patch.object(m, "SVC_STATE", d):
