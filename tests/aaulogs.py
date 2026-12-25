@@ -190,16 +190,33 @@ with tempfile.TemporaryDirectory() as d:
     eq("snapper: the clickable line", [("changes: root 1807..1808  [d]", "link")], [snap_doc[i] for i in snap_doc.snaps])
     eq("snapper: its numbers", [("root", 1807, 1808)], list(snap_doc.snaps.values()))
 
-# ---- pager: VIEWER, then PAGER, then less
-for env_, want_ in (({}, ["less"]), ({"PAGER": "less"}, ["less"]), ({"PAGER": "cat -v"}, ["sh", "-c", "cat -v"]),
-                    ({"VIEWER": "sort -u", "PAGER": "cat"}, ["sh", "-c", "sort -u"]),
-                    ({"VIEWER": "no-such-pager-aau", "PAGER": "cat"}, ["sh", "-c", "cat"]),
-                    ({"VIEWER": "'", "PAGER": ""}, ["less"])):
+# ---- viewer: VIEWER (a file), then PAGER (stdin), then less
+def sh_(cmd):
+    return (["sh", "-c", cmd], False)
+
+
+def file_(cmd):
+    return (["sh", "-c", cmd + ' "$1"', "aau-view"], True)
+
+
+for env_, want_ in (({}, (["less"], False)), ({"PAGER": "less"}, (["less"], False)), ({"PAGER": "cat -v"}, sh_("cat -v")),
+                    ({"VIEWER": "sort -u", "PAGER": "cat"}, file_("sort -u")),
+                    ({"VIEWER": "cat -"}, sh_("cat -")),
+                    ({"VIEWER": "no-such-pager-aau", "PAGER": "cat"}, sh_("cat")),
+                    ({"VIEWER": "'", "PAGER": ""}, (["less"], False))):
     with patch.dict(os.environ, env_):
         for k_ in ("VIEWER", "PAGER"):
             if k_ not in env_:
                 os.environ.pop(k_, None)
-        eq("pager %r" % env_, want_, m.pager_argv())
+        eq("viewer %r" % env_, want_, m.pager_argv())
+
+# a viewer that ignores stdin (like a new terminal window) still gets the text
+with tempfile.TemporaryDirectory() as d:
+    out_ = os.path.join(d, "out")
+    with patch.dict(os.environ, {"VIEWER": "cp -t %s --" % d}), patch("builtins.input"), patch("builtins.print"):
+        m.show_text("changed files\n")
+    eq("viewer gets a file", ["changed files\n"],
+       [open(os.path.join(d, n_)).read() for n_ in os.listdir(d) if n_.startswith("aau-")])
 
 # ---- runs without a history line (still going, or killed)
 with tempfile.TemporaryDirectory() as d:

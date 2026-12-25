@@ -1656,7 +1656,8 @@ def run_outside(stdscr, argv):
 
 
 def pager_argv():
-    """$VIEWER, else $PAGER, else less; a value whose command is not installed is skipped"""
+    """(argv, takes a file): $VIEWER gets the name of a file (or stdin when it ends with "-"), $PAGER and less
+    get stdin; a value whose command is not installed is skipped"""
     for var in ("VIEWER", "PAGER"):
         value = os.environ.get(var, "").strip()
         try:
@@ -1664,21 +1665,32 @@ def pager_argv():
         except ValueError:
             continue
         if words and shutil.which(words[0]):
-            # through sh, so that options and pipes in the variable work as they do for git and man
-            return ["less"] if value == "less" else ["sh", "-c", value]
-    return ["less"]
+            # through sh, so that options in the variable work as they do for git and man
+            if var == "VIEWER" and words[-1] != "-":
+                return ["sh", "-c", value + ' "$1"', "aau-view"], True
+            return (["less"] if value == "less" else ["sh", "-c", value]), False
+    return ["less"], False
 
 
 def show_text(body):
-    """body in the pager; the caller has already left curses"""
-    argv = pager_argv()
-    # Ctrl-C belongs to the pager while it runs (a handler, not SIG_IGN: the child gets the default back)
+    """body in the viewer; the caller has already left curses"""
+    argv, as_file = pager_argv()
+    # Ctrl-C belongs to the viewer while it runs (a handler, not SIG_IGN: the child gets the default back)
     old = signal.signal(signal.SIGINT, lambda *_: None)
     try:
-        start = time.monotonic()
-        subprocess.run(argv, input=body.encode("utf-8", "replace"))
-        if time.monotonic() - start < 1:   # cat, less -F: keep the text on the screen
-            input("\nEnter = back to aau-logs ")
+        # a viewer in its own window (foot -e ...) does not see our stdin: it needs a real file
+        with tempfile.NamedTemporaryFile("w", prefix="aau-", suffix=".txt", encoding="utf-8",
+                                         errors="replace") as tmp:
+            data = body.encode("utf-8", "replace")
+            if as_file:
+                tmp.write(body)
+                tmp.flush()
+                argv, data = argv + [tmp.name], None
+                print("aau-logs: close the viewer to return", flush=True)
+            start = time.monotonic()
+            subprocess.run(argv, input=data)
+            if time.monotonic() - start < 1:   # cat, less -F, a viewer that forks: keep the text and the file
+                input("\nEnter = back to aau-logs ")
     except OSError:
         print(body)
         input("\nEnter = back to aau-logs ")

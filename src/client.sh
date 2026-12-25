@@ -410,15 +410,28 @@ pager_cmd() {
   command -v less >/dev/null 2>&1 && printf less
 }
 
-# stdin in the pager. less keeps the colors and starts at the end; other viewers get plain text.
+# stdin in the viewer. less keeps the colors and starts at the end; other viewers get plain text. $VIEWER gets the
+# name of a file (unless it ends with "-"): a viewer in its own window (foot -e ...) does not see our stdin.
 page_log() { # command
-  local w
-  read -r w _ <<<"$1"
-  if [ "${w##*/}" = less ]; then
-    sh -c "$1 -R +G"
-  else
-    LC_ALL=C sed -E 's/\x1b\[[0-9;]*m//g' | sh -c "$1"
-  fi
+  local w cmd=$1 tmp start rc=0
+  read -r w _ <<<"$cmd"
+  [ "${w##*/}" != less ] || cmd+=" -R +G"
+  {
+    if [ "${w##*/}" = less ]; then cat; else LC_ALL=C sed -E 's/\x1b\[[0-9;]*m//g'; fi
+  } | {
+    if [ "$1" != "${VIEWER:-}" ] || [[ $1 =~ (^|[[:space:]])-[[:space:]]*$ ]]; then
+      sh -c "$cmd"
+    else
+      tmp=$(mktemp --tmpdir aau-XXXXXX.txt) || exit 1
+      cat >"$tmp"
+      start=$SECONDS
+      sh -c "$cmd \"\$1\"" aau-view "$tmp" </dev/tty || rc=$?
+      # a viewer that returns at once may still be reading the file
+      if [ "$((SECONDS - start))" -lt 1 ]; then read -rp "Enter = continue " </dev/tty || true; fi
+      rm -f -- "$tmp"
+      exit "$rc"
+    fi
+  }
 }
 
 # aau --log [-s|-m] [-k] [-f] [N]
