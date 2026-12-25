@@ -83,6 +83,8 @@ msgstr "%s paquetes de AUR ligados a bibliotecas cambiadas, recompílaos: %s"
 msgid "Service(s) failed during the update: %s"
 msgstr "Servizos que fallaron durante a actualización: %s"
 
+msgid "Service(s) failing since the reboot after an update: %s"
+msgstr "Servizos que fallan desde o reinicio posterior a unha actualización: %s"
 msgid "… and %s more warning(s): aau --warnings"
 msgstr "… e %s avisos máis: aau --warnings"
 

@@ -73,6 +73,8 @@ msgstr "%s AUR-csomag módosult könyvtárakhoz kapcsolódik, építse újra: %s
 msgid "Service(s) failed during the update: %s"
 msgstr "A frissítés közben meghiúsult szolgáltatások: %s"
 
+msgid "Service(s) failing since the reboot after an update: %s"
+msgstr "A frissítés utáni újraindítás óta hibás szolgáltatások: %s"
 msgid "… and %s more warning(s): aau --warnings"
 msgstr "… és még %s figyelmeztetés: aau --warnings"
 

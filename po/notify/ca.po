@@ -83,6 +83,8 @@ msgstr "%s paquet(s) d'AUR enllaçats amb biblioteques canviades, recompileu: %s
 msgid "Service(s) failed during the update: %s"
 msgstr "Serveis que han fallat durant l'actualització: %s"
 
+msgid "Service(s) failing since the reboot after an update: %s"
+msgstr "Serveis que fallen des del reinici posterior a una actualització: %s"
 msgid "… and %s more warning(s): aau --warnings"
 msgstr "… i %s avís(os) més: aau --warnings"
 

@@ -83,6 +83,8 @@ msgstr "%s πακέτα AUR συνδεδεμένα με αλλαγμένες β�
 msgid "Service(s) failed during the update: %s"
 msgstr "Υπηρεσίες που απέτυχαν κατά την ενημέρωση: %s"
 
+msgid "Service(s) failing since the reboot after an update: %s"
+msgstr "Υπηρεσίες που αποτυγχάνουν από την επανεκκίνηση μετά από ενημέρωση: %s"
 msgid "… and %s more warning(s): aau --warnings"
 msgstr "… και %s ακόμη προειδοποιήσεις: aau --warnings"
 

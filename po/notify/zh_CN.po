@@ -73,6 +73,8 @@ msgstr "%s 个 AUR 软件包链接到已更改的库，请重新构建：%s"
 msgid "Service(s) failed during the update: %s"
 msgstr "更新期间失败的服务：%s"
 
+msgid "Service(s) failing since the reboot after an update: %s"
+msgstr "更新后重启以来运行失败的服务：%s"
 msgid "… and %s more warning(s): aau --warnings"
 msgstr "… 以及另外 %s 条警告：aau --warnings"
 

@@ -83,6 +83,8 @@ msgstr "%s AUR-pakke(r) linket mod ændrede biblioteker, genbyg: %s"
 msgid "Service(s) failed during the update: %s"
 msgstr "Tjenester, der fejlede under opdateringen: %s"
 
+msgid "Service(s) failing since the reboot after an update: %s"
+msgstr "Tjenester, der har fejlet siden genstarten efter en opdatering: %s"
 msgid "… and %s more warning(s): aau --warnings"
 msgstr "… og %s advarsel(er) mere: aau --warnings"
 

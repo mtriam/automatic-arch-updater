@@ -73,6 +73,8 @@ msgstr "%s AUR paketi değişen kitaplıklara bağlı, yeniden derleyin: %s"
 msgid "Service(s) failed during the update: %s"
 msgstr "Güncelleme sırasında başarısız olan hizmetler: %s"
 
+msgid "Service(s) failing since the reboot after an update: %s"
+msgstr "Güncellemeden sonraki yeniden başlatmadan beri başarısız olan hizmetler: %s"
 msgid "… and %s more warning(s): aau --warnings"
 msgstr "… ve %s uyarı daha: aau --warnings"
 

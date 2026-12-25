@@ -176,6 +176,17 @@ eq("summed counts in the list", ("=2", "p="), m.left_segments(two[0])[6])
 two_doc = [t for t, _ in m.build_doc(two[0], 200, NS(run_log=lambda r: ("ok", ["LINE " + r.mode])))]
 eq("each run log once", (1, 1), (two_doc.count("LINE service"), two_doc.count("LINE agent")))
 
+# ---- snapper numbers of a transaction
+with tempfile.TemporaryDirectory() as d:
+    path = os.path.join(d, "pacman.log")
+    with open(path, "w") as f:
+        for body in ("[PACMAN] Running 'pacman -Su'", "[ALPM] running '05-snap-pac-pre.hook'...",
+                     "[ALPM-SCRIPTLET] ==> root: 1807", "[ALPM] transaction started", "[ALPM] upgraded foo (1-1 -> 2-1)",
+                     "[ALPM] transaction completed", "[ALPM] running 'zz-snap-pac-post.hook'...",
+                     "[ALPM-SCRIPTLET] ==> root: 1808"):
+            f.write("[2026-01-01T10:00:00+0100] %s\n" % body)
+    eq("parse_pacman: snapper numbers", {"root": (1807, 1808)}, m.parse_pacman(path)[0][0].snaps)
+
 # ---- runs without a history line (still going, or killed)
 with tempfile.TemporaryDirectory() as d:
     fresh_n, old_n, done_n = "aau-20260101-100000-11.log", "aau-20260101-090000-10.log", "aau-20260101-080000-9.log"

@@ -73,6 +73,8 @@ msgstr "Balíčky AUR propojené se změněnými knihovnami: %s, přestavte je: 
 msgid "Service(s) failed during the update: %s"
 msgstr "Služby, které selhaly během aktualizace: %s"
 
+msgid "Service(s) failing since the reboot after an update: %s"
+msgstr "Služby selhávající od restartu po aktualizaci: %s"
 msgid "… and %s more warning(s): aau --warnings"
 msgstr "… a dalších varování: %s (aau --warnings)"
 

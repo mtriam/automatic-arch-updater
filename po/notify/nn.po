@@ -83,6 +83,8 @@ msgstr "%s AUR-pakkar lenka mot endra bibliotek, bygg på nytt: %s"
 msgid "Service(s) failed during the update: %s"
 msgstr "Tenester som feila under oppdateringa: %s"
 
+msgid "Service(s) failing since the reboot after an update: %s"
+msgstr "Tenester som har feila sidan omstarten etter ei oppdatering: %s"
 msgid "… and %s more warning(s): aau --warnings"
 msgstr "… og %s åtvaringar til: aau --warnings"
 

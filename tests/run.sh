@@ -413,6 +413,22 @@ eq "ab_refuse: a different reason is logged" 2 "$(wc -l < "$STATE_DIR/ab-refused
 # shellcheck disable=SC1091
 source tests/local.sh
 
+# ---------------------------------------------------------------- held versions and the check after a reboot
+(
+  AAU_HELD_FILE=$TMPD/held; cinfo() { :; }; st() { echo "$1=$2" >> "$TMPD/hst"; }
+  held_add "foo 2-1" "bar-git 1.r5.7715b58-1"
+  held_split $'foo 1-1 -> 2-1\nbaz 1 -> 2'; echo "$HV_SKIP|$HV_KEEP"
+  held_split 'foo 1-1 -> 3-1'; echo "$HV_SKIP|$HV_KEEP"
+  held_commit bar-git 7715b58aaaa && echo held
+  held_commit bar-git 1234567aaaa || echo free
+  held_remove foo; held_list
+  AAU_HEALTH_FILE=$TMPD/health; FAILED_BEFORE=old.service
+  failed_units() { printf 'new.service\nold.service\n'; }
+  AAU_BOOT_ID=a; health_arm; health_check; cat "$TMPD/hst" 2>/dev/null
+  AAU_BOOT_ID=b; health_check; cat "$TMPD/hst"; [ -e "$TMPD/health" ] || echo gone
+) > "$TMPD/held-result" 2>&1
+eq "held versions and health after reboot" $'foo|baz 1 -> 2\n|foo 1-1 -> 3-1\nheld\nfree\nbar-git 1.r5.7715b58-1\nafter_boot=new.service\ngone' "$(cat "$TMPD/held-result")"
+
 # ---------------------------------------------------------------- aurck_verdict (run_aurck stubbed)
 # shellcheck disable=SC1091
 source src/aurck.sh

@@ -307,6 +307,94 @@ held_back() {
   printf '%s' "$out"
 }
 
+# ---- versions held after "aau --rollback": "name version" per line. Only exactly that version is skipped.
+held_file() { echo "${AAU_HELD_FILE:-/etc/aau/held}"; }
+held_list() {
+  local f n v; f=$(held_file)
+  [ -r "$f" ] || return 0
+  while read -r n v _; do
+    [[ $n =~ $AB_NAME_RE && $v =~ $AB_VER_RE ]] && printf '%s %s\n' "$n" "$v"
+  done < "$f"
+  return 0
+}
+held_write() { # the whole list on stdin
+  local f; f=$(held_file)
+  if [ -w "${f%/*}" ]; then cat > "$f" && chmod 644 -- "$f"
+  else as_root tee -- "$f" >/dev/null && as_root chmod 644 -- "$f"; fi
+}
+held_add() { # "name version" ...
+  local all; all=$( { held_list; printf '%s\n' "$@"; } | sort -u )
+  held_write <<<"$all"
+}
+held_remove() { # package names, or "all"
+  local all=""
+  [ "${1:-}" = all ] || all=$(held_list | awk -v r=" $* " 'index(r, " " $1 " ") == 0')
+  held_write <<<"$all"
+}
+held_match() { grep -qxF -- "$1 $2" <<<"$(held_list)"; }
+held_commit() { # name upstream-commit -> the commit is the one of a held -git version
+  local n v hex
+  while read -r n v; do
+    [ "$n" = "$1" ] || continue
+    hex=$(ab_hex_of "$v")
+    [ -n "$hex" ] && [[ $2 == "$hex"* ]] && return 0
+  done < <(held_list)
+  return 1
+}
+# $1 = pending list "name old -> new" -> HV_KEEP (the list without held ones), HV_SKIP (their names)
+held_split() {
+  local line n a b v all
+  HV_KEEP=""; HV_SKIP=""; all=$(held_list)
+  [ -n "$all" ] || { HV_KEEP=$1; return 0; }
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    read -r n a b v _ <<<"$line"
+    if grep -qxF -- "$n $v" <<<"$all"; then
+      HV_SKIP+="${HV_SKIP:+ }$n"
+      cinfo "-> held after undo: $n $v (release: aau --unhold $n)"
+    else
+      HV_KEEP+="${HV_KEEP:+$'\n'}$line"
+    fi
+  done <<<"$1"
+}
+# drop holds that are obsolete: a newer version than the held one is installed
+held_prune() {
+  local n v cur keep="" old=0
+  while read -r n v; do
+    cur=$(pacman -Q -- "$n" 2>/dev/null | awk '{ print $2 }')
+    if [ -n "$cur" ] && [ "$(vercmp "$cur" "$v" 2>/dev/null)" = 1 ]; then old=1
+    else keep+="$n $v"$'\n'; fi
+  done < <(held_list)
+  [ "$old" = 0 ] || printf '%s' "$keep" | held_write
+}
+
+# ---- failed units after the reboot that follows an update
+health_file() { echo "${AAU_HEALTH_FILE:-/var/lib/aau/health}"; }
+boot_id() { echo "${AAU_BOOT_ID:-$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)}"; }
+# after an update: remember the boot, the time and what had failed before; the first update of a boot wins
+health_arm() {
+  local f id first="" data; f=$(health_file); id=$(boot_id)
+  [ -r "$f" ] && read -r first < "$f"
+  [ "$first" != "$id" ] || return 0
+  data=$(printf '%s\n%s\n%s' "$id" "$(date '+%F %R')" "${FAILED_BEFORE:-}")
+  if [ -w "${f%/*}" ]; then printf '%s\n' "$data" > "$f"
+  else printf '%s\n' "$data" | as_root tee -- "$f" >/dev/null 2>&1; fi
+  return 0
+}
+health_check() {
+  local f new; local -a l=()
+  f=$(health_file)
+  [ -r "$f" ] && { [ -w "${f%/*}" ] || [ "$(id -u)" = 0 ]; } || return 0
+  mapfile -t l < "$f"
+  [ "${l[0]:-}" != "$(boot_id)" ] || return 0
+  new=$(comm -13 <(printf '%s\n' "${l[@]:2}" | sort -u) <(failed_units) | grep . | paste -sd' ' -)
+  if [ -n "$new" ]; then
+    cinfo "-> after the reboot these unit(s) fail (last updates since ${l[1]:-?}): $new"
+    st after_boot "$new"
+  fi
+  rm -f -- "$f"
+}
+
 count() { local n=0; [ -n "$1" ] && n=$(printf '%s\n' "$1" | grep -c .); echo "$n"; }
 
 # first column of a package list ("name old -> new"), joined by spaces; safe characters only
@@ -2464,6 +2552,12 @@ step_autobuild_run() {
         continue
       fi
     fi
+    if { [ "$AB_ISVCS" != 1 ] && held_match "$n" "$aver"; } ||
+       { [ "$AB_ISVCS" = 1 ] && [ -n "$AB_UPHEAD" ] && held_commit "$n" "$AB_UPHEAD"; }; then
+      cinfo "-> AUR auto-build: $n held after undo (release: aau --unhold $n)"
+      ab_st "$n" note "held after undo"
+      continue
+    fi
     # there is something to build: only while the machine is quiet. Not a failure and no note (that would be
     # a notification every round); the agent sees ab_wait and looks again after ab.retry minutes.
     if ab_gate_wait; then
@@ -2501,6 +2595,11 @@ step_autobuild_run() {
       continue
     fi
     [ "$AB_ISVCS" = 1 ] && [ -n "$AB_UPHEAD" ] && lbl="upstream ${AB_UPHEAD:0:7}"
+    if [ "$AB_ISVCS" = 1 ] && [ -n "$AB_UPHEAD" ] && held_commit "$n" "$AB_UPHEAD"; then
+      cinfo "-> AUR auto-build: $n $lbl held after undo (release: aau --unhold $n)"
+      ab_st "$n" note "held after undo"
+      continue
+    fi
     update_preflight; pf=$?
     if [ "$pf" != 0 ]; then
       ab_cleanup || { cerr "could not reset the AUR build directory"; return 1; }
@@ -2555,6 +2654,7 @@ step_autobuild_run() {
     pm_run pacman -U -- "${AB_FILES[@]}"; rc=$?
     if [ "$rc" -eq 0 ]; then
       ab_cache_keep "${AB_FILES[@]}"
+      health_arm
       for b in "${okb[@]}"; do
         [ "${AAU_AB_MODE:-normal}" = relaxed ] || ab_rec_put "$b" "${NB_COMMIT[$b]}" "${NB_MAINT[$b]}" <<<"${NB_FACTS[$b]}"; rm -f -- "$AB_STATE/.fail-$b"
         if [ -n "${NB_UP[$b]-}" ]; then st vcs_done "$b ${NB_UP[$b]}"; vcs_log_add "$b ${NB_UP[$b]}"; fi
@@ -3420,6 +3520,8 @@ core_main_run() {
   local repo="" aur="" fp="" ai="" ai_run=run ai_chk=1 nrepo naur nfp nai rc=0 final=0 aur_ok=1 aur_why=""
   local -a devel=()
   [ "${AAU_DEVEL:-0}" = 1 ] && devel=(--devel)
+  local vheld="" skip="" HV_KEEP="" HV_SKIP=""
+  local -a pign=()
   local held="" hb repo_done ndone rb busy=0 plan chaotic dbbak=""
   local -a upgrade=(-Syu)
 
@@ -3462,6 +3564,9 @@ core_main_run() {
       2) repo="" ;;
       *) cerr "checkupdates failed (code $rc) - no network?"; return 1 ;;
     esac
+    health_check
+    held_prune
+    held_split "$repo"; repo=$HV_KEEP; vheld=$HV_SKIP
   fi
   if [ "$do_user" = 1 ]; then
     if [ "$aur_ok" = 1 ]; then
@@ -3471,6 +3576,8 @@ core_main_run() {
         final=1
         cinfo "-> AUR: check failed"
       else
+        held_split "$aur"; aur=$HV_KEEP
+        [ -z "$HV_SKIP" ] || pign=(--ignore "${HV_SKIP// /,}")
         src_state AUR "$aur"
       fi
     else
@@ -3566,7 +3673,8 @@ core_main_run() {
           held=$(awk -v bad=" $AURCK_BAD " 'NF && index(bad, " " $1 " ") {printf "%s%s", sep, $1; sep=" "}' <<<"$chaotic")
         fi
       fi
-      if ! step_libs "$held"; then
+      skip="${held:+$held }$vheld"; skip=${skip% }
+      if ! step_libs "$skip"; then
         [ "${upgrade[0]}" != -Su ] || { db_sync_restore "$dbbak"; DB_PENDING=""; }
         [ -z "${AAU_RULES:-}" ] || printf '\004failed\004\n'
         if [ "${AAU_AUTO:-0}" = 1 ]; then cinfo "-> stopped by the library check, nothing was upgraded"; return 1; fi
@@ -3576,7 +3684,9 @@ core_main_run() {
         cinfo "Held back (the AUR check found a problem with them): $held"
         cinfo "-> partial upgrade: packages that depend on the held ones may break until those are updated"
         st held "$held"
-        pm_run pacman "${upgrade[@]}" --ignore "${held// /,}"; rc=$?
+      fi
+      if [ -n "$skip" ]; then
+        pm_run pacman "${upgrade[@]}" --ignore "${skip// /,}"; rc=$?
       else
         pm_run pacman "${upgrade[@]}"; rc=$?
       fi
@@ -3586,6 +3696,7 @@ core_main_run() {
         else printf '\004failed\004\n'; fi
       fi
       if [ "$rc" -ne 0 ]; then cinfo "-> pacman stopped (code $rc), nothing else was done"; return 1; fi
+      health_arm
       AB_DB_FRESH=1   # this run refreshed the sync database and completed the upgrade
       repo_done=$(printf '%s\n' "$repo" | awk -v h=" $held " 'NF && index(h, " " $1 " ") == 0')
       ndone=$(count "$repo_done")
@@ -3613,7 +3724,7 @@ core_main_run() {
         local review=--review   # both flags override SkipReview in paru.conf
         [ "${AAU_NOREVIEW:-0}" != 1 ] || review=--skipreview
         keep_user_ticket
-        as_user_tty paru -Sua "$review" "${devel[@]}"; rc=$?
+        as_user_tty paru -Sua "$review" "${devel[@]}" "${pign[@]}"; rc=$?
         if [ "$rc" -ne 0 ]; then cinfo "-> paru stopped (code $rc)"; final=1; else st aur_updated "$naur"; st aur_names "$(names_of "$aur")"; ab_mark_reviewed "$aur"; fi
         stop_user_ticket
       fi

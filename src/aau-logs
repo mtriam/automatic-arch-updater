@@ -182,6 +182,8 @@ class Tx:
     def __init__(self, ts, cmd):
         self.ts, self.end, self.cmd = ts, ts, cmd
         self.pk = []        # (op, name, version text)
+        self.snap_pre = {}  # snapper config -> snapshot taken before
+        self.snaps = {}     # snapper config -> (before, after)
         self.notes = []     # (style, text) from [ALPM] warning:/error:
         self.script = []    # scriptlet / hook lines
         self.done = False
@@ -211,6 +213,7 @@ def parse_pacman(path):
     if text is None:
         return [], ("pacman.log: " + err)
     txs, cur, cmd = [], None, None
+    snap, pending = None, {}   # inside a snap-pac hook: "pre" / "post"
     for line in text.split("\n"):
         m = TS_RE.match(line)
         if not m:
@@ -220,6 +223,14 @@ def parse_pacman(path):
         except ValueError:
             continue
         body = CTRL_RE.sub("", ANSI_RE.sub("", m.group(3)))
+        if body.startswith("[ALPM] running "):
+            hm = re.search(r"snap-pac-(pre|post)\.hook", body)
+            snap = hm.group(1) if hm else None
+        sm = re.match(r"\[ALPM-SCRIPTLET\] ==> ([\w.-]+): (\d+)\s*$", body) if snap else None
+        if sm and snap == "pre":
+            pending[sm.group(1)] = int(sm.group(2))
+        elif sm and cur and sm.group(1) in cur.snap_pre:
+            cur.snaps[sm.group(1)] = (cur.snap_pre[sm.group(1)], int(sm.group(2)))
         if body.startswith("[PACMAN] Running"):
             if cur and not cur.done:
                 cur.failed = True
@@ -232,6 +243,7 @@ def parse_pacman(path):
                 cur.failed = True
             cur = Tx(ts, cmd or "libalpm (no pacman command logged)")
             cur.log_ts = line[1:line.index("]")]
+            cur.snap_pre, pending, snap = pending, {}, None
             cmd = None
             txs.append(cur)
             continue
@@ -892,6 +904,8 @@ def build_doc(it, width, data, ver=True, script=False):
         add("%s   %s" % (tx.ts.strftime("%Y-%m-%d %H:%M:%S"), tx.cmd), "head")
         state = "completed" if tx.done else ("FAILED / not completed" if tx.failed else "not completed")
         add("transaction: =%d  +%d  -%d  · %s" % (u, a, d, state), "err" if tx.failed else "dim")
+        for conf, (first, last) in tx.snaps.items():
+            add("snapshots %s: %d..%d   (sudo snapper -c %s status %d..%d)" % (conf, first, last, conf, first, last), "dim")
         if tx.rb is not None:
             if tx.rb[0] and tx.rbk == "partial":
                 add("undo: possible, dependency check incomplete (press u for the plan)", "warn")

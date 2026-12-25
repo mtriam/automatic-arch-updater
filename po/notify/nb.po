@@ -83,6 +83,8 @@ msgstr "%s AUR-pakke(r) lenket mot endrede biblioteker, bygg på nytt: %s"
 msgid "Service(s) failed during the update: %s"
 msgstr "Tjenester som feilet under oppdateringen: %s"
 
+msgid "Service(s) failing since the reboot after an update: %s"
+msgstr "Tjenester som har feilet siden omstarten etter en oppdatering: %s"
 msgid "… and %s more warning(s): aau --warnings"
 msgstr "… og %s advarsel(er) til: aau --warnings"
 

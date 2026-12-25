@@ -83,6 +83,8 @@ msgstr "%s AUR-pakettia linkitetty muuttuneisiin kirjastoihin, rakenna uudelleen
 msgid "Service(s) failed during the update: %s"
 msgstr "Palvelut, jotka epäonnistuivat päivityksen aikana: %s"
 
+msgid "Service(s) failing since the reboot after an update: %s"
+msgstr "Palvelut, jotka ovat epäonnistuneet päivityksen jälkeisestä uudelleenkäynnistyksestä lähtien: %s"
 msgid "… and %s more warning(s): aau --warnings"
 msgstr "… ja %s varoitusta lisää: aau --warnings"
 

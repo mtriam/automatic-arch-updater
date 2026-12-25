@@ -83,6 +83,8 @@ msgstr "%s paket AUR ditautkan ke pustaka yang berubah, bangun ulang: %s"
 msgid "Service(s) failed during the update: %s"
 msgstr "Layanan gagal selama pembaruan: %s"
 
+msgid "Service(s) failing since the reboot after an update: %s"
+msgstr "Layanan yang gagal sejak mulai ulang setelah pembaruan: %s"
 msgid "… and %s more warning(s): aau --warnings"
 msgstr "… dan %s peringatan lainnya: aau --warnings"
 

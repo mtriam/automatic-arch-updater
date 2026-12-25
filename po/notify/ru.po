@@ -73,6 +73,8 @@ msgstr "Пакетов AUR, связанных с изменёнными биб�
 msgid "Service(s) failed during the update: %s"
 msgstr "Службы, завершившиеся с ошибкой во время обновления: %s"
 
+msgid "Service(s) failing since the reboot after an update: %s"
+msgstr "Службы, не работающие после перезагрузки вслед за обновлением: %s"
 msgid "… and %s more warning(s): aau --warnings"
 msgstr "… и ещё предупреждений: %s (aau --warnings)"
 

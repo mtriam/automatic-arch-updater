@@ -73,6 +73,8 @@ msgstr "変更されたライブラリにリンクしている AUR パッケー�
 msgid "Service(s) failed during the update: %s"
 msgstr "更新中に失敗したサービス: %s"
 
+msgid "Service(s) failing since the reboot after an update: %s"
+msgstr "更新後の再起動以降、失敗しているサービス: %s"
 msgid "… and %s more warning(s): aau --warnings"
 msgstr "… ほか %s 件の警告: aau --warnings"
 

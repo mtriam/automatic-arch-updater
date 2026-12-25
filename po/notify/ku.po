@@ -83,6 +83,8 @@ msgstr "%s pakêtên AUR bi pirtûkxaneyên guherîn ve girêdayî ne, ji nû ve
 msgid "Service(s) failed during the update: %s"
 msgstr "Karûbarên di dema rojanekirinê de têk çûn: %s"
 
+msgid "Service(s) failing since the reboot after an update: %s"
+msgstr "Xizmetên ku ji destpêkirina nû ya piştî rojanekirinê ve têk diçin: %s"
 msgid "… and %s more warning(s): aau --warnings"
 msgstr "… û %s hişyariyên din: aau --warnings"
 

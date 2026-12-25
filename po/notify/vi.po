@@ -83,6 +83,8 @@ msgstr "%s gói AUR liên kết với thư viện đã thay đổi, hãy biên d
 msgid "Service(s) failed during the update: %s"
 msgstr "Dịch vụ bị lỗi trong khi cập nhật: %s"
 
+msgid "Service(s) failing since the reboot after an update: %s"
+msgstr "Dịch vụ bị lỗi từ khi khởi động lại sau bản cập nhật: %s"
 msgid "… and %s more warning(s): aau --warnings"
 msgstr "… và %s cảnh báo khác: aau --warnings"
 

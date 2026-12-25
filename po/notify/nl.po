@@ -73,6 +73,8 @@ msgstr "%s AUR-pakketten gekoppeld aan gewijzigde bibliotheken, bouw opnieuw: %s
 msgid "Service(s) failed during the update: %s"
 msgstr "Services die tijdens de update zijn mislukt: %s"
 
+msgid "Service(s) failing since the reboot after an update: %s"
+msgstr "Diensten die falen sinds de herstart na een update: %s"
 msgid "… and %s more warning(s): aau --warnings"
 msgstr "… en nog %s waarschuwingen: aau --warnings"
 

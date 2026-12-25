@@ -83,6 +83,8 @@ msgstr "%s pachete AUR legate de biblioteci modificate, recompilați: %s"
 msgid "Service(s) failed during the update: %s"
 msgstr "Servicii care au eșuat în timpul actualizării: %s"
 
+msgid "Service(s) failing since the reboot after an update: %s"
+msgstr "Servicii care eșuează de la repornirea de după o actualizare: %s"
 msgid "… and %s more warning(s): aau --warnings"
 msgstr "… și încă %s avertismente: aau --warnings"
 

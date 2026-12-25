@@ -73,6 +73,8 @@ msgstr "%s pacchetti AUR collegati a librerie modificate, ricompilali: %s"
 msgid "Service(s) failed during the update: %s"
 msgstr "Servizi non riusciti durante l'aggiornamento: %s"
 
+msgid "Service(s) failing since the reboot after an update: %s"
+msgstr "Servizi che non funzionano dal riavvio dopo un aggiornamento: %s"
 msgid "… and %s more warning(s): aau --warnings"
 msgstr "… e altri %s avvisi: aau --warnings"
 

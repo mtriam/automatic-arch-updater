@@ -73,6 +73,8 @@ msgstr "변경된 라이브러리에 링크된 AUR 패키지 %s개, 다시 빌�
 msgid "Service(s) failed during the update: %s"
 msgstr "업데이트 중 실패한 서비스: %s"
 
+msgid "Service(s) failing since the reboot after an update: %s"
+msgstr "업데이트 후 재부팅한 뒤 실패하는 서비스: %s"
 msgid "… and %s more warning(s): aau --warnings"
 msgstr "… 외 경고 %s개: aau --warnings"
 

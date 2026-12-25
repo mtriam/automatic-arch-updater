@@ -83,6 +83,8 @@ msgstr "%s من حزم AUR مرتبطة بمكتبات تغيّرت، أعد ب�
 msgid "Service(s) failed during the update: %s"
 msgstr "خدمات فشلت أثناء التحديث: %s"
 
+msgid "Service(s) failing since the reboot after an update: %s"
+msgstr "خدمات متعطلة منذ إعادة التشغيل بعد التحديث: %s"
 msgid "… and %s more warning(s): aau --warnings"
 msgstr "… و%s تحذيرات أخرى: aau --warnings"
 

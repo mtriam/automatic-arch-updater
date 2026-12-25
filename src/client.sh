@@ -33,6 +33,7 @@ aau --check          self-test of the rule order only (not of the expect run)
 aau --aurck [-v] [--vaur] [pkg]  the built-in AUR check by hand (updates run it when relevant packages are pending; AAU_AURCK=0 skips it)
 aau --accept-aur [pkg ...]  show PKGBUILDs and confirm each recipe for strict without building
 aau --ab-status [pkg ...]   auto-build state: accepted commit, cooldown, pause after a failure, last refusal, config diff
+aau --held                  versions held after a rollback (aau --unhold PACKAGE...|all releases them)
 aau --ab-retry pkg ...      drop the 6 h pause after a failed or refused build (cooldown and checks stay)
 one run now:         systemctl start aau-run.service (as you; log: aau --log -s)
 aau --version        versions of the installed AAU programs (differences = partial install)
@@ -1029,6 +1030,7 @@ aau_rollback() {
   local n=1 a data ts op name o nw cur found state miss=0
   local -a cdirs=() files=() reinst=() gone=()
   local q="" drift=0 check_rc
+  local -a undone=()
   local dry=0 selector_re='^([0-9]+|[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}(:[0-9]{2})?([+-][0-9]{4})?)$'
   for a in "$@"; do
     case "$a" in
@@ -1068,6 +1070,7 @@ aau_rollback() {
       2) printf '  %s· %s %s: installed by it, already gone%s\n' "$DIM" "$name" "$o" "$R"
          continue ;;
     esac
+    if [ "$op" = upgraded ] && [[ $nw =~ $AB_VER_RE ]]; then undone+=("$name $nw"); fi
     if [ "$op" = installed ]; then
       gone+=("$name")
       printf '  %s✔ %s %s: remove (it was installed by that transaction)%s\n' "$GRN" "$name" "$o" "$R"
@@ -1104,7 +1107,15 @@ aau_rollback() {
   if [ "${#files[@]}" -gt 0 ]; then pm_run pacman -U -- "${files[@]}" 9<&- || return 1; fi
   if [ "${#reinst[@]}" -gt 0 ]; then pm_run pacman -S --needed -- "${reinst[@]}" 9<&- || return 1; fi
   if [ "${#gone[@]}" -gt 0 ]; then pm_run pacman -R -- "${gone[@]}" 9<&- || return 1; fi
-  echo "Done. The next aau run will update these packages again; to keep the old versions put them in IgnorePkg (/etc/pacman.conf)."
+  if [ "${#undone[@]}" -gt 0 ]; then
+    echo "Without a hold the next aau run installs these versions again:"
+    printf '  %s\n' "${undone[@]}"
+    if ask_yn "Hold exactly these versions (newer ones install as usual; a partial upgrade)?"; then
+      if held_add "${undone[@]}"; then echo "Held. List: aau --held, release: aau --unhold PACKAGE|all"
+      else echo "aau: could not save the hold" >&2; return 1; fi
+    fi
+  fi
+  echo "Done."
 }
 
 # ============================================================ agent (aau-agent.service, normal user)
@@ -1317,6 +1328,9 @@ case "${1:-}" in
   --plan)        shift; aau_plan "$@"; exit $? ;;
   --rollback-package-states) rollback_package_states; exit $? ;;
   --rollback)    shift; aau_rollback "$@"; exit $? ;;
+  --held)        held_list; exit 0 ;;
+  --unhold)      shift; [ "$#" -gt 0 ] || { echo "usage: aau --unhold PACKAGE...|all" >&2; exit 1; }
+                 held_remove "$@"; exit $? ;;
   --aurck)       shift; load_catalog; load_config; run_aurck "$@"; exit $? ;;
   --accept-aur|--ab-status|--ab-retry)  [ -x "$ROOT_BIN" ] || { echo "aau: $ROOT_BIN is missing (reinstall: ./install.sh)" >&2; exit 1; }
                  as_root "$ROOT_BIN" "$@"; exit $? ;;

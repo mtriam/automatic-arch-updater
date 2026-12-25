@@ -83,6 +83,8 @@ msgstr "%s 個 AUR 套件連結到已變更的函式庫，請重新建置：%s"
 msgid "Service(s) failed during the update: %s"
 msgstr "更新期間失敗的服務：%s"
 
+msgid "Service(s) failing since the reboot after an update: %s"
+msgstr "更新後重新開機以來執行失敗的服務：%s"
 msgid "… and %s more warning(s): aau --warnings"
 msgstr "…還有 %s 則警告：aau --warnings"
 

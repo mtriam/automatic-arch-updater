@@ -83,6 +83,8 @@ msgstr "%s חבילות AUR מקושרות לספריות ששונו, בנה מ�
 msgid "Service(s) failed during the update: %s"
 msgstr "שירותים שנכשלו במהלך העדכון: %s"
 
+msgid "Service(s) failing since the reboot after an update: %s"
+msgstr "שירותים שנכשלים מאז ההפעלה מחדש שאחרי עדכון: %s"
 msgid "… and %s more warning(s): aau --warnings"
 msgstr "… ועוד %s אזהרות: aau --warnings"
 

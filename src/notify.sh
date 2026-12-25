@@ -524,6 +524,7 @@ auto_notify() {
   v=$(st_get orphans);         [ -n "$v" ] && notify_add waiting "$(T "%s orphan package(s) left: run 'aau' to remove them" "$v")"
   v=$(st_get pacnew);          [ -n "$v" ] && notify_add waiting "$(T "%s .pacnew/.pacsave file(s) to review: run 'aau'" "$v")"
   v=$(st_get rebuild); [ -n "$v" ] && notify_add waiting "$(T "%s AUR package(s) linked against changed libraries, rebuild: %s" "$v" "$(st_get rebuild_names | cut -c1-120)")"
+  v=$(st_get after_boot); [ -n "$v" ] && { notify_add warn "$(T "Service(s) failing since the reboot after an update: %s" "${v:0:150}")"; notify_class_visible warn && has_warn=1; }
   v=$(st_get failed_units); [ -n "$v" ] && { notify_add warn "$(T "Service(s) failed during the update: %s" "${v:0:150}")"; notify_class_visible warn && has_warn=1; }
   local nw=0 maxw=${NT_WARNMAX:-4}
   while IFS= read -r w; do
