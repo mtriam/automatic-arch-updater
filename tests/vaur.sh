@@ -3,7 +3,7 @@ if command -v jq >/dev/null 2>&1; then
   mkdir -p "$TMPD/vbin"
   cat > "$TMPD/vbin/pacman" <<'EOF'
 #!/bin/sh
-case $1 in -Q) echo "$3 1-1" ;; -Qmq) printf '%s\n' good lag evil wait nope ;; -Slq) ;; *) exit 1 ;; esac
+case $1 in -Q) echo "$3 1-1" ;; -Qmq) printf '%s\n' good lag evil wait nope ;; -Qm) printf '%s 1-1\n' good lag evil wait nope ;; -Slq) ;; *) exit 1 ;; esac
 EOF
   cat > "$TMPD/vbin/curl" <<'EOF'
 #!/bin/sh
@@ -31,6 +31,25 @@ EOF
   out=$(vrun --vaur good); eq "vaur: a safe, current package passes" 0 "$?"
   out=$(AURCK_VAUR_BEHIND_OK=1 vrun --vaur good lag); eq "vaur: behind passes for builds from VAUR" 0 "$?"
   out=$(AURCK_VAUR_BEHIND_OK=1 vrun --vaur good evil); eq "vaur: unsafe still fails for builds from VAUR" 1 "$?"
+  # "Packages not to check" with ":checks" skips single checks
+  printf '#!/bin/sh\nfor a; do n=$a; done\n[ "$n" != evil ]\n' > "$TMPD/vbin/aur-scan"; chmod +x "$TMPD/vbin/aur-scan"
+  vskip() { AAU_AURCK_IGNORE="$1" AURCK_SCAN=1 PATH="$TMPD/vbin:$PATH" HOME="$TMPD" NO_COLOR=1 AURCK_ATOLL="${AT:-0}" ATOLL_CHAOTIC=0 AURCK_VAUR=1 \
+    AURCK_VAUR_URL=http://vaur.test AURCK_AUR_URL=http://aur.test ATOLL_IGNORE=/dev/null bash -c "$AURCK_SH" aurck 2>&1; }
+  vcols() { awk -v p="$2" '$2 == p {print $5, $6}' <<<"$1"; }
+  out=$(vskip 'evil:scan lag wait nope')
+  eq "skip: only the scan is skipped" "unsafe skip" "$(vcols "$out" evil)"
+  out=$(vskip 'evil:vaur lag wait nope')
+  eq "skip: only VAUR is skipped" "skip FAIL(1)" "$(vcols "$out" evil)"
+  out=$(vskip 'ev*:scan,vaur lag wait nope'); eq "skip: two checks of a glob, the rest passes" 0 "$?"
+  eq "skip: both columns say so" "skip skip" "$(vcols "$out" evil)"
+  out=$(vskip 'evil:scan evil:vaur,atoll lag wait nope')
+  eq "skip: entries add up to the whole package" "" "$(vcols "$out" evil)"
+  out=$(AT=1 vskip '*:atoll evil lag wait nope')
+  eq "skip: no Atoll request for a skipped package" "skip ok ok" "$(awk '$2 == "good" {print $4, $5, $6}' <<<"$out")"
+  out=$(vskip 'evil:scna lag wait nope')
+  eq "skip: a misspelled check skips nothing" "unsafe FAIL(1)" "$(vcols "$out" evil)"
+  unset -f vskip vcols
+
   # "lag" has two version strings: with real git repositories the files decide
   vrepo() { # side pkgver-in-SRCINFO PKGBUILD-line
     local d="$TMPD/vgit/$1.test/lag.git"

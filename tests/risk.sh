@@ -589,3 +589,16 @@ abr_summary; eq "risk: auto-build summary" "auto-build: 2 VAUR, 1 -git (upstream
 unset -f pacman abfresh lv
 restore_fn has_chaotic_pkgs
 list_match_cache_reset; reset_catalog; set_flags; TABID=general
+
+# ---- "Packages not to check": entries with ":checks"
+eq "skip list: the suffix is kept for ck.ignore only" "a:scan b:vaur,atoll c|c" \
+  "$(clean_list 'a:scan b:vaur,atoll c d:scna e: :scan' ck.ignore)|$(clean_list 'a:scan c' ab.allow)"
+rc_is "skip list: preview matches the name before the colon" 0 list_matches_name foo-git 'foo-*:scan,vaur'
+eval "$(sed -n '/^ab_scan_ignored()/,/^}/p' src/engine.sh)"
+AAU_CK_IGNORE='a:scan b:vaur c d:atoll,scan'
+for c in "a 0" "b 1" "c 0" "d 0"; do rc_is "skip list: auto-build scan of ${c% *}" "${c#* }" ab_scan_ignored "${c% *}"; done
+unset AAU_CK_IGNORE
+fresh; setv ck.scan yes; setv ck.ignore 'a:vaur b:scan'
+rc_is "skip list: a package that skips only VAUR is still scanned" 0 abr_scanned a
+rc_is "skip list: a package that skips the scan is not" 1 abr_scanned b
+fresh

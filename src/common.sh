@@ -193,7 +193,7 @@ opt.hm|update|b|yes|opt|aau|aau setting|Turn off bad mirrors while updating|Runs
 hm.partial|update|b|warn|opt|aau|aau setting|If some mirror lists can't be fixed|Some lists were left unchanged; the others were updated. An old list may still work, but could be out of date. go continues; warn continues and records a warning; ask lets you decide; stop cancels the update. Manual and Automatic values are separate. Recommended: warn.
 hm.none|update|b|ask|opt|aau|aau setting|If no working mirror is found|No mirror list could be updated. An old mirror may work, but could serve outdated or mixed package versions. go continues; warn continues with a warning; ask lets you decide; stop cancels the update. Recommended: ask manually, stop automatically.
 hm.api|update|b|warn|opt|aau|aau setting|If mirrors can't be checked|The mirror-status service was unreachable, so affected lists were left unchanged. go continues; warn continues and records a warning; ask lets you decide; stop cancels the update. Recommended: warn.
-ck.ignore|check|b||text|aau|aau setting|Packages not to check|Space-separated package names or globs (for example foo-git lib32-*). Listed packages skip the Atoll, VAUR and aur-scanner checks, including the auto-build scan. It does not change where the auto-build takes them from. Other auto-build safety checks still apply.
+ck.ignore|check|b||text|aau|aau setting|Packages not to check|Space-separated package names or globs (for example foo-git lib32-*). A listed package skips the Atoll, VAUR and aur-scanner checks, including the auto-build scan. To skip only some of them, add a colon and the names: foo-git:scan or bar:scan,vaur (atoll, vaur, scan; no spaces). It does not change where the auto-build takes them from. Other auto-build safety checks still apply.
 aur.master|aur|b|no|opt|aau|aau setting|Use AUR at all|Master switch for AUR in both modes. no disables paru, AUR checks and auto-build; AUR options disappear from the menu, but their saved values remain. chaotic-aur is separate and can still be checked. Enable if you use AUR packages.
 aur.enable|aur|b|yes|opt|aau|aau setting|Include AUR packages|Controls AUR separately for Manual and Automatic updates. Manual mode uses paru and lets you review builds; Automatic checks for updates and may build allowlisted packages. no skips AUR in that mode. Requires "Use AUR at all" = yes.
 ab.enable|aur|b|no|opt|aau|aau setting|Build AUR updates automatically|The service builds allowlisted packages as an unprivileged user, then installs them as root. You do not review each build. Safety gates refuse new maintainers or source hosts, changed .install files, recent updates and aur-scanner findings. Manual runs still use paru.
@@ -331,11 +331,17 @@ svc_norm() { # key value
 }
 
 # Match a name against a whitespace-separated list of shell patterns.
+# an entry of ck.ignore may name the checks to skip: "foo-git:scan,vaur" (no suffix = all of them)
+CK_SUFFIX_RE=':(atoll|vaur|scan)(,(atoll|vaur|scan))*$'
+
 list_matches_name() {
   local name=$1 pattern
   local -a patterns=()
   read -ra patterns <<<"${2:-}"
-  for pattern in "${patterns[@]}"; do [[ $name == $pattern ]] && return 0; done
+  for pattern in "${patterns[@]}"; do
+    [[ $pattern =~ $CK_SUFFIX_RE ]] && pattern=${pattern%:*}
+    [[ $name == $pattern ]] && return 0
+  done
   return 1
 }
 
@@ -593,7 +599,7 @@ load_config() {
     [ -n "${cfg["${K[i]}"]+x}" ] || continue
     v=${cfg["${K[i]}"]}
     if [ "${T[i]}" = text ]; then
-      v=$(clean_list "$v")
+      v=$(clean_list "$v" "${K[i]}")
       case "${K[i]}" in
         svc.every)   valid_interval "$v" && V[i]=$v ;;
         ab.cooldown) [[ $v =~ ^[0-9]{1,3}$ ]] && V[i]=$((10#$v)) ;;   # decimal: "08" is no octal error, "010" is not 8
@@ -701,10 +707,15 @@ item_regex() {
 
 # ---- list helpers
 # keep only safe tokens (names and globs) of a space-separated list
+# $2 = the option key: only ck.ignore may carry the ":checks" suffix
 clean_list() {
-  local re='^[]A-Za-z0-9@._+*?[-]+$' t out="" a=()
+  local re='^[]A-Za-z0-9@._+*?[-]+$' t n out="" a=()
   read -ra a <<<"$1"
-  for t in "${a[@]}"; do [[ $t =~ $re ]] && out+="${out:+ }$t"; done
+  for t in "${a[@]}"; do
+    n=$t
+    [ "${2:-}" = ck.ignore ] && [[ $n =~ $CK_SUFFIX_RE ]] && n=${n%:*}
+    [[ $n =~ $re ]] && out+="${out:+ }$t"
+  done
   printf '%s' "$out"
 }
 

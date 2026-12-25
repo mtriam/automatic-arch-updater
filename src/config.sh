@@ -241,7 +241,7 @@ fit() {
 pill_v() {
   local c='' label=$1
   case "$1" in
-    yes|go|on|normal|vaur) c=$GRN ;; no|relaxed|aur) c=$RED ;; ask|stop|warn|alert) c=$YEL ;; hold|smart|notify|strict) c=$CYN ;; skip|all) c=$BLU ;;
+    yes|go|on|normal|vaur|fallback) c=$GRN ;; no|relaxed|aur) c=$RED ;; ask|stop|warn|alert|only) c=$YEL ;; hold|smart|notify|strict|both) c=$CYN ;; skip|all|off) c=$BLU ;;
   esac
   if [ "${2:-0}" = 1 ]; then c=$DIM; else c=$c$B; fi
   # a 7-letter value (relaxed) or 8-letter one (fallback) keeps the pill 10 columns wide
@@ -552,6 +552,10 @@ abr_scanned() {
   abv ck.ignore
   read -ra pats <<<"$AV"
   for p in "${pats[@]}"; do
+    if [[ $p =~ $CK_SUFFIX_RE ]]; then
+      [[ ${p##*:} == *scan* ]] || continue
+      p=${p%:*}
+    fi
     if [[ $t == $p || $p == $t ]]; then return 1; fi
   done
   return 0
@@ -842,7 +846,7 @@ risk_warning() {
     ck.atoll)    echo "no = the Atoll mirror check is skipped: nobody checks the package still exists there" ;;
     ck.vaur)     echo "no = installed packages are not checked against VAUR: one it lists as unsafe or held is not held back by this check" ;;
     ck.chaotic)  echo "no = chaotic-aur packages are NOT checked and never held back by the AUR check" ;;
-    ck.ignore)   echo "listed packages are not checked against Atoll or VAUR and not scanned with aur-scanner" ;;
+    ck.ignore)   echo "listed packages skip the Atoll, VAUR and aur-scanner checks, or only those named after the colon" ;;
     pr.noreview) echo "yes = AUR build files are not shown: new or malicious build code runs without you reading it" ;;
     ab.enable)   echo "yes = the service builds and installs AUR updates as root WITHOUT your review of the build files" ;;
     ab.allow)    echo "every listed package may be built and installed unattended: list only what you trust" ;;
@@ -1237,8 +1241,8 @@ pane_lines() { # idx cols
     PANE+=("  ${RED}${B}no${R} (n) off   ${YEL}${B}warn${R} (W) report, go on")
     PANE+=("  ${RED}${B}stop${R} (S) hold the update (service: notify, manual: ask)")
   elif [ "${K[i]}" = nt.hook ]; then
-    PANE+=("  ${B}fallback${R} desktop, else the hook   ${B}both${R} desktop and hook")
-    PANE+=("  ${B}only${R} the hook alone   ${B}off${R} never the hook")
+    PANE+=("  ${GRN}${B}fallback${R} desktop, else the hook   ${CYN}${B}both${R} desktop and hook")
+    PANE+=("  ${YEL}${B}only${R} the hook alone   ${BLU}${B}off${R} never the hook")
   elif [ "${K[i]}" = pr.noreview ]; then
     PANE+=("  ${GRN}${B}no${R} you read the build files and accept them (manual runs only; Ctrl-] = back)")
     PANE+=("  ${RED}${B}yes${R} no review: paru builds what the AUR has now")
@@ -1918,7 +1922,7 @@ preview_update() {
   local key=$1 clean tok name hit
   local -a toks=() miss=()
   PV_FOR=$2; PV_TOP=0; PV_NAMES=(); PV_ALL=(); PV_NENT=0; PV_NOHIT=""
-  clean=$(clean_list "$2")
+  clean=$(clean_list "$2" "$key")
   list_match_count "$key" '*'; PV_TOTAL=$LM_COUNT
   read -ra PV_ALL <<<"$LM_NAMES"
   list_match_count "$key" "$clean"; PV_COUNT=$LM_COUNT
@@ -2110,7 +2114,7 @@ tui_edit_text() {
     err=""
     case "$KEY" in
       "")
-        new=$(clean_list "$EB")
+        new=$(clean_list "$EB" "${K[i]}")
         read -ra a <<<"$EB"; norm="${a[*]}"
         if [ "$new" != "$norm" ]; then
           EB=$new; EP=${#EB}; err="removed unsupported entries: Enter = ok"; continue
@@ -2886,7 +2890,7 @@ cli_valid() { # idx service(0|1) value
     ab.timeout)  valid_hours "$v"; return ;;
     au.keep)     [ -n "$v" ] && [ "$(clean_list "$v")" = "$v" ]; return ;;
   esac
-  if [ "${T[i]}" = text ]; then [ "$(clean_list "$v")" = "$v" ]; return; fi
+  if [ "${T[i]}" = text ]; then [ "$(clean_list "$v" "${K[i]}")" = "$v" ]; return; fi
   if [ "$s" = 1 ]; then opts=$(sopts_of "$i"); else opts=$(opts_of "$i"); fi
   for o in $opts; do [ "$o" = "$v" ] && return 0; done
   return 1

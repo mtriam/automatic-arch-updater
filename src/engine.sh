@@ -1737,11 +1737,18 @@ ab_handles() {
   esac
 }
 
-# is the package on the "Ignored packages" list (ck.ignore)? Then the auto-build does not run aur-scan for it either
+# does "Packages not to check" (ck.ignore) skip aur-scan for this package? An entry without ":checks" skips
+# every check, one with it only those it names. Then the auto-build does not run aur-scan for it either
 ab_scan_ignored() {
   local p; local -a pats=()
   read -ra pats <<<"${AAU_CK_IGNORE:-}"
-  for p in "${pats[@]}"; do [[ $1 == $p ]] && return 0; done
+  for p in "${pats[@]}"; do
+    if [[ $p =~ $CK_SUFFIX_RE ]]; then
+      [[ ${p##*:} == *scan* ]] || continue
+      p=${p%:*}
+    fi
+    [[ $1 == $p ]] && return 0
+  done
   return 1
 }
 
@@ -1958,7 +1965,7 @@ ab_prepare() { # base maintainer pkgname
     fi
   fi
   if [ "${AAU_AB_SCAN:-1}" = 1 ] && ab_scan_ignored "$3"; then
-    cinfo "-> AUR auto-build: $3 is on the ignore list, aur-scan skipped"
+    cinfo "-> AUR auto-build: aur-scan skipped for $3 ('Packages not to check')"
   elif [ "${AAU_AB_SCAN:-1}" = 1 ]; then
     # VAUR: scan the files that will be built; by name aur-scan would fetch the AUR recipe
     local -a scan=("$3")

@@ -153,6 +153,8 @@ qi_from_repo() {
 }
 
 declare -A inst idx srv src
+# checks a listed package does not get (only when no names are given)
+declare -A noatoll=() novaur=() noscan=()
 n_chaotic=0
 if [ $# -gt 0 ]; then
   for n; do
@@ -180,9 +182,19 @@ else
   pats=("${BUILTIN_IGNORE[@]}")
   [ -f "$IGNORE" ] && mapfile -t -O "${#pats[@]}" pats < <(sed 's/#.*//; s/[[:space:]]//g; /^$/d' "$IGNORE")
   if [ -n "${AAU_AURCK_IGNORE:-}" ]; then read -ra _extra <<<"$AAU_AURCK_IGNORE"; pats+=("${_extra[@]}"); fi
+  # an entry is a name or glob, optionally with the checks to skip ("foo:scan,vaur"); entries add up.
+  # 0 = every check is skipped: the package is left out
   ignored() {
-    local p
-    for p in "${pats[@]}"; do [[ $1 == $p ]] && return 0; done   # glob intentionally unquoted
+    local p c got="" re='^(.*):((atoll|vaur|scan)(,(atoll|vaur|scan))*)$'
+    for p in "${pats[@]}"; do
+      c=atoll,vaur,scan
+      if [[ $p =~ $re ]]; then p=${BASH_REMATCH[1]}; c=${BASH_REMATCH[2]}; fi
+      [[ $1 == $p ]] && got+=",$c"   # glob intentionally unquoted
+    done
+    [[ $got == *atoll* && $got == *vaur* && $got == *scan* ]] && return 0
+    [[ $got != *atoll* ]] || noatoll[$1]=1
+    [[ $got != *vaur* ]] || novaur[$1]=1
+    [[ $got != *scan* ]] || noscan[$1]=1
     return 1
   }
 
@@ -221,9 +233,11 @@ mapfile -t names < <(printf '%s\n' "${!inst[@]}" | sort)
 printf '%s\n' "${names[@]}" > "$tmp/names"
 
 # 1) index (RPC) in chunks, validated
+atoll_names=()
+for n in "${names[@]}"; do [ -n "${noatoll[$n]:-}" ] || atoll_names+=("$n"); done
 : > "$tmp/idx"
-for ((off = 0; ATOLL_ON && off < ${#names[@]}; off += RPC_CHUNK)); do
-  args=(); for n in "${names[@]:off:RPC_CHUNK}"; do args+=(--data-urlencode "arg[]=$n"); done
+for ((off = 0; ATOLL_ON && off < ${#atoll_names[@]}; off += RPC_CHUNK)); do
+  args=(); for n in "${atoll_names[@]:off:RPC_CHUNK}"; do args+=(--data-urlencode "arg[]=$n"); done
   out=$(curl -gfsS -m 20 -G "$BASE/rpc" -d v=5 -d type=info "${args[@]}") \
     || die "RPC request failed ($BASE/rpc)"
   err=$(jq -r 'if (.results | type) == "array" then empty else (.error // "no results array in the response") end' <<<"$out" 2>&1) \
@@ -276,10 +290,18 @@ done
 
 # VAUR: its RPC lists only safe packages; the rest is asked one by one (unsafe, held or not there)
 declare -A vaur=() newest=() vst=() vwhy=() pbase=()
-# $1 = base URL, $2 = output file: "name<TAB>version" of the names in $tmp/check
+# the names each check looks at
+: > "$tmp/check-atoll"; : > "$tmp/check-vaur"; : > "$tmp/check-scan"
+while read -r n; do
+  [ -n "${noatoll[$n]:-}" ] || printf '%s\n' "$n" >> "$tmp/check-atoll"
+  [ -n "${novaur[$n]:-}" ] || printf '%s\n' "$n" >> "$tmp/check-vaur"
+  [ -n "${noscan[$n]:-}" ] || printf '%s\n' "$n" >> "$tmp/check-scan"
+done < "$tmp/check"
+
+# $1 = base URL, $2 = output file: "name<TAB>version" of the names in $tmp/check-vaur
 rpc_versions() {
   local off n out list args
-  mapfile -t list < "$tmp/check"
+  mapfile -t list < "$tmp/check-vaur"
   : > "$2"
   for ((off = 0; off < ${#list[@]}; off += RPC_CHUNK)); do
     args=(); for n in "${list[@]:off:RPC_CHUNK}"; do args+=(--data-urlencode "arg[]=$n"); done
@@ -331,13 +353,13 @@ if [ "$VAUR_ON" = 1 ]; then
         vst[$n]=missing; vwhy[$n]="not in VAUR" ;;
       *) die "VAUR request failed for $n (HTTP $code)" ;;
     esac
-  done < "$tmp/check"
+  done < "$tmp/check-vaur"
 fi
 
 git_pid=""; : > "$tmp/srv"
 if [ "$ATOLL_ON" != 0 ]; then
 # 2) is the repository served (at least one ref): start now, in the background
-setsid xargs -a "$tmp/check" -P "$JOBS" -I{} bash -c '
+setsid xargs -a "$tmp/check-atoll" -P "$JOBS" -I{} bash -c '
   refs=$(timeout "$GIT_TIMEOUT" git ls-remote "$BASE/$1.git" 2>/dev/null < /dev/null) \
     && [ -n "$refs" ] && echo "$1 1" || echo "$1 0"' _ {} > "$tmp/srv" &
 git_pid=$!
@@ -349,7 +371,7 @@ scan_pid=""
 if [ "$SCAN_ON" != 0 ]; then
   if command -v "$SCAN_BIN" >/dev/null 2>&1; then
     mkdir -p "$tmp/scan"
-    setsid xargs -a "$tmp/check" -P "$SCAN_JOBS" -I{} bash -c '
+    setsid xargs -a "$tmp/check-scan" -P "$SCAN_JOBS" -I{} bash -c '
       timeout "$SCAN_TIMEOUT" "$SCAN_BIN" check --no-deps --no-confirm \
         --fail-on "$SCAN_FAIL_ON" "$1" > "$tmp/scan/$1.out" 2>&1 < /dev/null
       echo "$?" > "$tmp/scan/$1.rc"' _ {} &
@@ -388,8 +410,8 @@ for n in "${names[@]}"; do
     add_note "(was local, now in the AUR: do not update blindly; if it is yours, add it to 'Packages not to check')"
   elif [ -n "${is_local[$n]:-}" ]; then
     frm=local; at_c=$C_DIM; at_t="-"; at_v=1; n_local=$((n_local + 1))
-  elif [ "$ATOLL_ON" = 0 ] && [ "$gone" = 0 ]; then
-    at_c=$C_DIM; at_t="-"; at_v=${#at_t}
+  elif { [ "$ATOLL_ON" = 0 ] || [ -n "${noatoll[$n]:-}" ]; } && [ "$gone" = 0 ]; then
+    at_c=$C_DIM; at_t="-"; [ "$ATOLL_ON" = 0 ] || at_t="skip"; at_v=${#at_t}
   elif [ -z "${idx[$n]:-}" ]; then
     at_c=$C_BAD; at_t="missing"; at_v=${#at_t}; prob=1
     [ "$gone" = 0 ] || add_note "(was in the AUR, now gone: removed or renamed)"
@@ -405,6 +427,7 @@ for n in "${names[@]}"; do
   fi
 
   vt="-"; vc=$C_DIM
+  [ -z "${novaur[$n]:-}" ] || [ -n "${is_local[$n]:-}" ] || vt="skip"
   if [ -n "${vst[$n]:-}" ]; then
     vt=${vst[$n]}; vc=$C_OK
     if [ "$vt" = behind ] && [ "${AURCK_VAUR_BEHIND_OK:-0}" = 1 ] && [ -z "${src[$n]:-}" ]; then
@@ -416,7 +439,9 @@ for n in "${names[@]}"; do
   fi
 
   sc_t="-"; sc_c=""; sc_bad=0; sc_net=0
-  if [ "$SCAN_ON" != 0 ] && [ -z "${is_local[$n]:-}" ]; then
+  if [ "$SCAN_ON" != 0 ] && [ -n "${noscan[$n]:-}" ] && [ -z "${is_local[$n]:-}" ]; then
+    sc_t="skip"; sc_c=$C_DIM
+  elif [ "$SCAN_ON" != 0 ] && [ -z "${is_local[$n]:-}" ]; then
     rc=$(cat "$tmp/scan/$n.rc" 2>/dev/null); rc=${rc:-?}
     case $rc in
       0)   sc_t="ok"; sc_c=$C_OK ;;
