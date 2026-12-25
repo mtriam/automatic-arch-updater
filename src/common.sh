@@ -178,6 +178,8 @@ read -r -d '' CATALOG <<'EOT'
 svc.enable|service|b|yes|opt|aau|aau setting|Automatic updates|Enables the background service. It runs one update at a time as root and sends reports to your desktop. If needed, saving with w installs it; sudo is required. This shows the actual systemd state and is not stored in the config file.
 svc.every|service|b|1h|text|aau|aau setting|Check for updates every|How often the service checks: for example 30m, 2h or 1d (minimum 60s). Use left/right for common values or Enter to type one. Changes apply within about 30 seconds; no restart is needed.
 svc.bootdelay|service|b|5m|text|aau|aau setting|Wait after boot|After the computer starts, the service waits this long before its first update, so you can still pause it, for example after restoring a snapshot. Counted from the start of the system. Manual runs are not delayed. 0 = no wait.
+up.hours|update|b|0|text|aau|aau setting|Hours for automatic updates|Automatic mode only. The service starts a round only between these full hours, for example 2-6 (from 02:00 to 06:00) or 22-6 (over midnight). 0 = any time. A round that is due outside the hours starts when they open; a round already running is not cut off. The computer must be on during these hours, or the service does not update. Manual runs ignore this. Recommended: 0.
+up.metered|update|b|yes|opt|aau|aau setting|Update on a metered connection|Automatic mode only. no = the service waits while NetworkManager reports the connection as metered (set so, or guessed, as for a phone hotspot), also for checking and downloading. It is looked at when a round starts. Without NetworkManager it cannot be told and the service updates. Manual runs ignore this.
 up.ac|update|b|no|opt|aau|aau setting|Update only on AC power|Automatic mode only. yes = the service updates only while the computer runs on AC power; on battery the update is postponed, not failed, and tried again in the next round. A desktop without a battery is never held back. Manual runs ignore this. no allows updates on battery (see the minimum level below).
 up.minbat|update|b|30|text|aau|aau setting|Minimum battery for updates (%)|Automatic mode only. On battery power the service postpones the update while the charge is below this level (0-100). 0 = no limit. Without a battery, or while charging, it never waits. The update is postponed, not failed, and tried again in the next round. Manual runs ignore this. Recommended: 30.
 opt.summary|display|b|no|opt|aau|aau setting|Repeat warnings and errors at the end|Repeats warnings and errors after an update so they do not scroll away. Nothing is added when there is nothing to report. no hides the summary. AAU_SUMMARY=1 overrides this for one run.
@@ -409,6 +411,7 @@ opts_of() {
     ab.cpuwin)              echo "seconds: 1-60"; return ;;
     ab.retry)               echo "minutes: 1-999"; return ;;
     ab.timeout)             echo "hours: 1-24"; return ;;
+    up.hours)               echo "from-to, e.g. 2-6 (0 = any time)"; return ;;
   esac
   [ "${K[$1]}" = au.keepn ] && { echo "number of versions: 1-99"; return; }
   [ "${K[$1]}" = nt.level ] && { echo "alert on all"; return; }
@@ -617,6 +620,7 @@ load_config() {
         ab.minmem)   valid_gb "$v" && V[i]=$v ;;
         ab.cpucore|ab.cputotal|up.minbat|ab.minbat) valid_pct "$v" && V[i]=$v ;;
         ab.cpuwin)   valid_win "$v" && V[i]=$v ;;
+        up.hours)    valid_hwin "$v" && V[i]=$v ;;
         ab.retry)    valid_retry "$v" && V[i]=$v ;;
         ab.timeout)  valid_hours "$v" && V[i]=$v ;;
         au.keep)     # this list cannot be empty (the menu refuses it too); the old default (with .service) becomes the new one
@@ -770,4 +774,18 @@ valid_gb()    { [[ $1 =~ ^([0-9]|[1-9][0-9]|1[01][0-9]|12[0-8])$ ]]; }   # 0-128
 valid_pct()   { [[ $1 =~ ^(100|[1-9]?[0-9])$ ]]; }                         # 0-100
 valid_win()   { [[ $1 =~ ^([1-9]|[1-5][0-9]|60)$ ]]; }                     # 1-60
 valid_retry() { [[ $1 =~ ^[1-9][0-9]{0,2}$ ]]; }                           # 1-999
+# hours of the day the service may start a round in: "0" (any) or FROM-TO, FROM 0-23, TO 1-24, not equal
+valid_hwin() {
+  [ "$1" = 0 ] && return 0
+  [[ $1 =~ ^(1?[0-9]|2[0-3])-(1?[0-9]|2[0-4])$ ]] || return 1
+  [ "${BASH_REMATCH[1]}" != "${BASH_REMATCH[2]}" ] && [ "${BASH_REMATCH[2]}" != 0 ]
+}
+# rc 0 = hour $1 (00-23) is inside the window $2 (an invalid window never holds anything back)
+hwin_open() {
+  local h=$((10#$1)) a b
+  [ "$2" != 0 ] && valid_hwin "$2" || return 0
+  a=${2%-*}; b=${2#*-}
+  if [ "$a" -lt "$b" ]; then [ "$h" -ge "$a" ] && [ "$h" -lt "$b" ]
+  else [ "$h" -ge "$a" ] || [ "$h" -lt "$b" ]; fi
+}
 valid_hours() { [[ $1 =~ ^([1-9]|1[0-9]|2[0-4])$ ]]; }                  # 1-24

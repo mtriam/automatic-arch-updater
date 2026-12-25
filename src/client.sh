@@ -133,6 +133,31 @@ conf_retry() {
   return 0
 }
 
+# one value of the config, read cheaply (the agent looks at it often)
+conf_value() { # key
+  conf_trusted || return 0
+  awk -F'\t' -v k="$1" '$2 == k { v = $1 } END { print v }' "$CONF" 2>/dev/null
+}
+
+# NetworkManager: 1 = metered, 3 = guessed metered (a phone hotspot)
+net_metered() {
+  local out
+  command -v busctl >/dev/null 2>&1 || return 1
+  out=$(busctl --system --auto-start=no get-property org.freedesktop.NetworkManager \
+    /org/freedesktop/NetworkManager org.freedesktop.NetworkManager Metered 2>/dev/null) || return 1
+  [[ $out =~ ^u\ [13]$ ]]
+}
+
+# rc 0 = the service must not start a round now (AGENT_HOLD says why): up.hours, up.metered
+agent_hold() {
+  local hours
+  AGENT_HOLD=""
+  hours=$(conf_value up.hours)
+  if ! hwin_open "$(date +%H)" "${hours:-0}"; then AGENT_HOLD="outside the hours for automatic updates ($hours)"; return 0; fi
+  if [ "$(conf_value up.metered)" = no ] && net_metered; then AGENT_HOLD="the connection is metered"; return 0; fi
+  return 1
+}
+
 root_trusted_file() {
   local o m
   o=$(stat -c %u -- "$1" 2>/dev/null) && m=$(stat -c %a -- "$1" 2>/dev/null) || return 1
@@ -612,6 +637,9 @@ aau_doctor() {
     dr_ok "readable (file version $CONF_VERSION, this aau writes version $CONFIG_VERSION)"
     dr_ok "service notifications: $NT_ENABLED, level $NT_LEVEL, stale alert ${NT_STALE}, repeat ${NT_REPEAT_SECONDS}s"
     [ -z "$CK_DROPPED" ] || dr_warn "$(ck_dropped_text)"
+    if [ "$(conf_value up.metered)" = no ] && ! busctl --system --auto-start=no status org.freedesktop.NetworkManager >/dev/null 2>&1; then
+      dr_warn "Update on a metered connection is no, but NetworkManager is not running: the connection cannot be checked"
+    fi
     if [ "$CONF_VERSION" -lt "$CONFIG_VERSION" ]; then dr_warn "written by an older aau: open aau --config and save (w) to bring it up to date"; fi
     if [ "${#CONF_NEW[@]}" -gt 0 ]; then
       t=""
@@ -715,6 +743,8 @@ aau_doctor() {
     esac
     if paused_until "$now"; then
       dr_warn "automatic updates are paused until $(date -d "@$PAUSE_UNTIL" '+%F %T') (resume: tray menu)"
+    elif [ -f "$AGENT_UNIT" ] && agent_hold; then
+      dr_ok "automatic updates are waiting: $AGENT_HOLD"
     elif [ -f "$AGENT_UNIT" ]; then
       conf_every 1h; secs=$(parse_interval "$CONF_EVERY")
       if [ $((ep + secs)) -gt "$now" ]; then dr_ok "next round about $(date -d "@$((ep + secs))" '+%F %T') (every $CONF_EVERY)"
@@ -810,7 +840,8 @@ status_auto() {
     paused) srow auto-next "$PAUSE_UNTIL" "" ;;   # the agent starts a round as soon as the pause ends
     on)
       conf_every 1h; secs=$(parse_interval "$CONF_EVERY")
-      if boot_wait; then next=$((now + BOOT_LEFT))
+      if agent_hold; then srow auto-block "automatic updates are waiting: $AGENT_HOLD"
+      elif boot_wait; then next=$((now + BOOT_LEFT))
       elif [ -n "$ep" ]; then next=$((ep + secs)); fi
       srow auto-next "$next" "$CONF_EVERY" ;;
   esac
@@ -1465,7 +1496,7 @@ agent_quiet_now() {
 # what aau-agent.service runs: wall-clock ticks (a resume from sleep is noticed within 30 s).
 # The interval is re-read from /etc/aau/aau.conf on every tick; --every / AAU_AUTO_INTERVAL is the fallback.
 agent_loop() {
-  local base=${EVERY:-${AAU_AUTO_INTERVAL:-1h}} cur="" new secs=3600 last=0 retry=0 prev now rc warned_bad="" paused="" wait_at=0 early=0 boot_said=0
+  local base=${EVERY:-${AAU_AUTO_INTERVAL:-1h}} cur="" new secs=3600 last=0 retry=0 prev now rc warned_bad="" paused="" wait_at=0 early=0 boot_said=0 held_said=""
   valid_interval "$base" || { echo "aau: bad interval '$base' (use e.g. 90s, 30m, 2h, 1d; at least 60s)" >&2; return 1; }
   trap 'exit 0' INT TERM
   echo "aau --agent: aau-run.service (with the AUR check) -> AUR/Flatpak -> notification; interval from $CONF (fallback $base)"
@@ -1502,12 +1533,21 @@ agent_loop() {
       if agent_quiet_now; then early=1; fi
     fi
     if [ -z "$paused" ] && { [ "$now" -ge $((last + secs)) ] || [ "$early" = 1 ]; } && [ "$now" -ge "$retry" ]; then
-      if boot_wait; then
+      # up.hours / up.metered: the round stays due and starts as soon as neither holds it back
+      if agent_hold; then
+        [ "$AGENT_HOLD" = "$held_said" ] || printf '%s aau --agent: waiting: %s\n' "$(date '+%F %T')" "$AGENT_HOLD"
+        held_said=$AGENT_HOLD
+      elif boot_wait; then
         if [ "$boot_said" = 0 ]; then
           boot_said=1
           printf '%s aau --agent: just booted, first round at about %s (svc.bootdelay)\n' "$(date '+%F %T')" "$(date -d "@$((now + BOOT_LEFT))" '+%T')"
         fi
-      elif wait_net 180; then
+      elif ! wait_net 180; then
+        retry=$(( $(date +%s) + 300 ))
+        printf '%s aau --agent: no network, trying again in 300s\n' "$(date '+%F %T')"
+      # looked at again: only with the network up is it known whether the connection is metered
+      elif ! agent_hold; then
+        held_said=""
         ( agent_cycle ); rc=$?
         last=$(date +%s)
         wait_at=0
@@ -1520,9 +1560,6 @@ agent_loop() {
           printf '%s aau --agent: round finished (code %s), next in %ss\n' "$(date '+%F %T')" "$rc" "$secs"
         fi
         [ "$wait_at" -eq 0 ] || printf '%s aau --agent: an AUR build was postponed (busy machine): looking at it every %ss\n' "$(date '+%F %T')" "$CONF_RETRY"
-      else
-        retry=$(( $(date +%s) + 300 ))
-        printf '%s aau --agent: no network, trying again in 300s\n' "$(date '+%F %T')"
       fi
     fi
     prev=$(date +%s)

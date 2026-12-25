@@ -13,6 +13,7 @@ eval "$(sed -n '/^# =* aau --status-data/,/^# =* aau --plan/p' src/client.sh)"
   paused_until() { PAUSE_UNTIL=""; return 1; }
   conf_every() { CONF_EVERY=1h; }
   boot_wait() { return 1; }
+  agent_hold() { return 1; }
   reboot_pending() { return 1; }
   uname() { echo 6.0; }
   pacdiff() { echo /etc/a.pacnew; }

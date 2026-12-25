@@ -283,7 +283,7 @@ declare -A SECKEYS=(
   [service.questions]="pm.pgp pm.replace pm.remove pm.delete pm.provider"
   [service.cleanup]="au.orphans au.cache au.dl au.pacnew au.flatpak"
   [service.autobuild]="ab.enable ab.mode ab.allow ab.vcs ab.cooldown ab.deps ab.prio ab.timeout"
-  [service.autoupd]="up.ac up.minbat"
+  [service.autoupd]="up.hours up.metered up.ac up.minbat"
   [service.autowhen]="ab.ac ab.minbat ab.minmem ab.cpuwait ab.cpucore ab.cputotal ab.cpuwin ab.retry"
   [notifications.notify]="nt.enable nt.level nt.hook nt.success nt.updated nt.waiting nt.reboot nt.restart nt.aur nt.warn nt.pacwarn nt.warnmax nt.needs nt.failed nt.refused nt.stale nt.buttons nt.icons nt.repeat"
   [manual.update]="au.update au.news pm.install au.services au.reboot fp.update ai.update"
@@ -337,7 +337,7 @@ rowpill() {
   if [ "${T[i]}" = text ]; then
     read -ra a <<<"${V[i]}"
     if [ "${#a[@]}" -eq 0 ]; then l=none; else l=${#a[@]}; fi
-    case "${K[i]}" in svc.every|svc.bootdelay|ab.cooldown|au.keepn|nt.warnmax|nt.stale|nt.repeat|ab.minmem|ab.cpucore|ab.cputotal|ab.cpuwin|ab.retry|ab.timeout|up.minbat|ab.minbat) l=${V[i]} ;; esac
+    case "${K[i]}" in svc.every|svc.bootdelay|ab.cooldown|au.keepn|nt.warnmax|nt.stale|nt.repeat|ab.minmem|ab.cpucore|ab.cputotal|ab.cpuwin|ab.retry|ab.timeout|up.hours|up.minbat|ab.minbat) l=${V[i]} ;; esac
     case "${K[i]}" in
       au.keep|au.allow|ab.allow|ab.vcs)
         list_match_count "${K[i]}" "${V[i]}"
@@ -799,7 +799,7 @@ risk_values_line() {
   local -a labs=() vals=()
   if [ "${T[i]}" = text ]; then
     case "${K[i]}" in
-      svc.every|svc.bootdelay|au.keepn|ab.minmem|ab.cpucore|ab.cputotal|ab.cpuwin|ab.retry|ab.timeout|up.minbat|ab.minbat) labs=(any); vals=(1h); cur=any ;;
+      svc.every|svc.bootdelay|au.keepn|ab.minmem|ab.cpucore|ab.cputotal|ab.cpuwin|ab.retry|ab.timeout|up.hours|up.minbat|ab.minbat) labs=(any); vals=(1h); cur=any ;;
       ab.cooldown) labs=("0-2 days" "3+ days"); vals=(0 3)
                    if [[ ${V[i]} =~ ^[0-9]+$ ]] && [ "${V[i]}" -lt 3 ]; then cur="0-2 days"; else cur="3+ days"; fi ;;
       au.keep)     labs=("all kept" "some removed"); vals=("$SERVICES_KEEP_DEFAULT" "x")
@@ -938,7 +938,7 @@ section_title() {
     service.questions) echo "pacman questions   (what the service answers when pacman asks)" ;;
     service.cleanup)   echo "cleanup   (after the update: orphans, cache, pacnew, Flatpak)" ;;
     service.autobuild) echo "automatic AUR builds   (the service builds allowlisted AUR updates itself)" ;;
-    service.autoupd)   echo "when to update   (the service postpones an update on battery power; a manual run is never held back)" ;;
+    service.autoupd)   echo "when to update   (hours, metered connection, battery; a manual run is never held back)" ;;
     service.autowhen)  echo "when to build   (a build starts only while the machine is quiet; otherwise it waits)" ;;
     notifications.notify) echo "service notifications   (apply when saved)" ;;
     manual.update)     echo "update   (what an update run does when you run aau)" ;;
@@ -1169,7 +1169,7 @@ wrap_to() {
 # list_summary IDX -> LS: short form of a text item (first entries, then "+N more")
 list_summary() {
   local i=$1 a=() n max=4 noun=entries matched
-  case "${K[i]}" in svc.every|svc.bootdelay|ab.cooldown|au.keepn|nt.warnmax|nt.stale|nt.repeat|ab.minmem|ab.cpucore|ab.cputotal|ab.cpuwin|ab.retry|ab.timeout|up.minbat|ab.minbat) LS=${V[i]:-(none)}; return 0 ;; esac
+  case "${K[i]}" in svc.every|svc.bootdelay|ab.cooldown|au.keepn|nt.warnmax|nt.stale|nt.repeat|ab.minmem|ab.cpucore|ab.cputotal|ab.cpuwin|ab.retry|ab.timeout|up.hours|up.minbat|ab.minbat) LS=${V[i]:-(none)}; return 0 ;; esac
   read -ra a <<<"${V[i]}"; n=${#a[@]}
   case "${K[i]}" in
     au.keep|au.allow)
@@ -1844,6 +1844,7 @@ text_check() {
     ab.minmem)   valid_gb "$v" || TERR="invalid: gigabytes (0-128, 0 = off)" ;;
     ab.cpucore|ab.cputotal|up.minbat|ab.minbat) valid_pct "$v" || TERR="invalid: percent (0-100, 0 = off)" ;;
     ab.cpuwin)   valid_win "$v" || TERR="invalid: seconds (1-60)" ;;
+    up.hours)    valid_hwin "$v" || TERR="invalid: from-to in full hours, e.g. 2-6 or 22-6 (0 = any time)" ;;
     ab.retry)    valid_retry "$v" || TERR="invalid: minutes (1-999)" ;;
     ab.timeout)  valid_hours "$v" || TERR="invalid: hours (1-24)" ;;
     au.keep)     [ -n "$v" ] || TERR="the list cannot be empty (r = built-in)" ;;
@@ -2280,7 +2281,7 @@ tui_edit_text() {
   if [ "${K[$1]}" = ck.ignore ]; then tui_skip "$1"; return 0; fi
   local i=$1 EB EP err="" hint new norm single=0 voff=0
   local -a a=()
-  case "${K[i]}" in svc.every|svc.bootdelay|ab.cooldown|au.keepn|nt.warnmax|nt.stale|nt.repeat|ab.minmem|ab.cpucore|ab.cputotal|ab.cpuwin|ab.retry|ab.timeout|up.minbat|ab.minbat) single=1 ;; esac
+  case "${K[i]}" in svc.every|svc.bootdelay|ab.cooldown|au.keepn|nt.warnmax|nt.stale|nt.repeat|ab.minmem|ab.cpucore|ab.cputotal|ab.cpuwin|ab.retry|ab.timeout|up.hours|up.minbat|ab.minbat) single=1 ;; esac
   case "${K[i]}" in
     svc.every)   hint='Interval: 90s, 30m, 2h, 1d (at least 60s).' ;;
     ab.timeout)  hint='Longest compile time of one package in an automatic build, in hours (1-24).' ;;
@@ -2293,6 +2294,7 @@ tui_edit_text() {
     ab.minmem)   hint='Free memory needed before a build starts, in GB (0-128, 0 = no check).' ;;
     ab.cpucore)  hint='A build waits when one core was at least this busy, in percent (0-100, 0 = ignore cores).' ;;
     ab.cputotal) hint='A build waits when the whole CPU was at least this busy, in percent (0-100, 0 = ignore).' ;;
+    up.hours)    hint='Full hours the service may start in: e.g. 2-6 or 22-6 (0 = any time).' ;;
     up.minbat)   hint='On battery the service postpones an update below this charge, in percent (0-100, 0 = no limit).' ;;
     ab.minbat)   hint='On battery an automatic AUR build waits below this charge, in percent (0-100, 0 = no limit).' ;;
     ab.cpuwin)   hint='How long the CPU is measured before each package, in seconds (1-60).' ;;
@@ -3100,6 +3102,7 @@ cli_valid() { # idx service(0|1) value
     ab.cpucore|ab.cputotal|up.minbat|ab.minbat) valid_pct "$v"; return ;;
     ab.cpuwin)   valid_win "$v"; return ;;
     ab.retry)    valid_retry "$v"; return ;;
+    up.hours)    valid_hwin "$v"; return ;;
     ab.timeout)  valid_hours "$v"; return ;;
     au.keep)     [ -n "$v" ] && [ "$(clean_list "$v")" = "$v" ]; return ;;
   esac

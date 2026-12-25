@@ -113,6 +113,27 @@ ck_out=$(
 )
 eq "ck.ignore reminder: once per list" 2 "$ck_out"
 
+# ---------------------------------------------------------------- up.hours / up.metered
+for v in 0 2-6 22-6 0-24; do rc_is "hours: valid $v" 0 valid_hwin "$v"; done
+for v in "" 6 6-6 2-25 24-2 2-0 02:00-06:00 a-b; do rc_is "hours: invalid [$v]" 1 valid_hwin "$v"; done
+rc_is "hours: 2-6 at 02" 0 hwin_open 02 2-6
+rc_is "hours: 2-6 at 06" 1 hwin_open 06 2-6
+rc_is "hours: 22-6 at 23" 0 hwin_open 23 22-6
+rc_is "hours: 22-6 at 09 (not octal)" 1 hwin_open 09 22-6
+rc_is "hours: any time" 0 hwin_open 12 0
+(
+  # shellcheck disable=SC1091
+  source <(sed -n '/^# one value of the config/,/^root_trusted_file() {/p' src/client.sh | sed '$d')
+  CONF=$TMPD/hold.conf; conf_trusted() { return 0; }
+  date() { echo 12; }
+  busctl() { echo "u $NM"; }
+  printf '2-6\tup.hours\n' > "$CONF"; agent_hold; echo "$? $AGENT_HOLD"
+  printf 'no\tup.metered\n' > "$CONF"; NM=3; agent_hold; echo "$? $AGENT_HOLD"
+  NM=4; agent_hold; echo "$? $AGENT_HOLD"
+  printf 'yes\tup.metered\n' > "$CONF"; NM=1; agent_hold; echo "$? $AGENT_HOLD"
+) > "$TMPD/hold.out"
+eq "agent_hold" "0 outside the hours for automatic updates (2-6)|0 the connection is metered|1 |1 |" "$(tr '\n' '|' < "$TMPD/hold.out")"
+
 # ---------------------------------------------------------------- svc_norm
 for c in "au.reboot yes yes" "au.reboot no warn" "au.reboot ask warn" \
          "pm.install yes yes" "pm.install no stop" "pm.install ask stop" \
