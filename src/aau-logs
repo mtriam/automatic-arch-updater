@@ -460,6 +460,18 @@ def is_agent_log(path):
         return False
 
 
+def run_files():
+    """changes when a run starts or ends: the names of the run logs and the time of history.log"""
+    out = []
+    for d in (USER_STATE, SVC_STATE):
+        try:   # no sudo here: this is looked at every few seconds
+            out.append(tuple(sorted(n for n in os.listdir(d) if LG_RE.match(n))))
+            out.append(os.stat(os.path.join(d, "history.log")).st_mtime_ns)
+        except OSError:
+            out.append(None)
+    return out
+
+
 def run_alive(name):
     """is the aau that writes this log still there? The name ends with its PID. None = cannot tell"""
     try:
@@ -840,6 +852,8 @@ def left_segments(it, mw=MODE_W):
                  ("-%d" % d, "p-" if d else "dim")]
         if any(tx.failed for tx in it.txs):
             segs.append((" FAILED", "err"))
+        if any(getattr(r, "running", False) for r in it.runs):
+            segs.append((" running...", "warn"))
     else:
         segs.append(run_info(it.runs))
     if getattr(it, "count", 1) > 1:
@@ -889,10 +903,10 @@ def warning_line(doc, log, text):
     """index of the line a warnings.log entry came from: in the section of its run, else the run header"""
     first, end = doc.runs.get(log, (0, 0))
     needle = text[6:] if text.startswith("STOP: ") else text
-    needle = " ".join(needle.split())
+    needle = " ".join(needle.split()).casefold()   # warnings.log says "refused", the run log "REFUSED"
     if needle:
         for i in range(first, end):
-            if i not in doc.cont and needle in " ".join(doc.logical(i).split()):
+            if i not in doc.cont and needle in " ".join(doc.logical(i).split()).casefold():
                 return i
     return first
 
@@ -3183,6 +3197,7 @@ def ui(stdscr, filt, mouse=True, start_notifications=False):
         jump = tab_views(stdscr, start_notifications == "warnings", show_all=True)
         if jump is True:
             return
+    seen = run_files()   # before the load: a run that starts meanwhile is noticed at the next look
     data = Data(DAYS, background=True)
     st = {"sel": 0, "ltop": 0, "top": 0, "anchor": -1, "filt": filt, "query": "", "ver": True,
           "script": False, "src": 0, "coll": True, "legend": None, "gen": 0, "hl": -1}
@@ -3335,10 +3350,13 @@ def ui(stdscr, filt, mouse=True, start_notifications=False):
 
         running = any(getattr(r, "running", False) for it_ in data.items for r in it_.runs)
         pending = not data.rollback_applied
-        k = read_key(stdscr, 150 if pending else REFRESH_MS if running else -1)
-        if k == -1:                      # timeout: an aau run is going, look again
-            if running and not pending:
-                reload()
+        k = read_key(stdscr, 150 if pending else REFRESH_MS)
+        if k == -1:                      # timeout: an aau run is going, or one has started since the last look
+            if not pending:
+                now = run_files()
+                if running or now != seen:
+                    seen = now
+                    reload()
             continue
         msg = ""
         if k == curses.KEY_RESIZE:

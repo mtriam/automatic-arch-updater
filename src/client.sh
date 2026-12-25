@@ -77,7 +77,7 @@ Security: the service runs as root, so: the config lives in /etc/aau, root-owned
          AUR auto-build (off by default): it builds allowlisted packages WITHOUT your review, behind the gates
          described under AUR: (maintainer, source host, .install, cooldown, aur-scan, package checks).
 Other:   AAU_DEVEL=1 includes AUR -git/-svn packages, AAU_NEWS_NUM=5 sets how many news are
-         listed, AAU_DIFFPROG="nvim -d" sets the pacdiff program, AAU_KEEP_SUDO=0 stops the
+         listed, DIFFPROG (or AAU_DIFFPROG, which wins) sets the pacdiff program, AAU_KEEP_SUDO=0 stops the
          ticket refresh when aau runs as root, AAU_DL_STALE_MIN=1440 sets the age (minutes) after
          which a pacman download-XXXXXX directory left in the cache counts as stale
 Exit:    0 ok, 1 a step failed, 2 finished with warnings, 3 stopped (needs you), 4 postponed (another package manager, low battery)

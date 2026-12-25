@@ -113,7 +113,7 @@ With [ntfy](https://ntfy.sh) (needs `curl` and the ntfy app, subscribed to your 
 
 ```bash
 mkdir -p ~/.config/aau
-(umask 077; echo "aau-$(openssl rand -hex 12)" > ~/.config/aau/ntfy-topic)
+(umask 077; echo "aau-$(openssl rand -hex 8)" > ~/.config/aau/ntfy-topic)
 cat ~/.config/aau/ntfy-topic    # subscribe to this name in the app
 sudo install -m 755 /usr/share/aau/examples/notify-hook-ntfy /etc/aau/notify-hook
 aau --notify-test

@@ -718,7 +718,9 @@ step_pacnew() {
   if [ "$n" -eq 1 ]; then q="Would you like to process this file now?"
   else q="Would you like to process these files now?"; fi
   ask_yn "$q" || return 0
-  if [ -n "${AAU_DIFFPROG:-}" ]; then as_root env DIFFPROG="$AAU_DIFFPROG" pacdiff
+  # sudo drops DIFFPROG, so it is handed over by name
+  local dp=${AAU_DIFFPROG:-${DIFFPROG:-}}
+  if [ -n "$dp" ]; then as_root env DIFFPROG="$dp" pacdiff
   else as_root pacdiff; fi
   return 0
 }

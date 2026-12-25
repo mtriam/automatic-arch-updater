@@ -171,6 +171,15 @@ eq("jump: a wrapped line is found and marked whole", (2, [2, 3]),
    (logs.warning_line(doc, "aau-b.log", "WARNING: a very long one"), list(doc.span(2))))
 eq("jump: STOP text without the prefix", 4, logs.warning_line(doc, "aau-b.log", "STOP: other"))
 eq("jump: no matching line = run header", 0, logs.warning_line(doc, "aau-b.log", "exit code 1 (see the log)"))
+ref = logs.Doc([("── run ──", "sep"), ("-> AUR auto-build REFUSED foo-git: recipe variable changed: x", "stop")])
+ref.runs = {"aau-c.log": (0, 2)}
+eq("jump: REFUSED in the log, refused in warnings.log", 1,
+   logs.warning_line(ref, "aau-c.log", "AUR auto-build refused foo-git: recipe variable changed: x"))
+with tempfile.TemporaryDirectory() as tmp, patch.object(logs, "USER_STATE", tmp), \
+        patch.object(logs, "SVC_STATE", tmp):
+    before = logs.run_files()
+    open(os.path.join(tmp, "aau-20260101-000000-1.log"), "w").close()
+    eq("a new run log is noticed", (True, False), (before != logs.run_files(), logs.run_files() != logs.run_files()))
 eq("the mark follows its line after a rebuild", 3,
    logs.keep_line(doc, [("new", "norm")] + list(doc), 2))
 

@@ -13,7 +13,7 @@ aau --doctor        # installation, config permissions, service state, last runs
 aau --plan          # what the service would do now, and where it would stop (installs nothing)
 aau --plan --manual # the same for a run you start yourself
 aau --refused       # what the AUR auto-build refused, and why
-aau --config        # the risk meter (Auto-answer risk) is in the header of the menu
+aau --config        # the risk meter (Risk) is in the header of the menu
 ```
 
 ## 1. General model

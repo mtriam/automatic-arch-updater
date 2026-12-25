@@ -773,7 +773,7 @@ risk_header() {
     risk_set 3; m="   ${RCOL}${B}manual: ${RLAB^^}${R}"
   fi
   if [ "$F_SVC" != yes ]; then
-    RHDR=" Auto-answer risk: ${DIM}n/a - the service is off (General tab: Automatic updates)${R}$m"
+    RHDR=" Risk: ${DIM}n/a - the service is off (General tab: Automatic updates)${R}$m"
     return 0
   fi
   risk_totals
@@ -785,7 +785,7 @@ risk_header() {
   p+="${p:+ · }${DIM}${RT[0]} safe${R}"
   risk_set "$RTMAX"
   abr_summary
-  RHDR=" Auto-answer risk: ${RBAR} ${RCOL}${B}${RLAB^^}${R}$m   ${p}   ${DIM}(service profile${ABSUM:+; $ABSUM})${R}"
+  RHDR=" Risk: ${RBAR} ${RCOL}${B}${RLAB^^}${R}$m   ${p}   ${DIM}(service profile${ABSUM:+; $ABSUM})${R}"
 }
 
 # one line: the risk of every value of item $1 (the current one in bold) -> RVL
