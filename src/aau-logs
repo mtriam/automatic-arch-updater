@@ -11,7 +11,7 @@ Left  : one entry per pacman transaction (or per aau run that changed nothing in
         gray = normal update, dark = no change
 Right : packages of the transaction, pacman warnings, then the log of the aau run(s) that did it
 
-Keys  : 1 2 3 the tabs Logs, Notifications, Warnings (or click them),
+Keys  : 1 2 3 4 5 the tabs Logs, Notifications, Warnings, AUR, Status (or click them),
         Up/Down change the entry, Shift+Up/Down (or K/J) jump 10 entries,
         Left/Right scroll the right pane, Shift+Left/Right (or H/L) scroll it 10 lines,
         PgUp/PgDn/Home/End scroll the right pane faster, the mouse wheel scrolls
@@ -31,7 +31,10 @@ Other : aau-logs --dump [N]  print the N newest entries as plain text (no TUI)
         aau-logs --all       start with every entry (default filter: changes)
         aau-logs --notifications  open notification activity, including filtered entries
         aau-logs --warnings  open the warnings view (Tab: logs -> notices -> warnings); looking marks them read
-        (Up/Down select a warning, Enter or Tab open it in the log of its run, Esc goes back)
+        (Up/Down select a warning, Enter open it in the log of its run, Esc goes back)
+        tab Status: state of the automatic updates, unread Arch news that stop them, versions held after a
+        rollback (x releases), IgnorePkg / IgnoreGroup, restart needs (s restarts services), .pacnew / .pacsave
+        files (Enter: diff in $VIEWER), packages to rebuild, orphans. u runs aau, p checks with sudo, r reloads.
         aau-logs --no-color  --dump without colors
         aau-logs --no-mouse  do not grab the mouse (the terminal keeps its text selection)
         One window: a new aau-logs takes the place of the open one (opt.onelogs; AAU_ONE_WINDOW=0 for this run).
@@ -1116,26 +1119,32 @@ def put_segs(win, y, x, segs, limit):
     return x
 
 
-TABS = ("Logs", "Notifications", "Warnings", "AUR")   # keys 1, 2, 3, 4
+TABS = ("Logs", "Notifications", "Warnings", "AUR", "Status")   # keys 1 to 5
+TABS_SHORT = ("Log", "Note", "Warn", "AUR", "Stat")   # where the full names do not fit
+
+
+def tab_names(w):
+    return TABS if sum(len(n) + 5 for n in TABS) <= w else TABS_SHORT
 
 
 def tab_spans(w):
     """(first, end) column of every tab on line 0; the "AAU" in front only when there is room"""
-    x, spans = 6 if w >= 46 else 0, []
-    for name in TABS:
+    names = tab_names(w)
+    x, spans = 6 if w >= 6 + sum(len(n) + 5 for n in names) else 0, []
+    for name in names:
         spans.append((x, x + len(name) + 4))   # " N name "
         x += len(name) + 5
     return spans
 
 
 def tab_hit(w, mx):
-    """the number (1-3) of the tab at column mx of line 0, or 0"""
+    """the number (1-5) of the tab at column mx of line 0, or 0"""
     return next((n for n, (a, b) in enumerate(tab_spans(w), 1) if a <= mx < b), 0)
 
 
 def tab_key(k):
-    """the number (1-3) of a tab key, or 0"""
-    return k - ord("0") if ord("1") <= k <= ord("4") else 0
+    """the number (1-5) of a tab key, or 0"""
+    return k - ord("0") if ord("1") <= k <= ord("5") else 0
 
 
 def hover_target(mx, my):
@@ -1284,7 +1293,7 @@ def draw_tabs(win, w, active):
     spans = tab_spans(w)
     if spans[0][0]:
         put(win, 0, 0, " AAU", S["title"], w - 1)
-    for n, (name, (a, _)) in enumerate(zip(TABS, spans), 1):
+    for n, (name, (a, _)) in enumerate(zip(tab_names(w), spans), 1):
         if n == active:   # cyan background
             segs = [(" %d %s " % (n, name), S["title"] | curses.A_REVERSE)]
         elif MOUSE["hover"] == ("t", n):
@@ -1860,7 +1869,7 @@ def ab_ask_refresh(stdscr, back):
 
 
 def aur_view(stdscr):
-    """Returns "quit", "logs", "notices" or "warnings"."""
+    """Returns "quit", "logs", "notices", "warnings" or "status"."""
     rows, msg = ab_load()
     sel = top = 0
     exe = shutil.which("aau") or "/usr/bin/aau"
@@ -1948,8 +1957,8 @@ def aur_view(stdscr):
             return "quit"
         if k == 27 or tab_key(k) == 1:
             return "logs"
-        if k == 9:
-            return "logs"
+        if k == 9 or tab_key(k) == 5:
+            return "status"
         if tab_key(k) == 2:
             return "notices"
         if tab_key(k) == 3:
@@ -2013,6 +2022,8 @@ def aur_view(stdscr):
                 return "notices"
             if tab == 3:
                 return "warnings"
+            if tab == 5:
+                return "status"
             if bs & BTN_LEFT and 4 <= my < 4 + len(lines):
                 if sel == lines[my - 4]:   # a second click opens the details
                     curses.ungetch(10)
@@ -2119,6 +2130,8 @@ def notifications_view(stdscr, days, show_all=False):
             return "warnings"
         if tab_key(k) == 4:
             return "aur"
+        if tab_key(k) == 5:
+            return "status"
         if tab_key(k) == 1:
             return False
         if k == 27:
@@ -2162,6 +2175,8 @@ def notifications_view(stdscr, days, show_all=False):
                 return "warnings"
             if tab == 4:
                 return "aur"
+            if tab == 5:
+                return "status"
             top += -WHEEL if bs & BTN_UP else WHEEL if bs & BTN_DOWN else 0
 
 
@@ -2717,6 +2732,8 @@ def warnings_view(stdscr):
             return "notices"
         if k == 9 or tab_key(k) == 4:
             return "aur"
+        if tab_key(k) == 5:
+            return "status"
         if k in (10, 13, curses.KEY_ENTER):
             return (rows[sel]["log"], rows[sel]["text"]) if shown and rows else "logs"
         if k == ord("q"):
@@ -2756,6 +2773,8 @@ def warnings_view(stdscr):
                 return "notices"
             if tab == 4:
                 return "aur"
+            if tab == 5:
+                return "status"
             if bs & BTN_LEFT and shown and 4 <= my < 4 + page:
                 line = top + my - 4
                 hit = next((i for i, (a, b) in enumerate(spans) if a <= line < b), None)
@@ -2766,20 +2785,382 @@ def warnings_view(stdscr):
             sel += -WHEEL if bs & BTN_UP else WHEEL if bs & BTN_DOWN else 0
 
 
-def tab_views(stdscr, warnings_first=False, show_all=False, aur_first=False):
-    """the views behind Tab: Notices, Warnings, AUR. True = quit the program, False = back to the logs,
+# ------------------------------------------------------------------ status (tab 5)
+STATUS_SUFFIX_RE = re.compile(r"\.(?:pacnew|pacorig|pacsave(?:\.\d+)?)$")
+RUN_RESULT = {"0": ("OK", "ok"), "1": ("failed", "err"), "2": ("warnings", "warn"),
+              "3": ("needs you", "stop"), "4": ("postponed", "warn")}
+_STATUS = {"data": None}   # the last answer: shown at once while the next one is collected
+
+
+def status_parse(text):
+    """{record: [[field, ...], ...]} of "aau --status-data" """
+    data = {}
+    for line in text.split("\n"):
+        if line:
+            key, *fields = [CTRL_RE.sub("", ANSI_RE.sub("", x)) for x in line.split("\t")]
+            data.setdefault(key, []).append(fields)
+    return data
+
+
+def status_collect():
+    """(data, "") or (None, why). Slow (checkrebuild, the news feed): the view calls it from a thread."""
+    exe = shutil.which("aau") or "/usr/bin/aau"
+    try:
+        p = subprocess.run([exe, "--status-data"], stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                           errors="replace", timeout=180)
+    except (OSError, subprocess.SubprocessError) as e:
+        return None, "status not available: %s" % e
+    data = status_parse(p.stdout)
+    if p.returncode or "end" not in data:
+        why = plain(p.stderr).strip().split("\n")[-1]
+        return None, "status not available: %s" % (why or "aau --status-data exit %d" % p.returncode)
+    return data, ""
+
+
+def status_start():
+    """collect in the background -> a list that gets the answer"""
+    box = []
+    threading.Thread(target=lambda: box.append(status_collect()), daemon=True).start()
+    return box
+
+
+def status_when(epoch, now):
+    try:
+        t = time.localtime(int(epoch))
+    except (ValueError, OverflowError, OSError):
+        return "?"
+    return time.strftime("%H:%M" if t[:3] == time.localtime(now)[:3] else "%d.%m.%Y %H:%M", t)
+
+
+def status_items(data, now):
+    """[(text, style, action)], one per entry of the list; action = None or (kind, ...) of what a key can do there"""
+    items = []
+
+    def get(key):
+        return [r + [""] * 6 for r in data.get(key, ())]   # a short record does not break the view
+
+    def head(title):
+        if items:
+            items.append(("", "norm", None))
+        items.append((title, "sep", None))
+
+    def add(text, style="norm", action=None):
+        items.append(("  " + text, style, action))
+
+    def problem(key, missing):
+        """True when the section could not be checked (the reason is added)"""
+        for state, why, *_ in get(key):
+            if state == "missing":
+                add(missing, "dim")
+                return True
+            if state == "error":
+                add("not checked: " + why, "warn")
+                return True
+        return False
+
+    head("Automatic updates")
+    state, until = get("auto")[0][:2] if get("auto") else ("unknown", "")
+    add({"on": "on", "paused": "paused until " + status_when(until, now), "stopped": "stopped",
+         "off": "off (the service is disabled)", "absent": "not installed (aau --install)"}.get(state, "unknown"),
+        {"on": "ok", "paused": "warn", "stopped": "stop"}.get(state, "dim"))
+    if get("auto-run"):
+        add("an aau run is going right now", "warn")
+    for epoch, rc, *_ in get("auto-last"):
+        label, style = RUN_RESULT.get(rc, ("exit " + rc, "err"))
+        add("last run:  %s · %s" % (status_when(epoch, now), label), style)
+    if not get("auto-last") and state != "absent":
+        add("last run:  none recorded", "dim")
+    for epoch, every, *_ in get("auto-next"):
+        if not epoch:
+            add("next run:  not known yet")
+        elif epoch.isdigit() and int(epoch) <= now:
+            add("next run:  due now (was due %s)" % status_when(epoch, now), "warn")
+        else:
+            add("next run:  about %s%s" % (status_when(epoch, now), " (every %s)" % every if every else ""))
+    for why, *_ in get("auto-block"):
+        add("in the way: " + why, "warn")
+
+    if get("news") or get("news-state"):
+        head("Unread Arch news (they stop the automatic update; u = read them in aau)")
+        for day, title, *_ in get("news"):
+            add("%s  %s" % (day, title), "warn")
+        for state_, why, *_ in get("news-state"):
+            add("already read: the next run goes on" if state_ == "read" else "not fetched: " + why, "dim")
+
+    head("Held by aau after a rollback (x = release)")
+    for name, ver, at, why, cur, *_ in get("held"):
+        since = "since " + status_when(at, now) if at else "date and reason not recorded (older hold)"
+        add("%s %s · installed: %s · %s%s" % (name, ver, cur or "-", since, " · " + why if why else ""),
+            "warn", ("held", name, ver))
+    if not get("held"):
+        add("none", "dim")
+
+    head("Ignored by pacman.conf (read-only, not set by aau)")
+    for key, value, *_ in get("ignore"):
+        add("%s = %s" % (key, value))
+    if not problem("ignore-state", "") and not get("ignore"):
+        add("no IgnorePkg or IgnoreGroup", "dim")
+
+    head("Restart")
+    for release, needed, *_ in get("kernel"):
+        if needed == "1":
+            add("computer: restart needed, the running kernel %s was replaced" % release, "stop")
+            if get("rebuild"):
+                add("rebuild the packages below first: after a restart they may not start", "warn")
+        else:
+            add("computer: the running kernel %s is still installed" % release, "dim")
+    stale = get("stale")
+    for unit, protected, *_ in stale:
+        add("%s runs old code%s" % (unit, " (protected: a restart may log you out or cut the network)"
+                                    if protected == "1" else ""), "warn", ("stale",))
+    if any(r[0] == "noroot" for r in get("stale-state")):
+        add("services: not checked, this needs root (p = check with sudo)", "warn", ("sudo",))
+    elif not problem("stale-state", "") and not stale:
+        add("no service runs old code", "dim")
+
+    head(".pacnew / .pacsave files (Enter = diff)")
+    for path, *_ in get("pacnew"):
+        add(path, "warn", ("pacnew", path))
+    if not problem("pacnew-state", "not checked: pacdiff is missing (package pacman-contrib)"):
+        if any(r[0] == "partial" for r in get("pacnew-state")):
+            add("without sudo, files in closed directories are not seen (p = check with sudo)", "dim", ("sudo",))
+        elif not get("pacnew"):
+            add("none", "dim")
+
+    head("Packages to rebuild (missing libraries)")
+    for name, *_ in get("rebuild"):
+        add(name, "warn")
+    if not problem("rebuild-state", "not checked: needs rebuild-detector") and not get("rebuild"):
+        add("none", "dim")
+
+    head("Orphan packages (list only)")
+    for name, ver, *_ in get("orphan"):
+        add("%s %s" % (name, ver))
+    if not problem("orphan-state", "") and not get("orphan"):
+        add("none", "dim")
+    return items
+
+
+def status_doc(items, width):
+    """(lines as (text, style), [(first, end) line of every item])"""
+    lines, spans = [], []
+    for text, style, _ in items:
+        first = len(lines)
+        lines += [(part, style) for part in wrapl(text, max(width, 20))]
+        spans.append((first, len(lines)))
+    return lines, spans
+
+
+def status_show_diff(stdscr, path):
+    """diff of a .pacnew / .pacsave file against the file it belongs to -> message for the status line"""
+    current = STATUS_SUFFIX_RE.sub("", path)
+    if not os.path.isabs(path) or current == path:
+        return "not a .pacnew / .pacsave file: " + path
+    if not os.path.lexists(path) and os.access(os.path.dirname(path), os.X_OK):
+        return "no longer there (r = reload)"
+    argv = ["diff", "-u", "-N", "--", current, path]   # -N: a removed package leaves only the .pacsave
+    mouse_track(False)
+    curses.def_prog_mode()
+    curses.endwin()
+    msg = ""
+    try:
+        p = subprocess.run(argv, capture_output=True, text=True, errors="replace")
+        if p.returncode == 2 and os.getuid() != 0:   # /etc/shadow and friends: only diff runs as root
+            print("aau-logs: sudo %s\n" % " ".join(argv), flush=True)
+            p = subprocess.run(["sudo", *argv], capture_output=True, text=True, errors="replace")
+        if p.returncode == 0:
+            msg = "no difference: " + path
+        elif p.returncode == 1 and p.stdout:
+            show_text(plain(p.stdout))
+        else:
+            msg = "diff failed: " + (plain(p.stderr).strip().split("\n")[-1] or "exit %d" % p.returncode)
+    except OSError as e:
+        msg = "diff: %s" % e
+    except KeyboardInterrupt:
+        msg = "cancelled"
+    curses.reset_prog_mode()
+    stdscr.clear()
+    stdscr.refresh()
+    mouse_track(True)
+    return msg
+
+
+def status_confirm_release(stdscr, back, name, ver):
+    """True = release the hold"""
+    hover = None
+    while True:
+        stdscr.erase()
+        back()
+        iw = max(1, stdscr.getmaxyx()[1] - 8)
+        text = [part for ln in ("Release %s %s?" % (name, ver), "The next update can install this version again.")
+                for part in wrapl(ln, max(iw, 20))]
+        buttons = button_rows([("y", "release", ("key", "y")), ("Esc", "keep", ("key", "\x1b"))], iw)
+        box = Box(stdscr, "Release the hold", len(text) + 1 + len(buttons))
+        for y, ln in enumerate(text):
+            box.text(y, 0, ln)
+        draw_buttons(box, len(text) + 1, buttons, hover)
+        stdscr.refresh()
+        stdscr.timeout(-1)
+        k, click, hover = box_input(stdscr, box, hover)
+        if k == "y":
+            return True
+        if click == ("outside",) or k in ("\x1b", "q", "n", curses.KEY_RESIZE):
+            return False
+
+
+def status_view(stdscr):
+    """Returns "quit", "logs", "notices", "warnings" or "aur"."""
+    exe = shutil.which("aau") or "/usr/bin/aau"
+    loading = status_start()
+    sel = top = 0
+    msg = ""
+    items = []
+
+    def paint():
+        nonlocal sel, top, items
+        h, w = stdscr.getmaxyx()
+        stdscr.erase()
+        data = _STATUS["data"]
+        items = status_items(data, time.time()) if data else []
+        lines, spans = status_doc(items, w - 3)
+        page = max(1, h - 6)
+        sel = max(0, min(sel, len(items) - 1))
+        first, end = spans[sel] if spans else (0, 0)
+        if end > top + page:
+            top = end - page
+        top = max(0, min(top, first, max(0, len(lines) - page)))
+        shown = h >= 8 and w >= 40
+        if shown:
+            action = items[sel][2] if items else None
+            kind = action[0] if action else ""
+            tab_bar(stdscr, w, 5)
+            hint_line(stdscr, 1, w, [("↑ ↓", "select"), ("PgUp PgDn", "page"), ("r", "reload"), ("Tab", "logs")])
+            keys = [("q", "quit")]
+            keys += [("x", "release")] * (kind == "held") + [("Enter", "diff")] * (kind == "pacnew")
+            if data and (data.get("stale") or data.get("stale-state", [[""]])[0][0] == "noroot"):
+                keys.append(("s", "restart services"))
+            if data and (kind == "sudo" or data.get("stale-state", [[""]])[0][0] == "noroot"):
+                keys.append(("p", "sudo check"))
+            keys.append(("u", "run aau"))
+            hint_line(stdscr, 2, w, keys)
+            put(stdscr, 3, 0, "─" * (w - 1), S["dim"], w - 1)
+            for r, (t, sty) in enumerate(lines[top:top + page]):
+                attr = S.get(sty, 0)
+                if first <= top + r < end:
+                    t, attr = t.ljust(w - 2), attr | curses.A_REVERSE
+                put(stdscr, 4 + r, 1, t, attr, w - 2)
+            put(stdscr, h - 2, 0, "─" * (w - 1), S["dim"], w - 1)
+            note = msg or ("checking..." if loading is not None else "" if data else "no data (r = reload)")
+            put(stdscr, h - 1, 1, note, S["warn"], w - 2)
+        else:
+            put(stdscr, 0, 0, "terminal too small, Esc = back, q = quit", 0, w - 1)
+        return h, w, spans, page, shown
+
+    while True:
+        if loading:
+            data, err = loading[0]
+            loading, msg = None, err or msg
+            _STATUS["data"] = data
+        h, w, spans, page, shown = paint()
+        stdscr.refresh()
+        k = read_key(stdscr, 150 if loading is not None else -1)
+        if k == -1:
+            continue
+        msg = ""
+        action = items[sel][2] if shown and items else None
+        kind = action[0] if action else ""
+        if k == ord("q"):
+            return "quit"
+        if k in (27, 9) or tab_key(k) == 1:
+            return "logs"
+        if tab_key(k) == 2:
+            return "notices"
+        if tab_key(k) == 3:
+            return "warnings"
+        if tab_key(k) == 4:
+            return "aur"
+        if k in (10, 13, curses.KEY_ENTER):   # Enter does what the selected line is about
+            k = {"held": ord("x"), "pacnew": ord("d"), "stale": ord("s"), "sudo": ord("p")}.get(kind, k)
+        if k == curses.KEY_UP:
+            sel -= 1
+            if sel > 0 and not items[sel][0]:
+                sel -= 1
+        elif k == curses.KEY_DOWN:
+            sel += 1
+            if sel < len(items) - 1 and not items[sel][0]:
+                sel += 1
+        elif k == curses.KEY_PPAGE:
+            sel -= page - 1
+        elif k == curses.KEY_NPAGE:
+            sel += page - 1
+        elif k == curses.KEY_HOME:
+            sel = 0
+        elif k == curses.KEY_END:
+            sel = len(items) - 1
+        elif k == ord("r"):
+            loading = status_start()
+        elif k == ord("d") and kind == "pacnew":
+            msg = status_show_diff(stdscr, action[1])
+        elif k == ord("x") and kind == "held":
+            name, ver = action[1:]
+            # the name ends up in a command line: the same check as for every other package name
+            if AB_NAME.match(name) and status_confirm_release(stdscr, paint, name, ver):
+                run_outside(stdscr, [exe, "--unhold", name])
+                loading = status_start()
+        elif k == ord("s") and shown and _STATUS["data"] and \
+                (_STATUS["data"].get("stale") or _STATUS["data"].get("stale-state")):
+            run_outside(stdscr, [exe, "--restart-services"])
+            loading = status_start()
+        elif k == ord("p") and shown:
+            run_outside(stdscr, ["sudo", "-v"])
+            loading = status_start()
+        elif k == ord("u") and shown:
+            run_outside(stdscr, [exe])
+            loading = status_start()
+        elif k == curses.KEY_MOUSE:
+            try:
+                _, mx, my, _, bs = get_mouse()
+            except curses.error:
+                continue
+            code = hint_hit(mx, my) if bs & BTN_LEFT else None
+            if code is not None:
+                curses.ungetch(code)
+                continue
+            tab = tab_hit(w, mx) if bs & BTN_LEFT and my == 0 else 0
+            if bs & BTN_RIGHT or tab == 1:
+                return "logs"
+            if tab == 2:
+                return "notices"
+            if tab == 3:
+                return "warnings"
+            if tab == 4:
+                return "aur"
+            if bs & BTN_LEFT and shown and 4 <= my < 4 + page:
+                line = top + my - 4
+                hit = next((i for i, (a, b) in enumerate(spans) if a <= line < b), None)
+                if hit is not None:
+                    if hit == sel and kind:   # a second click does what Enter does
+                        curses.ungetch(10)
+                    sel = hit
+            sel += -WHEEL if bs & BTN_UP else WHEEL if bs & BTN_DOWN else 0
+
+
+def tab_views(stdscr, warnings_first=False, show_all=False, aur_first=False, status_first=False):
+    """the views behind Tab: Notices, Warnings, AUR, Status. True = quit the program, False = back to the logs,
     (log name, text) = back to the logs at that warning."""
-    view = "aur" if aur_first else "warnings" if warnings_first else "notices"
+    view = "status" if status_first else "aur" if aur_first else "warnings" if warnings_first else "notices"
     while True:
         if view == "notices":
             result = notifications_view(stdscr, DAYS, show_all)
         elif view == "warnings":
             result = warnings_view(stdscr)
+        elif view == "status":
+            result = status_view(stdscr)
         else:
             result = aur_view(stdscr)
         if isinstance(result, tuple):
             return result
-        if result not in ("notices", "warnings", "aur"):
+        if result not in ("notices", "warnings", "aur", "status"):
             return result is True or result == "quit"
         view = result
 
@@ -2972,7 +3353,7 @@ def ui(stdscr, filt, mouse=True, start_notifications=False):
         if k in (ord("q"), 27):
             return
         elif k == 9 or tab_key(k) > 1:
-            jump = tab_views(stdscr, tab_key(k) == 3, aur_first=tab_key(k) == 4)
+            jump = tab_views(stdscr, tab_key(k) == 3, aur_first=tab_key(k) == 4, status_first=tab_key(k) == 5)
             if jump is True:
                 return
         elif k == curses.KEY_UP:
@@ -3011,7 +3392,7 @@ def ui(stdscr, filt, mouse=True, start_notifications=False):
             if bs & BTN_LEFT and my == 0:
                 tab = tab_hit(w, mx)
                 if tab > 1:
-                    jump = tab_views(stdscr, tab == 3, aur_first=tab == 4)
+                    jump = tab_views(stdscr, tab == 3, aur_first=tab == 4, status_first=tab == 5)
                     if jump is True:
                         return
             elif bs & BTN_LEFT and mx < lw and head <= my < head + rows and st["ltop"] + my - head < len(vis):

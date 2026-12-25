@@ -307,28 +307,34 @@ held_back() {
   printf '%s' "$out"
 }
 
-# ---- versions held after "aau --rollback": "name version" per line. Only exactly that version is skipped.
+# ---- versions held after "aau --rollback": "name version [epoch reason]" per line. Only exactly that version is
+# skipped. epoch and reason are only shown (aau logs, tab Status); holds written by older versions lack them.
 held_file() { echo "${AAU_HELD_FILE:-/etc/aau/held}"; }
-held_list() {
-  local f n v; f=$(held_file)
+held_rows() { # the valid lines in full: "name version" or "name version epoch reason"
+  local f n v at why; f=$(held_file)
   [ -r "$f" ] || return 0
-  while read -r n v _; do
-    [[ $n =~ $AB_NAME_RE && $v =~ $AB_VER_RE ]] && printf '%s %s\n' "$n" "$v"
+  while read -r n v at why; do
+    [[ $n =~ $AB_NAME_RE && $v =~ $AB_VER_RE ]] || continue
+    if [[ $at =~ ^[0-9]{1,12}$ ]]; then printf '%s %s %s %s\n' "$n" "$v" "$at" "${why//[[:cntrl:]]/ }"
+    else printf '%s %s\n' "$n" "$v"; fi
   done < "$f"
   return 0
 }
+held_list() { held_rows | awk '{ print $1, $2 }'; }
 held_write() { # the whole list on stdin
   local f; f=$(held_file)
   if [ -w "${f%/*}" ]; then cat > "$f" && chmod 644 -- "$f"
   else as_root tee -- "$f" >/dev/null && as_root chmod 644 -- "$f"; fi
 }
-held_add() { # "name version" ...
-  local all; all=$( { held_list; printf '%s\n' "$@"; } | sort -u )
+held_add() { # "name version" ... ; HELD_WHY = why they are held. A hold that exists keeps its time and reason.
+  local all now; now=$(date +%s)
+  all=$( { held_rows; printf '%s\n' "$@" | awk -v at="$now" -v why="${HELD_WHY:-}" 'NF >= 2 { print $1, $2, at, why }'; } \
+    | awk '!seen[$1 " " $2]++' | sort )
   held_write <<<"$all"
 }
 held_remove() { # package names, or "all"
   local all=""
-  [ "${1:-}" = all ] || all=$(held_list | awk -v r=" $* " 'index(r, " " $1 " ") == 0')
+  [ "${1:-}" = all ] || all=$(held_rows | awk -v r=" $* " 'index(r, " " $1 " ") == 0')
   held_write <<<"$all"
 }
 held_match() { grep -qxF -- "$1 $2" <<<"$(held_list)"; }
@@ -359,12 +365,12 @@ held_split() {
 }
 # drop holds that are obsolete: a newer version than the held one is installed
 held_prune() {
-  local n v cur keep="" old=0
-  while read -r n v; do
+  local n v rest cur keep="" old=0
+  while read -r n v rest; do
     cur=$(pacman -Q -- "$n" 2>/dev/null | awk '{ print $2 }')
     if [ -n "$cur" ] && [ "$(vercmp "$cur" "$v" 2>/dev/null)" = 1 ]; then old=1
-    else keep+="$n $v"$'\n'; fi
-  done < <(held_list)
+    else keep+="$n $v${rest:+ $rest}"$'\n'; fi
+  done < <(held_rows)
   [ "$old" = 0 ] || printf '%s' "$keep" | held_write
 }
 

@@ -740,6 +740,172 @@ aau_doctor() {
   [ "$DR_BAD" -eq 0 ]
 }
 
+# ============================================================ aau --status-data (tab Status of aau logs)
+# Read-only facts, one record per line, fields separated by TAB. Nothing is changed and no password is ever asked:
+# what needs root is looked at only as root or with a valid sudo ticket, otherwise the record says so.
+srow() { # fields...
+  local a out="" sep=""
+  for a in "$@"; do out+="$sep${a//[[:cntrl:]]/ }"; sep=$'\t'; done
+  printf '%s\n' "$out"
+}
+
+status_can_root() { [ "$(id -u)" = 0 ] || sudo -n true 2>/dev/null; }
+
+# the automatic updates: state, last and next run, what is in the way. Sets STATUS_STOP (why the last run stopped).
+status_auto() {
+  local now state="" enabled=0 active="" rc="" ep="" why="" next="" secs db lk busy=0
+  STATUS_STOP=""
+  now=$(date +%s)
+  if [ ! -f "$AGENT_UNIT" ]; then
+    srow auto absent
+  else
+    systemctl is-enabled --quiet aau-agent.service 2>/dev/null && enabled=1
+    active=$(systemctl is-active aau-agent.service 2>/dev/null)
+    case "$active" in
+      active|activating|reloading)
+        if paused_until "$now"; then state=paused; else state=on; fi
+        [ "$enabled" = 1 ] || srow auto-block "aau-agent.service is not enabled: it will not start after a reboot" ;;
+      *)
+        if [ "$enabled" = 1 ] || [ "$active" = failed ]; then
+          state=stopped
+          srow auto-block "aau-agent.service is not running (${active:-unknown}): systemctl status aau-agent.service"
+        else state=off; fi ;;
+    esac
+    srow auto "$state" "${PAUSE_UNTIL:-}"
+  fi
+
+  lk=${AAU_LOCK:-/run/aau.lock}
+  if [ -e "$lk" ] && command -v flock >/dev/null 2>&1 && ! flock -n "$lk" true 2>/dev/null; then
+    busy=1; srow auto-run 1
+  fi
+  db=$(pacman-conf DBPath 2>/dev/null); db=${db:-/var/lib/pacman/}
+  if [ "$busy" = 0 ] && [ -e "${db%/}/db.lck" ]; then
+    srow auto-block "the pacman database is locked (${db%/}/db.lck): another package manager, or a leftover lock"
+  fi
+
+  if [ -r "$SVC_STATE/last-run" ]; then
+    read -r _ rc ep why < "$SVC_STATE/last-run"
+    [[ $rc =~ ^[0-9]{1,3}$ && $ep =~ ^[0-9]{1,12}$ ]] || { rc=""; ep=""; why=""; }
+  elif [ -e "$SVC_STATE/last-run" ]; then
+    srow auto-block "cannot read $SVC_STATE/last-run"
+  fi
+  [ -z "$ep" ] || srow auto-last "$ep" "$rc"
+  case "$rc" in
+    ""|0|2) ;;
+    3) [ -r "$SVC_STATE/last.status" ] && STATUS_STOP=$(sed -n 's/^stop=//p' "$SVC_STATE/last.status" 2>/dev/null | tail -n 1)
+       srow auto-block "the last run stopped and needs you: ${STATUS_STOP:-see the Warnings tab} (u = run aau)" ;;
+    4) srow auto-block "the last run was postponed${why:+: $why}" ;;
+    *) srow auto-block "the last run failed (exit $rc): see the Logs tab" ;;
+  esac
+
+  case "$state" in
+    paused) srow auto-next "$PAUSE_UNTIL" "" ;;   # the agent starts a round as soon as the pause ends
+    on)
+      conf_every 1h; secs=$(parse_interval "$CONF_EVERY")
+      if boot_wait; then next=$((now + BOOT_LEFT))
+      elif [ -n "$ep" ]; then next=$((ep + secs)); fi
+      srow auto-next "$next" "$CONF_EVERY" ;;
+  esac
+}
+
+# unread Arch news, only when they are what stopped the service. Looking does not mark them as seen.
+status_news() {
+  case "$STATUS_STOP" in *"Select the news to read"*) ;; *) return 0 ;; esac
+  command -v python3 >/dev/null 2>&1 || { srow news-state error "python3 is missing"; return 0; }
+  local last=0 tdir out rc line re='^ *[0-9]+\) \[NEW\] ([0-9-]+)  (.*)$'
+  [ -r "$NEWS_LAST" ] && last=$(<"$NEWS_LAST")
+  case "$last" in ''|*[!0-9]*) last=0 ;; esac
+  tdir=$(as_user mktemp -d 2>/dev/null) || { srow news-state error "no temp directory"; return 0; }
+  out=$(as_user python3 -I -c "$NEWS_PY" list "${AAU_NEWS_NUM:-5}" "$last" "$tdir/news.json" 2>&1); rc=$?
+  as_user rm -rf -- "$tdir"
+  out=$(printf '%s\n' "$out" | news_clean)
+  case "$rc" in
+    0) while IFS= read -r line; do
+         [[ $line =~ $re ]] && srow news "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"
+       done <<<"$out" ;;
+    10) srow news-state read ;;
+    *) srow news-state error "${out##*$'\n'}" ;;
+  esac
+}
+
+status_held() {
+  local n v at why cur
+  while read -r n v at why; do
+    [ -n "$n" ] || continue
+    cur=$(pacman -Q -- "$n" 2>/dev/null | awk '{ print $2 }')
+    srow held "$n" "$v" "$at" "$why" "$cur"
+  done < <(held_rows)
+}
+
+status_ignored() {
+  local key out line
+  for key in IgnorePkg IgnoreGroup; do
+    if ! out=$(pacman-conf "$key" 2>/dev/null); then srow ignore-state error "pacman-conf $key failed"; continue; fi
+    while IFS= read -r line; do
+      [ -z "$line" ] || srow ignore "$key" "$line"
+    done <<<"$out"
+  done
+}
+
+status_restart() {
+  local list u keep
+  if reboot_pending; then srow kernel "$(uname -r)" 1; else srow kernel "$(uname -r)" 0; fi
+  command -v systemctl >/dev/null 2>&1 || { srow stale-state error "systemctl is missing"; return 0; }
+  # without root the memory maps of other users' processes are closed: an empty list would be a false "all fine"
+  status_can_root || { srow stale-state noroot; return 0; }
+  list=$(probe_root bash -c "$STALE_SH" 2>/dev/null) || { srow stale-state error "the check failed"; return 0; }
+  while IFS= read -r u; do
+    [ -n "$u" ] || continue
+    if svc_keep "$u"; then keep=1; else keep=0; fi
+    srow stale "$u" "$keep"
+  done <<<"$list"
+}
+
+status_pacnew() {
+  local out f
+  command -v pacdiff >/dev/null 2>&1 || { srow pacnew-state missing; return 0; }
+  out=$(probe_root pacdiff -o 2>/dev/null) || { srow pacnew-state error "pacdiff -o failed"; return 0; }
+  status_can_root || srow pacnew-state partial
+  while IFS= read -r f; do
+    [ -z "$f" ] || srow pacnew "$f"
+  done <<<"$out"
+}
+
+# as the normal user: checkrebuild runs ldd over package files, no reason to do that as root
+status_rebuild() {
+  local out name
+  command -v checkrebuild >/dev/null 2>&1 || { srow rebuild-state missing; return 0; }
+  out=$(as_user checkrebuild 2>/dev/null) || { srow rebuild-state error "checkrebuild failed"; return 0; }
+  while read -r name; do
+    [[ $name =~ $AB_NAME_RE ]] && srow rebuild "$name"
+  done < <(awk 'NF { print $NF }' <<<"$out")
+}
+
+status_orphans() {
+  local out rc name ver err
+  out=$(LC_ALL=C pacman -Qdt 2>/dev/null); rc=$?
+  # pacman -Qdt exits 1 both for "no orphans" (silent) and for a real error (a message on stderr)
+  if [ "$rc" != 0 ] && [ -z "$out" ]; then
+    err=$(LC_ALL=C pacman -Qdt 2>&1 >/dev/null)
+    if [ -n "$err" ]; then srow orphan-state error "${err%%$'\n'*}"; return 0; fi
+  fi
+  while read -r name ver; do
+    [ -z "$name" ] || srow orphan "$name" "$ver"
+  done <<<"$out"
+}
+
+status_data() {
+  status_auto
+  status_news
+  status_held
+  status_ignored
+  status_restart
+  status_pacnew
+  status_rebuild
+  status_orphans
+  srow end   # a reader that does not see it got a cut-off answer
+}
+
 # ============================================================ aau --plan
 pl_asks() { [ "$1" = ask ] || [ "$1" = stop ]; }
 pl_val() { local i; i=$(idx_of "$1"); [ "$i" -ge 0 ] || return 0; mode_val "$i"; printf '%s' "$MV"; }
@@ -1149,7 +1315,7 @@ aau_rollback() {
     echo "While held, the system is partially upgraded."
     echo "Release a hold at any time:  aau --unhold ${undone[*]%% *}    (all: aau --unhold all)"
     if ask_yn "Hold these versions?"; then
-      if held_add "${undone[@]}"; then echo "Held. List: aau --held, release: aau --unhold PACKAGE|all"
+      if HELD_WHY="undone with aau --rollback (transaction of $ts)" held_add "${undone[@]}"; then echo "Held. List: aau --held, release: aau --unhold PACKAGE|all"
       else echo "aau: could not save the hold" >&2; return 1; fi
     fi
   fi
@@ -1363,6 +1529,10 @@ case "${1:-}" in
                  apply_opts
                  restart_services_now; exit $? ;;
   --doctor|--status) aau_doctor; exit $? ;;
+  --status-data) load_catalog
+                 if conf_exists; then load_config >/dev/null || true; fi
+                 apply_opts
+                 status_data; exit 0 ;;
   --plan)        shift; aau_plan "$@"; exit $? ;;
   --rollback-package-states) rollback_package_states; exit $? ;;
   --rollback)    shift; aau_rollback "$@"; exit $? ;;

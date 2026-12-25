@@ -429,6 +429,27 @@ source tests/local.sh
 ) > "$TMPD/held-result" 2>&1
 eq "held versions and health after reboot" $'foo|baz 1 -> 2\n|foo 1-1 -> 3-1\nheld\nfree\nbar-git 1.r5.7715b58-1\nafter_boot=new.service\ngone' "$(cat "$TMPD/held-result")"
 
+# ---------------------------------------------------------------- held: when and why
+(
+  AAU_HELD_FILE=$TMPD/held2
+  printf 'old 1-1\n' > "$AAU_HELD_FILE"
+  date() { echo 1000; }
+  HELD_WHY="undone (transaction x)" held_add "new 2-1"
+  date() { echo 2000; }
+  HELD_WHY="later" held_add "new 2-1" "third 3-1"
+  held_rows; echo --; held_list; echo --
+  held_remove third; held_rows; echo --
+  pacman() { case "$3" in old) echo "old 9-1" ;; esac; }
+  vercmp() { echo 1; }
+  held_prune; held_rows
+) > "$TMPD/held2-result" 2>&1
+eq "held: time and reason are kept by add, remove and prune" \
+  $'new 2-1 1000 undone (transaction x)\nold 1-1\nthird 3-1 2000 later\n--\nnew 2-1\nold 1-1\nthird 3-1\n--\nnew 2-1 1000 undone (transaction x)\nold 1-1\n--\nnew 2-1 1000 undone (transaction x)' \
+  "$(cat "$TMPD/held2-result")"
+
+# shellcheck disable=SC1091
+source tests/status.sh
+
 # ---------------------------------------------------------------- aurck_verdict (run_aurck stubbed)
 # shellcheck disable=SC1091
 source src/aurck.sh

@@ -555,4 +555,29 @@ with patch.object(m, "Box"), patch.object(m, "draw_buttons"), \
 eq("AUR details: without the file", True,
    "next service run" in m.ab_detail_doc(rows[0], None, "missing", 80, 0)[-1][0])
 
+# ---- tab Status
+eq("status: five tabs fit 80 columns, short names on 50", ("Status", "Stat", 5),
+   (m.tab_names(80)[4], m.tab_names(50)[4], m.tab_hit(50, m.tab_spans(50)[4][0])))
+now = 1_000_000_000
+full = m.status_parse("auto\tpaused\t%d\nheld\tfoo\t2-1\t\t\t1-1\nstale\tsshd.service\t0\nkernel\t6.0\t1\n"
+                      "pacnew\t/etc/a.pacnew\nrebuild\tbar\norphan\tlonely\t1-1\nignore\tIgnorePkg\tlinux\n"
+                      "news\t2026-01-02\tManual step\nend\n" % (now + 60))
+items = m.status_items(full, now)
+text = "\n".join(t for t, _, _ in items)
+eq("status: what can be acted on", [("held", "foo", "2-1"), ("stale",), ("pacnew", "/etc/a.pacnew")],
+   [a for _, _, a in items if a])
+for part in ("paused until", "date and reason not recorded", "IgnorePkg = linux", "restart needed",
+             "rebuild the packages below first", "lonely 1-1"):
+    eq("status: shows " + part, True, part in text)
+text = "\n".join(t for t, _, _ in m.status_items(m.status_parse(
+    "stale-state\tnoroot\npacnew-state\tpartial\nrebuild-state\tmissing\nend\n"), now))
+eq("status: an unchecked section never says none", (True, False, True, False),
+   ("needs root" in text, "no service runs old code" in text, "needs rebuild-detector" in text,
+    "Unread Arch news" in text))
+with patch.object(m.subprocess, "run", return_value=NS(returncode=0, stdout="auto\ton\t\n", stderr="")):
+    eq("status: a cut-off answer is not shown", None, m.status_collect()[0])
+with patch.object(m.subprocess, "run", return_value=NS(returncode=1, stdout="", stderr="usage: aau\n")):
+    eq("status: an older aau", (None, "status not available: usage: aau"), m.status_collect())
+eq("status: the file a .pacsave.1 belongs to", "/etc/x.conf", m.STATUS_SUFFIX_RE.sub("", "/etc/x.conf.pacsave.1"))
+
 sys.exit(1 if fails else 0)
