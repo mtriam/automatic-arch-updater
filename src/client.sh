@@ -611,6 +611,7 @@ aau_doctor() {
     load_config; notify_apply_config; cok=1
     dr_ok "readable (file version $CONF_VERSION, this aau writes version $CONFIG_VERSION)"
     dr_ok "service notifications: $NT_ENABLED, level $NT_LEVEL, stale alert ${NT_STALE}, repeat ${NT_REPEAT_SECONDS}s"
+    [ -z "$CK_DROPPED" ] || dr_warn "$(ck_dropped_text)"
     if [ "$CONF_VERSION" -lt "$CONFIG_VERSION" ]; then dr_warn "written by an older aau: open aau --config and save (w) to bring it up to date"; fi
     if [ "${#CONF_NEW[@]}" -gt 0 ]; then
       t=""

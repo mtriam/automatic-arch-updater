@@ -3156,6 +3156,18 @@ libs_remind() {
   : > "$STATE_DIR/libs.reminded"
 }
 
+# say that load_config dropped entries of ck.ignore. The service repeats the same list once a day.
+ck_dropped_remind() {
+  local f=${STATE_DIR:-}/ck.reminded
+  [ -n "${CK_DROPPED:-}" ] || return 0
+  if [ "${AAU_AUTO:-0}" = 1 ] && [ "$(cat -- "$f" 2>/dev/null)" = "$CK_DROPPED" ] &&
+     [ -n "$(find "$f" -mmin -1440 2>/dev/null)" ]; then return 0; fi
+  cinfo "-> $(ck_dropped_text)"
+  st warn "$(ck_dropped_text)"
+  [ -z "${STATE_DIR:-}" ] || printf '%s\n' "$CK_DROPPED" 2>/dev/null > "$f"
+  return 0
+}
+
 # $1 = packages held back; rc 1 = do not upgrade
 step_libs() {
   local mode=${AAU_LIBS:-no} pkg libs hint db
@@ -3591,6 +3603,7 @@ core_main_run() {
   fi
 
   if [ "$do_root" = 1 ]; then
+    ck_dropped_remind
     hm_before; hb=$?
     [ "$hb" -eq 0 ] || { [ "$hb" -eq 2 ] && return 0; return 1; }
   fi

@@ -100,6 +100,18 @@ eq "clean_list ok"          "foo bar-* lib32-*" "$(clean_list 'foo bar-* lib32-*
 eq "clean_list drops ;"     "bar"               "$(clean_list 'foo;rm bar')"
 eq "clean_list drops \$()"  "b"                 "$(clean_list 'a$(x) b')"
 eq "clean_list empty"       ""                  "$(clean_list '')"
+ck_find_dropped 'a:scan b:Scan c:scan, d'
+eq "ck.ignore dropped entries" "b:Scan c:scan," "$CK_DROPPED"
+ck_find_dropped 'foo bar-*:scan,vaur *'
+eq "ck.ignore nothing dropped" "" "$CK_DROPPED"
+ck_out=$(
+  CK_DROPPED='b:Scan' STATE_DIR="$TMPD/ck" AAU_AUTO=1 AAU_STATUS="$TMPD/ck/status"
+  mkdir -p "$STATE_DIR"
+  ck_dropped_remind >/dev/null; ck_dropped_remind >/dev/null
+  CK_DROPPED='x:y'; ck_dropped_remind >/dev/null
+  grep -c '^warn=' "$AAU_STATUS"
+)
+eq "ck.ignore reminder: once per list" 2 "$ck_out"
 
 # ---------------------------------------------------------------- svc_norm
 for c in "au.reboot yes yes" "au.reboot no warn" "au.reboot ask warn" \

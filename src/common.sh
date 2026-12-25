@@ -515,6 +515,7 @@ collect_extras() {
 
 # ------------------------------------------------------------------- config
 load_config() {
+  CK_DROPPED=""
   conf_exists || return 1
   conf_trusted || {
     echo "aau: refusing $CONF: it and /etc/aau must be regular, owned by root and not writable by others." >&2
@@ -599,6 +600,7 @@ load_config() {
     [ -n "${cfg["${K[i]}"]+x}" ] || continue
     v=${cfg["${K[i]}"]}
     if [ "${T[i]}" = text ]; then
+      [ "${K[i]}" != ck.ignore ] || ck_find_dropped "$v"
       v=$(clean_list "$v" "${K[i]}")
       case "${K[i]}" in
         svc.every)   valid_interval "$v" && V[i]=$v ;;
@@ -706,6 +708,21 @@ item_regex() {
 }
 
 # ---- list helpers
+# entries of ck.ignore that clean_list does not keep (a typo, a space after a comma) -> CK_DROPPED
+CK_DROPPED=""
+ck_find_dropped() { # value
+  local t a=()
+  CK_DROPPED=""
+  read -ra a <<<"$1"
+  for t in ${a[@]+"${a[@]}"}; do
+    [ -n "$(clean_list "$t" ck.ignore)" ] || CK_DROPPED+="${CK_DROPPED:+ }${t//[[:cntrl:]]/?}"
+  done
+  return 0
+}
+ck_dropped_text() {
+  printf "'Packages not to check': ignored invalid entries: %s (use name or name:atoll,vaur,scan without spaces; saving in aau --config removes them)" "$CK_DROPPED"
+}
+
 # keep only safe tokens (names and globs) of a space-separated list
 # $2 = the option key: only ck.ignore may carry the ":checks" suffix
 clean_list() {
