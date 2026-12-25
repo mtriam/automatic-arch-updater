@@ -580,4 +580,17 @@ with patch.object(m.subprocess, "run", return_value=NS(returncode=1, stdout="", 
     eq("status: an older aau", (None, "status not available: usage: aau"), m.status_collect())
 eq("status: the file a .pacsave.1 belongs to", "/etc/x.conf", m.STATUS_SUFFIX_RE.sub("", "/etc/x.conf.pacsave.1"))
 
+with tempfile.TemporaryDirectory() as d:
+    a, b = os.path.join(d, "x.conf"), os.path.join(d, "x.conf.pacnew")
+    for f in (a, b):
+        open(f, "w").close()
+    with patch.object(m.shutil, "which", return_value="/usr/bin/meld"):
+        with patch.dict(os.environ, {"AAU_DIFFPROG": "", "DIFFPROG": "meld"}):
+            eq("diff tool: DIFFPROG", ["meld", a, b], m.diff_tool(a, b))
+            eq("diff tool: a missing file stays with the text diff", None, m.diff_tool(a + ".gone", b))
+        with patch.dict(os.environ, {"AAU_DIFFPROG": "nvim -d", "DIFFPROG": "meld"}):
+            eq("diff tool: AAU_DIFFPROG wins, options kept", ["nvim", "-d", a, b], m.diff_tool(a, b))
+        with patch.dict(os.environ, {"AAU_DIFFPROG": "", "DIFFPROG": ""}):
+            eq("diff tool: not set", None, m.diff_tool(a, b))
+
 sys.exit(1 if fails else 0)
