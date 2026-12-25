@@ -960,6 +960,7 @@ aau_plan() {
 
   dr_head "AUR check"
   AAU_HOLD=""; AAU_HOLD_INFRA=0
+  local check_failed=0
   if [ "${AAU_AURCK:-1}" = 0 ] || ! aurck_wanted; then
     echo "  off"
   else
@@ -973,7 +974,12 @@ aau_plan() {
       printf '  %sfailed (exit %s)%s\n' "$RED" "$AURCK_RC" "$R"
       printf '%s\n' "$AURCK_OUT" | sed 's/\x1b\[[0-9;]*m//g; s/^/    /'
       AAU_HOLD=$AURCK_HOLD; AAU_HOLD_INFRA=$AURCK_INFRA
+      check_failed=1
     fi
+  fi
+  if [ "$check_failed" = 1 ] && [ "$naur" -gt 0 ] && [ "$prof" = manual ]; then
+    if ! aurck_keep "$aur"; then notes+=("all AUR updates would be skipped (AUR check)")
+    elif [ -n "$HOLD_AUR" ]; then notes+=("AUR updates that would be held back: $HOLD_AUR"); fi
   fi
   held=$(held_back "$repo")
   if [ -n "$held" ] && [ "$AAU_HOLD_INFRA" = 1 ]; then

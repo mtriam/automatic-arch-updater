@@ -20,3 +20,23 @@ pill_of() ( GRN=G RED=R_ YEL=Y CYN=C BLU=U B= DIM= R=; eval "$(sed -n '/^pill_v(
 eq "ab.source pill: vaur is green" "G‹ vaur   ›" "$(pill_of vaur)"
 eq "ab.source pill: aur is red" "R_‹ aur    ›" "$(pill_of aur)"
 unset -f pill_of
+
+# manual runs: paru gets the same source
+eq "paru source: VAUR" "--aururl https://vaur.butterfly.so --aurrpcurl https://vaur.butterfly.so/rpc" \
+  "$(AAU_AB_SOURCE=vaur; paru_src_args; echo "${PARU_SRC[*]}")"
+eq "paru source: AUR" "--aururl https://aur.archlinux.org --aurrpcurl https://aur.archlinux.org/rpc" \
+  "$(AAU_AB_SOURCE=aur; paru_src_args; echo "${PARU_SRC[*]}")"
+printf '[options]\n#AurUrl = https://no.test\nAurUrl = https://vaur.butterfly.so/\n' > "$TMPD/paru.conf"
+eq "paru.conf: AurUrl" "https://vaur.butterfly.so" "$(PARU_CONF="$TMPD/paru.conf" paru_conf_url)"
+
+# cached clones of the other source are moved aside, others stay
+(
+  for c in old:https://aur.archlinux.org/old new:https://vaur.butterfly.so/new own:ssh://aur@aur.archlinux.org/own.git; do
+    git init -q "$TMPD/clones/${c%%:*}"; git -C "$TMPD/clones/${c%%:*}" remote add origin "${c#*:}"
+  done
+  as_user() { "$@"; }
+  AURDEST="$TMPD/clones" AAU_AB_SOURCE=vaur paru_fix_clones >/dev/null
+)
+eq "clones: only the AUR one is moved" "new own" \
+  "$(cd "$TMPD/clones" && printf '%s\n' * | grep -v aau-old | LC_ALL=C sort | paste -sd' ' -)"
+eq "clones: the old one is kept aside" 1 "$(ls "$TMPD/clones" | grep -c '^old\.aau-old\.')"

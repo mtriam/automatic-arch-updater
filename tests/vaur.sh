@@ -47,3 +47,24 @@ EOF
   eq "vaur: another PKGBUILD = behind" behind "$(vlag)"
   unset -f vrepo vlag
 fi
+
+# which pending updates a failed check keeps back
+(
+  pacman() {
+    case ${!#} in
+      portal) printf 'Depends On      : comp>=1  glibc\nProvides        : None\n' ;;
+      comp-git) printf 'Depends On      : glibc\nProvides        : comp=1\n' ;;
+      *) printf 'Depends On      : glibc\nProvides        : None\n' ;;
+    esac
+  }
+  up=$'comp-git 1 -> 2\nportal 1 -> 2\nother 1 -> 2'
+  AURCK_INFRA=0; AURCK_OUT=""
+  AURCK_BAD="comp-git "; aurck_keep "$up"; eq "keep: the package and what needs it" "comp-git portal" "$HOLD_AUR"
+  AURCK_BAD="portal ";   aurck_keep "$up"; eq "keep: the package and what it needs" "comp-git portal" "$HOLD_AUR"
+  AURCK_BAD="other ";    aurck_keep "$up"; eq "keep: only the unrelated one" "other" "$HOLD_AUR"
+  AURCK_BAD="notpending "; aurck_keep "$up"; eq "keep: nothing pending is affected" "" "$HOLD_AUR"
+  AURCK_OUT='--- aur-scan: other ---'; rc_is "keep: an aur-scan finding skips all" 1 aurck_keep "$up"
+  AURCK_OUT=""; AURCK_INFRA=1; rc_is "keep: a failed check skips all" 1 aurck_keep "$up"
+  printf '%s %s\n' "$PASS" "$FAIL" > "$TMPD/keep.count"
+)
+read -r PASS FAIL < "$TMPD/keep.count"

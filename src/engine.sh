@@ -1099,6 +1099,48 @@ AB_VAUR_URL=https://vaur.butterfly.so
 ab_vaur() { [ "${AAU_AB_SOURCE:-vaur}" != aur ]; }
 ab_url() { if ab_vaur; then printf '%s' "$AB_VAUR_URL"; else printf '%s' "$AUR_URL"; fi; }
 ab_src() { if ab_vaur; then printf VAUR; else printf AUR; fi; }
+
+# manual runs use the same source: these options override AurUrl / AurRpcUrl of paru.conf
+paru_src_args() { PARU_SRC=(--aururl "$(ab_url)" --aurrpcurl "$(ab_url)/rpc"); }
+paru_conf_file() {
+  local conf=${PARU_CONF:-${XDG_CONFIG_HOME:-${RHOME:-$HOME}/.config}/paru/paru.conf}
+  [ -f "$conf" ] || conf=/etc/paru.conf
+  [ ! -f "$conf" ] || printf '%s' "$conf"
+}
+# the AurUrl paru would use by itself (not set = the AUR)
+paru_conf_url() {
+  local conf u=""
+  conf=$(paru_conf_file)
+  [ -z "$conf" ] || u=$(sed -nE 's/^[[:space:]]*AurUrl[[:space:]]*=[[:space:]]*([^[:space:]]+).*/\1/p' "$conf" | tail -n 1)
+  u=${u:-$AUR_URL}
+  printf '%s' "${u%/}"
+}
+paru_clone_dir() {
+  local conf dir=${AURDEST:-}
+  conf=$(paru_conf_file)
+  [ -n "$dir" ] || [ -z "$conf" ] || dir=$(sed -nE 's/^[[:space:]]*CloneDir[[:space:]]*=[[:space:]]*(.*[^[:space:]])[[:space:]]*$/\1/p' "$conf" | tail -n 1)
+  dir=${dir:-${XDG_CACHE_HOME:-${RHOME:-$HOME}/.cache}/paru/clone}
+  printf '%s' "${dir/#\~/${RHOME:-$HOME}}"
+}
+# paru runs "git fetch" in an existing clone, so it keeps the old origin whatever --aururl says. A clone of the
+# other source (AUR / VAUR only, never another address) is moved aside; paru then clones it again.
+paru_fix_clones() {
+  local dir d url want other
+  dir=$(paru_clone_dir); want=$(ab_url)
+  if ab_vaur; then other=$AUR_URL; else other=$AB_VAUR_URL; fi
+  for d in "$dir"/*/; do
+    d=${d%/}
+    [[ -d $d/.git && $d != *.aau-old.* ]] || continue
+    url=$(as_user git -C "$d" remote get-url origin 2>/dev/null) || continue
+    [[ $url == "$other"/* ]] || continue
+    if as_user mv -- "$d" "$d.aau-old.$(date +%s)"; then
+      cinfo "-> ${d##*/}: the cached clone came from $other, moved aside (paru clones it again from $want)"
+    else
+      cwarn "${d##*/}: cannot move the cached clone of $other aside: remove $d yourself"
+    fi
+  done
+  return 0
+}
 AB_NAME_RE='^[A-Za-z0-9@_+][A-Za-z0-9@._+-]*$'
 AB_VER_RE='^[A-Za-z0-9._+:~-]+$'
 AB_FILE_RE='^[A-Za-z0-9@_+][A-Za-z0-9@._+:~-]*$'   # package file names: an epoch gives "name-1:1.0-1-x86_64.pkg.tar.zst"
@@ -1580,12 +1622,8 @@ ab_tree_fp() {
 
 # manual run (normal user): the recipe paru has checked out, i.e. the one you were asked to review and that was built
 ab_paru_fp() { # base
-  local conf dir="" c
-  conf=${PARU_CONF:-${XDG_CONFIG_HOME:-${RHOME:-$HOME}/.config}/paru/paru.conf}
-  [ -f "$conf" ] || conf=/etc/paru.conf
-  [ ! -f "$conf" ] || dir=$(sed -nE 's/^[[:space:]]*CloneDir[[:space:]]*=[[:space:]]*(.*[^[:space:]])[[:space:]]*$/\1/p' "$conf" | tail -n 1)
-  dir=${dir:-${XDG_CACHE_HOME:-${RHOME:-$HOME}/.cache}/paru/clone}
-  dir=${dir/#\~/${RHOME:-$HOME}}
+  local dir c
+  dir=$(paru_clone_dir)
   c=$(as_user git -C "$dir/$1" ls-tree -r --full-tree HEAD 2>/dev/null) || return 1
   ab_tree_fp <<<"$c"
 }
@@ -2576,9 +2614,6 @@ step_autobuild_run() {
     fi
     if [ "$aurck_done" = 0 ]; then
       aurck_done=1
-      # built from VAUR: an AUR version that VAUR has not reviewed yet must not hold the VAUR build back
-      local AURCK_VAUR_BEHIND_OK=0
-      ! ab_vaur || AURCK_VAUR_BEHIND_OK=1
       if ! step_aurck 1 0 && [ "$AURCK_INFRA" = 1 ]; then
         st aur_note "AUR auto-build skipped: the AUR check failed"
         return 0
@@ -3157,7 +3192,8 @@ aur_update_list() (
   local errors output rc
   errors=$(mktemp) || exit 1
   trap 'rm -f -- "$errors"' EXIT
-  output=$(as_user paru -Qua "$@" 2>"$errors"); rc=$?
+  paru_src_args
+  output=$(as_user paru "${PARU_SRC[@]}" -Qua "$@" 2>"$errors"); rc=$?
   case "$rc" in
     0) printf '%s' "$output" ;;
     1) [ -z "$output" ] && [ ! -s "$errors" ] ;;
@@ -3621,9 +3657,17 @@ core_main_run() {
     fi
   fi
   if [ -n "$aur" ] && [ "$part" = all ] && ! step_aurck 1 0; then
-    cinfo "AUR updates skipped because the AUR check failed"
-    aur=""
-    final=1
+    if aurck_keep "$aur"; then
+      if [ -n "$HOLD_AUR" ]; then
+        cinfo "AUR: held back by the AUR check, the other updates go on: $HOLD_AUR"
+        pign+=(--ignore "${HOLD_AUR// /,}")
+        aur=$(printf '%s\n' "$aur" | awk -v h=" $HOLD_AUR " 'NF && index(h, " " $1 " ") == 0')
+      fi
+    else
+      cinfo "AUR updates skipped because the AUR check failed"
+      aur=""
+      final=1
+    fi
   fi
   [ "$do_root" != 1 ] || libs_remind
   nrepo=$(count "$repo"); naur=$(count "$aur"); nfp=$(count "$fp"); nai=$(count "$ai")
@@ -3732,7 +3776,11 @@ core_main_run() {
         local review=--review   # both flags override SkipReview in paru.conf
         [ "${AAU_NOREVIEW:-0}" != 1 ] || review=--skipreview
         keep_user_ticket
-        as_user_tty paru -Sua "$review" "${devel[@]}" "${pign[@]}"; rc=$?
+        paru_src_args
+        cinfo "AUR source: $(ab_src)"
+        [ "$(paru_conf_url)" = "$(ab_url)" ] || cinfo "-> paru.conf says $(paru_conf_url): aau uses $(ab_url) (setting: Source of AUR packages)"
+        paru_fix_clones
+        as_user_tty paru "${PARU_SRC[@]}" -Sua "$review" "${devel[@]}" "${pign[@]}"; rc=$?
         if [ "$rc" -ne 0 ]; then cinfo "-> paru stopped (code $rc)"; final=1; else st aur_updated "$naur"; st aur_names "$(names_of "$aur")"; ab_mark_reviewed "$aur"; fi
         stop_user_ticket
       fi

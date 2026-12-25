@@ -407,9 +407,10 @@ for n in "${names[@]}"; do
   vt="-"; vc=$C_DIM
   if [ -n "${vst[$n]:-}" ]; then
     vt=${vst[$n]}; vc=$C_OK
-    if [ "$vt" = behind ] && [ "${AURCK_VAUR_BEHIND_OK:-0}" = 1 ]; then
-      # the auto-build takes VAUR's (reviewed) version, so a newer unreviewed one in the AUR is no problem
-      vc=$C_WARN; add_note "(${vwhy[$n]}; the auto-build takes VAUR's version)"
+    if [ "$vt" = behind ] && [ "${AURCK_VAUR_BEHIND_OK:-0}" = 1 ] && [ -z "${src[$n]:-}" ]; then
+      # AUR packages come from VAUR (its reviewed version), so a newer unreviewed one in the AUR is no problem.
+      # chaotic-aur packages do not come from VAUR: for them behind stays a problem.
+      vc=$C_WARN; add_note "(${vwhy[$n]}; VAUR's version is used)"
     elif [ "$vt" != ok ]; then vc=$C_BAD; prob=1; add_note "(${vwhy[$n]})"
     fi
   fi
@@ -550,7 +551,8 @@ aur_seen_add() {
 # As root (service, sudo aau) it runs in a fresh empty HOME with a clean environment: none of your
 # dotfiles (~/.gitconfig, ~/.curlrc, ...) can bend it, and it works under ProtectHome=yes.
 run_aurck() {
-  local ig sc at ch au vr home rc seen new
+  local ig sc at ch au vr home rc seen new behind_ok=0
+  ! ab_vaur || behind_ok=1
   ig=$(aurck_ignore_value); sc=$(aurck_flag ck.scan); at=$(aurck_flag ck.atoll); ch=$(aurck_flag ck.chaotic); au=$(aurck_flag aur.enable); vr=$(aurck_flag ck.vaur)
   ch=${check_chaotic:-$ch}; au=${check_aur:-$au}
   seen=$(aur_seen_read)
@@ -559,7 +561,7 @@ run_aurck() {
     home=$(mktemp -d) || { rm -f -- "$new"; return 2; }
     chown -- "$RUSER:" "$home" && chmod 700 -- "$home" || { rm -rf -- "$home" "$new"; return 2; }
     runuser -u "$RUSER" -- setsid -w env -i PATH="$PATH" HOME="$home" USER="$RUSER" LOGNAME="$RUSER" \
-      AAU_AURCK_IGNORE="$ig" ATOLL_IGNORE=/dev/null AURCK_SCAN="$sc" AURCK_ATOLL="$at" AURCK_VAUR="$vr" AURCK_VAUR_BEHIND_OK="${AURCK_VAUR_BEHIND_OK:-0}" ATOLL_CHAOTIC="$ch" AURCK_AUR="$au" \
+      AAU_AURCK_IGNORE="$ig" ATOLL_IGNORE=/dev/null AURCK_SCAN="$sc" AURCK_ATOLL="$at" AURCK_VAUR="$vr" AURCK_VAUR_BEHIND_OK="$behind_ok" ATOLL_CHAOTIC="$ch" AURCK_AUR="$au" \
       AURCK_SEEN="$seen" AURCK_SEEN_FD=1 \
       AURCK_COLOR="${AURCK_COLOR:-}" ATOLL_CHAOTIC_REPO="${ATOLL_CHAOTIC_REPO:-chaotic-aur}" bash -c "$AURCK_SH" aurck "$@" 3>"$new"
     rc=$?
@@ -567,7 +569,7 @@ run_aurck() {
     rm -rf -- "$home" "$new"
     return $rc
   fi
-  as_user env AAU_AURCK_IGNORE="$ig" ATOLL_IGNORE=/dev/null AURCK_SCAN="$sc" AURCK_ATOLL="$at" AURCK_VAUR="$vr" AURCK_VAUR_BEHIND_OK="${AURCK_VAUR_BEHIND_OK:-0}" ATOLL_CHAOTIC="$ch" AURCK_AUR="$au" \
+  as_user env AAU_AURCK_IGNORE="$ig" ATOLL_IGNORE=/dev/null AURCK_SCAN="$sc" AURCK_ATOLL="$at" AURCK_VAUR="$vr" AURCK_VAUR_BEHIND_OK="$behind_ok" ATOLL_CHAOTIC="$ch" AURCK_AUR="$au" \
     AURCK_SEEN="$seen" AURCK_SEEN_FD=1 AURCK_COLOR="${AURCK_COLOR:-}" bash -c "$AURCK_SH" aurck "$@" 3>"$new"
   rc=$?
   aur_seen_add "$new"
@@ -597,6 +599,40 @@ aurck_verdict() {
   # chaotic-aur not checked on purpose: a failed check must not hold all of it back
   [ "$AURCK_HOLD" = '*' ] && [ "$(aurck_flag ck.chaotic)" = 0 ] && { AURCK_HOLD=""; AURCK_INFRA=0; }
   return 1
+}
+
+# after a failed check: the pending AUR updates to keep back. $1 = the "name old -> new" lines.
+# 0 = HOLD_AUR holds their names (may be empty: the problem is in a package with no update).
+# 1 = all AUR updates have to wait: the check itself failed, or aur-scan found something.
+# A pending package that depends on a kept one, or that a kept one depends on, is kept as well.
+aurck_keep() {
+  local n k changed=1 w info
+  local -a pending=()
+  local -A kept=() needs=() gives=()
+  HOLD_AUR=""
+  [ "${AURCK_INFRA:-1}" = 0 ] && [ -n "${AURCK_BAD// }" ] || return 1
+  ! grep -aq -- '--- aur-scan: ' <<<"${AURCK_OUT:-}" || return 1
+  while read -r n _; do
+    [[ $n =~ ^[A-Za-z0-9@_+][A-Za-z0-9@._+-]*$ ]] || continue
+    pending+=("$n")
+    info=$(LC_ALL=C pacman -Qi -- "$n" 2>/dev/null)
+    needs[$n]=" $(awk -F' : ' '/^Depends On/ { print $2 }' <<<"$info" | sed -E 's/[<>=][^ ]*//g') "
+    gives[$n]="$n $(awk -F' : ' '/^Provides/ { print $2 }' <<<"$info" | sed -E 's/=[^ ]*//g; s/^None$//')"
+    [[ " $AURCK_BAD " != *" $n "* ]] || kept[$n]=1
+  done <<<"$1"
+  while [ "$changed" = 1 ]; do
+    changed=0
+    for n in "${pending[@]}"; do
+      [ -z "${kept[$n]:-}" ] || continue
+      for k in "${!kept[@]}"; do
+        for w in ${gives[$k]}; do [[ ${needs[$n]} != *" $w "* ]] || kept[$n]=1; done
+        for w in ${gives[$n]}; do [[ ${needs[$k]} != *" $w "* ]] || kept[$n]=1; done
+        [ -z "${kept[$n]:-}" ] || { changed=1; break; }
+      done
+    done
+  done
+  for n in "${pending[@]}"; do [ -z "${kept[$n]:-}" ] || HOLD_AUR+="${HOLD_AUR:+ }$n"; done
+  return 0
 }
 
 # Run only the package sources that have updates in the current operation.

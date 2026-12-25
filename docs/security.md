@@ -293,7 +293,13 @@ Pipeline for each package, stopping at the first "no":
   aur-scanner scans the downloaded files.
 - **aur**: the AUR itself.
 
-All gates above apply to both. Manual runs use paru with its own configuration.
+All gates above apply to both. Manual runs use the same source: aau passes it to paru
+(`--aururl`, `--aurrpcurl`), whatever `paru.conf` says, and moves aside cached clones of the
+other source. `paru` typed by hand follows `paru.conf`.
+
+If the AUR check objects to some packages in a manual run, only those (and pending packages
+tied to them by a dependency) are held back. An aur-scanner finding, or a check that could
+not run, still skips all AUR updates.
 
 ### Modes (`ab.mode`)
 
