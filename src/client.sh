@@ -1110,7 +1110,11 @@ aau_rollback() {
   if [ "${#undone[@]}" -gt 0 ]; then
     echo "Without a hold the next aau run installs these versions again:"
     printf '  %s\n' "${undone[@]}"
-    if ask_yn "Hold exactly these versions (newer ones install as usual; a partial upgrade)?"; then
+    echo "A hold skips only these exact versions: when a newer one is released, aau installs it."
+    echo "(IgnorePkg / pacman --ignore are different: they block a package by name, in every version.)"
+    echo "While held, the system is partially upgraded."
+    echo "Release a hold at any time:  aau --unhold ${undone[*]%% *}    (all: aau --unhold all)"
+    if ask_yn "Hold these versions?"; then
       if held_add "${undone[@]}"; then echo "Held. List: aau --held, release: aau --unhold PACKAGE|all"
       else echo "aau: could not save the hold" >&2; return 1; fi
     fi
