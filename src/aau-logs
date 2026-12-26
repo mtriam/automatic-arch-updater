@@ -135,6 +135,21 @@ def marker_res():
     return _MARKERS
 
 
+# lines of a run log that the engine also records as a warning, but prints without a warning marker
+AAU_WARN_RE = re.compile(
+    r"-> (?:AUR auto-build REFUSED |still broken: |libraries not checked: |'Packages not to check': ignored"
+    r"|the update removes libraries |could not show a notification with buttons|\S+ stopped \((?:timed out|code ))"
+    r"|^Could not check for (?:AUR|Flatpak) updates|news could not be checked")
+
+
+def warn_marks(doc):
+    """the lines ] and [ go to; a run header only when nothing in its section is marked"""
+    cont = getattr(doc, "cont", ())
+    marks = [i for i, (_, s) in enumerate(doc) if s in ("warn", "err", "stop") and i not in cont]
+    ends = dict(getattr(doc, "runs", {}).values())
+    return [i for i in marks if not (i in ends and any(i < j < ends[i] for j in marks))]
+
+
 def classify(t):
     """style of a log line, or None"""
     if any(i in t for i in WARN_IGNORE):
@@ -144,7 +159,7 @@ def classify(t):
         return "err"
     if "⛔" in t:
         return "stop"
-    if mark_warn.search(t):
+    if mark_warn.search(t) or AAU_WARN_RE.search(t):
         return "warn"
     if re.match(r"^\(\d+/\d+\)", t):
         return "dim"
@@ -3463,8 +3478,7 @@ def ui(stdscr, filt, mouse=True, start_notifications=False):
             elif d:
                 st["top"] += d
         elif k in (ord("["), ord("]")):
-            cont = getattr(doc, "cont", ())
-            marks = [i for i, (_, s) in enumerate(doc) if s in ("warn", "err", "stop") and i not in cont]
+            marks = warn_marks(doc)
             ref = st["anchor"] if st["anchor"] >= 0 else st["top"]
             if not marks:
                 msg = "no warnings in this entry"

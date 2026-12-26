@@ -597,4 +597,13 @@ with tempfile.TemporaryDirectory() as d:
         with patch.dict(os.environ, {"AAU_DIFFPROG": "", "DIFFPROG": ""}):
             eq("diff tool: not set", None, m.diff_tool(a, b))
 
+for line in ("-> AUR auto-build REFUSED x-git: recipe variable changed: depends",
+             "-> still broken: foo needs libx.so.1", "Could not check for AUR updates (paru -Qua)",
+             "-> 'Packages not to check': ignored invalid entries: a:B"):
+    eq("classify: " + line[:30], "warn", m.classify(line))
+eq("classify: an ordinary auto-build line", None, m.classify("-> AUR auto-build: ne is up to date"))
+d = m.Doc([("service", "warn"), ("x", "norm"), ("REFUSED", "warn"), ("agent", "warn"), ("y", "norm")])
+d.runs = {"a.log": (0, 3), "b.log": (3, 5)}
+eq("warn_marks: a header gives way to the warnings below it", [2, 3], m.warn_marks(d))
+
 sys.exit(1 if fails else 0)
