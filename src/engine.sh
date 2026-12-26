@@ -278,6 +278,15 @@ src_state() {
 }
 # run status for the notification (read by auto_notify)
 st() { [ -n "${AAU_STATUS:-}" ] && printf '%s=%s\n' "$1" "$2" >> "$AAU_STATUS"; return 0; }
+# like st, and kept for the tab Status: the next round overwrites the run status (the 50 newest records stay)
+st_keep() { # key value
+  st "$1" "$2"
+  [ -n "${STATE_DIR:-}" ] || return 0
+  local f=$STATE_DIR/events.tsv
+  ( umask 022; { tail -n 49 -- "$f"; printf '%s\t%s\t%s\n' "$(date +%s)" "$1" "$2"; } > "$f.new" \
+      && mv -f -- "$f.new" "$f" ) 2>/dev/null
+  return 0
+}
 # the running kernel's modules are gone -> a newer kernel replaced it
 reboot_pending() { [ ! -d "/usr/lib/modules/$(uname -r)" ]; }
 cwarn() { printf '==> WARNING: %s\n' "$*"; }
@@ -396,7 +405,7 @@ health_check() {
   new=$(comm -13 <(printf '%s\n' "${l[@]:2}" | sort -u) <(failed_units) | grep . | paste -sd' ' -)
   if [ -n "$new" ]; then
     cinfo "-> after the reboot these unit(s) fail (last updates since ${l[1]:-?}): $new"
-    st after_boot "$new"
+    st_keep after_boot "$new"
   fi
   rm -f -- "$f"
 }
@@ -3652,7 +3661,7 @@ step_failed() {
   local now new
   now=$(failed_units)
   new=$(comm -13 <(printf '%s\n' "${FAILED_BEFORE:-}") <(printf '%s\n' "$now") | grep . | paste -sd' ' -)
-  [ -z "$new" ] || { cinfo "Service(s) that failed during the update: $new"; st failed_units "$new"; }
+  [ -z "$new" ] || { cinfo "Service(s) that failed during the update: $new"; st_keep failed_units "$new"; }
   return 0
 }
 
@@ -3931,7 +3940,7 @@ core_main_run() {
       ndone=$(count "$repo_done")
       if [ "$ndone" -gt 0 ]; then st repo_updated "$ndone"; st repo_names "$(names_of "$repo_done")"; fi
       rb=$(printf '%s\n' "$repo_done" | awk '$1 ~ /^(systemd|glibc|linux-firmware|intel-ucode|amd-ucode)$/ { printf "%s ", $1 }')
-      [ -z "$rb" ] || st reboot_hint "${rb% }"
+      [ -z "$rb" ] || st_keep reboot_hint "${rb% }"
     fi
     if [ "$naur" -gt 0 ] && [ "$aur_ok" = 1 ]; then
       if [ "${AAU_AUTO:-0}" = 1 ]; then

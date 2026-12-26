@@ -576,6 +576,12 @@ eq("status: an unchecked section keeps what the run knew", (True, False, True),
 text3 = "\n".join(t for t, _, _ in m.status_items(m.status_parse("orphan\tlonely\t1-1\nend\n"), now,
                                                  [("orphans", 1), ("failed_units", ["x.service"])]))
 eq("status: orphans and failed units are to do", (1, True), (text3.count("lonely"), "x.service failed" in text3))
+with tempfile.TemporaryDirectory() as kept:
+    at = int(__import__("time").time())
+    with open(kept + "/events.tsv", "w") as f:
+        f.write("%d\tfailed_units\ta.service b.service\n%d\treboot_hint\tglibc\n1\treboot_hint\told\n" % (at, at))
+    events = m.aau_warnings.kept_events(kept, failed=lambda: {"a.service"})
+    eq("status: kept while it holds", [("failed_units", ["a.service"]), ("reboot_hint", "glibc")], events)
 eq("status: nothing to do", True, any("Nothing to do" in t for t, _, _ in m.status_items(m.status_parse("end\n"), now)))
 for part in ("paused until", "date and reason not recorded", "IgnorePkg = linux", "restart needed",
              "rebuild the packages below first", "lonely 1-1"):

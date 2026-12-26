@@ -12,6 +12,7 @@ import datetime as dt
 import gettext
 import os
 import re
+import subprocess
 import sys
 import time
 import tempfile
@@ -320,7 +321,49 @@ def _read(path):
         return [], 0
 
 
-def todo(user_state=None, svc_state="/var/lib/aau", modules="/usr/lib/modules", release=None, counter=None):
+EVENT_DAYS = 14   # a unit that fails later than this has most likely another reason
+
+
+def failed_now():
+    """the failed system units"""
+    try:
+        p = subprocess.run(["systemctl", "--failed", "--plain", "--no-legend"], stdin=subprocess.DEVNULL,
+                           capture_output=True, text=True, errors="replace", timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return set()
+    return {line.split()[0] for line in p.stdout.split("\n") if line.split()}
+
+
+def kept_events(svc_state, failed=None):
+    """What earlier rounds saw (events.tsv), as long as it still holds: a unit while it is failed, a recommended
+    restart until the computer has booted again."""
+    now = time.time()
+    up = _read("/proc/uptime")[0]
+    boot = now - float(up[0].split()[0]) if up and up[0] else 0
+    units, packages = {}, {}
+    for line in _read(os.path.join(svc_state, "events.tsv"))[0]:
+        f = [CTRL_RE.sub("", x) for x in line.split("\t")]
+        if len(f) != 3 or not re.fullmatch("[0-9]{1,12}", f[0]):
+            continue
+        at = int(f[0])
+        if f[1] in ("failed_units", "after_boot") and now - at < EVENT_DAYS * 86400:
+            units.update((name, f[1]) for name in f[2].split())
+        elif f[1] == "reboot_hint" and at >= boot:
+            packages.update((name, True) for name in f[2].split())
+    if units:
+        still = (failed or failed_now)()
+        units = {name: key for name, key in units.items() if name in still}
+    out = []
+    for key in ("after_boot", "failed_units"):
+        names = [name for name, k in units.items() if k == key]
+        if names:
+            out.append((key, names))
+    if packages:
+        out.append(("reboot_hint", " ".join(packages)))
+    return out
+
+
+def todo(user_state=None, svc_state="/var/lib/aau", modules="/usr/lib/modules", release=None, counter=None, failed=None):
     """What the user can act on, shared by the tray and the tab Status: ("stop",), ("failed", exit), ("overdue",),
     ("aur", name, reason), ("aur_pending", n, names), ("pacnew", n), ("rebuild", [names]), ("libs", [names]),
     ("stale", [units]), ("restart", kernel release), ("warnings", runs)"""
@@ -372,15 +415,7 @@ def todo(user_state=None, svc_state="/var/lib/aau", modules="/usr/lib/modules", 
     # the check of the tab can only clear the orphans the last run reported (it does not know au.orphans)
     if number(found.get("orphans", "")) and checked.get("orphans", "-").strip():
         out.append(("orphans", number(found["orphans"])))
-    if found.get("after_boot", "").split():
-        out.append(("after_boot", found["after_boot"].split()))
-    # said by a run before the last boot: the restart has happened since
-    up = _read("/proc/uptime")[0]
-    if not up or when >= time.time() - float(up[0].split()[0]):
-        if found.get("failed_units", "").split():
-            out.append(("failed_units", found["failed_units"].split()))
-        if found.get("reboot_hint"):
-            out.append(("reboot_hint", found["reboot_hint"]))
+    out += kept_events(svc_state, failed)
     release = release or os.uname().release
     # no modules of the running kernel any more: it was replaced by an update
     if os.path.isdir(modules) and not os.path.isdir(os.path.join(modules, release)):
