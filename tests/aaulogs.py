@@ -612,6 +612,7 @@ with tempfile.TemporaryDirectory() as d, patch.object(m, "SVC_STATE", d):
     open(os.path.join(d, "ab-p.recipediff"), "w").close()
     eq("recipe diff: d on a current package with a stale recipe", "ab-p.recipediff", m.ab_diff_name(r))
     eq("recipe diff: not after an update by hand", "", m.ab_diff_name(dict(r, was="0-1")))
+eq("color_diff: maintainer warning", "\x1b[1;31m!!! x\x1b[0m", m.color_diff("!!! x"))
 eq("color_diff", "\x1b[32m+a\x1b[0m\n\x1b[31m-b\x1b[0m\n c", m.color_diff("+a\n-b\n c"))
 
 sys.exit(1 if fails else 0)

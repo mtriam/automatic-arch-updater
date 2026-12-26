@@ -45,6 +45,14 @@ rv plain ""; eq "review: same maintainer, no warning" 0 "$(grep -c 'MAINTAINER C
 maint() ( RV_REC=$1; AB_COLOR=0; ab_rec_get() { printf '%s\n' "$RV_REC"; }; ab_maint_line pkg "$2" )
 eq "review: orphaned is named" "!!! MAINTAINER CHANGED: alice -> none (orphaned)" "$(maint m:alice -)"
 eq "review: adopted is named" "!!! MAINTAINER CHANGED: none (orphaned) -> eve" "$(maint m:- eve)"
+saved_diff() ( # recorded-maintainer
+  STATE_DIR="$TMPD/rvsave"; rm -rf "$STATE_DIR"; mkdir -p "$STATE_DIR"; RV_REC=$1
+  ab_rec_get() { printf '%s\n' "$RV_REC"; }; ab_show_changes() { :; }
+  ab_recipe_diff_save pkg pkg x alice
+  cat "$STATE_DIR/ab-pkg.recipediff" 2>/dev/null | j
+)
+eq "review: key d names a new maintainer" "!!! MAINTAINER CHANGED: bob -> alice" "$(saved_diff m:bob)"
+eq "review: no diff and the same maintainer, no file" "" "$(saved_diff m:alice)"
 paint() ( # fake bat body
   printf '#!/bin/sh\n%s\n' "$1" > "$TMPD/bat"; chmod +x "$TMPD/bat"
   AB_BAT="$TMPD/bat"; AB_COLOR=1; ab_run() { "$@"; }

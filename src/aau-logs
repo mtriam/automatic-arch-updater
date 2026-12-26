@@ -1599,7 +1599,7 @@ def color_diff(text):
     """a diff with ANSI colors (the input is already free of control characters)"""
     out = []
     for ln in text.split("\n"):
-        c = ("1" if ln.startswith(("diff ", "+++ ", "--- ", "=== ")) else "32" if ln.startswith("+")
+        c = ("1;31" if ln.startswith("!!! ") else "1" if ln.startswith(("diff ", "+++ ", "--- ", "=== ")) else "32" if ln.startswith("+")
              else "31" if ln.startswith("-") else "36" if ln.startswith("@@") else "")
         out.append("\x1b[%sm%s\x1b[0m" % (c, ln) if c else ln)
     return "\n".join(out)

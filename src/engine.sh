@@ -1707,9 +1707,9 @@ ab_refresh() { # base maintainer [pkgname]
   fi
   f=$(ab_facts "$1") || return 0
   if [ -n "$rec" ] && [ "$rv" = 0 ]; then
-    why=$(ab_gate "$1" "$2" "$f") || { ab_recipe_diff_save "${3:-$1}" "$1" "$c"; ab_refuse "$1" "$why - the baseline was NOT refreshed, so updates of it will be refused (after reviewing: aau --accept-aur ${3:-$1}; aau-logs: AUR tab, a)"; return 0; }
+    why=$(ab_gate "$1" "$2" "$f") || { ab_recipe_diff_save "${3:-$1}" "$1" "$c" "$2"; ab_refuse "$1" "$why - the baseline was NOT refreshed, so updates of it will be refused (after reviewing: aau --accept-aur ${3:-$1}; aau-logs: AUR tab, a)"; return 0; }
     if [ "${AAU_AB_MODE:-normal}" = strict ] && [ "$need" = 0 ]; then
-      why=$(ab_gate_recipe "$rec" "$f") || { ab_recipe_diff_save "${3:-$1}" "$1" "$c"; ab_refuse "$1" "$why - the baseline was NOT refreshed, so updates of it will be refused (after reviewing: aau --accept-aur ${3:-$1}; aau-logs: AUR tab, a)"; return 0; }
+      why=$(ab_gate_recipe "$rec" "$f") || { ab_recipe_diff_save "${3:-$1}" "$1" "$c" "$2"; ab_refuse "$1" "$why - the baseline was NOT refreshed, so updates of it will be refused (after reviewing: aau --accept-aur ${3:-$1}; aau-logs: AUR tab, a)"; return 0; }
     fi
   fi
   ab_rec_put "$1" "$c" "$2" <<<"$f" || return 0
@@ -1944,13 +1944,13 @@ ab_prepare() { # base maintainer pkgname
     f=""   # relaxed: no baseline comparison (aur-scan, cooldown and the technical checks below still apply)
   else
     f=$(ab_facts "$1") || { AB_WHY="could not read the PKGBUILD"; return 1; }
-    why=$(ab_gate "$1" "$2" "$f") || { ab_recipe_diff_save "$3" "$1" "$c"; AB_WHY=$why; AB_REFUSE=1; return 1; }
+    why=$(ab_gate "$1" "$2" "$f") || { ab_recipe_diff_save "$3" "$1" "$c" "$2"; AB_WHY=$why; AB_REFUSE=1; return 1; }
     if [ "${AAU_AB_MODE:-normal}" = strict ]; then
       why=$(ab_gate_recipe "$(ab_rec_get "$1")" "$f"); rc2=$?
       case "$rc2" in
         0) ;;
         2) AB_WHY="strict: the baseline has no recipe record yet (update $3 with aau or use aau --accept-aur $3)"; return 1 ;;
-        *) ab_recipe_diff_save "$3" "$1" "$c"; AB_WHY="$why (after reviewing, update with aau or use aau --accept-aur $3; aau-logs: AUR tab, a)"; AB_REFUSE=1; return 1 ;;
+        *) ab_recipe_diff_save "$3" "$1" "$c" "$2"; AB_WHY="$why (after reviewing, update with aau or use aau --accept-aur $3; aau-logs: AUR tab, a)"; AB_REFUSE=1; return 1 ;;
       esac
     fi
   fi
@@ -3438,12 +3438,14 @@ ab_show_changes() { # base commit
 }
 
 # the changes of a refused recipe, for key d of the AUR tab (written while the clone is still there)
-ab_recipe_diff_save() { # pkgname base commit
-  local out
+ab_recipe_diff_save() { # pkgname base commit maintainer
+  local out who changed=0
   [[ $1 =~ $AB_NAME_RE ]] && [ -n "${STATE_DIR:-}" ] && [ -d "$STATE_DIR" ] || return 0
   rm -f -- "$STATE_DIR/ab-$1.recipediff"
   out=$(ab_show_changes "$2" "$3")
-  [ -z "$out" ] || printf '%s\n' "$out" > "$STATE_DIR/ab-$1.recipediff"
+  who=$(AB_COLOR=0 ab_maint_line "$2" "$4") || changed=1
+  # a new maintainer is worth showing even when there is no recipe diff
+  [ -z "$out" ] && [ "$changed" = 0 ] || printf '%s\n' "$who" ${out:+"$out"} > "$STATE_DIR/ab-$1.recipediff"
   return 0
 }
 
