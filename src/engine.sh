@@ -3367,7 +3367,7 @@ ab_show_changes() { # base commit
   # the AUR clone is shallow: fetch the history only when the accepted commit is missing
   ab_run git -C "$d" cat-file -e "$old^{commit}" </dev/null >/dev/null 2>&1 ||
     ab_run timeout 120 git -C "$d" fetch -q --unshallow </dev/null >/dev/null 2>&1
-  if ! out=$(ab_run git -C "$d" diff --no-color --no-ext-diff --no-textconv "$old" "$2" -- </dev/null 2>/dev/null); then
+  if ! out=$(ab_run git -C "$d" diff --text --no-color --no-ext-diff --no-textconv "$old" "$2" -- </dev/null 2>/dev/null); then
     echo "(the accepted commit is not in the history: review the whole recipe above)"
     return 0
   fi
