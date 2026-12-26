@@ -552,6 +552,24 @@ with patch.object(m, "Box"), patch.object(m, "draw_buttons"), \
     screen.getmaxyx.return_value = (24, 80)
     eq("AUR: a click outside closes the windows", (False, ""),
        (m.ab_ask_refresh(screen, lambda: None), m.ab_details(screen, row("ok", ""), lambda: None)))
+def arow(name, code, why):
+    return {"name": name, "base": name, "when": "0", "version": "1-1", "code": code, "reason": why, "until": 0}
+
+
+states = [[arow("x", "refused", "aur-scan did not pass"), arow("y", "refused", "maintainer a -> b")],
+          [arow("y", "refused", "maintainer a -> b"), arow("x", "note", "cooling down")]]
+keys, opened, hints = [ord("R"), ord("l"), ord("q")], [], []
+with patch.object(m, "ab_load", side_effect=[(r, "") for r in states]), \
+     patch.object(m, "service_running", return_value=False), \
+     patch.object(m, "read_key", side_effect=lambda *_: keys.pop(0)), \
+     patch.object(m, "ab_show_file", side_effect=lambda _, name: opened.append(name) or ""), \
+     patch.object(m, "tab_bar"), patch.object(m, "put"), patch.object(m, "S", __import__("collections").defaultdict(int)), \
+     patch.object(m, "hint_line", side_effect=lambda *a: hints.extend(a[3])):
+    screen = Mock()
+    screen.getmaxyx.return_value = (24, 80)
+    m.aur_view(screen)
+eq("AUR: a reload keeps the selected package", ["ab-x.log"], opened)
+eq("AUR: l is named after the log it opens", True, ("l", "scan log") in hints)
 eq("AUR details: without the file", True,
    "next service run" in m.ab_detail_doc(rows[0], None, "missing", 80, 0)[-1][0])
 

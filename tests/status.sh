@@ -71,3 +71,28 @@ news|2026-01-02|Manual step'
 eq "status data" "$want" "$(cat "$TMPD/status-result")"
 unset -f srow status_can_root status_auto status_news status_held status_ignored status_restart status_pacnew \
   status_rebuild status_libs status_orphans status_data
+
+# AUR tab: every package of a split package gets a line; r clears a "failed" row also after the pause
+(
+  STATE_DIR=$TMPD/ab-st; AB_DIR=$TMPD/ab-d; AB_STATE=$TMPD/ab-s; AB_PKGS=$TMPD/ab-p; AB_USER=$(id -un)
+  mkdir -p "$STATE_DIR" "$AB_DIR" "$AB_STATE" "$AB_PKGS"
+  AB_NAME_RE='^[A-Za-z0-9@_+][A-Za-z0-9@._+-]*$'; AB_VER_RE='^[A-Za-z0-9._+:~-]+$'
+  declare -A AB_ST=() AB_UNTIL=() AB_TAKEN=(); AB_CAND=()
+  AAU_PART=root; AAU_AB=1; AAU_AUR_ON=1; AAU_AB_ALLOW='foo foo-docs'; AAU_AB_SCAN=0; AAU_AB_MIN_FREE_MB=0
+  for f in ab_note ab_snapshot step_autobuild_run ab_status_mark ab_retry; do
+    eval "$(sed -n "/^$f() *{/,/^}/p" src/engine.sh)"
+  done
+  eval "$(grep '^ab_st()' src/engine.sh)"
+  for f in cinfo cerr st ab_cleanup ab_local_mark update_preflight ab_home_reset ab_refresh rb_after_ask ab_status \
+      git curl jq makepkg fakeroot systemd-run runuser timeout pkill pgrep nice ionice chrt; do eval "$f() { :; }"; done
+  vercmp() { [ "$1" = "$2" ] && echo 0 || echo 1; }
+  pacman() { case "$1" in -Qm) printf 'foo 1-1\nfoo-docs 1-1\n' ;; -Q) echo "$3 1-1" ;; esac; }
+  ab_clean() { printf '%s' "$1"; }; ab_base_of() { echo foo; }; ab_allowed() { return 0; }
+  ab_allowed_vcs() { return 1; }; ab_known_local() { return 1; }; ab_vaur() { return 1; }; ab_src() { echo AUR; }
+  ab_rebuild_names() { :; }; ab_rpc_info() { printf 'foo\tfoo\t1-1\tm\nfoo-docs\tfoo\t1-1\tm\n'; }
+  step_autobuild_run; ab_snapshot; cut -f1,5 "$STATE_DIR/ab-status.tsv"
+  printf 'foo\tfoo\t1\t1-1\tnote\tbuild failed (log ab-foo.log)\n' > "$STATE_DIR/ab-status.tsv"
+  ab_retry foo; cut -f1,6 "$STATE_DIR/ab-status.tsv"
+) > "$TMPD/split-result" 2>&1
+eq "AUR: split package and retry" $'foo\tok\nfoo-docs\tok\nfoo\tretry allowed: waits for the service' \
+  "$(cat "$TMPD/split-result")"

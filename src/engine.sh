@@ -2611,8 +2611,16 @@ step_autobuild_run() {
     [[ $n =~ $AB_NAME_RE && $base =~ $AB_NAME_RE && $aver =~ $AB_VER_RE ]] || continue
     [[ $maint =~ ^[A-Za-z0-9._-]+$ ]] || maint="?"
     [ -z "${AB_TAKEN[$n]-}" ] || continue
-    [ -z "${seen[$base]-}" ] || continue
-    seen[$base]=1
+    # a split package is looked at once: the others of the same base get the same line in the AUR tab
+    b=${seen[$base]-}
+    if [ -n "$b" ]; then
+      if [ -z "${AB_ST[$n]-}" ] && [ -n "${AB_ST[$b]-}" ]; then
+        AB_ST[$n]=${AB_ST[$b]}
+        [ -z "${AB_UNTIL[$b]-}" ] || AB_UNTIL[$n]=${AB_UNTIL[$b]}
+      fi
+      continue
+    fi
+    seen[$base]=$n
     inst=$(pacman -Q -- "$n" 2>/dev/null | awk '{print $2}')
     [ -n "$inst" ] || continue
     ab_home_reset || { cerr "could not reset the AUR build directory"; return 1; }
@@ -3456,7 +3464,10 @@ ab_retry() { # name ...
     [[ $n =~ $AB_NAME_RE ]] && pacman -Q -- "$n" >/dev/null 2>&1 ||
       { cerr "not an installed package: $(ab_clean "$n")"; return 1; }
     base=$(ab_base_of "$n")
-    if [ -e "$AB_STATE/.fail-$base" ]; then
+    # also when the pause is over already and the AUR tab still says "failed"
+    if [ -e "$AB_STATE/.fail-$base" ] || N=$n awk -F'\t' \
+        '$1 == ENVIRON["N"] && $5 == "note" && $6 ~ /failed|build time limit|no matching package/ { f = 1 }
+         END { exit !f }' "${STATE_DIR:-}/ab-status.tsv" 2>/dev/null; then
       rm -f -- "$AB_STATE/.fail-$base" || return 1
       ab_status_mark "$base" "retry allowed: waits for the service"
     fi

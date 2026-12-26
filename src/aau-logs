@@ -1952,6 +1952,12 @@ def aur_view(stdscr):
     exe = shutil.which("aau") or "/usr/bin/aau"
     running = service_running()
 
+    def reload():   # the order follows the states: the selection stays on its package
+        nonlocal rows, msg, sel
+        name = rows[sel]["name"] if 0 <= sel < len(rows) else ""
+        rows, msg = ab_load()
+        sel = next((i for i, r in enumerate(rows) if r["name"] == name), sel)
+
     def paint():
         nonlocal sel, top
         h, w = stdscr.getmaxyx()
@@ -1963,7 +1969,8 @@ def aur_view(stdscr):
             row = rows[sel] if rows else None
             tab_bar(stdscr, w, 4)
             hint_line(stdscr, 1, w, [("q", "quit"), ("Enter", "details")] +
-                      [("d", "diff")] * bool(row and ab_has_diff(row)) + [("l", "build log")])
+                      [("d", "diff")] * bool(row and ab_has_diff(row)) +
+                      [("l", ab_log_name(row)[1] if row else "build log")])
             can = ab_can(row) if row else ""
             hint_line(stdscr, 2, w, [(key, label) for key, label in (("a", "accept recipe"), ("r", "retry")) if key in can]
                       + [("b", "run service")] + [("u", "update")] * (not row or ab_has_update(row))
@@ -2020,7 +2027,7 @@ def aur_view(stdscr):
         if k == -1:   # timeout: look at the service again, redraw the remaining times
             if running and not service_running():
                 running = False
-                rows, msg = ab_load()
+                reload()
                 msg = msg or ("service failed: journalctl -u %s" % RUN_UNIT if service_state() == "failed"
                               else "service finished")
             continue
@@ -2049,7 +2056,7 @@ def aur_view(stdscr):
         elif k == curses.KEY_END:
             sel = len(rows) - 1
         elif k == ord("R"):
-            rows, msg = ab_load()
+            reload()
             running = service_running()
         elif k in (10, 13, curses.KEY_ENTER) and row:
             chosen = ab_details(stdscr, row, paint)
@@ -2069,7 +2076,7 @@ def aur_view(stdscr):
             msg = ab_show_file(stdscr, ab_log_name(row)[0])
         elif k in (ord("a"), ord("r")) and row:
             run_outside(stdscr, [exe, "--accept-aur" if k == ord("a") else "--ab-retry", row["name"]])
-            rows, msg = ab_load()
+            reload()
             if any(r["name"] == row["name"] and r["reason"].startswith(AB_MARKED) for r in rows):
                 msg = "done: b runs the service"
         elif k == ord("b"):
@@ -2079,7 +2086,7 @@ def aur_view(stdscr):
                 running, msg = service_start()
         elif k == ord("u"):
             run_outside(stdscr, [exe])
-            rows, msg = ab_load()
+            reload()
             running = service_running()
             if not running and ab_ask_refresh(stdscr, paint):
                 running, msg = service_start()
