@@ -606,4 +606,12 @@ d = m.Doc([("service", "warn"), ("x", "norm"), ("REFUSED", "warn"), ("agent", "w
 d.runs = {"a.log": (0, 3), "b.log": (3, 5)}
 eq("warn_marks: a header gives way to the warnings below it", [2, 3], m.warn_marks(d))
 
+with tempfile.TemporaryDirectory() as d, patch.object(m, "SVC_STATE", d):
+    r = {"name": "p", "code": "refused", "reason": "recipe variable changed: depends - " + m.AB_STALE, "version": "1-1"}
+    eq("recipe diff: no file, no d", "", m.ab_diff_name(r))
+    open(os.path.join(d, "ab-p.recipediff"), "w").close()
+    eq("recipe diff: d on a current package with a stale recipe", "ab-p.recipediff", m.ab_diff_name(r))
+    eq("recipe diff: not after an update by hand", "", m.ab_diff_name(dict(r, was="0-1")))
+eq("color_diff", "\x1b[32m+a\x1b[0m\n\x1b[31m-b\x1b[0m\n c", m.color_diff("+a\n-b\n c"))
+
 sys.exit(1 if fails else 0)
