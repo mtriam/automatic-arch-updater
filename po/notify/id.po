@@ -248,3 +248,6 @@ msgstr "aau: peringatan"
 
 msgid "Run aau"
 msgstr "Jalankan aau"
+
+msgid "Show status"
+msgstr "Lihat status"

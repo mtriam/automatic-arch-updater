@@ -374,6 +374,7 @@ notify_wait_action() {
   c=$(printf '%s\n' "$out" | head -n 1 | tr -cd 'a-z')
   case "$c" in
     logs)   launch_gui /usr/bin/aau-logs ;;
+    status) launch_gui /usr/bin/aau-logs --status ;;
     update) ask_service_run || printf '%s aau: could not ask the service for an update\n' "$(date '+%F %T')" ;;
     run)    launch_gui bash -c '"$1"; printf "\n"; read -r -p "aau finished: Enter closes this window " _' _ "$INSTALL_BIN" ;;
   esac
@@ -722,7 +723,9 @@ auto_notify() {
   for k in aur_pending orphans pacnew rebuild; do
     [ -n "$(st_get "$k")" ] && notify_class_visible waiting && need=1 waits=1
   done
-  [ "$uptodate" = 1 ] || acts+=("logs=$(T "Show logs")")
+  # with something to act on, the first button leads to "To do" of the tab Status
+  if [ "$need" = 1 ] || { [ "$rc" != 0 ] && [ "$rc" != 2 ]; }; then acts+=("status=$(T "Show status")")
+  elif [ "$uptodate" != 1 ]; then acts+=("logs=$(T "Show logs")"); fi
   # A button that needs your answers opens aau in a terminal: the service would only stop or remind again. A pause by
   # the mirror check alone needs no answer, so there the service tries again.
   if [ "$rc" = 3 ] && [[ $stop == *"Mirror check: "* ]] && [ "$waits" = 0 ]; then acts+=("update=$(T "Run update")")

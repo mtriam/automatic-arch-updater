@@ -2965,8 +2965,11 @@ def status_when(epoch, now):
 
 
 def status_items(data, now, todo=()):
-    """[(text, style, action)], one per entry of the list; action = None or (kind, ...) of what a key can do there"""
+    """[(text, style, action)], one per entry of the list; action = None or (kind, ...) of what a key can do there.
+    What needs the user is listed once, under "To do". todo = aau_warnings.todo(): what the last run knows, shown
+    for a check that has not (or not completely) been made now."""
     items = []
+    cached = {t[0]: t[1:] for t in todo}
 
     def get(key):
         return [r + [""] * 6 for r in data.get(key, ())]   # a short record does not break the view
@@ -2979,48 +2982,105 @@ def status_items(data, now, todo=()):
     def add(text, style="norm", action=None):
         items.append(("  " + text, style, action))
 
-    def problem(key, missing):
-        """True when the section could not be checked (the reason is added)"""
-        for state, why, *_ in get(key):
-            if state == "missing":
-                add(missing, "dim")
-                return True
-            if state == "error":
-                add("not checked: " + why, "warn")
-                return True
-        return False
+    def done(section):
+        return "partial" not in data or [section] in data.get("done", [])
 
-    def checking(section):
-        """True (and a grey line) while the section is still being checked"""
-        if "partial" not in data or [section] in data.get("done", []):
+    clean, unchecked = [], []
+
+    def check(section, state, record, label, missing=""):
+        """True = what was found now is complete; False = show what the last run knows"""
+        if not done(section):
             return False
-        add("checking...", "dim")
+        for kind, why, *_ in get(state):
+            if kind == "noroot":
+                unchecked.append(("%s: needs root (p = check with sudo)" % label, ("sudo",)))
+            elif kind == "partial":
+                unchecked.append(("%s: closed directories not seen (p = check with sudo)" % label, ("sudo",)))
+            else:
+                unchecked.append(("%s: %s" % (label, missing if kind == "missing" else why), None))
+            return False
+        if not get(record):
+            clean.append(label)
         return True
 
-    if todo:
-        head("To do")
-        for kind, *args in todo:
-            if kind == "stop":
-                add("✗ the update stopped and needs you (Enter = run aau)", "stop", ("run",))
-            elif kind == "aur":
-                add("✗ AUR: %s refused: %s (Enter = AUR tab)" % (args[0], ab_why(args[1])), "err", ("goto", "aur"))
-            elif kind == "warnings":
-                add("! %d run(s) with new warnings (Enter = Warnings tab)" % args[0], "warn", ("goto", "warnings"))
-            elif kind == "restart":
-                add("↻ restart the computer: the running kernel %s was replaced" % args[0], "warn")
+    head("To do")
+    mark = len(items)
+    state = get("auto")[0][:2] if get("auto") else ("unknown", "")
+    stop_why = [w for w, *_ in get("auto-block") if "needs you" in w]
+    if "stop" in cached:
+        add("✗ " + (stop_why[0] if stop_why else "the update stopped and needs you (u = run aau)"), "stop", ("run",))
+    for day, title, *_ in get("news"):
+        add("✗ unread Arch news %s  %s (u = read it in aau)" % (day, title), "warn", ("run",))
+    for kind, why, *_ in get("news-state"):
+        if kind != "read":
+            add("? Arch news not fetched: " + why, "warn")
+    if "failed" in cached:
+        add("✗ the last run failed (exit %s): see the Logs tab" % cached["failed"][0], "err", ("goto", "logs"))
+    if "overdue" in cached:
+        add("✗ no successful update for too long: see the Logs tab", "err", ("goto", "logs"))
+    for name, reason in (t[1:] for t in todo if t[0] == "aur"):
+        add("✗ AUR: %s refused: %s (Enter = AUR tab)" % (name, ab_why(reason)), "err", ("goto", "aur"))
+    if "aur_pending" in cached:
+        number, names = cached["aur_pending"]
+        add("! %d AUR update(s) to review%s (u = run aau)" % (number, ": " + names if names else ""), "warn", ("run",))
+
+    if check("pacnew", "pacnew-state", "pacnew", ".pacnew files", "pacdiff is missing (package pacman-contrib)"):
+        cached.pop("pacnew", None)
+    for path, *_ in get("pacnew"):
+        add("! %s (d = diff, Enter = pacdiff)" % path, "warn", ("pacnew", path))
+    if "pacnew" in cached and not get("pacnew"):
+        add("! %d .pacnew/.pacsave file(s) at the last run (u = run aau)" % cached["pacnew"][0], "warn", ("run",))
+
+    for release, needed, *_ in get("kernel"):
+        if needed == "1":
+            add("↻ computer: restart needed, the running kernel %s was replaced" % release, "stop")
+            cached.pop("restart", None)
+            if get("rebuild") or "rebuild" in cached:
+                add("  rebuild the packages below first: after a restart they may not start", "warn")
+    if "restart" in cached and not get("kernel"):
+        add("↻ computer: restart needed, the running kernel %s was replaced" % cached["restart"][0], "stop")
+
+    if check("rebuild", "rebuild-state", "rebuild", "AUR rebuilds", "needs rebuild-detector"):
+        cached.pop("rebuild", None)
+    for name in [r[0] for r in get("rebuild")] or cached.get("rebuild", [[]])[0]:
+        add("! rebuild %s (missing libraries; u = run aau)" % name, "warn", ("run",))
+
+    if check("libs", "libs-state", "libs", "libraries", "needs pax-utils"):
+        cached.pop("libs", None)
+    for name, libs, hint, *_ in get("libs"):
+        add("! %s needs %s; %s" % (name, libs, hint), "warn")
+    for name in ([] if get("libs") else cached.get("libs", [[]])[0]):
+        add("! %s needs a missing library" % name, "warn")
+
+    if check("restart", "stale-state", "stale", "services", "systemctl is missing"):
+        cached.pop("stale", None)
+    for unit, protected, *_ in get("stale"):
+        add("! %s runs old code%s (Enter = restart)" % (unit, " (protected: a restart may log you out or cut the "
+            "network)" if protected == "1" else ""), "warn", ("stale",))
+    for unit in ([] if get("stale") else cached.get("stale", [[]])[0]):
+        add("! %s ran old code at the last run" % unit, "warn", ("sudo",))
+
+    if "warnings" in cached:
+        add("! %d run(s) with new warnings (Enter = Warnings tab)" % cached["warnings"][0], "warn",
+            ("goto", "warnings"))
+    checking = not all(done(section) for section in STATUS_SECTIONS)
+    if checking:
+        add("checking...", "dim")
+    elif len(items) == mark:
+        add("✓ Nothing to do" if not unchecked else "✓ Nothing found (see Checks)", "ok" if not unchecked else "dim")
 
     head("Automatic updates")
-    if not checking("auto"):
-        state, until = get("auto")[0][:2] if get("auto") else ("unknown", "")
+    if done("auto"):
+        name, until = state
         add({"on": "on", "paused": "paused until " + status_when(until, now), "stopped": "stopped",
-             "off": "off (the service is disabled)", "absent": "not installed (aau --install)"}.get(state, "unknown"),
-            {"on": "ok", "paused": "warn", "stopped": "stop"}.get(state, "dim"))
+             "off": "off (the service is disabled)", "absent": "not installed (aau --install)"}.get(name, "unknown"),
+            {"on": "ok", "paused": "warn", "stopped": "stop"}.get(name, "dim"))
         if get("auto-run"):
             add("an aau run is going right now", "warn")
         for epoch, rc, *_ in get("auto-last"):
             label, style = RUN_RESULT.get(rc, ("exit " + rc, "err"))
             add("last run:  %s · %s" % (status_when(epoch, now), label), style)
-        if not get("auto-last") and state != "absent":
+        if not get("auto-last") and name != "absent":
             add("last run:  none recorded", "dim")
         for epoch, every, *_ in get("auto-next"):
             if not epoch:
@@ -3030,74 +3090,34 @@ def status_items(data, now, todo=()):
             else:
                 add("next run:  about %s%s" % (status_when(epoch, now), " (every %s)" % every if every else ""))
         for why, *_ in get("auto-block"):
-            add("in the way: " + why, "warn")
+            if why not in stop_why and not why.startswith("the last run failed"):
+                add("in the way: " + why, "warn")
+    else:
+        add("checking...", "dim")
 
-    if get("news") or get("news-state"):
-        head("Unread Arch news (they stop the automatic update; u = read them in aau)")
-        for day, title, *_ in get("news"):
-            add("%s  %s" % (day, title), "warn")
-        for state_, why, *_ in get("news-state"):
-            add("already read: the next run goes on" if state_ == "read" else "not fetched: " + why, "dim")
-
-    head("Held by aau after a rollback (x = release)")
+    info = len(items)
+    head("Info")
     for name, ver, at, why, cur, *_ in get("held"):
         since = "since " + status_when(at, now) if at else "date and reason not recorded (older hold)"
-        add("%s %s · installed: %s · %s%s" % (name, ver, cur or "-", since, " · " + why if why else ""),
-            "warn", ("held", name, ver))
-    if not checking("held") and not get("held"):
-        add("none", "dim")
-
-    head("Ignored by pacman.conf (read-only, not set by aau)")
+        add("held: %s %s · installed: %s · %s%s (x = release)"
+            % (name, ver, cur or "-", since, " · " + why if why else ""), "warn", ("held", name, ver))
     for key, value, *_ in get("ignore"):
-        add("%s = %s" % (key, value))
-    if not checking("ignored") and not problem("ignore-state", "") and not get("ignore"):
-        add("no IgnorePkg or IgnoreGroup", "dim")
+        add("ignored (pacman.conf): %s = %s" % (key, value))
+    for kind, why, *_ in get("ignore-state"):
+        add("ignored: not checked: " + why, "warn")
+    if get("orphan"):
+        add("orphans: " + ", ".join("%s %s" % (r[0], r[1]) for r in get("orphan")))
+    for kind, why, *_ in get("orphan-state"):
+        add("orphans: not checked: " + why, "warn")
+    if len(items) == info + (2 if info else 1):
+        del items[info:]   # nothing to tell: no heading
 
-    head("Restart")
-    for release, needed, *_ in get("kernel"):
-        if needed == "1":
-            add("computer: restart needed, the running kernel %s was replaced" % release, "stop")
-            if get("rebuild"):
-                add("rebuild the packages below first: after a restart they may not start", "warn")
-        else:
-            add("computer: the running kernel %s is still installed" % release, "dim")
-    stale = get("stale")
-    for unit, protected, *_ in stale:
-        add("%s runs old code%s" % (unit, " (protected: a restart may log you out or cut the network)"
-                                    if protected == "1" else ""), "warn", ("stale",))
-    if checking("restart"):
-        pass
-    elif any(r[0] == "noroot" for r in get("stale-state")):
-        add("services: not checked, this needs root (p = check with sudo)", "warn", ("sudo",))
-    elif not problem("stale-state", "") and not stale:
-        add("no service runs old code", "dim")
-
-    head(".pacnew / .pacsave files (d = diff, Enter = pacdiff)")
-    for path, *_ in get("pacnew"):
-        add(path, "warn", ("pacnew", path))
-    if not checking("pacnew") and not problem("pacnew-state", "not checked: pacdiff is missing (package pacman-contrib)"):
-        if any(r[0] == "partial" for r in get("pacnew-state")):
-            add("without sudo, files in closed directories are not seen (p = check with sudo)", "dim", ("sudo",))
-        elif not get("pacnew"):
-            add("none", "dim")
-
-    head("Foreign (AUR) packages to rebuild (missing libraries)")
-    for name, *_ in get("rebuild"):
-        add(name, "warn")
-    if not checking("rebuild") and not problem("rebuild-state", "not checked: needs rebuild-detector") and not get("rebuild"):
-        add("none", "dim")
-
-    head("Broken repository packages (library check)")
-    for name, libs, hint, *_ in get("libs"):
-        add("%s needs %s; %s" % (name, libs, hint), "warn")
-    if not checking("libs") and not problem("libs-state", "not checked: needs pax-utils") and not get("libs"):
-        add("none recorded", "dim")
-
-    head("Orphan packages (list only)")
-    for name, ver, *_ in get("orphan"):
-        add("%s %s" % (name, ver))
-    if not checking("orphans") and not problem("orphan-state", "") and not get("orphan"):
-        add("none", "dim")
+    if clean or unchecked:
+        head("Checks")
+        if clean:
+            add("✓ nothing found: " + ", ".join(clean), "dim")
+        for text, action in unchecked:
+            add("? not checked, " + text, "warn", action)
     return items
 
 
@@ -3266,6 +3286,9 @@ def status_view(stdscr):
         while loading:
             data, err, final = loading.pop(0)
             _STATUS["data"] = data
+            if final and data and not err:
+                aau_warnings.write_checked(USER_STATE, data)
+                todo["at"] = 0.0
             if final:
                 loading, msg = None, err or msg
                 _STATUS["last"] = data

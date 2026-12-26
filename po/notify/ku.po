@@ -248,3 +248,6 @@ msgstr "aau: hişyarî"
 
 msgid "Run aau"
 msgstr "aau bixebitîne"
+
+msgid "Show status"
+msgstr "Rewşê nîşan bide"

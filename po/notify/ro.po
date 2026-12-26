@@ -248,3 +248,6 @@ msgstr "aau: avertismente"
 
 msgid "Run aau"
 msgstr "Rulează aau"
+
+msgid "Show status"
+msgstr "Arată starea"

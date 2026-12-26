@@ -248,3 +248,6 @@ msgstr "aau: varoituksia"
 
 msgid "Run aau"
 msgstr "Suorita aau"
+
+msgid "Show status"
+msgstr "Näytä tila"

@@ -564,15 +564,23 @@ full = m.status_parse("auto\tpaused\t%d\nheld\tfoo\t2-1\t\t\t1-1\nstale\tsshd.se
                       "news\t2026-01-02\tManual step\nend\n" % (now + 60))
 items = m.status_items(full, now)
 text = "\n".join(t for t, _, _ in items)
-eq("status: what can be acted on", [("held", "foo", "2-1"), ("stale",), ("pacnew", "/etc/a.pacnew")],
+eq("status: what can be acted on", [("run",), ("pacnew", "/etc/a.pacnew"), ("run",), ("stale",), ("held", "foo", "2-1")],
    [a for _, _, a in items if a])
+for title in ("Restart", ".pacnew / .pacsave files (d = diff, Enter = pacdiff)"):
+    eq("status: no second section " + title, False, title in [t for t, _, _ in items])
+eq("status: listed once", 1, text.count("sshd.service"))
+known = [("pacnew", 2), ("stale", ["cups.service"])]
+text2 = "\n".join(t for t, _, _ in m.status_items(m.status_parse("stale-state\tnoroot\nend\n"), now, known))
+eq("status: an unchecked section keeps what the run knew", (True, False, True),
+   ("cups.service ran old code" in text2, "Nothing to do" in text2, "needs root" in text2))
+eq("status: nothing to do", True, any("Nothing to do" in t for t, _, _ in m.status_items(m.status_parse("end\n"), now)))
 for part in ("paused until", "date and reason not recorded", "IgnorePkg = linux", "restart needed",
              "rebuild the packages below first", "lonely 1-1"):
     eq("status: shows " + part, True, part in text)
 text = "\n".join(t for t, _, _ in m.status_items(m.status_parse(
     "stale-state\tnoroot\npacnew-state\tpartial\nrebuild-state\tmissing\nend\n"), now))
 eq("status: an unchecked section never says none", (True, False, True, False),
-   ("needs root" in text, "no service runs old code" in text, "needs rebuild-detector" in text,
+   ("needs root" in text, "services" in text.split("nothing found:")[-1].split("\n")[0] if "nothing found:" in text else False, "needs rebuild-detector" in text,
     "Unread Arch news" in text))
 def fake_aau(body):
     with tempfile.NamedTemporaryFile("w", delete=False) as f:
@@ -599,8 +607,8 @@ merged = m.status_merge(got[0], full)
 eq("status: the last answer stays until the new one is there", False,
    "checking..." in "\n".join(t for t, _, _ in m.status_items(merged, now)))
 before, after = m.status_items({"partial": [[]]}, now), m.status_items(full, now)
-at = [t for t, _, _ in before].index("Orphan packages (list only)") + 1
-eq("status: the selection stays in its section", "  lonely 1-1",
+at = [t for t, _, _ in before].index("Automatic updates") + 1
+eq("status: the selection stays in its section", "  paused until " + m.status_when(now + 60, now),
    after[m.status_find(after, m.status_anchor(before, at), at)][0])
 text = "\n".join(t for t, _, _ in m.status_items(m.status_parse("libs\topencv\tlibx.so.1\twait\nend\n"), now))
 eq("status: a broken repository package", True, "opencv needs libx.so.1; wait" in text)

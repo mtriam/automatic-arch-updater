@@ -983,7 +983,7 @@ class TrayApp:
             try:
                 unread, level = self.warnings.read()
                 items = aau_warnings.todo(counter=self.warnings)
-                snapshot = replace(snapshot, unread=unread, unread_level=level, todo=len(items))
+                snapshot = replace(snapshot, unread=unread, unread_level=level, todo=aau_warnings.todo_count(items))
             except Exception as exc:   # the rest of the menu must still be updated
                 logging.warning("Cannot count the warnings: %s", exc)
             result = (snapshot, error, read_interval(), read_last_update())

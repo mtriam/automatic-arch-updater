@@ -238,3 +238,6 @@ msgstr "aau: 警告"
 
 msgid "Run aau"
 msgstr "aau を実行"
+
+msgid "Show status"
+msgstr "状態を表示"

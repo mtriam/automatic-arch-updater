@@ -418,6 +418,20 @@ class TrayStateTests(unittest.TestCase):
             (root / "mod").mkdir()
             self.assertEqual(todo(**args), [("stop",), ("aur", "foo", "new source host"), ("restart", "1")])
 
+    def test_to_do_follows_the_last_round_and_a_newer_check(self):
+        warnings = TRAY["aau_warnings"]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            args = dict(user_state=str(root / "user"), svc_state=directory, modules=str(root / "mod"), release="1")
+            (root / "user").mkdir()
+            (root / "last.status").write_text("pacnew=2\nstale=a.service b.service\n")
+            (root / "user" / "run.status").write_text("aur_pending=1\naur_pending_names=foo\n")
+            found = warnings.todo(**args)
+            self.assertEqual(found, [("aur_pending", 1, "foo"), ("pacnew", 2), ("stale", ["a.service", "b.service"])])
+            self.assertEqual(warnings.todo_count(found), 5)
+            warnings.write_checked(str(root / "user"), {"stale-state": [["noroot"]]})
+            self.assertEqual(warnings.todo(**args), [("aur_pending", 1, "foo"), ("stale", ["a.service", "b.service"])])
+
     def test_to_do_line_and_stopped_icon(self):
         snapshot = TRAY["Snapshot"]
         self.assertEqual(TRAY["todo_label"](snapshot(True, True, False, (0, 1))), "")

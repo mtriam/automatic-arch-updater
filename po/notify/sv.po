@@ -238,3 +238,6 @@ msgstr "aau: varningar"
 
 msgid "Run aau"
 msgstr "Kör aau"
+
+msgid "Show status"
+msgstr "Visa status"

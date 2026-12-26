@@ -248,3 +248,6 @@ msgstr "aau: προειδοποιήσεις"
 
 msgid "Run aau"
 msgstr "Εκτέλεση aau"
+
+msgid "Show status"
+msgstr "Εμφάνιση κατάστασης"

@@ -238,3 +238,6 @@ msgstr "aau: 경고"
 
 msgid "Run aau"
 msgstr "aau 실행"
+
+msgid "Show status"
+msgstr "상태 보기"

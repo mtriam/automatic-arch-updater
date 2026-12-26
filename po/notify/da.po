@@ -248,3 +248,6 @@ msgstr "aau: advarsler"
 
 msgid "Run aau"
 msgstr "Kør aau"
+
+msgid "Show status"
+msgstr "Vis status"

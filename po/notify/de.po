@@ -205,3 +205,6 @@ msgstr "aau: Warnungen"
 
 msgid "Run aau"
 msgstr "aau starten"
+
+msgid "Show status"
+msgstr "Status anzeigen"

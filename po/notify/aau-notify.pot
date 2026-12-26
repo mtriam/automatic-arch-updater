@@ -200,3 +200,6 @@ msgstr ""
 
 msgid "Run aau"
 msgstr ""
+
+msgid "Show status"
+msgstr ""

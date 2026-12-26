@@ -248,3 +248,6 @@ msgstr "aau: אזהרות"
 
 msgid "Run aau"
 msgstr "הפעל את aau"
+
+msgid "Show status"
+msgstr "הצג מצב"

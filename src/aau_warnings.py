@@ -281,22 +281,52 @@ class Counter:
         return self.value
 
 
-def todo(user_state=None, svc_state="/var/lib/aau", modules="/usr/lib/modules", release=None, counter=None):
-    """What the user can act on, shared by the tray and the tab Status:
-    ("stop",), ("aur", name, reason), ("warnings", runs), ("restart", kernel release)"""
+CHECKED_NAME = "status.checked"   # what the last full check of the tab Status found (newer than the last run)
+
+
+def write_checked(user_state, data):
+    """data = the records of "aau --status-data"; only what was really and completely checked is written"""
+    if os.geteuid() == 0:
+        return
     out = []
+    for key, state, record in (("pacnew", "pacnew-state", "pacnew"), ("rebuild", "rebuild-state", "rebuild"),
+                               ("stale", "stale-state", "stale"), ("libs", "libs-state", "libs")):
+        if not data.get(state):
+            out.append("%s=%s\n" % (key, " ".join(r[0] for r in data.get(record, ()) if r)))
+    try:
+        os.makedirs(user_state, mode=0o700, exist_ok=True)
+        fd, temp = tempfile.mkstemp(prefix=CHECKED_NAME + ".", dir=user_state)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write("".join(out))
+        os.replace(temp, os.path.join(user_state, CHECKED_NAME))
+    except OSError:
+        pass
 
-    def lines(name):
-        try:
-            with open(os.path.join(svc_state, name), "r", encoding="utf-8", errors="replace") as f:
-                return f.read().split("\n")
-        except OSError:
-            return []
 
-    last = (lines("last-run") or [""])[0].split()
-    if len(last) >= 3 and last[1] == "3":
+def _read(path):
+    """(lines, mtime); ([], 0) when there is no such file"""
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as f:
+            return f.read().split("\n"), os.fstat(f.fileno()).st_mtime
+    except OSError:
+        return [], 0
+
+
+def todo(user_state=None, svc_state="/var/lib/aau", modules="/usr/lib/modules", release=None, counter=None):
+    """What the user can act on, shared by the tray and the tab Status: ("stop",), ("failed", exit), ("overdue",),
+    ("aur", name, reason), ("aur_pending", n, names), ("pacnew", n), ("rebuild", [names]), ("libs", [names]),
+    ("stale", [units]), ("restart", kernel release), ("warnings", runs)"""
+    user_state = user_state or default_user_state()
+    out = []
+    last = (_read(os.path.join(svc_state, "last-run"))[0] or [""])[0].split()
+    rc = last[1] if len(last) >= 3 else ""
+    if rc == "3":
         out.append(("stop",))
-    for line in lines("ab-status.tsv"):
+    elif rc not in ("", "0", "2", "4"):
+        out.append(("failed", rc))
+    if os.path.isfile(os.path.join(user_state, "stale.notified")):
+        out.append(("overdue",))
+    for line in _read(os.path.join(svc_state, "ab-status.tsv"))[0]:
         f = [CTRL_RE.sub("", x) for x in line.split("\t")]
         if len(f) not in (6, 7):
             continue
@@ -305,14 +335,46 @@ def todo(user_state=None, svc_state="/var/lib/aau", modules="/usr/lib/modules", 
         if code == "refused" or (reason.startswith("the last build failed") and "/" not in name
                                  and os.path.isfile(os.path.join(svc_state, "ab-%s.confdiff" % name))):
             out.append(("aur", name, reason if code == "refused" else "changed config file(s) in /etc"))
-    unread = (counter or Counter(user_state, svc_state)).read()[0]
-    if unread:
-        out.append(("warnings", unread))
+    # what the last round reported (system part, then user part), corrected by a newer check of the tab Status
+    found, when = {}, 0
+    for path in (os.path.join(svc_state, "last.status"), os.path.join(user_state, "run.status")):
+        lines, mtime = _read(path)
+        when = max(when, mtime)
+        found.update(CTRL_RE.sub("", ln).split("=", 1) for ln in lines if "=" in ln)
+    lines, mtime = _read(os.path.join(user_state, CHECKED_NAME))
+    checked = dict(ln.split("=", 1) for ln in lines if "=" in ln) if mtime >= when else {}
+
+    def number(text):
+        return int(text) if re.fullmatch("[0-9]{1,6}", text) else 0
+
+    if number(found.get("aur_pending", "")):
+        out.append(("aur_pending", number(found["aur_pending"]), found.get("aur_pending_names", "")))
+    count = len(checked["pacnew"].split()) if "pacnew" in checked else number(found.get("pacnew", ""))
+    if count:
+        out.append(("pacnew", count))
+    rebuild = checked["rebuild"].split() if "rebuild" in checked else \
+        found.get("rebuild_names", "").replace(",", " ").split()
+    if rebuild:
+        out.append(("rebuild", rebuild))
+    if checked.get("libs", "").split():
+        out.append(("libs", checked["libs"].split()))
+    stale = (checked["stale"] if "stale" in checked else found.get("stale", "")).split()
+    if stale:
+        out.append(("stale", stale))
     release = release or os.uname().release
     # no modules of the running kernel any more: it was replaced by an update
     if os.path.isdir(modules) and not os.path.isdir(os.path.join(modules, release)):
         out.append(("restart", release))
+    unread = (counter or Counter(user_state, svc_state)).read()[0]
+    if unread:
+        out.append(("warnings", unread))
     return out
+
+
+def todo_count(items):
+    """lines of "To do": one per file, package or service"""
+    return sum(i[1] if i[0] == "pacnew" else len(i[1]) if i[0] in ("rebuild", "libs", "stale") else 1
+               for i in items)
 
 
 def main(argv):

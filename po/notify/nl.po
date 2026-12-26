@@ -238,3 +238,6 @@ msgstr "aau: waarschuwingen"
 
 msgid "Run aau"
 msgstr "aau uitvoeren"
+
+msgid "Show status"
+msgstr "Status tonen"

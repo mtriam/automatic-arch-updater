@@ -248,3 +248,6 @@ msgstr "aau: åtvaringar"
 
 msgid "Run aau"
 msgstr "Køyr aau"
+
+msgid "Show status"
+msgstr "Vis status"

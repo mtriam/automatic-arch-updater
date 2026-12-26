@@ -238,3 +238,6 @@ msgstr "aau: varování"
 
 msgid "Run aau"
 msgstr "Spustit aau"
+
+msgid "Show status"
+msgstr "Zobrazit stav"

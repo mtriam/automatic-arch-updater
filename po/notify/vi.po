@@ -248,3 +248,6 @@ msgstr "aau: cảnh báo"
 
 msgid "Run aau"
 msgstr "Chạy aau"
+
+msgid "Show status"
+msgstr "Xem trạng thái"

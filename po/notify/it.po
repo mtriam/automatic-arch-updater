@@ -238,3 +238,6 @@ msgstr "aau: avvisi"
 
 msgid "Run aau"
 msgstr "Esegui aau"
+
+msgid "Show status"
+msgstr "Mostra stato"

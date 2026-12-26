@@ -238,3 +238,6 @@ msgstr "aau: figyelmeztetések"
 
 msgid "Run aau"
 msgstr "aau futtatása"
+
+msgid "Show status"
+msgstr "Állapot megjelenítése"

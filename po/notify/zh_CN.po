@@ -238,3 +238,6 @@ msgstr "aau：警告"
 
 msgid "Run aau"
 msgstr "运行 aau"
+
+msgid "Show status"
+msgstr "查看状态"

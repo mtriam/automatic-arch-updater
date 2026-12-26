@@ -248,3 +248,6 @@ msgstr "aau: папярэджанні"
 
 msgid "Run aau"
 msgstr "Запусціць aau"
+
+msgid "Show status"
+msgstr "Паказаць стан"

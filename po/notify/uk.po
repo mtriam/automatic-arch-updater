@@ -238,3 +238,6 @@ msgstr "aau: попередження"
 
 msgid "Run aau"
 msgstr "Запустити aau"
+
+msgid "Show status"
+msgstr "Показати стан"
