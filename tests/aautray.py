@@ -345,6 +345,19 @@ class TrayStateTests(unittest.TestCase):
         desktop = (Path(__file__).resolve().parents[1] / "data" / "aau-tray.desktop").read_text(encoding="utf-8")
         self.assertIn("Exec=aau-tray --autostart\n", desktop)
 
+    def test_tooltip_counts_what_does_not_fit(self):
+        packages = tuple(("upgraded", "p%d" % i) for i in range(12))
+        line = TRAY["format_last_update"]((0, packages)).splitlines()[1]
+        self.assertEqual(line, "Upgraded: " + ", ".join("p%d" % i for i in range(10)) + " +2")
+
+    def test_missing_status_entry_is_named(self):
+        app = TRAY["TrayApp"].__new__(TRAY["TrayApp"])
+        errors = []
+        app._show_error = errors.append
+        app.GioUnix = type("Gio", (), {"DesktopAppInfo": type("Info", (), {"new": staticmethod(lambda name: None)})})
+        app._launch(None, TRAY["STATUS_DESKTOP"])
+        self.assertEqual(errors, ["Cannot find Status"])
+
     def test_tray_can_leave_out_what_is_only_waiting(self):
         items = [("stop",), ("aur", "a", "why"), ("aur_pending", 1, "b"), ("pacnew", 2), ("rebuild", ["c"]),
                  ("orphans", 1), ("libs", ["d"])]
@@ -455,6 +468,7 @@ class TrayStateTests(unittest.TestCase):
             path = Path(directory) / "state" / "run-now"
             self.assertFalse(TRAY["read_requested"](path))
             TRAY["request_run"](path)
+            self.assertEqual(path.read_text(encoding="ascii"), "tray\n")
             self.assertTrue(TRAY["read_requested"](path))
             self.assertFalse(TRAY["read_requested"](path, now=path.stat().st_mtime + 600))
 

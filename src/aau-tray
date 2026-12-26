@@ -373,6 +373,9 @@ def read_last_update(
     return result
 
 
+TOOLTIP_NAMES = 10   # package names per line of the tooltip; the rest is counted
+
+
 def format_last_update(
     last_update: Optional[Tuple[int, Tuple[Tuple[str, str], ...]]]
 ) -> str:
@@ -391,7 +394,10 @@ def format_last_update(
     for operation, label in labels.items():
         names = [name for op, name in packages if op == operation]
         if names:
-            lines.append(_(label).format(names=", ".join(names)))
+            shown = ", ".join(names[:TOOLTIP_NAMES])
+            if len(names) > TOOLTIP_NAMES:
+                shown += " +{}".format(len(names) - TOOLTIP_NAMES)
+            lines.append(_(label).format(names=shown))
     if len(lines) == 1:
         lines.append(_("No packages changed"))
     return "\n".join(lines)
@@ -510,7 +516,7 @@ def todo_label(snapshot: Snapshot) -> str:
 
 def request_run(path: Path = RUN_NOW_FILE) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("tray\\n", encoding="ascii")
+    path.write_text("tray\n", encoding="ascii")
 
 
 def read_requested(path: Path = RUN_NOW_FILE, now: Optional[float] = None) -> bool:
@@ -820,7 +826,9 @@ class TrayApp:
         self.menu.append(item)
 
     def _launch(self, _item, desktop_file):
-        name = dict((desktop, label) for label, desktop in TRAY_ACTIONS).get(desktop_file, N_("application"))
+        # "Status" is the name of the tab, not translated there either
+        names = dict((desktop, label) for label, desktop in TRAY_ACTIONS + (("Status", STATUS_DESKTOP),))
+        name = names.get(desktop_file, N_("application"))
         label = _(name)
         app = self.GioUnix.DesktopAppInfo.new(desktop_file)
         if app is None:
