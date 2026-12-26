@@ -134,6 +134,21 @@ rc_is "hours: any time" 0 hwin_open 12 0
 ) > "$TMPD/hold.out"
 eq "agent_hold" "0 outside the hours for automatic updates (2-6)|0 the connection is metered|1 |1 |" "$(tr '\n' '|' < "$TMPD/hold.out")"
 
+# ---------------------------------------------------------------- accept-aur: diff against the accepted commit
+chg_out=$(
+  AB_DIR=$TMPD/chg; AB_STATE=$TMPD/chg/state; mkdir -p "$AB_STATE" "$AB_DIR/src/p"
+  ab_run() { "$@"; }
+  g() { git -C "$AB_DIR/src/p" -c user.name=t -c user.email=t@t "$@"; }
+  g init -q; echo "depends=(a)" > "$AB_DIR/src/p/PKGBUILD"; g add PKGBUILD; g commit -qm 1; o=$(g rev-parse HEAD)
+  echo "depends=(a b)" > "$AB_DIR/src/p/PKGBUILD"; g commit -qam 2; n=$(g rev-parse HEAD)
+  ab_show_changes p "$n"
+  printf 'c:%s\nm:x\n' "$o" > "$AB_STATE/p"; ab_show_changes p "$n"
+)
+case "$chg_out" in
+  *"-depends=(a)"*"+depends=(a b)"*) ok ;;
+  *) bad "ab_show_changes" "old and new depends" "$chg_out" ;;
+esac
+
 # ---------------------------------------------------------------- svc_norm
 for c in "au.reboot yes yes" "au.reboot no warn" "au.reboot ask warn" \
          "pm.install yes yes" "pm.install no stop" "pm.install ask stop" \

@@ -3357,6 +3357,25 @@ ab_retry() { # name ...
   done
 }
 
+# accept-aur: what changed since the accepted recipe (git only: nothing of the new recipe is run)
+ab_show_changes() { # base commit
+  local d=$AB_DIR/src/$1 old out
+  old=$(ab_rec_get "$1" 2>/dev/null | sed -n 's/^c://p' | head -n 1)
+  [[ $old =~ ^[0-9a-f]{40,64}$ ]] || return 0   # first review: nothing to compare with
+  printf '\n=== %s: changes since the accepted recipe (%s -> %s) ===\n' "$1" "${old:0:12}" "${2:0:12}"
+  [ "$old" != "$2" ] || { echo "(the same commit: no file changed)"; return 0; }
+  # the AUR clone is shallow: fetch the history only when the accepted commit is missing
+  ab_run git -C "$d" cat-file -e "$old^{commit}" </dev/null >/dev/null 2>&1 ||
+    ab_run timeout 120 git -C "$d" fetch -q --unshallow </dev/null >/dev/null 2>&1
+  if ! out=$(ab_run git -C "$d" diff --no-color --no-ext-diff --no-textconv "$old" "$2" -- </dev/null 2>/dev/null); then
+    echo "(the accepted commit is not in the history: review the whole recipe above)"
+    return 0
+  fi
+  printf '%s\n' "$out" | sed -n '1,400p' | LC_ALL=C tr -d '\000-\010\013-\037\177' | strip_c1
+  [ "$(printf '%s\n' "$out" | wc -l)" -le 400 ] || echo "(diff cut after 400 lines: the files above are complete)"
+  return 0
+}
+
 ab_accept_aur() {
   local AAU_AB_MODE=strict pending="" foreign n inst base aver maint rows batch c f vs info recipe answer
   local offset rc=0 accepted=0 review_ended=0 bad skipped=0
@@ -3443,6 +3462,7 @@ ab_accept_aur() {
       rc=1
       continue
     fi
+    ab_show_changes "$base" "$c"
     printf '\nAccept the AUR recipe for %s? [y/N] ' "$base"
     if ! IFS= read -r answer; then
       printf '\n'
