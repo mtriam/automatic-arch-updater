@@ -33,9 +33,6 @@ msgstr "Đã cập nhật %s gói AppImage"
 msgid "Updated %s repo package(s)"
 msgstr "Đã cập nhật %s gói kho lưu trữ"
 
-msgid "Show logs"
-msgstr "Xem nhật ký"
-
 msgid "Run update"
 msgstr "Chạy cập nhật"
 msgid "Restart the computer when convenient."
@@ -46,9 +43,6 @@ msgstr "aau: thử nghiệm"
 
 msgid "A plain notification: no buttons available."
 msgstr "Thông báo thường: không có nút nào khả dụng."
-
-msgid "Buttons: Show logs, Run update"
-msgstr "Nút: Xem nhật ký, Chạy cập nhật"
 
 msgid "%s AUR update(s) waiting (%s): run 'aau' to review and build them"
 msgstr "%s bản cập nhật AUR đang chờ (%s): chạy 'aau' để xem xét và biên dịch"
@@ -245,9 +239,6 @@ msgstr "Việc kiểm tra máy chủ nhân bản đã tạm dừng cập nhật:
 
 msgid "aau: warnings"
 msgstr "aau: cảnh báo"
-
-msgid "Run aau"
-msgstr "Chạy aau"
 
 msgid "Show status"
 msgstr "Xem trạng thái"

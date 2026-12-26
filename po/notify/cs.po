@@ -23,9 +23,6 @@ msgstr "Aktualizované balíčky AppImage: %s"
 msgid "Updated %s repo package(s)"
 msgstr "Aktualizované balíčky z repozitářů: %s"
 
-msgid "Show logs"
-msgstr "Zobrazit protokoly"
-
 msgid "Run update"
 msgstr "Spustit aktualizaci"
 msgid "Restart the computer when convenient."
@@ -36,9 +33,6 @@ msgstr "aau: test"
 
 msgid "A plain notification: no buttons available."
 msgstr "Jednoduché oznámení: nejsou k dispozici žádná tlačítka."
-
-msgid "Buttons: Show logs, Run update"
-msgstr "Tlačítka: Zobrazit protokoly, Spustit aktualizaci"
 
 msgid "%s AUR update(s) waiting (%s): run 'aau' to review and build them"
 msgstr "Čekající aktualizace AUR: %s (%s); spusťte 'aau' pro kontrolu a sestavení"
@@ -235,9 +229,6 @@ msgstr "Kontrola zrcadel pozastavila aktualizaci: zopakuje se při příštím b
 
 msgid "aau: warnings"
 msgstr "aau: varování"
-
-msgid "Run aau"
-msgstr "Spustit aau"
 
 msgid "Show status"
 msgstr "Zobrazit stav"

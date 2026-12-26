@@ -33,9 +33,6 @@ msgstr "עודכנו %s חבילות AppImage"
 msgid "Updated %s repo package(s)"
 msgstr "עודכנו %s חבילות מהמאגר"
 
-msgid "Show logs"
-msgstr "הצג יומנים"
-
 msgid "Run update"
 msgstr "הרץ עדכון"
 msgid "Restart the computer when convenient."
@@ -46,9 +43,6 @@ msgstr "aau: בדיקה"
 
 msgid "A plain notification: no buttons available."
 msgstr "התראה רגילה: אין כפתורים זמינים."
-
-msgid "Buttons: Show logs, Run update"
-msgstr "כפתורים: הצג יומנים, הרץ עדכון"
 
 msgid "%s AUR update(s) waiting (%s): run 'aau' to review and build them"
 msgstr "%s עדכוני AUR ממתינים (%s): הרץ 'aau' כדי לסקור ולבנות אותם"
@@ -245,9 +239,6 @@ msgstr "בדיקת המראות השהתה את העדכון: יתבצע ניס�
 
 msgid "aau: warnings"
 msgstr "aau: אזהרות"
-
-msgid "Run aau"
-msgstr "הפעל את aau"
 
 msgid "Show status"
 msgstr "הצג מצב"

@@ -33,9 +33,6 @@ msgstr "تم تحديث %s من حزم AppImage"
 msgid "Updated %s repo package(s)"
 msgstr "تم تحديث %s من حزم المستودع"
 
-msgid "Show logs"
-msgstr "عرض السجلات"
-
 msgid "Run update"
 msgstr "تشغيل التحديث"
 msgid "Restart the computer when convenient."
@@ -46,9 +43,6 @@ msgstr "aau: اختبار"
 
 msgid "A plain notification: no buttons available."
 msgstr "إشعار عادي: لا تتوفر أزرار."
-
-msgid "Buttons: Show logs, Run update"
-msgstr "الأزرار: عرض السجلات، تشغيل التحديث"
 
 msgid "%s AUR update(s) waiting (%s): run 'aau' to review and build them"
 msgstr "%s من تحديثات AUR بانتظارك (%s): شغّل 'aau' لمراجعتها وبنائها"
@@ -245,9 +239,6 @@ msgstr "أوقف فحص المرايا التحديث مؤقتًا: ستُعاد
 
 msgid "aau: warnings"
 msgstr "aau: تحذيرات"
-
-msgid "Run aau"
-msgstr "تشغيل aau"
 
 msgid "Show status"
 msgstr "عرض الحالة"

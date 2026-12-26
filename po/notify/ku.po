@@ -33,9 +33,6 @@ msgstr "%s pakêtên AppImage hatin nûvekirin"
 msgid "Updated %s repo package(s)"
 msgstr "%s pakêtên depoyê hatin nûvekirin"
 
-msgid "Show logs"
-msgstr "Tomaran nîşan bide"
-
 msgid "Run update"
 msgstr "Rojanekirinê bimeşîne"
 msgid "Restart the computer when convenient."
@@ -46,9 +43,6 @@ msgstr "aau: ceribandin"
 
 msgid "A plain notification: no buttons available."
 msgstr "Agahdariyeke asayî: bişkok tune ne."
-
-msgid "Buttons: Show logs, Run update"
-msgstr "Bişkok: Tomaran nîşan bide, Rojanekirinê bimeşîne"
 
 msgid "%s AUR update(s) waiting (%s): run 'aau' to review and build them"
 msgstr "%s rojanekirinên AUR li bendê ne (%s): 'aau' bimeşîne da ku binirxînî û ava bikî"
@@ -245,9 +239,6 @@ msgstr "Kontrola neynikan nûkirin rawestand: di xebitandina din de dîsa tê ce
 
 msgid "aau: warnings"
 msgstr "aau: hişyarî"
-
-msgid "Run aau"
-msgstr "aau bixebitîne"
 
 msgid "Show status"
 msgstr "Rewşê nîşan bide"

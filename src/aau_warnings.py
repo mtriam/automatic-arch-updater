@@ -13,6 +13,7 @@ import gettext
 import os
 import re
 import sys
+import time
 import tempfile
 
 __version__ = "@VERSION@"   # stamped by build.sh
@@ -294,7 +295,8 @@ def write_checked(user_state, data, svc_state="/var/lib/aau"):
     old = dict(ln.split("=", 1) for ln in lines if "=" in ln) if mtime >= last_run else {}
     out = []
     for key, state, record in (("pacnew", "pacnew-state", "pacnew"), ("rebuild", "rebuild-state", "rebuild"),
-                               ("stale", "stale-state", "stale"), ("libs", "libs-state", "libs")):
+                               ("stale", "stale-state", "stale"), ("libs", "libs-state", "libs"),
+                               ("orphans", "orphan-state", "orphan")):
         if not data.get(state):
             out.append("%s=%s\n" % (key, " ".join(r[0] for r in data.get(record, ()) if r)))
         elif key in old:
@@ -367,6 +369,18 @@ def todo(user_state=None, svc_state="/var/lib/aau", modules="/usr/lib/modules", 
     stale = (checked["stale"] if "stale" in checked else found.get("stale", "")).split()
     if stale:
         out.append(("stale", stale))
+    # the check of the tab can only clear the orphans the last run reported (it does not know au.orphans)
+    if number(found.get("orphans", "")) and checked.get("orphans", "-").strip():
+        out.append(("orphans", number(found["orphans"])))
+    if found.get("after_boot", "").split():
+        out.append(("after_boot", found["after_boot"].split()))
+    # said by a run before the last boot: the restart has happened since
+    up = _read("/proc/uptime")[0]
+    if not up or when >= time.time() - float(up[0].split()[0]):
+        if found.get("failed_units", "").split():
+            out.append(("failed_units", found["failed_units"].split()))
+        if found.get("reboot_hint"):
+            out.append(("reboot_hint", found["reboot_hint"]))
     release = release or os.uname().release
     # no modules of the running kernel any more: it was replaced by an update
     if os.path.isdir(modules) and not os.path.isdir(os.path.join(modules, release)):
@@ -379,7 +393,7 @@ def todo(user_state=None, svc_state="/var/lib/aau", modules="/usr/lib/modules", 
 
 def todo_count(items):
     """lines of "To do": one per file, package or service"""
-    return sum(i[1] if i[0] == "pacnew" else len(i[1]) if i[0] in ("rebuild", "libs", "stale") else 1
+    return sum(i[1] if i[0] == "pacnew" else len(i[1]) if i[0] in ("rebuild", "libs", "stale", "after_boot", "failed_units") else 1
                for i in items)
 
 

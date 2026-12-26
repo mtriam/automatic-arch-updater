@@ -23,9 +23,6 @@ msgstr "AppImage パッケージを更新しました: %s"
 msgid "Updated %s repo package(s)"
 msgstr "リポジトリのパッケージを更新しました: %s"
 
-msgid "Show logs"
-msgstr "ログを表示"
-
 msgid "Run update"
 msgstr "更新を実行"
 msgid "Restart the computer when convenient."
@@ -36,9 +33,6 @@ msgstr "aau: テスト"
 
 msgid "A plain notification: no buttons available."
 msgstr "シンプルな通知です: 利用できるボタンはありません。"
-
-msgid "Buttons: Show logs, Run update"
-msgstr "ボタン: ログを表示、更新を実行"
 
 msgid "%s AUR update(s) waiting (%s): run 'aau' to review and build them"
 msgstr "AUR の更新が %s 件待機中 (%s): 'aau' を実行して確認・ビルドしてください"
@@ -235,9 +229,6 @@ msgstr "ミラー確認により更新を保留しました。次回の実行で
 
 msgid "aau: warnings"
 msgstr "aau: 警告"
-
-msgid "Run aau"
-msgstr "aau を実行"
 
 msgid "Show status"
 msgstr "状態を表示"

@@ -33,9 +33,6 @@ msgstr "Ενημερώθηκαν %s πακέτα AppImage"
 msgid "Updated %s repo package(s)"
 msgstr "Ενημερώθηκαν %s πακέτα αποθετηρίου"
 
-msgid "Show logs"
-msgstr "Εμφάνιση αρχείων καταγραφής"
-
 msgid "Run update"
 msgstr "Εκτέλεση ενημέρωσης"
 msgid "Restart the computer when convenient."
@@ -46,9 +43,6 @@ msgstr "aau: δοκιμή"
 
 msgid "A plain notification: no buttons available."
 msgstr "Μια απλή ειδοποίηση: δεν υπάρχουν διαθέσιμα κουμπιά."
-
-msgid "Buttons: Show logs, Run update"
-msgstr "Κουμπιά: Εμφάνιση αρχείων καταγραφής, Εκτέλεση ενημέρωσης"
 
 msgid "%s AUR update(s) waiting (%s): run 'aau' to review and build them"
 msgstr "%s ενημερώσεις AUR σε αναμονή (%s): εκτελέστε 'aau' για να τις ελέγξετε και να τις μεταγλωττίσετε"
@@ -245,9 +239,6 @@ msgstr "Ο έλεγχος των mirrors διέκοψε την ενημέρωσ�
 
 msgid "aau: warnings"
 msgstr "aau: προειδοποιήσεις"
-
-msgid "Run aau"
-msgstr "Εκτέλεση aau"
 
 msgid "Show status"
 msgstr "Εμφάνιση κατάστασης"

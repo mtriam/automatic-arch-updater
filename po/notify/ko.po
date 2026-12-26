@@ -23,9 +23,6 @@ msgstr "업데이트된 AppImage 패키지: %s"
 msgid "Updated %s repo package(s)"
 msgstr "업데이트된 저장소 패키지: %s"
 
-msgid "Show logs"
-msgstr "로그 표시"
-
 msgid "Run update"
 msgstr "업데이트 실행"
 msgid "Restart the computer when convenient."
@@ -36,9 +33,6 @@ msgstr "aau: 테스트"
 
 msgid "A plain notification: no buttons available."
 msgstr "일반 알림입니다: 사용할 수 있는 버튼이 없습니다."
-
-msgid "Buttons: Show logs, Run update"
-msgstr "버튼: 로그 표시, 업데이트 실행"
 
 msgid "%s AUR update(s) waiting (%s): run 'aau' to review and build them"
 msgstr "대기 중인 AUR 업데이트 %s개 (%s): 'aau'를 실행하여 검토하고 빌드하세요"
@@ -235,9 +229,6 @@ msgstr "미러 확인 때문에 업데이트를 보류했습니다. 다음 실�
 
 msgid "aau: warnings"
 msgstr "aau: 경고"
-
-msgid "Run aau"
-msgstr "aau 실행"
 
 msgid "Show status"
 msgstr "상태 보기"

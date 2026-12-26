@@ -23,9 +23,6 @@ msgstr "已更新的 AppImage 软件包：%s"
 msgid "Updated %s repo package(s)"
 msgstr "已更新的仓库软件包：%s"
 
-msgid "Show logs"
-msgstr "显示日志"
-
 msgid "Run update"
 msgstr "运行更新"
 msgid "Restart the computer when convenient."
@@ -36,9 +33,6 @@ msgstr "aau：测试"
 
 msgid "A plain notification: no buttons available."
 msgstr "一条普通通知：没有可用的按钮。"
-
-msgid "Buttons: Show logs, Run update"
-msgstr "按钮：显示日志、运行更新"
 
 msgid "%s AUR update(s) waiting (%s): run 'aau' to review and build them"
 msgstr "%s 个 AUR 更新正在等待（%s）：运行 'aau' 进行审查和构建"
@@ -235,9 +229,6 @@ msgstr "镜像检查暂停了更新：下次运行时重试，或运行 'aau'"
 
 msgid "aau: warnings"
 msgstr "aau：警告"
-
-msgid "Run aau"
-msgstr "运行 aau"
 
 msgid "Show status"
 msgstr "查看状态"

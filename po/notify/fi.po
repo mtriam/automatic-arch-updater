@@ -33,9 +33,6 @@ msgstr "Päivitettiin %s AppImage-pakettia"
 msgid "Updated %s repo package(s)"
 msgstr "Päivitettiin %s ohjelmistovaraston pakettia"
 
-msgid "Show logs"
-msgstr "Näytä lokit"
-
 msgid "Run update"
 msgstr "Suorita päivitys"
 msgid "Restart the computer when convenient."
@@ -46,9 +43,6 @@ msgstr "aau: testi"
 
 msgid "A plain notification: no buttons available."
 msgstr "Tavallinen ilmoitus: painikkeita ei ole saatavilla."
-
-msgid "Buttons: Show logs, Run update"
-msgstr "Painikkeet: Näytä lokit, Suorita päivitys"
 
 msgid "%s AUR update(s) waiting (%s): run 'aau' to review and build them"
 msgstr "%s AUR-päivitystä odottaa (%s): suorita 'aau' tarkistaaksesi ja rakentaaksesi ne"
@@ -245,9 +239,6 @@ msgstr "Peilitarkistus keskeytti päivityksen: yritetään uudelleen seuraavalla
 
 msgid "aau: warnings"
 msgstr "aau: varoituksia"
-
-msgid "Run aau"
-msgstr "Suorita aau"
 
 msgid "Show status"
 msgstr "Näytä tila"

@@ -1711,6 +1711,20 @@ def service_start():
     return True, "service started"
 
 
+def request_service_run():
+    """a full round, as "Run update" of a notification: ask the agent, else start the service -> message"""
+    try:
+        if subprocess.run(["systemctl", "is-active", "--quiet", "aau-agent.service"], timeout=10).returncode == 0:
+            path = os.environ.get("AAU_RUN_NOW_FILE") or os.path.expanduser("~/.local/state/aau/run-now")
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="ascii") as f:
+                f.write("status\n")
+            return "service run requested (r = reload)"
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return service_start()[1]
+
+
 def run_outside(stdscr, argv):
     """leave curses, run a command on the normal screen, come back"""
     mouse_track(False)
@@ -3060,6 +3074,18 @@ def status_items(data, now, todo=()):
     for unit in ([] if get("stale") else cached.get("stale", [[]])[0]):
         add("! %s ran old code at the last run" % unit, "warn", ("sudo",))
 
+    if get("orphan") and "orphans" in cached:
+        add("! orphans: %s (u = run aau)" % ", ".join("%s %s" % (r[0], r[1]) for r in get("orphan")), "warn",
+            ("run",))
+    elif "orphans" in cached and not (done("orphans") and not get("orphan-state")):
+        add("! %d orphan package(s) at the last run (u = run aau)" % cached["orphans"][0], "warn", ("run",))
+    for unit in cached.get("failed_units", [[]])[0]:
+        add("! %s failed during the update (Enter = Logs tab)" % unit, "warn", ("goto", "logs"))
+    for unit in cached.get("after_boot", [[]])[0]:
+        add("! %s fails since the reboot after an update (Enter = Logs tab)" % unit, "warn", ("goto", "logs"))
+    if "reboot_hint" in cached and "restart" not in cached and not any(r[1] == "1" for r in get("kernel")):
+        add("↻ computer: restart recommended, updated %s" % cached["reboot_hint"][0], "warn")
+
     if "warnings" in cached:
         add("! %d run(s) with new warnings (Enter = Warnings tab)" % cached["warnings"][0], "warn",
             ("goto", "warnings"))
@@ -3079,7 +3105,7 @@ def status_items(data, now, todo=()):
             add("an aau run is going right now", "warn")
         for epoch, rc, *_ in get("auto-last"):
             label, style = RUN_RESULT.get(rc, ("exit " + rc, "err"))
-            add("last run:  %s · %s" % (status_when(epoch, now), label), style)
+            add("last run:  %s · %s (Enter = Logs tab)" % (status_when(epoch, now), label), style, ("goto", "logs"))
         if not get("auto-last") and name != "absent":
             add("last run:  none recorded", "dim")
         for epoch, every, *_ in get("auto-next"):
@@ -3105,7 +3131,7 @@ def status_items(data, now, todo=()):
         add("ignored (pacman.conf): %s = %s" % (key, value))
     for kind, why, *_ in get("ignore-state"):
         add("ignored: not checked: " + why, "warn")
-    if get("orphan"):
+    if get("orphan") and "orphans" not in cached:
         add("orphans: " + ", ".join("%s %s" % (r[0], r[1]) for r in get("orphan")))
     for kind, why, *_ in get("orphan-state"):
         add("orphans: not checked: " + why, "warn")
@@ -3267,7 +3293,7 @@ def status_view(stdscr):
                 keys.append(("s", "restart services"))
             if data and (kind == "sudo" or data.get("stale-state", [[""]])[0][0] == "noroot"):
                 keys.append(("p", "sudo check"))
-            keys.append(("u", "run aau"))
+            keys += [("b", "run service"), ("u", "run aau")]
             hint_line(stdscr, 2, w, keys)
             put(stdscr, 3, 0, "─" * (w - 1), S["dim"], w - 1)
             for r, (t, sty) in enumerate(lines[top:top + page]):
@@ -3356,6 +3382,8 @@ def status_view(stdscr):
         elif k == ord("p") and shown:
             run_outside(stdscr, ["sudo", "-v"])
             loading = status_start()
+        elif k == ord("b") and shown:
+            msg = request_service_run()
         elif k == ord("u") and shown:
             run_outside(stdscr, [exe])
             loading, todo["at"] = status_start(), 0.0

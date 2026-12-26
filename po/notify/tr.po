@@ -23,9 +23,6 @@ msgstr "Güncellenen AppImage paketleri: %s"
 msgid "Updated %s repo package(s)"
 msgstr "Güncellenen depo paketleri: %s"
 
-msgid "Show logs"
-msgstr "Günlükleri göster"
-
 msgid "Run update"
 msgstr "Güncellemeyi çalıştır"
 msgid "Restart the computer when convenient."
@@ -36,9 +33,6 @@ msgstr "aau: test"
 
 msgid "A plain notification: no buttons available."
 msgstr "Düz bir bildirim: kullanılabilir düğme yok."
-
-msgid "Buttons: Show logs, Run update"
-msgstr "Düğmeler: Günlükleri göster, Güncellemeyi çalıştır"
 
 msgid "%s AUR update(s) waiting (%s): run 'aau' to review and build them"
 msgstr "%s AUR güncellemesi bekliyor (%s): incelemek ve derlemek için 'aau' çalıştırın"
@@ -235,9 +229,6 @@ msgstr "Yansı denetimi güncellemeyi duraklattı: sonraki çalıştırmada yeni
 
 msgid "aau: warnings"
 msgstr "aau: uyarılar"
-
-msgid "Run aau"
-msgstr "aau çalıştır"
 
 msgid "Show status"
 msgstr "Durumu göster"

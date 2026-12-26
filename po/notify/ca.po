@@ -33,9 +33,6 @@ msgstr "S'han actualitzat %s paquet(s) de AppImage"
 msgid "Updated %s repo package(s)"
 msgstr "S'han actualitzat %s paquet(s) del repositori"
 
-msgid "Show logs"
-msgstr "Mostra els registres"
-
 msgid "Run update"
 msgstr "Executa l'actualització"
 msgid "Restart the computer when convenient."
@@ -46,9 +43,6 @@ msgstr "aau: prova"
 
 msgid "A plain notification: no buttons available."
 msgstr "Una notificació simple: no hi ha botons disponibles."
-
-msgid "Buttons: Show logs, Run update"
-msgstr "Botons: Mostra els registres, Executa l'actualització"
 
 msgid "%s AUR update(s) waiting (%s): run 'aau' to review and build them"
 msgstr "%s actualització(ns) d'AUR en espera (%s): executa 'aau' per revisar-les i compilar-les"
@@ -245,9 +239,6 @@ msgstr "La comprovació de rèpliques ha aturat l'actualització: es reintentar�
 
 msgid "aau: warnings"
 msgstr "aau: avisos"
-
-msgid "Run aau"
-msgstr "Executa aau"
 
 msgid "Show status"
 msgstr "Mostra l'estat"

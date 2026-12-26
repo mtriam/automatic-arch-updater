@@ -23,9 +23,6 @@ msgstr "Оновлено пакунки AppImage: %s"
 msgid "Updated %s repo package(s)"
 msgstr "Оновлено пакунки з репозиторіїв: %s"
 
-msgid "Show logs"
-msgstr "Показати журнали"
-
 msgid "Run update"
 msgstr "Запустити оновлення"
 msgid "Restart the computer when convenient."
@@ -36,9 +33,6 @@ msgstr "aau: перевірка"
 
 msgid "A plain notification: no buttons available."
 msgstr "Звичайне сповіщення: кнопки недоступні."
-
-msgid "Buttons: Show logs, Run update"
-msgstr "Кнопки: Показати журнали, Запустити оновлення"
 
 msgid "%s AUR update(s) waiting (%s): run 'aau' to review and build them"
 msgstr "Очікують оновлення AUR: %s (%s); запустіть 'aau', щоб переглянути й зібрати їх"
@@ -235,9 +229,6 @@ msgstr "Перевірка дзеркал призупинила оновлен�
 
 msgid "aau: warnings"
 msgstr "aau: попередження"
-
-msgid "Run aau"
-msgstr "Запустити aau"
 
 msgid "Show status"
 msgstr "Показати стан"

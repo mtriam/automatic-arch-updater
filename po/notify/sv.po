@@ -23,9 +23,6 @@ msgstr "Uppdaterade AppImage-paket: %s"
 msgid "Updated %s repo package(s)"
 msgstr "Uppdaterade förrådspaket: %s"
 
-msgid "Show logs"
-msgstr "Visa loggar"
-
 msgid "Run update"
 msgstr "Kör uppdatering"
 msgid "Restart the computer when convenient."
@@ -36,9 +33,6 @@ msgstr "aau: test"
 
 msgid "A plain notification: no buttons available."
 msgstr "En vanlig avisering: inga knappar tillgängliga."
-
-msgid "Buttons: Show logs, Run update"
-msgstr "Knappar: Visa loggar, Kör uppdatering"
 
 msgid "%s AUR update(s) waiting (%s): run 'aau' to review and build them"
 msgstr "%s AUR-uppdateringar väntar (%s): kör 'aau' för att granska och bygga dem"
@@ -235,9 +229,6 @@ msgstr "Spegelkontrollen pausade uppdateringen: nytt försök vid nästa körnin
 
 msgid "aau: warnings"
 msgstr "aau: varningar"
-
-msgid "Run aau"
-msgstr "Kör aau"
 
 msgid "Show status"
 msgstr "Visa status"

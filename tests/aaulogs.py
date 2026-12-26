@@ -573,6 +573,9 @@ known = [("pacnew", 2), ("stale", ["cups.service"])]
 text2 = "\n".join(t for t, _, _ in m.status_items(m.status_parse("stale-state\tnoroot\nend\n"), now, known))
 eq("status: an unchecked section keeps what the run knew", (True, False, True),
    ("cups.service ran old code" in text2, "Nothing to do" in text2, "needs root" in text2))
+text3 = "\n".join(t for t, _, _ in m.status_items(m.status_parse("orphan\tlonely\t1-1\nend\n"), now,
+                                                 [("orphans", 1), ("failed_units", ["x.service"])]))
+eq("status: orphans and failed units are to do", (1, True), (text3.count("lonely"), "x.service failed" in text3))
 eq("status: nothing to do", True, any("Nothing to do" in t for t, _, _ in m.status_items(m.status_parse("end\n"), now)))
 for part in ("paused until", "date and reason not recorded", "IgnorePkg = linux", "restart needed",
              "rebuild the packages below first", "lonely 1-1"):

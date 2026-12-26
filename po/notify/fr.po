@@ -78,8 +78,6 @@ msgid "aau: notice"
 msgstr "aau : information"
 msgid "aau: updated, with warnings"
 msgstr "aau : mis à jour, avec avertissements"
-msgid "Show logs"
-msgstr "Afficher les journaux"
 msgid "Run update"
 msgstr "Lancer la mise à jour"
 msgid "Restart the computer when convenient."
@@ -108,9 +106,6 @@ msgid "aau: test"
 msgstr "aau : test"
 msgid "A plain notification: no buttons available."
 msgstr "Une notification simple : aucun bouton disponible."
-msgid "Buttons: Show logs, Run update"
-msgstr "Boutons : Afficher les journaux, Lancer la mise à jour"
-
 msgid "AUR auto-build: %s"
 msgstr "Compilation automatique AUR : %s"
 
@@ -202,9 +197,6 @@ msgstr "La vérification des miroirs a suspendu la mise à jour : nouvel essai �
 
 msgid "aau: warnings"
 msgstr "aau : avertissements"
-
-msgid "Run aau"
-msgstr "Lancer aau"
 
 msgid "Show status"
 msgstr "Voir l'état"

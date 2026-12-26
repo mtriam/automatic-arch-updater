@@ -33,9 +33,6 @@ msgstr "已更新 %s 個 AppImage 套件"
 msgid "Updated %s repo package(s)"
 msgstr "已更新 %s 個軟體庫套件"
 
-msgid "Show logs"
-msgstr "顯示記錄檔"
-
 msgid "Run update"
 msgstr "執行更新"
 msgid "Restart the computer when convenient."
@@ -46,9 +43,6 @@ msgstr "aau：測試"
 
 msgid "A plain notification: no buttons available."
 msgstr "一般通知：沒有可用的按鈕。"
-
-msgid "Buttons: Show logs, Run update"
-msgstr "按鈕：顯示記錄檔、執行更新"
 
 msgid "%s AUR update(s) waiting (%s): run 'aau' to review and build them"
 msgstr "有 %s 個 AUR 更新等待處理（%s）：請執行 'aau' 來檢視並建置"
@@ -245,9 +239,6 @@ msgstr "鏡像站檢查暫停了更新：下次執行時重試，或執行 'aau'
 
 msgid "aau: warnings"
 msgstr "aau：警告"
-
-msgid "Run aau"
-msgstr "執行 aau"
 
 msgid "Show status"
 msgstr "檢視狀態"

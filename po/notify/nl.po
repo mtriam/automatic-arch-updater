@@ -23,9 +23,6 @@ msgstr "Bijgewerkte AppImage-pakketten: %s"
 msgid "Updated %s repo package(s)"
 msgstr "Bijgewerkte repositorypakketten: %s"
 
-msgid "Show logs"
-msgstr "Logboeken tonen"
-
 msgid "Run update"
 msgstr "Update uitvoeren"
 msgid "Restart the computer when convenient."
@@ -36,9 +33,6 @@ msgstr "aau: test"
 
 msgid "A plain notification: no buttons available."
 msgstr "Een gewone melding: geen knoppen beschikbaar."
-
-msgid "Buttons: Show logs, Run update"
-msgstr "Knoppen: Logboeken tonen, Update uitvoeren"
 
 msgid "%s AUR update(s) waiting (%s): run 'aau' to review and build them"
 msgstr "%s AUR-updates wachten (%s): voer 'aau' uit om ze te bekijken en te bouwen"
@@ -235,9 +229,6 @@ msgstr "De mirrorcontrole heeft de update gepauzeerd: bij de volgende run opnieu
 
 msgid "aau: warnings"
 msgstr "aau: waarschuwingen"
-
-msgid "Run aau"
-msgstr "aau uitvoeren"
 
 msgid "Show status"
 msgstr "Status tonen"

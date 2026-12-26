@@ -373,10 +373,8 @@ notify_wait_action() {
   out=$(timeout "$w" notify-send "$@" 2>/dev/null </dev/null)
   c=$(printf '%s\n' "$out" | head -n 1 | tr -cd 'a-z')
   case "$c" in
-    logs)   launch_gui /usr/bin/aau-logs ;;
     status) launch_gui /usr/bin/aau-logs --status ;;
     update) ask_service_run || printf '%s aau: could not ask the service for an update\n' "$(date '+%F %T')" ;;
-    run)    launch_gui bash -c '"$1"; printf "\n"; read -r -p "aau finished: Enter closes this window " _' _ "$INSTALL_BIN" ;;
   esac
   return 0
 }
@@ -402,7 +400,7 @@ notify_test() {
     [ "$NT_HOOK" != fallback ] || echo "aau: in service runs the hook is used only when the desktop cannot show a notification"
     [ "$NT_HOOK" != only ] || return "$hrc"
   fi
-  local -a nargs=(-u normal -a aau) aa=(-A "logs=$(T "Show logs")" -A "update=$(T "Run update")")
+  local -a nargs=(-u normal -a aau) aa=(-A "status=$(T "Show status")")
   notify_icon_args dialog-information; nargs+=("${NOTIFY_ICON_ARGS[@]}")
   if ! notify_has_actions; then
     echo "aau: no buttons here (daemon without actions, no gdbus, old libnotify, or notification buttons disabled): notifications stay plain"
@@ -411,7 +409,7 @@ notify_test() {
     return "$hrc"
   fi
   echo "aau: test notification sent: press a button (waits up to 5 min)"
-  AAU_NOTIFY_WAIT=300 notify_wait_action "${nargs[@]}" "${aa[@]}" -- "$(T "aau: test")" "$(T "Buttons: Show logs, Run update")"
+  AAU_NOTIFY_WAIT=300 notify_wait_action "${nargs[@]}" "${aa[@]}" -- "$(T "aau: test")" "$(T "Show status")"
 }
 
 # Mirror check: what happened and what to do. $1 = kind, $2 = reason text of hm. 1 = not recognized.
@@ -714,22 +712,19 @@ auto_notify() {
     *) ico=dialog-error ;;
   esac
   notify_icon_args "$ico"
-  local etitle ebody k a need=0
+  local etitle ebody k a
   local -a nargs=(-u "$urgency" -a aau) acts=() aa=()
   local waits=0
   etitle=$(esc_markup "$title"); ebody=$(esc_markup "$body")
   nargs+=("${NOTIFY_ICON_ARGS[@]}")
-  [ "$rc" = 3 ] && need=1
   for k in aur_pending orphans pacnew rebuild; do
-    [ -n "$(st_get "$k")" ] && notify_class_visible waiting && need=1 waits=1
+    [ -n "$(st_get "$k")" ] && notify_class_visible waiting && waits=1
   done
-  # with something to act on, the first button leads to "To do" of the tab Status
-  if [ "$need" = 1 ] || { [ "$rc" != 0 ] && [ "$rc" != 2 ]; }; then acts+=("status=$(T "Show status")")
-  elif [ "$uptodate" != 1 ]; then acts+=("logs=$(T "Show logs")"); fi
-  # A button that needs your answers opens aau in a terminal: the service would only stop or remind again. A pause by
-  # the mirror check alone needs no answer, so there the service tries again.
-  if [ "$rc" = 3 ] && [[ $stop == *"Mirror check: "* ]] && [ "$waits" = 0 ]; then acts+=("update=$(T "Run update")")
-  elif [ "$need" = 1 ]; then acts+=("run=$(T "Run aau")"); fi
+  # every button leads to the tab Status. A service run is offered only where it can help without an answer: after a
+  # failure, or a pause by the mirror check alone. A manual "aau" (also key u of the tab) works as before.
+  [ "$uptodate" = 1 ] || acts+=("status=$(T "Show status")")
+  if { [ "$rc" = 3 ] && [[ $stop == *"Mirror check: "* ]] && [ "$waits" = 0 ]; } \
+      || { [ "$rc" != 0 ] && [ "$rc" != 2 ] && [ "$rc" != 3 ]; }; then acts+=("update=$(T "Run update")"); fi
   local -a desk=(notify_send "${nargs[@]}")
   if [ "${#acts[@]}" -gt 0 ] && ! notify_hook_only && notify_has_actions; then
     for a in "${acts[@]}"; do aa+=(-A "$a"); done
@@ -741,6 +736,15 @@ auto_notify() {
   if [ "$sent" = 1 ] && [ -n "$wkey" ]; then notify_record_repeat "$wf" "$wkey" "$(date +%s)"; fi
   [ "$sent" = 1 ] || printf '%s aau: notification not delivered (no desktop to show it on, and no notify hook that sent it)\n' "$(date '+%F %T')"
   return 0
+}
+
+# notify-send with "Show status" (and "Run update" when $1 = run) where buttons work; else a plain notification
+notify_status_send() { # run|- notify-send-args...
+  local -a a=(-A "status=$(T "Show status")")
+  [ "$1" != run ] || a+=(-A "update=$(T "Run update")")
+  shift
+  if ! notify_hook_only && notify_has_actions; then notify_wait_background "${a[@]}" "$@"
+  else notify_send "$@"; fi
 }
 
 refusal_notify() {
@@ -767,7 +771,7 @@ refusal_notify() {
   key=$(printf '%s' "${RL[*]}" | sha1sum | cut -d' ' -f1)
   notify_repeat_due "$f" "$key" "$now" || { notify_log critical "$title" "$body" throttled; return 0; }
   notify_icon_args dialog-warning
-  if notify_deliver critical "$title" "$body" notify_send -u critical -t 0 -a aau "${NOTIFY_ICON_ARGS[@]}" -- \
+  if notify_deliver critical "$title" "$body" notify_status_send - -u critical -t 0 -a aau "${NOTIFY_ICON_ARGS[@]}" -- \
     "$(esc_markup "$title")" "$(esc_markup "$body")"; then
     notify_log critical "$title" "$body" sent
     notify_record_repeat "$f" "$key" "$now"
@@ -789,7 +793,7 @@ service_failure_notify() {
   now=$(date +%s)
   notify_repeat_due "$f" aau-run-no-result "$now" || return 0
   notify_icon_args dialog-error
-  if notify_deliver critical "$title" "$body" notify_send -u critical -a aau "${NOTIFY_ICON_ARGS[@]}" -- "$title" "$body"; then
+  if notify_deliver critical "$title" "$body" notify_status_send - -u critical -a aau "${NOTIFY_ICON_ARGS[@]}" -- "$title" "$body"; then
     notify_log critical "$title" "$body" sent
     notify_record_repeat "$f" aau-run-no-result "$now"
   else
@@ -840,7 +844,7 @@ stale_watch() {
   [ $((now - notified)) -ge "${NT_REPEAT_SECONDS:-86400}" ] || return 0
   printf '%s aau --agent: no successful update round for %s\n' "$(date '+%F %T')" "$age"
   notify_icon_args dialog-warning
-  if notify_deliver critical "$title" "$detail" notify_send -u critical -a aau "${NOTIFY_ICON_ARGS[@]}" -- "$title" \
+  if notify_deliver critical "$title" "$detail" notify_status_send run -u critical -a aau "${NOTIFY_ICON_ARGS[@]}" -- "$title" \
     "$detail"; then
     notify_log critical "$title" "$detail" sent
     printf '%s\n' "$now" > "$nf"

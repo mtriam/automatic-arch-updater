@@ -420,10 +420,11 @@ notify_has_actions() { return 0; }
 notify_wait_action() { printf '%s\n' "$*" | grep -oE '(update|run|status|logs)=' | paste -sd' ' - >> "$hlog"; }
 button() { : > "$hlog"; rm -f "$STATE_DIR/notify.last" "$STATE_DIR/notify.reminders"; printf "$2" > "$AAU_STATUS"; auto_notify "$1" >/dev/null; wait; cat "$hlog"; }
 NT_HOOK=fallback; NT_NEEDS=yes
-eq "button: .pacnew needs aau in a terminal" "status= run=" "$(button 0 'repo_updated=1\npacnew=1\n')"
-eq "button: a question needs aau in a terminal" "status= run=" "$(button 3 'stop=Proceed?\n')"
+eq "button: .pacnew leads to the tab Status" "status=" "$(button 0 'repo_updated=1\npacnew=1\n')"
+eq "button: a question leads to the tab Status" "status=" "$(button 3 'stop=Proceed?\n')"
 eq "button: a mirror pause is retried by the service" "status= update=" "$(button 3 'stop=Mirror check: x\n')"
-eq "button: mirror pause and .pacnew need aau" "status= run=" "$(button 3 'stop=Mirror check: x\npacnew=1\n')"
+eq "button: mirror pause and .pacnew: the tab Status only" "status=" "$(button 3 'stop=Mirror check: x\npacnew=1\n')"
+eq "button: a failure can be retried" "status= update=" "$(button 1 '')"
 restore_fn notify_has_actions; restore_fn notify_wait_action; restore_fn notify_send
 unset -f button
 unset -f stat desk hook_case

@@ -73,8 +73,6 @@ msgid "aau: notice"
 msgstr ""
 msgid "aau: updated, with warnings"
 msgstr ""
-msgid "Show logs"
-msgstr ""
 msgid "Run update"
 msgstr ""
 msgid "Restart the computer when convenient."
@@ -103,9 +101,6 @@ msgid "aau: test"
 msgstr ""
 msgid "A plain notification: no buttons available."
 msgstr ""
-msgid "Buttons: Show logs, Run update"
-msgstr ""
-
 msgid "AUR auto-build: %s"
 msgstr ""
 
@@ -196,9 +191,6 @@ msgid "Update paused by the mirror check: it is retried on the next run, or run 
 msgstr ""
 
 msgid "aau: warnings"
-msgstr ""
-
-msgid "Run aau"
 msgstr ""
 
 msgid "Show status"

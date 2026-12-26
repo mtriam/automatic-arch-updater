@@ -23,9 +23,6 @@ msgstr "Frissített AppImage-csomagok: %s"
 msgid "Updated %s repo package(s)"
 msgstr "Frissített tárolócsomagok: %s"
 
-msgid "Show logs"
-msgstr "Naplók megjelenítése"
-
 msgid "Run update"
 msgstr "Frissítés futtatása"
 msgid "Restart the computer when convenient."
@@ -36,9 +33,6 @@ msgstr "aau: teszt"
 
 msgid "A plain notification: no buttons available."
 msgstr "Egyszerű értesítés: nincsenek elérhető gombok."
-
-msgid "Buttons: Show logs, Run update"
-msgstr "Gombok: Naplók megjelenítése, Frissítés futtatása"
 
 msgid "%s AUR update(s) waiting (%s): run 'aau' to review and build them"
 msgstr "%s AUR-frissítés vár (%s): futtassa az 'aau' parancsot az áttekintéshez és a buildeléshez"
@@ -235,9 +229,6 @@ msgstr "A tükörellenőrzés felfüggesztette a frissítést: a következő fut
 
 msgid "aau: warnings"
 msgstr "aau: figyelmeztetések"
-
-msgid "Run aau"
-msgstr "aau futtatása"
 
 msgid "Show status"
 msgstr "Állapot megjelenítése"

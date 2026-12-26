@@ -78,8 +78,6 @@ msgid "aau: notice"
 msgstr "aau: informacja"
 msgid "aau: updated, with warnings"
 msgstr "aau: zaktualizowano, z ostrzeżeniami"
-msgid "Show logs"
-msgstr "Pokaż logi"
 msgid "Run update"
 msgstr "Uruchom aktualizację"
 msgid "Restart the computer when convenient."
@@ -108,9 +106,6 @@ msgid "aau: test"
 msgstr "aau: test"
 msgid "A plain notification: no buttons available."
 msgstr "Zwykłe powiadomienie: brak dostępnych przycisków."
-msgid "Buttons: Show logs, Run update"
-msgstr "Przyciski: Pokaż logi, Uruchom aktualizację"
-
 msgid "AUR auto-build: %s"
 msgstr "Automatyczna budowa AUR: %s"
 
@@ -202,9 +197,6 @@ msgstr "Kontrola mirrorów wstrzymała aktualizację: ponowię przy następnym p
 
 msgid "aau: warnings"
 msgstr "aau: ostrzeżenia"
-
-msgid "Run aau"
-msgstr "Uruchom aau"
 
 msgid "Show status"
 msgstr "Pokaż status"

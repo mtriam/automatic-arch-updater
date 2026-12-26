@@ -78,8 +78,6 @@ msgid "aau: notice"
 msgstr "aau: Hinweis"
 msgid "aau: updated, with warnings"
 msgstr "aau: aktualisiert, mit Warnungen"
-msgid "Show logs"
-msgstr "Logs anzeigen"
 msgid "Run update"
 msgstr "Update starten"
 msgid "Restart the computer when convenient."
@@ -108,9 +106,6 @@ msgid "aau: test"
 msgstr "aau: Test"
 msgid "A plain notification: no buttons available."
 msgstr "Eine einfache Benachrichtigung: keine Schaltflächen verfügbar."
-msgid "Buttons: Show logs, Run update"
-msgstr "Schaltflächen: Logs anzeigen, Update starten"
-
 msgid "AUR auto-build: %s"
 msgstr "AUR-Auto-Build: %s"
 
@@ -202,9 +197,6 @@ msgstr "Spiegelprüfung hat die Aktualisierung angehalten: neuer Versuch beim n�
 
 msgid "aau: warnings"
 msgstr "aau: Warnungen"
-
-msgid "Run aau"
-msgstr "aau starten"
 
 msgid "Show status"
 msgstr "Status anzeigen"

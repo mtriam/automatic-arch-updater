@@ -23,9 +23,6 @@ msgstr "Pacchetti AppImage aggiornati: %s"
 msgid "Updated %s repo package(s)"
 msgstr "Pacchetti dei repository aggiornati: %s"
 
-msgid "Show logs"
-msgstr "Mostra log"
-
 msgid "Run update"
 msgstr "Esegui aggiornamento"
 msgid "Restart the computer when convenient."
@@ -36,9 +33,6 @@ msgstr "aau: prova"
 
 msgid "A plain notification: no buttons available."
 msgstr "Una notifica semplice: nessun pulsante disponibile."
-
-msgid "Buttons: Show logs, Run update"
-msgstr "Pulsanti: Mostra log, Esegui aggiornamento"
 
 msgid "%s AUR update(s) waiting (%s): run 'aau' to review and build them"
 msgstr "%s aggiornamenti AUR in attesa (%s): esegui 'aau' per rivederli e compilarli"
@@ -235,9 +229,6 @@ msgstr "Il controllo dei mirror ha sospeso l'aggiornamento: nuovo tentativo alla
 
 msgid "aau: warnings"
 msgstr "aau: avvisi"
-
-msgid "Run aau"
-msgstr "Esegui aau"
 
 msgid "Show status"
 msgstr "Mostra stato"

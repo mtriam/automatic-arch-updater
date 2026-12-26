@@ -14,7 +14,7 @@ AAU is designed for Arch Linux with systemd. Updates can be started manually or 
 - **Service and mirror handling:** optionally checks mirror health and can smart-restart services still using old files, using protected and allowed lists.
 - **Notifications and logs:** reports results and action-needed events. Browse run history, warnings, and detailed logs in the terminal or desktop apps.
 - **Rollback:** inspect a rollback plan or undo a completed pacman transaction while the required package versions are available.
-- **Tray controls:** check status, pause or stop automatic updates, open logs and configuration, or ask the service to update now. A **To do** line appears only when something needs you (a stopped or failed update, a refused or waiting AUR package, .pacnew files, rebuilds, outdated services, new warnings, a restart) and opens the Status tab, where each item is listed once with its key.
+- **Tray controls:** check status, pause or stop automatic updates, open logs and configuration, or ask the service to update now. A **To do** line appears only when something needs you (a stopped or failed update, a refused or waiting AUR package, .pacnew files, rebuilds, orphans, failed or outdated services, new warnings, a restart) and opens the Status tab, where each item is listed once with its key.
 
 The service stops and notifies you when a configured answer requires your attention, an unknown pacman question appears, or a critical check prevents it from proceeding. Some package-check failures hold back only the affected packages. AUR auto-build is off by default; normally, AUR updates wait for you to review them in a manual run.
 
@@ -149,7 +149,7 @@ aau --accept-aur      # review and accept pending AUR recipes without building
 aau --ab-status       # why a package is (not) built automatically
 aau --log, key 4      # AUR tab: state of every auto-built package (Enter: details window), diff, log, retry, accept
 aau --ab-retry PKG    # drop the 6 h pause after a failed or refused build
-aau --log, key 5      # Status tab: automatic updates, held and ignored packages, restarts, .pacnew (d diff, Enter pacdiff), rebuilds, orphans
+aau --log, key 5      # Status tab: automatic updates, held and ignored packages, restarts, .pacnew (d diff, Enter pacdiff), rebuilds, orphans; b runs the service
 aau --rollback -n     # preview a rollback
 aau --held            # versions held after a rollback (release: aau --unhold PKG|all)
 aau --help            # all commands

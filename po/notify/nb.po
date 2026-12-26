@@ -33,9 +33,6 @@ msgstr "Oppdaterte %s AppImage-pakke(r)"
 msgid "Updated %s repo package(s)"
 msgstr "Oppdaterte %s depotpakke(r)"
 
-msgid "Show logs"
-msgstr "Vis logger"
-
 msgid "Run update"
 msgstr "Kjør oppdatering"
 msgid "Restart the computer when convenient."
@@ -46,9 +43,6 @@ msgstr "aau: test"
 
 msgid "A plain notification: no buttons available."
 msgstr "Et vanlig varsel: ingen knapper tilgjengelig."
-
-msgid "Buttons: Show logs, Run update"
-msgstr "Knapper: Vis logger, Kjør oppdatering"
 
 msgid "%s AUR update(s) waiting (%s): run 'aau' to review and build them"
 msgstr "%s AUR-oppdatering(er) venter (%s): kjør 'aau' for å gjennomgå og bygge dem"
@@ -245,9 +239,6 @@ msgstr "Speilkontrollen satte oppdateringen på pause: prøves igjen ved neste k
 
 msgid "aau: warnings"
 msgstr "aau: advarsler"
-
-msgid "Run aau"
-msgstr "Kjør aau"
 
 msgid "Show status"
 msgstr "Vis status"

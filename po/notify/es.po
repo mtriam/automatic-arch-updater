@@ -78,8 +78,6 @@ msgid "aau: notice"
 msgstr "aau: aviso"
 msgid "aau: updated, with warnings"
 msgstr "aau: actualizado, con advertencias"
-msgid "Show logs"
-msgstr "Mostrar registros"
 msgid "Run update"
 msgstr "Ejecutar actualización"
 msgid "Restart the computer when convenient."
@@ -108,9 +106,6 @@ msgid "aau: test"
 msgstr "aau: prueba"
 msgid "A plain notification: no buttons available."
 msgstr "Una notificación simple: no hay botones disponibles."
-msgid "Buttons: Show logs, Run update"
-msgstr "Botones: Mostrar registros, Ejecutar actualización"
-
 msgid "AUR auto-build: %s"
 msgstr "Compilación automática de AUR: %s"
 
@@ -202,9 +197,6 @@ msgstr "La comprobación de espejos pausó la actualización: se reintentará en
 
 msgid "aau: warnings"
 msgstr "aau: advertencias"
-
-msgid "Run aau"
-msgstr "Ejecutar aau"
 
 msgid "Show status"
 msgstr "Ver estado"

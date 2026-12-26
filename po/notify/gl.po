@@ -33,9 +33,6 @@ msgstr "Actualizados %s paquetes de AppImage"
 msgid "Updated %s repo package(s)"
 msgstr "Actualizados %s paquetes do repositorio"
 
-msgid "Show logs"
-msgstr "Mostrar rexistros"
-
 msgid "Run update"
 msgstr "Executar actualización"
 msgid "Restart the computer when convenient."
@@ -46,9 +43,6 @@ msgstr "aau: proba"
 
 msgid "A plain notification: no buttons available."
 msgstr "Unha notificación simple: non hai botóns dispoñibles."
-
-msgid "Buttons: Show logs, Run update"
-msgstr "Botóns: Mostrar rexistros, Executar actualización"
 
 msgid "%s AUR update(s) waiting (%s): run 'aau' to review and build them"
 msgstr "%s actualizacións de AUR agardan (%s): executa 'aau' para revisalas e compilalas"
@@ -245,9 +239,6 @@ msgstr "A comprobación de espellos pausou a actualización: tentarase de novo n
 
 msgid "aau: warnings"
 msgstr "aau: avisos"
-
-msgid "Run aau"
-msgstr "Executar aau"
 
 msgid "Show status"
 msgstr "Ver estado"

@@ -33,9 +33,6 @@ msgstr "%s paket AppImage diperbarui"
 msgid "Updated %s repo package(s)"
 msgstr "%s paket repositori diperbarui"
 
-msgid "Show logs"
-msgstr "Tampilkan log"
-
 msgid "Run update"
 msgstr "Jalankan pembaruan"
 msgid "Restart the computer when convenient."
@@ -46,9 +43,6 @@ msgstr "aau: uji"
 
 msgid "A plain notification: no buttons available."
 msgstr "Notifikasi biasa: tombol tidak tersedia."
-
-msgid "Buttons: Show logs, Run update"
-msgstr "Tombol: Tampilkan log, Jalankan pembaruan"
 
 msgid "%s AUR update(s) waiting (%s): run 'aau' to review and build them"
 msgstr "%s pembaruan AUR menunggu (%s): jalankan 'aau' untuk meninjau dan membangunnya"
@@ -245,9 +239,6 @@ msgstr "Pemeriksaan mirror menunda pembaruan: akan dicoba lagi pada proses berik
 
 msgid "aau: warnings"
 msgstr "aau: peringatan"
-
-msgid "Run aau"
-msgstr "Jalankan aau"
 
 msgid "Show status"
 msgstr "Lihat status"
