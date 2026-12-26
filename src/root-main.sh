@@ -22,6 +22,7 @@ case "${1:-}" in
     shift
     load_catalog; load_config; apply_opts
     STATE_DIR=$(state_dir)
+    trap '[ -z "${AB_VIEW:-}" ] || rm -rf -- "$AB_VIEW"' EXIT
     ab_accept_aur "$@"; exit $? ;;
   --ab-status|--ab-retry)
     [ "$(id -u)" = 0 ] || { echo "aau-root: run aau $1" >&2; exit 1; }

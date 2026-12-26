@@ -3221,14 +3221,73 @@ aur_update_list() (
 )
 
 # Record strict baselines for pending updates, or for installed packages explicitly named by the caller.
-# accept-aur: print the tracked files besides PKGBUILD; AB_SEEN[file] = sha256 of what was put on the screen
+# accept-aur: the screen. Fixed paths on purpose: this runs as root, nothing here comes from the environment.
+AB_LESS=/usr/bin/less
+AB_BAT=/usr/bin/bat
+AB_COLOR=0      # 1 while accept-aur prints to a terminal that may get colors
+AB_DIFF_FULL=0  # set by ab_show_changes: 1 = its output holds every change
+AB_VIEW=""      # temporary directory of the running review
+
+ab_tty() { [ -t 0 ] && [ -t 1 ] && [ "${TERM:-dumb}" != dumb ]; }
+
+# characters that reorder or hide text on the screen are written out as <U+XXXX>
+ab_show_hidden() {
+  LC_ALL=C sed -e 's/\xd8\x9c/<U+061C>/g' -e 's/\xef\xbb\xbf/<U+FEFF>/g' \
+    -e 's/\xe2\x80\x8b/<U+200B>/g' -e 's/\xe2\x80\x8c/<U+200C>/g' -e 's/\xe2\x80\x8d/<U+200D>/g' \
+    -e 's/\xe2\x80\x8e/<U+200E>/g' -e 's/\xe2\x80\x8f/<U+200F>/g' \
+    -e 's/\xe2\x80\xaa/<U+202A>/g' -e 's/\xe2\x80\xab/<U+202B>/g' -e 's/\xe2\x80\xac/<U+202C>/g' \
+    -e 's/\xe2\x80\xad/<U+202D>/g' -e 's/\xe2\x80\xae/<U+202E>/g' \
+    -e 's/\xe2\x81\xa6/<U+2066>/g' -e 's/\xe2\x81\xa7/<U+2067>/g' -e 's/\xe2\x81\xa8/<U+2068>/g' \
+    -e 's/\xe2\x81\xa9/<U+2069>/g'
+}
+
+# untrusted recipe text -> what may go to the screen (colors are added only after this)
+ab_text() { LC_ALL=C tr -d '\000-\010\013-\037\177' | strip_c1 | ab_show_hidden; }
+
+ab_head() { if [ "$AB_COLOR" = 1 ]; then printf '\n\033[1m%s\033[0m\n' "$1"; else printf '\n%s\n' "$1"; fi; }
+
+# stdin = cleaned file text. bat (as the build user, no configuration) only adds colors: when its output
+# without the color codes is not exactly the input, the plain text is shown.
+ab_paint() { # file name
+  local text out lang=""
+  text=$(cat; echo x); text=${text%x}
+  case $1 in PKGBUILD|*.install|*.sh) lang="bash" ;; *.patch|*.diff) lang="diff" ;; esac
+  if [ "$AB_COLOR" = 1 ] && [ -n "$lang" ] && [ -x "$AB_BAT" ]; then
+    out=$(printf '%s' "$text" | ab_run "$AB_BAT" --no-config --color=always --paging=never --style=plain \
+            --theme=ansi --tabs=0 --wrap=never --language="$lang" - 2>/dev/null; echo x)
+    out=${out%x}
+    if [ "$(printf '%s' "$out" | LC_ALL=C sed 's/\x1b\[[0-9;]*m//g')" = "$(printf '%s' "$text")" ]; then
+      printf '%s' "$out"
+      return 0
+    fi
+  fi
+  printf '%s' "$text"
+}
+
+ab_color_diff() { # stdin = cleaned diff
+  if [ "$AB_COLOR" != 1 ]; then cat; return; fi
+  LC_ALL=C awk '{ c = ""
+    if (/^(diff |\+\+\+ |--- |=== )/) c = "1"; else if (/^\+/) c = "32"; else if (/^-/) c = "31"; else if (/^@@/) c = "36"
+    if (c == "") print; else printf "\033[%sm%s\033[0m\n", c, $0 }'
+}
+
+# less with a clean environment and no shell escapes; long lines wrap, so nothing is off the screen
+ab_page() { # file
+  if ab_tty && [ -x "$AB_LESS" ]; then
+    env -i TERM="$TERM" LESSSECURE=1 LESSCHARSET=utf-8 "$AB_LESS" -R -F -X <"$1" 3<&-
+  else
+    cat -- "$1"
+  fi
+}
+
+# accept-aur: print the tracked files besides PKGBUILD; AB_SEEN[file] = sha256 of what was put into the full view
 ab_show_files() { # base
   local d=$AB_DIR/src/$1 list mode f h size
   AB_SEEN=()
   list=$(ab_run git -C "$d" ls-files -s </dev/null 2>/dev/null) || return 1
   while IFS=$' \t' read -r -u 4 mode _ _ f; do
     case "$f" in PKGBUILD|.SRCINFO|'') continue ;; esac
-    printf '\n--- %s/%s ---\n' "$1" "$(ab_clean "$f")"
+    ab_head "--- $1/$(ab_clean "$f") ---"
     if [ "$mode" = 120000 ]; then echo "(symbolic link: not shown)"; continue; fi
     size=$(ab_run stat -c %s -- "$d/$f" </dev/null 2>/dev/null) || return 1
     h=$(ab_run sha256sum < /dev/null -- "$d/$f" 2>/dev/null) || return 1
@@ -3239,7 +3298,7 @@ ab_show_files() { # base
     elif [ "$size" -gt 262144 ]; then
       echo "(too large to show: $size bytes)"
     else
-      ab_run cat -- "$d/$f" </dev/null | LC_ALL=C tr -d '\000-\010\013-\037\177' | strip_c1
+      ab_run cat -- "$d/$f" </dev/null | ab_text | ab_paint "$f"
       AB_SEEN[$f]=$h
     fi
   done 4<<<"$list"
@@ -3360,6 +3419,7 @@ ab_retry() { # name ...
 # accept-aur: what changed since the accepted recipe (git only: nothing of the new recipe is run)
 ab_show_changes() { # base commit
   local d=$AB_DIR/src/$1 old out
+  AB_DIFF_FULL=0
   old=$(ab_rec_get "$1" 2>/dev/null | sed -n 's/^c://p' | head -n 1)
   [[ $old =~ ^[0-9a-f]{40,64}$ ]] || return 0   # first review: nothing to compare with
   printf '\n=== %s: changes since the accepted recipe (%s -> %s) ===\n' "$1" "${old:0:12}" "${2:0:12}"
@@ -3368,11 +3428,12 @@ ab_show_changes() { # base commit
   ab_run git -C "$d" cat-file -e "$old^{commit}" </dev/null >/dev/null 2>&1 ||
     ab_run timeout 120 git -C "$d" fetch -q --unshallow </dev/null >/dev/null 2>&1
   if ! out=$(ab_run git -C "$d" diff --text --no-color --no-ext-diff --no-textconv "$old" "$2" -- </dev/null 2>/dev/null); then
-    echo "(the accepted commit is not in the history: review the whole recipe above)"
+    echo "(the accepted commit is not in the history: review the whole recipe)"
     return 0
   fi
-  printf '%s\n' "$out" | sed -n '1,400p' | LC_ALL=C tr -d '\000-\010\013-\037\177' | strip_c1
-  [ "$(printf '%s\n' "$out" | wc -l)" -le 400 ] || echo "(diff cut after 400 lines: the files above are complete)"
+  printf '%s\n' "$out" | sed -n '1,400p' | ab_text | ab_color_diff
+  if [ "$(printf '%s\n' "$out" | wc -l)" -le 400 ]; then AB_DIFF_FULL=1
+  else echo "(diff cut after 400 lines: read the whole recipe)"; fi
   return 0
 }
 
@@ -3386,9 +3447,57 @@ ab_recipe_diff_save() { # pkgname base commit
   return 0
 }
 
+# 0 = a binary file of the recipe differs from the accepted one (a diff cannot show that)
+ab_binary_changed() { # base commit
+  local f old
+  old=$(ab_rec_get "$1" 2>/dev/null | sed -n 's/^c://p' | head -n 1)
+  for f in "${!AB_SEEN[@]}"; do
+    [[ ${AB_SEEN[$f]} == bin:* ]] || continue
+    ab_run git -C "$AB_DIR/src/$1" diff --quiet --no-ext-diff --no-textconv "$old" "$2" -- ":(literal)$f" \
+      </dev/null >/dev/null 2>&1 || return 0
+  done
+  return 1
+}
+
+# accept-aur: show one recipe and ask; 0 = yes, 1 = no, 2 = no answer (EOF), 3 = it could not be shown.
+# The diff comes first. The whole recipe is shown unasked unless the diff holds every change.
+ab_review() { # base commit recipe
+  local base=$1 c=$2 full=$AB_VIEW/full diff=$AB_VIEW/diff brief=0 keys="" answer
+  AB_COLOR=0
+  if ab_tty && [ -z "${NO_COLOR:-}" ]; then AB_COLOR=1; fi
+  {
+    ab_head "--- $base/PKGBUILD ($c) ---"
+    printf '%s\n' "$3" | ab_text | ab_paint PKGBUILD
+    ab_show_files "$base"
+  } >"$full" || return 3   # no pipe: AB_SEEN must stay in this shell
+  ab_show_changes "$base" "$c" >"$diff"
+  if [ -s "$diff" ] && [ "$AB_DIFF_FULL" = 1 ] && ! ab_binary_changed "$base" "$c"; then brief=1; fi
+  if [ -s "$diff" ]; then
+    echo "(compared with the recorded recipe; the service may have recorded it without you reading it)" >>"$diff"
+    ab_page "$diff"
+  fi
+  if ab_tty; then
+    [ "$brief" = 1 ] || ab_page "$full"
+    keys=" (p = whole recipe$([ ! -s "$diff" ] || printf ', d = diff'))"
+  else
+    cat -- "$full"
+  fi
+  while :; do
+    printf '\nAccept the AUR recipe for %s? [y/N]%s ' "$base" "$keys"
+    IFS= read -r answer || return 2
+    case "${answer,,}" in
+      y|yes) return 0 ;;
+      p) ab_page "$full" ;;
+      d) if [ -s "$diff" ]; then ab_page "$diff"; else echo "(no diff for this recipe)"; fi ;;
+      *) return 1 ;;
+    esac
+  done
+}
+
 ab_accept_aur() {
+  if [ "${1:-}" = --no-color ]; then shift; local NO_COLOR=1; fi
   local AAU_AB_MODE=strict pending="" foreign n inst base aver maint rows batch c f vs info recipe answer
-  local offset rc=0 accepted=0 review_ended=0 bad skipped=0
+  local offset rc=0 accepted=0 review_ended=0 bad skipped=0 verdict
   local -A AB_SEEN=()
   local -a candidates=()
   local -A installed=() selected=() found=() shown=()
@@ -3421,9 +3530,10 @@ ab_accept_aur() {
   done
   [ "${#candidates[@]}" -gt 0 ] || { cinfo "No pending AUR updates to review"; return 0; }
 
+  AB_VIEW=$(mktemp -d) || { cerr "could not create a temporary directory"; return 1; }
   rows=""
   for ((offset = 0; offset < ${#candidates[@]}; offset += 50)); do
-    batch=$(ab_rpc_info "${candidates[@]:offset:50}") || { cerr "could not read AUR package metadata"; return 1; }
+    batch=$(ab_rpc_info "${candidates[@]:offset:50}") || { rm -rf -- "$AB_VIEW"; cerr "could not read AUR package metadata"; return 1; }
     rows+="$batch"$'\n'
   done
   while IFS=$'\t' read -r -u 3 n base aver maint; do
@@ -3465,25 +3575,20 @@ ab_accept_aur() {
       continue
     fi
     shown[$base]=1
-    printf '\n--- %s/PKGBUILD (%s) ---\n' "$base" "$c"
-    printf '%s\n' "$recipe" | LC_ALL=C tr -d '\000-\010\013-\037\177' | strip_c1   # the screen the person decides on
-    if ! ab_show_files "$base"; then
-      cerr "$base: could not show all files of the recipe"
-      rc=1
-      continue
-    fi
-    ab_show_changes "$base" "$c"
-    printf '\nAccept the AUR recipe for %s? [y/N] ' "$base"
-    if ! IFS= read -r answer; then
-      printf '\n'
-      cerr "review ended before a response was entered"
-      rc=1
-      review_ended=1
-      break
-    fi
-    case "${answer,,}" in
-      y|yes) ;;
-      *) cinfo "Skipped AUR recipe: $base"; continue ;;
+    ab_review "$base" "$c" "$recipe"; verdict=$?
+    case "$verdict" in
+      0) ;;
+      1) cinfo "Skipped AUR recipe: $base"; continue ;;
+      2)
+        printf '\n'
+        cerr "review ended before a response was entered"
+        rc=1
+        review_ended=1
+        break ;;
+      *)
+        cerr "$base: could not show all files of the recipe"
+        rc=1
+        continue ;;
     esac
     f=$(ab_facts "$base") || f=""
     if [ -n "$f" ] && ! bad=$(ab_facts_shown "$f"); then
@@ -3498,6 +3603,7 @@ ab_accept_aur() {
       rc=1
     fi
   done 3<<<"$rows"
+  rm -rf -- "$AB_VIEW"; AB_VIEW=""; AB_COLOR=0
   ab_home_reset || { cerr "could not reset the AUR build directory"; rc=1; }
   for n in "${!selected[@]}"; do
     [ "$review_ended" = 0 ] || break

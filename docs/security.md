@@ -244,9 +244,10 @@ Pipeline for each package, stopping at the first "no":
    **`.install` script**, and which sources have no checksum (`SKIP`). A new
    maintainer, a new source host, a new or changed `.install`, or a new unchecksummed
    source is refused. There is no baseline until you update the package once with
-   `aau`, or accept it with `aau --accept-aur PACKAGE` (it shows the PKGBUILD and the
-   other files of the recipe, and asks
-   per package; nothing is built).
+   `aau`, or accept it with `aau --accept-aur PACKAGE` (it asks per package; nothing is
+   built). It shows the diff against the recorded recipe first and the whole recipe on `p`; the
+   whole recipe is shown unasked when there is no record, the diff is cut or empty, or a binary
+   file changed. The record may come from the service, without anyone having read it.
 4. **aur-scanner** on the package (`ck.scan`), then a re-check that the AUR
    repository did not change while scanning.
 5. **Build as a separate user** (`aau-build`, no login, no sudo): clean environment,

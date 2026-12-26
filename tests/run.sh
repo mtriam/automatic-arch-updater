@@ -540,6 +540,7 @@ source tests/tclrules.sh
 source tests/core.sh
 source tests/sandbox.sh
 source tests/audit.sh
+source tests/review.sh
 source tests/stopped.sh
 source tests/gaps.sh
 source tests/vaur.sh

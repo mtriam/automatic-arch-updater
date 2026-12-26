@@ -1627,6 +1627,7 @@ case "${1:-}" in
                  held_remove "$@"; exit $? ;;
   --aurck)       shift; load_catalog; load_config; run_aurck "$@"; exit $? ;;
   --accept-aur|--ab-status|--ab-retry)  [ -x "$ROOT_BIN" ] || { echo "aau: $ROOT_BIN is missing (reinstall: ./install.sh)" >&2; exit 1; }
+                 if [ "$1" = --accept-aur ] && [ -n "${NO_COLOR:-}" ]; then shift; set -- --accept-aur --no-color "$@"; fi   # sudo drops NO_COLOR
                  as_root "$ROOT_BIN" "$@"; exit $? ;;
   --install)     EVERY=${2:-}; install_service; exit $? ;;
   --remove)      remove_service; exit $? ;;
