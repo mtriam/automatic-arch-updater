@@ -969,7 +969,7 @@ status_data() {
   local s
   for s in auto held ignored orphans pacnew news restart libs rebuild; do
     "status_$s"
-    srow done "$s"
+    srow "done" "$s"
   done
   srow end   # a reader that does not see it got a cut-off answer
 }
