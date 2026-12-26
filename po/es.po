@@ -267,3 +267,7 @@ msgstr "Advertencias"
 #, python-brace-format
 msgid "Warnings ({count})"
 msgstr "Advertencias ({count})"
+
+#: src/aau-tray
+msgid "Next check: waiting (hours or metered connection)"
+msgstr "Próxima comprobación: en espera (horario o conexión de uso medido)"

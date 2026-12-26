@@ -267,3 +267,7 @@ msgstr "Папярэджанні"
 #, python-brace-format
 msgid "Warnings ({count})"
 msgstr "Папярэджанні ({count})"
+
+#: src/aau-tray
+msgid "Next check: waiting (hours or metered connection)"
+msgstr "Наступная праверка: чаканне (гадзіны або лімітнае злучэнне)"

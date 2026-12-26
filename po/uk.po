@@ -267,3 +267,7 @@ msgstr "Попередження"
 #, python-brace-format
 msgid "Warnings ({count})"
 msgstr "Попередження ({count})"
+
+#: src/aau-tray
+msgid "Next check: waiting (hours or metered connection)"
+msgstr "Наступна перевірка: очікування (години або лімітне з’єднання)"

@@ -267,3 +267,7 @@ msgstr "Waarschuwingen"
 #, python-brace-format
 msgid "Warnings ({count})"
 msgstr "Waarschuwingen ({count})"
+
+#: src/aau-tray
+msgid "Next check: waiting (hours or metered connection)"
+msgstr "Volgende controle: wacht (tijdvak of verbinding met datalimiet)"

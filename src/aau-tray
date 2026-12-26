@@ -82,6 +82,7 @@ PACMAN_LOG = Path("/var/log/pacman.log")
 LOCK_FILE = Path("/run/aau.lock")   # held (flock) by every run: the service and a manual "aau"
 PROC_LOCKS = Path("/proc/locks")
 BUILDING_FILE = Path("/var/lib/aau/building")   # written by the root part while it builds an AUR package
+WAITING_FILE = Path.home() / ".local/state/aau/waiting"   # written by "aau --agent"
 BUILD_NAME_RE = re.compile(r"^[A-Za-z0-9@_+][A-Za-z0-9@._+-]{0,99}$")
 CONFIG_FILE = Path("/etc/aau/aau.conf")
 PAUSE_FILE = Path.home() / ".local/state/aau/pause-until"   # same path as pause_end() in common.sh
@@ -185,6 +186,7 @@ class Snapshot:
     building: Optional[str] = None
     unread: int = 0   # runs with unread warnings
     unread_level: Optional[str] = None   # "stop", "warn" or None
+    waiting: bool = False   # a due round is held back by up.hours / up.metered
 
 
 def read_pause(path: Path = PAUSE_FILE, now: Optional[float] = None) -> Optional[int]:
@@ -431,12 +433,17 @@ def read_building(path: Path = BUILDING_FILE) -> Optional[str]:
     return text if BUILD_NAME_RE.fullmatch(text) else None
 
 
+def read_waiting(path: Path = WAITING_FILE) -> bool:
+    return path.is_file()
+
+
 def read_snapshot(
     unit_reader: Callable[[str], Tuple[Optional[Dict[str, str]], Optional[str]]] = show_unit,
     last_run_path: Path = LAST_RUN,
     lock_checker: Callable[[], bool] = lock_held,
     pause_reader: Callable[[], Optional[int]] = read_pause,
     building_reader: Callable[[], Optional[str]] = read_building,
+    waiting_reader: Callable[[], bool] = read_waiting,
 ) -> Tuple[Snapshot, Optional[str]]:
     agent, agent_error = unit_reader(AGENT_UNIT)
     run, run_error = unit_reader(RUN_UNIT)
@@ -454,6 +461,7 @@ def read_snapshot(
             paused_until=pause_reader(),
             agent_failed=bool(agent and agent.get("ActiveState") == "failed"),
             building=building_reader() if update_active else None,
+            waiting=waiting_reader(),
         ),
         "; ".join(errors) if errors else None,
     )
@@ -605,6 +613,8 @@ def activity_text(snapshot: Snapshot, due: Optional[int]) -> str:
         return running_text(snapshot)
     if snapshot.update_active is None:
         return _("Update: unknown")
+    if snapshot.waiting and snapshot.enabled and snapshot.agent_active and not snapshot.paused_until:
+        return _("Next check: waiting (hours or metered connection)")
     return _("Next check: ~{when}").format(when=format_when(due)) if due else ""
 
 

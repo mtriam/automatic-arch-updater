@@ -267,3 +267,7 @@ msgstr "Hişyarî"
 #, python-brace-format
 msgid "Warnings ({count})"
 msgstr "Hişyarî ({count})"
+
+#: src/aau-tray
+msgid "Next check: waiting (hours or metered connection)"
+msgstr "Kontrola pêş: li bendê ye (saet an girêdana bi sînor)"

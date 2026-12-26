@@ -267,3 +267,7 @@ msgstr "Προειδοποιήσεις"
 #, python-brace-format
 msgid "Warnings ({count})"
 msgstr "Προειδοποιήσεις ({count})"
+
+#: src/aau-tray
+msgid "Next check: waiting (hours or metered connection)"
+msgstr "Επόμενος έλεγχος: σε αναμονή (ώρες ή σύνδεση με χρέωση)"

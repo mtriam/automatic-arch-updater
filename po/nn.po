@@ -267,3 +267,7 @@ msgstr "Åtvaringar"
 #, python-brace-format
 msgid "Warnings ({count})"
 msgstr "Åtvaringar ({count})"
+
+#: src/aau-tray
+msgid "Next check: waiting (hours or metered connection)"
+msgstr "Neste sjekk: ventar (tidsrom eller målt tilkopling)"

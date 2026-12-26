@@ -158,6 +158,14 @@ agent_hold() {
   return 1
 }
 
+# for the tray: a due round is waiting (no argument: it is not)
+agent_mark() {
+  local f=${AAU_WAIT_FILE:-$HOME/.local/state/aau/waiting}
+  if [ -n "${1:-}" ]; then { mkdir -p -- "${f%/*}" && printf '%s\n' "$1" > "$f"; } 2>/dev/null
+  else rm -f -- "$f" 2>/dev/null; fi
+  return 0
+}
+
 root_trusted_file() {
   local o m
   o=$(stat -c %u -- "$1" 2>/dev/null) && m=$(stat -c %a -- "$1" 2>/dev/null) || return 1
@@ -1501,6 +1509,7 @@ agent_loop() {
   trap 'exit 0' INT TERM
   echo "aau --agent: aau-run.service (with the AUR check) -> AUR/Flatpak -> notification; interval from $CONF (fallback $base)"
   prev=$(date +%s)
+  agent_mark
   while :; do
     now=$(date +%s)
     conf_every "$base"; new=$CONF_EVERY
@@ -1535,6 +1544,7 @@ agent_loop() {
     if [ -z "$paused" ] && { [ "$now" -ge $((last + secs)) ] || [ "$early" = 1 ]; } && [ "$now" -ge "$retry" ]; then
       # up.hours / up.metered: the round stays due and starts as soon as neither holds it back
       if agent_hold; then
+        agent_mark "$AGENT_HOLD"
         [ "$AGENT_HOLD" = "$held_said" ] || printf '%s aau --agent: waiting: %s\n' "$(date '+%F %T')" "$AGENT_HOLD"
         held_said=$AGENT_HOLD
       elif boot_wait; then
@@ -1548,6 +1558,7 @@ agent_loop() {
       # looked at again: only with the network up is it known whether the connection is metered
       elif ! agent_hold; then
         held_said=""
+        agent_mark
         ( agent_cycle ); rc=$?
         last=$(date +%s)
         wait_at=0

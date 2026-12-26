@@ -267,3 +267,7 @@ msgstr "Advarsler"
 #, python-brace-format
 msgid "Warnings ({count})"
 msgstr "Advarsler ({count})"
+
+#: src/aau-tray
+msgid "Next check: waiting (hours or metered connection)"
+msgstr "Neste sjekk: venter (tidsrom eller målt tilkobling)"

@@ -267,3 +267,7 @@ msgstr "경고"
 #, python-brace-format
 msgid "Warnings ({count})"
 msgstr "경고 ({count})"
+
+#: src/aau-tray
+msgid "Next check: waiting (hours or metered connection)"
+msgstr "다음 확인: 대기 중 (시간대 또는 데이터 통신 연결)"

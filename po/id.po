@@ -267,3 +267,7 @@ msgstr "Peringatan"
 #, python-brace-format
 msgid "Warnings ({count})"
 msgstr "Peringatan ({count})"
+
+#: src/aau-tray
+msgid "Next check: waiting (hours or metered connection)"
+msgstr "Pemeriksaan berikutnya: menunggu (jam atau koneksi berkuota)"

@@ -2117,7 +2117,7 @@ skip_cover() { # name -> SKC: what the patterns already skip for it
 }
 
 tui_skip() {
-  local i=$1 key bit title ncol=0 all=0 n cur=0 col=0 top=0 adding=0 buf="" note="" redraw=1
+  local i=$1 key bit title ncol=0 all=0 n cur=0 col=0 top=0 adding=0 buf="" note="" redraw=1 hidden=""
   local wn=14 iw vh j k d line cell m mark foot orig cx b x y s
   local -a bits=() heads=() pk=() from=() rn=() rf=() rg=() dl=()
   local -A seen=()
@@ -2169,7 +2169,12 @@ tui_skip() {
     [ "$iw" -le $((COLS - 6)) ] || iw=$((COLS - 6))
     [ "$cur" -lt "${#rn[@]}" ] || cur=$((${#rn[@]} - 1))
     [ "$cur" -ge 0 ] || cur=0
-    vh=$((ROWS - 6)); [ "$vh" -ge 3 ] || vh=3
+    hidden=""
+    for ((k = 0; k < ${#SK_N[@]}; k++)); do
+      (( SK_M[k] == 0 || (SK_M[k] & all) != 0 )) || hidden+=" ${SK_N[k]}"
+    done
+    vh=$((ROWS - 6)); [ -z "$hidden" ] || vh=$((vh - 1))
+    [ "$vh" -ge 3 ] || vh=3
     [ "$vh" -le "${#dl[@]}" ] || vh=${#dl[@]}
     for ((d = 0; d < ${#dl[@]}; d++)); do [ "${dl[d]}" != "$cur" ] || break; done
     [ "$d" -ge "$top" ] || top=$d
@@ -2205,6 +2210,11 @@ tui_skip() {
     INBOX=1
     foot="Space: toggle · a: row · +: add · Enter: save · Esc: cancel"
     FKEYS=("Space: toggle|space" "a: row|rowall" "+: add|add" "Enter: save|enter" "Esc: cancel|esc")
+    if [ -n "$hidden" ]; then
+      s="Kept for a check that is off:$hidden"
+      [ "${#s}" -le $((iw - 2)) ] || s="${s:0:iw - 3}…"
+      box+=("${YEL}${s}${R}")
+    fi
     box_draw "Packages not to check" "$foot" "$iw" "${box[@]}"
     HOVERABLE=1; read_key || { MSG="${DIM}cancelled${R}"; break; }
     HOVERABLE=0
@@ -2423,7 +2433,9 @@ tui() {
   set_flags; tabs_visible
   build_rows
   scr_enter
-  if [ "${#CONF_NEW[@]}" -gt 0 ]; then
+  if [ -n "$CK_DROPPED" ]; then
+    MSG="${YEL}invalid in 'Packages not to check' (a save removes them): $CK_DROPPED${R}"
+  elif [ "${#CONF_NEW[@]}" -gt 0 ]; then
     MSG="${YEL}${#CONF_NEW[@]} new option(s) since this file was written (defaults shown, w saves them)${R}"
   fi
   if [ "${#CONF_UNKNOWN[@]}" -gt 0 ]; then

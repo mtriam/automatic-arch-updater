@@ -382,6 +382,10 @@ class TrayStateTests(unittest.TestCase):
         )
         idle = snapshot(True, True, False, None, building="foo-git")
         self.assertEqual(TRAY["activity_text"](idle, None), "")
+        held = snapshot(True, True, False, None, waiting=True)
+        self.assertEqual(TRAY["activity_text"](held, None), "Next check: waiting (hours or metered connection)")
+        stopped = snapshot(True, False, False, None, waiting=True)
+        self.assertEqual(TRAY["activity_text"](stopped, None), "")
         self.assertEqual(TRAY["tooltip_text"](idle, "x"), ("Last update", "x"))
         self.assertEqual(TRAY["indicator_title"](idle), "aau")
 

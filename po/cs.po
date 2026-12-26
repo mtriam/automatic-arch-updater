@@ -267,3 +267,7 @@ msgstr "Varování"
 #, python-brace-format
 msgid "Warnings ({count})"
 msgstr "Varování ({count})"
+
+#: src/aau-tray
+msgid "Next check: waiting (hours or metered connection)"
+msgstr "Další kontrola: čeká (hodiny nebo měřené připojení)"
