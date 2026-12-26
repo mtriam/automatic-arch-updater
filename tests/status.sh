@@ -42,16 +42,25 @@ want='== no root
 auto|on|
 auto-last|4000|0
 auto-next|7600|1h
+done|auto
 held|foo|2-1|100|why not|1-1
+done|held
 ignore|IgnorePkg|linux
 ignore|IgnorePkg|nv*
-kernel|6.0|0
-stale-state|noroot
+done|ignored
+orphan|lonely|1.0-1
+done|orphans
 pacnew-state|partial
 pacnew|/etc/a.pacnew
-rebuild|bar
+done|pacnew
+done|news
+kernel|6.0|0
+stale-state|noroot
+done|restart
 libs|foo|libgone.so.1|wait for a rebuild on your mirror
-orphan|lonely|1.0-1
+done|libs
+rebuild|bar
+done|rebuild
 end
 == root
 stale|dbus.service|1

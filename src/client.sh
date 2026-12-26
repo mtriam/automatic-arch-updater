@@ -964,16 +964,13 @@ status_orphans() {
   done <<<"$out"
 }
 
+# "done <section>" after each one: the view shows it at once. The quick ones come first; news needs status_auto.
 status_data() {
-  status_auto
-  status_news
-  status_held
-  status_ignored
-  status_restart
-  status_pacnew
-  status_rebuild
-  status_libs
-  status_orphans
+  local s
+  for s in auto held ignored orphans pacnew news restart libs rebuild; do
+    "status_$s"
+    srow done "$s"
+  done
   srow end   # a reader that does not see it got a cut-off answer
 }
 

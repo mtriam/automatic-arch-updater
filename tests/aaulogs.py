@@ -574,10 +574,34 @@ text = "\n".join(t for t, _, _ in m.status_items(m.status_parse(
 eq("status: an unchecked section never says none", (True, False, True, False),
    ("needs root" in text, "no service runs old code" in text, "needs rebuild-detector" in text,
     "Unread Arch news" in text))
-with patch.object(m.subprocess, "run", return_value=NS(returncode=0, stdout="auto\ton\t\n", stderr="")):
-    eq("status: a cut-off answer is not shown", None, m.status_collect()[0])
-with patch.object(m.subprocess, "run", return_value=NS(returncode=1, stdout="", stderr="usage: aau\n")):
-    eq("status: an older aau", (None, "status not available: usage: aau"), m.status_collect())
+def fake_aau(body):
+    with tempfile.NamedTemporaryFile("w", delete=False) as f:
+        f.write("#!/bin/sh\n" + body + "\n")
+    os.chmod(f.name, 0o755)
+    got = []
+    with patch.object(m.shutil, "which", return_value=f.name):
+        answer = m.status_collect(got.append)
+    os.unlink(f.name)
+    return answer, got
+
+
+eq("status: a cut-off answer is not shown", None, fake_aau("printf 'auto\\ton\\t\\n'")[0][0])
+eq("status: an older aau", (None, "status not available: usage: aau"), fake_aau("echo 'usage: aau' >&2; exit 1")[0])
+answer, got = fake_aau("printf 'held\\tfoo\\ndone\\theld\\n'; sleep 0.3; printf 'done\\tlibs\\nend\\n'")
+eq("status: each section is published", (2, "", True), (len(got), answer[1], "end" in answer[0]))
+with patch.object(m, "STATUS_TIMEOUT", 1):
+    eq("status: no answer", None, fake_aau("exec sleep 5")[0][0])
+part = m.status_merge(got[0], None)
+text = "\n".join(t for t, _, _ in m.status_items(part, now))
+eq("status: checking instead of none", (True, True, False), ("foo" in text, "checking..." in text,
+                                                            "none recorded" in text))
+merged = m.status_merge(got[0], full)
+eq("status: the last answer stays until the new one is there", False,
+   "checking..." in "\n".join(t for t, _, _ in m.status_items(merged, now)))
+before, after = m.status_items({"partial": [[]]}, now), m.status_items(full, now)
+at = [t for t, _, _ in before].index("Orphan packages (list only)") + 1
+eq("status: the selection stays in its section", "  lonely 1-1",
+   after[m.status_find(after, m.status_anchor(before, at), at)][0])
 text = "\n".join(t for t, _, _ in m.status_items(m.status_parse("libs\topencv\tlibx.so.1\twait\nend\n"), now))
 eq("status: a broken repository package", True, "opencv needs libx.so.1; wait" in text)
 text = "\n".join(t for t, _, _ in m.status_items(m.status_parse("libs-state\tmissing\nend\n"), now))
