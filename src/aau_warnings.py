@@ -292,7 +292,8 @@ def write_checked(user_state, data, svc_state="/var/lib/aau"):
         return
     # a check that is incomplete now (no sudo ticket) keeps what a complete one found since the last run
     lines, mtime = _read(os.path.join(user_state, CHECKED_NAME))
-    last_run = max(_read(os.path.join(svc_state, "last.status"))[1], _read(os.path.join(user_state, "run.status"))[1])
+    last_run = max(_read(os.path.join(d, n))[1] for d, n in (
+        (svc_state, "last.status"), (user_state, "run.status"), (svc_state, "found.tsv"), (user_state, "found.tsv")))
     old = dict(ln.split("=", 1) for ln in lines if "=" in ln) if mtime >= last_run else {}
     out = []
     for key, state, record in (("pacnew", "pacnew-state", "pacnew"), ("rebuild", "rebuild-state", "rebuild"),
@@ -334,14 +335,84 @@ def failed_now():
     return {line.split()[0] for line in p.stdout.split("\n") if line.split()}
 
 
-def kept_events(svc_state, failed=None):
+def units_since(units, since):
+    """of these units those still active and not restarted after "since"; all when systemctl cannot say"""
+    try:
+        p = subprocess.run(["systemctl", "show", "--timestamp=unix", "-p", "Id", "-p", "ActiveState",
+                            "-p", "ActiveEnterTimestamp", "--"] + units, stdin=subprocess.DEVNULL,
+                           capture_output=True, text=True, errors="replace", timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return set(units)
+    gone = set()
+    for block in p.stdout.split("\n\n"):
+        v = dict(ln.split("=", 1) for ln in block.split("\n") if "=" in ln)
+        at = v.get("ActiveEnterTimestamp", "").lstrip("@")
+        if v.get("ActiveState", "active") != "active" or (at.isdigit() and int(at) > since):
+            gone.add(v.get("Id"))
+    return set(units) - gone
+
+
+def found_state(user_state=None, svc_state="/var/lib/aau", current=None):
+    """What the newest check with root saw and what may still hold:
+    {"pacnew": (time, [paths], hidden number), "stale": (time, [(unit, protected)])}"""
+    user_state = user_state or default_user_state()
+    best = {}
+    for d in (svc_state, user_state):
+        for line in _read(os.path.join(d, "found.tsv"))[0]:
+            f = [CTRL_RE.sub("", x) for x in line.split("\t")]
+            if len(f) < 2 or f[0] not in ("pacnew", "stale") or not re.fullmatch("[0-9]{1,12}", f[1]):
+                continue
+            at = int(f[1])
+            if f[0] in best and best[f[0]][0] >= at:
+                continue
+            if f[0] == "stale":
+                best["stale"] = (at, [(x.rpartition("=")[0], x.rpartition("=")[2]) for x in f[2:] if "=" in x])
+            elif len(f) > 2 and re.fullmatch("[0-9]{1,6}", f[2]):
+                best["pacnew"] = (at, f[3:], int(f[2]))
+    lines, mtime = _read(os.path.join(user_state, CHECKED_NAME))
+    last_run = max(_read(os.path.join(svc_state, "last.status"))[1], _read(os.path.join(user_state, "run.status"))[1])
+    if mtime >= last_run:
+        checked = dict(ln.split("=", 1) for ln in lines if "=" in ln)
+        for key in ("pacnew", "stale"):
+            if key in checked and (key not in best or mtime >= best[key][0]):
+                names = checked[key].split()
+                best[key] = (int(mtime), names, 0) if key == "pacnew" else (int(mtime), [(n, "0") for n in names])
+    if "pacnew" in best:
+        at, paths, hidden = best["pacnew"]
+        best["pacnew"] = (at, [p for p in paths if not _gone(p)], hidden)
+    if "stale" in best:
+        at, units = best["stale"]
+        up = _read("/proc/uptime")[0]
+        if up and up[0] and at < time.time() - float(up[0].split()[0]):
+            units = []   # booted since
+        if units:
+            still = (current or units_since)([u for u, _ in units], at)
+            units = [(u, k) for u, k in units if u in still]
+        best["stale"] = (at, units)
+    return best
+
+
+def _gone(path):
+    try:
+        os.lstat(path)
+    except FileNotFoundError:
+        return True
+    except OSError:
+        pass
+    return False
+
+
+def kept_events(svc_state, failed=None, user_state=None):
     """What earlier rounds saw (events.tsv), as long as it still holds: a unit while it is failed, a recommended
     restart until the computer has booted again."""
     now = time.time()
     up = _read("/proc/uptime")[0]
     boot = now - float(up[0].split()[0]) if up and up[0] else 0
     units, packages = {}, {}
-    for line in _read(os.path.join(svc_state, "events.tsv"))[0]:
+    lines = _read(os.path.join(svc_state, "events.tsv"))[0]
+    if user_state and user_state != svc_state:   # manual runs write there
+        lines += _read(os.path.join(user_state, "events.tsv"))[0]
+    for line in sorted(lines):
         f = [CTRL_RE.sub("", x) for x in line.split("\t")]
         if len(f) != 3 or not re.fullmatch("[0-9]{1,12}", f[0]):
             continue
@@ -412,10 +483,19 @@ def todo(user_state=None, svc_state="/var/lib/aau", modules="/usr/lib/modules", 
     stale = (checked["stale"] if "stale" in checked else found.get("stale", "")).split()
     if stale:
         out.append(("stale", stale))
+    state = found_state(user_state, svc_state)
+    if "pacnew" in state:
+        out = [i for i in out if i[0] != "pacnew"]
+        if len(state["pacnew"][1]) + state["pacnew"][2]:
+            out.append(("pacnew", len(state["pacnew"][1]) + state["pacnew"][2]))
+    if "stale" in state:
+        out = [i for i in out if i[0] != "stale"]
+        if state["stale"][1]:
+            out.append(("stale", [u for u, _ in state["stale"][1]]))
     # the check of the tab can only clear the orphans the last run reported (it does not know au.orphans)
     if number(found.get("orphans", "")) and checked.get("orphans", "-").strip():
         out.append(("orphans", number(found["orphans"])))
-    out += kept_events(svc_state, failed)
+    out += kept_events(svc_state, failed, user_state)
     release = release or os.uname().release
     # no modules of the running kernel any more: it was replaced by an update
     if os.path.isdir(modules) and not os.path.isdir(os.path.join(modules, release)):

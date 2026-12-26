@@ -582,6 +582,17 @@ with tempfile.TemporaryDirectory() as kept:
         f.write("%d\tfailed_units\ta.service b.service\n%d\treboot_hint\tglibc\n1\treboot_hint\told\n" % (at, at))
     events = m.aau_warnings.kept_events(kept, failed=lambda: {"a.service"})
     eq("status: kept while it holds", [("failed_units", ["a.service"]), ("reboot_hint", "glibc")], events)
+with tempfile.TemporaryDirectory() as seen_dir:
+    at = int(__import__("time").time())
+    with open(seen_dir + "/found.tsv", "w") as f:
+        f.write("pacnew\t%d\t2\t/\t/no/such.pacnew\nstale\t%d\ta.service=0\tb.service=1\n" % (at, at))
+    state = m.aau_warnings.found_state(seen_dir, seen_dir, current=lambda units, since: {"b.service"})
+    eq("status: seen with root, what still holds", ((["/"], 2), [("b.service", "1")]),
+       (state["pacnew"][1:], state["stale"][1]))
+    shown = "\n".join(t for t, _, _ in m.status_items(
+        m.status_parse("pacnew-state\tpartial\nstale-state\tnoroot\nend\n"), at, found=state))
+    eq("status: shown without sudo", (True, True, False),
+       ("2 .pacnew/.pacsave file(s) in closed" in shown, "b.service runs old code" in shown, "not checked" in shown))
 eq("status: nothing to do", True, any("Nothing to do" in t for t, _, _ in m.status_items(m.status_parse("end\n"), now)))
 for part in ("paused until", "date and reason not recorded", "IgnorePkg = linux", "restart needed",
              "rebuild the packages below first", "lonely 1-1"):

@@ -2978,7 +2978,7 @@ def status_when(epoch, now):
     return time.strftime("%H:%M" if t[:3] == time.localtime(now)[:3] else "%d.%m.%Y %H:%M", t)
 
 
-def status_items(data, now, todo=()):
+def status_items(data, now, todo=(), found=None):
     """[(text, style, action)], one per entry of the list; action = None or (kind, ...) of what a key can do there.
     What needs the user is listed once, under "To do". todo = aau_warnings.todo(): what the last run knows, shown
     for a check that has not (or not completely) been made now."""
@@ -2999,13 +2999,19 @@ def status_items(data, now, todo=()):
     def done(section):
         return "partial" not in data or [section] in data.get("done", [])
 
-    clean, unchecked = [], []
+    clean, unchecked, seen = [], [], []
+    found = found or {}
+    used = set()   # checks answered by what was seen with root
 
     def check(section, state, record, label, missing=""):
         """True = what was found now is complete; False = show what the last run knows"""
         if not done(section):
             return False
         for kind, why, *_ in get(state):
+            if kind in ("noroot", "partial") and record in found:
+                used.add(record)
+                seen.append((found[record][0], label))
+                return False
             if kind == "noroot":
                 unchecked.append(("%s: needs root (p = check with sudo)" % label, ("sudo",)))
             elif kind == "partial":
@@ -3040,7 +3046,16 @@ def status_items(data, now, todo=()):
 
     if check("pacnew", "pacnew-state", "pacnew", ".pacnew files", "pacdiff is missing (package pacman-contrib)"):
         cached.pop("pacnew", None)
-    for path, *_ in get("pacnew"):
+    paths = [r[0] for r in get("pacnew")]
+    if "pacnew" in used:
+        cached.pop("pacnew", None)
+        at, names, hidden = found["pacnew"]
+        paths += [p for p in names if p not in paths]
+        hidden = max(0, hidden - len([r for r in get("pacnew") if r[0] not in names]))
+        if hidden:
+            add("! %d .pacnew/.pacsave file(s) in closed directories, as of %s (Enter = pacdiff)"
+                % (hidden, status_when(at, now)), "warn", ("pacnew", ""))
+    for path in paths:
         add("! %s (d = diff, Enter = pacdiff)" % path, "warn", ("pacnew", path))
     if "pacnew" in cached and not get("pacnew"):
         add("! %d .pacnew/.pacsave file(s) at the last run (u = run aau)" % cached["pacnew"][0], "warn", ("run",))
@@ -3068,10 +3083,14 @@ def status_items(data, now, todo=()):
 
     if check("restart", "stale-state", "stale", "services", "systemctl is missing"):
         cached.pop("stale", None)
-    for unit, protected, *_ in get("stale"):
+    stale = [r[:2] for r in get("stale")]
+    if "stale" in used:
+        cached.pop("stale", None)
+        stale = found["stale"][1]
+    for unit, protected in stale:
         add("! %s runs old code%s (Enter = restart)" % (unit, " (protected: a restart may log you out or cut the "
             "network)" if protected == "1" else ""), "warn", ("stale",))
-    for unit in ([] if get("stale") else cached.get("stale", [[]])[0]):
+    for unit in ([] if stale else cached.get("stale", [[]])[0]):
         add("! %s ran old code at the last run" % unit, "warn", ("sudo",))
 
     if get("orphan") and "orphans" in cached:
@@ -3138,10 +3157,14 @@ def status_items(data, now, todo=()):
     if len(items) == info + (2 if info else 1):
         del items[info:]   # nothing to tell: no heading
 
-    if clean or unchecked:
+    if clean or unchecked or seen:
         head("Checks")
         if clean:
             add("✓ nothing found: " + ", ".join(clean), "dim")
+        if seen:
+            add("✓ as of %s: %s (p = refresh with sudo)" % (
+                status_when(min(t for t, _ in seen), now), ", ".join(label for _, label in seen)),
+                "dim", ("sudo",))
         for text, action in unchecked:
             add("? not checked, " + text, "warn", action)
     return items
@@ -3261,7 +3284,7 @@ def status_view(stdscr):
     sel = top = 0
     msg = ""
     items = []
-    todo = {"at": 0.0, "list": []}
+    todo = {"at": 0.0, "list": [], "found": {}}
 
     def paint():
         nonlocal sel, top, items
@@ -3271,8 +3294,9 @@ def status_view(stdscr):
         anchor = status_anchor(items, sel)
         waiting = {"partial": [[]]} if loading is not None else None   # the headings at once
         if time.monotonic() - todo["at"] > 2:
-            todo.update(at=time.monotonic(), list=aau_warnings.todo(USER_STATE, SVC_STATE))
-        items = status_items(data or waiting, time.time(), todo["list"]) if data or waiting else []
+            todo.update(at=time.monotonic(), list=aau_warnings.todo(USER_STATE, SVC_STATE),
+                        found=aau_warnings.found_state(USER_STATE, SVC_STATE))
+        items = status_items(data or waiting, time.time(), todo["list"], todo["found"]) if data or waiting else []
         sel = status_find(items, anchor, sel)
         lines, spans = status_doc(items, w - 3)
         page = max(1, h - 6)
@@ -3367,7 +3391,7 @@ def status_view(stdscr):
             sel = len(items) - 1
         elif k == ord("r"):
             loading = status_start()
-        elif k == ord("d") and kind == "pacnew":
+        elif k == ord("d") and kind == "pacnew" and action[1]:
             msg = status_show_diff(stdscr, action[1])
         elif k == ord("x") and kind == "held":
             name, ver = action[1:]

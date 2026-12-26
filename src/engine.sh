@@ -287,6 +287,44 @@ st_keep() { # key value
       && mv -f -- "$f.new" "$f" ) 2>/dev/null
   return 0
 }
+# 0 = every directory above the file is open to everyone, so its name is no secret
+path_open() { # absolute path
+  local d=${1%/*} m
+  while [ -n "$d" ]; do
+    m=$(stat -c %a -- "$d" 2>/dev/null) || return 1
+    (( (8#$m & 5) == 5 )) || return 1
+    d=${d%/*}
+  done
+  return 0
+}
+# What the tab Status shows without sudo (found.tsv): the present state, one line per check with its time. Of
+# .pacnew files in closed directories only the number is kept. A check that cannot be made keeps its old line.
+st_found() {
+  [ -n "${STATE_DIR:-}" ] || return 0
+  [ "$(id -u)" = 0 ] || sudo -n true 2>/dev/null || return 0
+  local f=$STATE_DIR/found.tsv now out p u keep hidden=0 names="" pac stale
+  now=$(date +%s)
+  pac=$(grep -a '^pacnew'$'\t' "$f" 2>/dev/null) || pac=""
+  stale=$(grep -a '^stale'$'\t' "$f" 2>/dev/null) || stale=""
+  if [ "${AAU_PACNEW:-}" = no ]; then pac=""
+  elif command -v pacdiff >/dev/null 2>&1 && out=$(probe_root pacdiff -o 2>/dev/null); then
+    while IFS= read -r p; do
+      [[ $p == /* ]] || continue
+      if path_open "$p"; then names+=$'\t'${p//[[:cntrl:]]/ }; else hidden=$((hidden + 1)); fi
+    done <<<"$out"
+    pac=pacnew$'\t'$now$'\t'$hidden$names
+  fi
+  if out=$(probe_root bash -c "$STALE_SH" 2>/dev/null); then
+    stale=stale$'\t'$now
+    while IFS= read -r u; do
+      [ -n "$u" ] || continue
+      if svc_keep "$u"; then keep=1; else keep=0; fi
+      stale+=$'\t'$u=$keep
+    done <<<"$out"
+  fi
+  ( umask 022; printf '%s\n' "$pac" "$stale" > "$f.new" && mv -f -- "$f.new" "$f" ) 2>/dev/null
+  return 0
+}
 # the running kernel's modules are gone -> a newer kernel replaced it
 reboot_pending() { [ ! -d "/usr/lib/modules/$(uname -r)" ]; }
 cwarn() { printf '==> WARNING: %s\n' "$*"; }
@@ -3701,6 +3739,7 @@ step_idle() {
   step_remind
   step_failed
   reboot_pending || remind_stale
+  st_found
   return 0
 }
 
@@ -4000,6 +4039,7 @@ core_main_run() {
   fi
   if [ "$do_user" = 1 ]; then step_flatpak_unused; [ "$ai_run" != run ] || step_appimage || final=1; fi
   if [ "$do_root" = 1 ]; then
+    st_found
     if [ "$busy" = 0 ]; then step_reboot; elif reboot_pending; then st reboot 1; fi
   fi
   RUN_COMPLETE=1
