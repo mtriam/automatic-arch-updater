@@ -3098,8 +3098,8 @@ def status_items(data, now, todo=(), found=None):
         add("! %s ran old code at the last run" % unit, "warn", ("sudo",))
 
     if get("orphan") and "orphans" in cached:
-        add("! orphans: %s (u = run aau)" % ", ".join("%s %s" % (r[0], r[1]) for r in get("orphan")), "warn",
-            ("run",))
+        add("! orphans: %s (Enter = remove)" % ", ".join("%s %s" % (r[0], r[1]) for r in get("orphan")), "warn",
+            ("orphans", [r[0] for r in get("orphan")]))
     elif "orphans" in cached and not (done("orphans") and not get("orphan-state")):
         add("! %d orphan package(s) at the last run (u = run aau)" % cached["orphans"][0], "warn", ("run",))
     for unit in cached.get("failed_units", [[]])[0]:
@@ -3160,7 +3160,8 @@ def status_items(data, now, todo=(), found=None):
     for kind, why, *_ in get("ignore-state"):
         add("ignored: not checked: " + why, "warn")
     if get("orphan") and "orphans" not in cached:
-        add("orphans: " + ", ".join("%s %s" % (r[0], r[1]) for r in get("orphan")))
+        add("orphans: %s (Enter = remove)" % ", ".join("%s %s" % (r[0], r[1]) for r in get("orphan")), "norm",
+            ("orphans", [r[0] for r in get("orphan")]))
     for kind, why, *_ in get("orphan-state"):
         add("orphans: not checked: " + why, "warn")
     if len(items) == info + (2 if info else 1):
@@ -3322,6 +3323,7 @@ def status_view(stdscr):
             hint_line(stdscr, 1, w, [("↑ ↓", "select"), ("PgUp PgDn", "page"), ("r", "reload"), ("Tab", "logs")])
             keys = [("q", "quit")]
             keys += [("x", "release")] * (kind == "held") + [("d", "diff"), ("Enter", "pacdiff")] * (kind == "pacnew")
+            keys += [("Enter", "remove")] * (kind == "orphans")
             if data and (data.get("stale") or data.get("stale-state", [[""]])[0][0] == "noroot"):
                 keys.append(("s", "restart services"))
             if data and (kind == "sudo" or data.get("stale-state", [[""]])[0][0] == "noroot"):
@@ -3379,6 +3381,13 @@ def status_view(stdscr):
                 loading = status_start()
             else:
                 msg = "pacdiff is missing (package pacman-contrib)"
+            continue
+        if enter and kind == "orphans":
+            # the names end up in a command line; pacman shows what goes and asks before it removes anything
+            names = [n for n in action[1] if AB_NAME.match(n)]
+            if names:
+                run_outside(stdscr, ["sudo", "pacman", "-Rns", "--"] + names)
+                loading = status_start()
             continue
         if enter:   # Enter does what the selected line is about
             k = {"held": ord("x"), "stale": ord("s"), "sudo": ord("p"), "run": ord("u")}.get(kind, k)

@@ -564,7 +564,7 @@ full = m.status_parse("auto\tpaused\t%d\nheld\tfoo\t2-1\t\t\t1-1\nstale\tsshd.se
                       "news\t2026-01-02\tManual step\nend\n" % (now + 60))
 items = m.status_items(full, now)
 text = "\n".join(t for t, _, _ in items)
-eq("status: what can be acted on", [("run",), ("pacnew", "/etc/a.pacnew"), ("run",), ("stale",), ("held", "foo", "2-1")],
+eq("status: what can be acted on", [("run",), ("pacnew", "/etc/a.pacnew"), ("run",), ("stale",), ("held", "foo", "2-1"), ("orphans", ["lonely"])],
    [a for _, _, a in items if a])
 for title in ("Restart", ".pacnew / .pacsave files (d = diff, Enter = pacdiff)"):
     eq("status: no second section " + title, False, title in [t for t, _, _ in items])
@@ -596,6 +596,8 @@ with tempfile.TemporaryDirectory() as seen_dir:
 blocked = m.status_parse("auto-block\tthe update stopped and needs you: Q\nauto-block\tthe last run failed (x)\nend\n")
 text4 = "\n".join(t for t, _, _ in m.status_items(blocked, now))
 eq("status: a reason in the way is never lost", (True, True), ("needs you: Q" in text4, "last run failed (x)" in text4))
+orphaned = m.status_items(m.status_parse("orphan\tlonely\t1-1\nend\n"), now)
+eq("status: orphans can be removed", [("orphans", ["lonely"])], [a for _, _, a in orphaned if a and a[0] == "orphans"])
 eq("status: nothing to do", True, any("Nothing to do" in t for t, _, _ in m.status_items(m.status_parse("end\n"), now)))
 for part in ("paused until", "date and reason not recorded", "IgnorePkg = linux", "restart needed",
              "rebuild the packages below first", "lonely 1-1"):
