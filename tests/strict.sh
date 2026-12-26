@@ -112,7 +112,7 @@ ab_paru_fp() { printf '%s' "$FP"; }
 ab_base_of() { printf '%s' "$1"; }
 ab_sync() { printf '%s\n' "$MOCK_HEAD"; }
 ab_facts() { printf 'z:recipe\nf:build:%064d\n' "$MOCK_FACT"; }
-ab_refuse() { MOCK_REFUSED=$((MOCK_REFUSED + 1)); }
+ab_refuse() { MOCK_REFUSED=$((MOCK_REFUSED + 1)); MOCK_WHY=$2; }
 as_root() { "$@"; }
 AAU_AB_MODE=strict; MOCK_INST=1.0-1
 
@@ -133,6 +133,11 @@ MOCK_HEAD=$RH2; MOCK_FACT=2; MOCK_REFUSED=0
 ab_refresh pkg alice pkg >/dev/null 2>&1
 eq "ab_refresh strict: a changed recipe without a marker is refused, baseline stays" "1 $RH1" \
    "$MOCK_REFUSED $(sed -n 's/^c://p' "$AB_STATE/pkg")"
+case "$MOCK_WHY" in
+  *"sudo rm"*) bad "ab_refresh: the hint does not delete the baseline" "no 'sudo rm'" "$MOCK_WHY" ;;
+  *"aau --accept-aur pkg; aau-logs: AUR tab, a)") ok ;;
+  *) bad "ab_refresh: the hint names --accept-aur and the AUR tab" "aau --accept-aur pkg" "$MOCK_WHY" ;;
+esac
 
 printf '1.0-1 %s %s\n' "$(date +%s)" "$FP" > "$AB_STATE/.reviewed-pkg"
 ab_refresh pkg alice pkg >/dev/null 2>&1

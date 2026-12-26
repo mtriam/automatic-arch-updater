@@ -1707,9 +1707,9 @@ ab_refresh() { # base maintainer [pkgname]
   fi
   f=$(ab_facts "$1") || return 0
   if [ -n "$rec" ] && [ "$rv" = 0 ]; then
-    why=$(ab_gate "$1" "$2" "$f") || { ab_refuse "$1" "$why - the baseline was NOT refreshed, so updates of it will be refused; after your review: sudo rm $AB_STATE/$1"; return 0; }
+    why=$(ab_gate "$1" "$2" "$f") || { ab_refuse "$1" "$why - the baseline was NOT refreshed, so updates of it will be refused (after reviewing: aau --accept-aur ${3:-$1}; aau-logs: AUR tab, a)"; return 0; }
     if [ "${AAU_AB_MODE:-normal}" = strict ] && [ "$need" = 0 ]; then
-      why=$(ab_gate_recipe "$rec" "$f") || { ab_refuse "$1" "$why - the baseline was NOT refreshed, so updates of it will be refused; after your review: sudo rm $AB_STATE/$1"; return 0; }
+      why=$(ab_gate_recipe "$rec" "$f") || { ab_refuse "$1" "$why - the baseline was NOT refreshed, so updates of it will be refused (after reviewing: aau --accept-aur ${3:-$1}; aau-logs: AUR tab, a)"; return 0; }
     fi
   fi
   ab_rec_put "$1" "$c" "$2" <<<"$f" || return 0
@@ -1950,7 +1950,7 @@ ab_prepare() { # base maintainer pkgname
       case "$rc2" in
         0) ;;
         2) AB_WHY="strict: the baseline has no recipe record yet (update $3 with aau or use aau --accept-aur $3)"; return 1 ;;
-        *) AB_WHY="$why (after reviewing, update with aau or use aau --accept-aur $3)"; AB_REFUSE=1; return 1 ;;
+        *) AB_WHY="$why (after reviewing, update with aau or use aau --accept-aur $3; aau-logs: AUR tab, a)"; AB_REFUSE=1; return 1 ;;
       esac
     fi
   fi

@@ -139,7 +139,7 @@ msgstr ""
 msgid "top-level commands of the PKGBUILD changed"
 msgstr ""
 
-msgid "%s (after reviewing, update with aau or use aau --accept-aur %s)"
+msgid "%s (after reviewing, update with aau or use aau --accept-aur %s; aau-logs: AUR tab, a)"
 msgstr ""
 msgid "AUR check found problems: %s"
 msgstr ""

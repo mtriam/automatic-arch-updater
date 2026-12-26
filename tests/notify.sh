@@ -281,7 +281,7 @@ eq "aur_note_text: postponed, English" "AUR auto-build postponed: low battery (2
    "$(NT_LANGS="" aur_note_text "AUR auto-build postponed: low battery (28%, limit 30%)")"
 eq "aur_note_text: postponed, a reason that is not known stays" "AUR auto-build postponed: something else" \
    "$(NT_LANGS="" aur_note_text "AUR auto-build postponed: something else")"
-ref_en="umbriel-git: recipe variable changed: depends (after reviewing, update with aau or use aau --accept-aur umbriel-git)"
+ref_en="umbriel-git: recipe variable changed: depends (after reviewing, update with aau or use aau --accept-aur umbriel-git; aau-logs: AUR tab, a)"
 eq "refusal_text: English stays as it is" "$ref_en" "$(NT_LANGS="" refusal_text "$ref_en")"
 eq "refusal_text: another reason stays as it is" "foo: new source host https://x.example" \
    "$(NT_LANGS="" refusal_text "foo: new source host https://x.example")"
@@ -297,7 +297,7 @@ if command -v msgfmt >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1; then
      "Automatyczna budowa AUR odroczona: działa inny menedżer pakietów" \
      "$(NT_LANGS=pl aur_note_text "AUR auto-build postponed: another package manager is running")"
   eq "refusal_text: Polish, recipe variable" \
-     "umbriel-git: zmieniono zmienną receptury: depends (po przejrzeniu zaktualizuj przez aau lub użyj aau --accept-aur umbriel-git)" \
+     "umbriel-git: zmieniono zmienną receptury: depends (po przejrzeniu zaktualizuj przez aau lub użyj aau --accept-aur umbriel-git; aau-logs: AUR → a)" \
      "$(NT_LANGS=pl refusal_text "$ref_en")"
   LOCALE_DIR=$old_locale_dir
 else

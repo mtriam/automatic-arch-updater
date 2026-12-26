@@ -529,7 +529,7 @@ postpone_reason_text() {
 # "(after reviewing ...)" hint are translated, every other reason stays as it is
 refusal_reason_text() {
   local r=$1 pkg=""
-  local re='^(.*) \(after reviewing, update with aau or use aau --accept-aur ([A-Za-z0-9@_+][A-Za-z0-9@._+-]*)\)$'
+  local re='^(.*) \(after reviewing, update with aau or use aau --accept-aur ([A-Za-z0-9@_+][A-Za-z0-9@._+-]*); aau-logs: AUR tab, a\)$'
   if [[ $r =~ $re ]]; then
     r=${BASH_REMATCH[1]}
     pkg=${BASH_REMATCH[2]}
@@ -543,7 +543,7 @@ refusal_reason_text() {
       r=$(T "top-level commands of the PKGBUILD changed") ;;
   esac
   if [ -n "$pkg" ]; then
-    T "%s (after reviewing, update with aau or use aau --accept-aur %s)" "$r" "$pkg"
+    T "%s (after reviewing, update with aau or use aau --accept-aur %s; aau-logs: AUR tab, a)" "$r" "$pkg"
   else
     printf '%s' "$r"
   fi
