@@ -15,7 +15,8 @@ rv() ( # case answers
   case $1 in first) RV_OLD="" ;; same) RV_OLD=$RV_NEW ;; gone) RV_OLD=$(printf '%040d' 9) ;; esac
   ab_run() { "$@"; }; getent() { :; }; pacman() { echo 'pkg 1-1'; }; ab_home_reset() { :; }
   ab_sync() { echo "$RV_NEW"; }; ab_rpc_info() { printf 'pkg\tpkg\t2-1\talice\n'; }
-  ab_rec_get() { [ -z "$RV_OLD" ] || printf 'c:%s\n' "$RV_OLD"; }
+  RV_M=alice; [ "$1" != newmaint ] || RV_M=bob
+  ab_rec_get() { [ -z "$RV_OLD" ] || printf 'c:%s\nm:%s\n' "$RV_OLD" "$RV_M"; }
   ab_facts() { printf 'p:blob:%s\n' "$(sha256sum < "$d/blob" | cut -d' ' -f1)"; }
   ab_rec_put() { cat > "$TMPD/rv.put"; }
   if [ "$1" != pipe ]; then
@@ -38,6 +39,12 @@ rv hidden y; eq "review: direction override is written out" 1 "$(grep -c '<U+202
 rv pipe y
 eq "review: pipe, diff before the recipe" "=== ---" "$(grep -oE '^(=== |--- pkg/PKGBUILD)' "$TMPD/rv.out" | cut -c1-3 | j)"
 eq "review: pipe, no escape codes" 0 "$(grep -c $'\033' "$TMPD/rv.out")"
+rv newmaint ""
+eq "review: a new maintainer in the diff view and at the question" 2 "$(grep -c '!!! MAINTAINER CHANGED: bob -> alice' "$TMPD/rv.out")"
+rv plain ""; eq "review: same maintainer, no warning" 0 "$(grep -c 'MAINTAINER CHANGED' "$TMPD/rv.out")"
+maint() ( RV_REC=$1; AB_COLOR=0; ab_rec_get() { printf '%s\n' "$RV_REC"; }; ab_maint_line pkg "$2" )
+eq "review: orphaned is named" "!!! MAINTAINER CHANGED: alice -> none (orphaned)" "$(maint m:alice -)"
+eq "review: adopted is named" "!!! MAINTAINER CHANGED: none (orphaned) -> eve" "$(maint m:- eve)"
 paint() ( # fake bat body
   printf '#!/bin/sh\n%s\n' "$1" > "$TMPD/bat"; chmod +x "$TMPD/bat"
   AB_BAT="$TMPD/bat"; AB_COLOR=1; ab_run() { "$@"; }

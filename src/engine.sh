@@ -3459,13 +3459,30 @@ ab_binary_changed() { # base commit
   return 1
 }
 
+# accept-aur: who maintains the package now, against the record; 1 = it changed. "-" = nobody (orphaned)
+ab_maint_line() { # base maintainer
+  local old now=$2 rc=0 text
+  old=$(ab_rec_get "$1" 2>/dev/null | sed -n 's/^m://p' | head -n 1)
+  [ "$now" != - ] || now="none (orphaned)"
+  if [ -z "$old" ]; then text="maintainer: $now (nothing recorded to compare with)"
+  elif [ "$old" = "$2" ]; then text="maintainer: $now (same as recorded)"
+  else
+    [ "$old" != - ] || old="none (orphaned)"
+    text="!!! MAINTAINER CHANGED: $(ab_clean "$old") -> $now"; rc=1
+  fi
+  if [ "$rc" = 1 ] && [ "$AB_COLOR" = 1 ]; then printf '\033[1;31m%s\033[0m\n' "$text"; else printf '%s\n' "$text"; fi
+  return "$rc"
+}
+
 # accept-aur: show one recipe and ask; 0 = yes, 1 = no, 2 = no answer (EOF), 3 = it could not be shown.
 # The diff comes first. The whole recipe is shown unasked unless the diff holds every change.
-ab_review() { # base commit recipe
-  local base=$1 c=$2 full=$AB_VIEW/full diff=$AB_VIEW/diff brief=0 keys="" answer
+ab_review() { # base commit recipe maintainer
+  local base=$1 c=$2 full=$AB_VIEW/full diff=$AB_VIEW/diff brief=0 keys="" answer who changed=0
   AB_COLOR=0
   if ab_tty && [ -z "${NO_COLOR:-}" ]; then AB_COLOR=1; fi
+  who=$(ab_maint_line "$base" "$4") || changed=1
   {
+    printf '%s\n' "$who"
     ab_head "--- $base/PKGBUILD ($c) ---"
     printf '%s\n' "$3" | ab_text | ab_paint PKGBUILD
     ab_show_files "$base"
@@ -3474,6 +3491,7 @@ ab_review() { # base commit recipe
   if [ -s "$diff" ] && [ "$AB_DIFF_FULL" = 1 ] && ! ab_binary_changed "$base" "$c"; then brief=1; fi
   if [ -s "$diff" ]; then
     echo "(compared with the recorded recipe; the service may have recorded it without you reading it)" >>"$diff"
+    { printf '%s\n' "$who"; cat -- "$diff"; } >"$diff.new" && mv -f -- "$diff.new" "$diff"
     ab_page "$diff"
   fi
   if ab_tty; then
@@ -3483,6 +3501,7 @@ ab_review() { # base commit recipe
     cat -- "$full"
   fi
   while :; do
+    [ "$changed" = 0 ] || printf '\n%s' "$who"   # again next to the question: less may have scrolled it away
     printf '\nAccept the AUR recipe for %s? [y/N]%s ' "$base" "$keys"
     IFS= read -r answer || return 2
     case "${answer,,}" in
@@ -3575,7 +3594,7 @@ ab_accept_aur() {
       continue
     fi
     shown[$base]=1
-    ab_review "$base" "$c" "$recipe"; verdict=$?
+    ab_review "$base" "$c" "$recipe" "$maint"; verdict=$?
     case "$verdict" in
       0) ;;
       1) cinfo "Skipped AUR recipe: $base"; continue ;;
