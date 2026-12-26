@@ -593,6 +593,9 @@ with tempfile.TemporaryDirectory() as seen_dir:
         m.status_parse("pacnew-state\tpartial\nstale-state\tnoroot\nend\n"), at, found=state))
     eq("status: shown without sudo", (True, True, False),
        ("2 .pacnew/.pacsave file(s) in closed" in shown, "b.service runs old code" in shown, "not checked" in shown))
+blocked = m.status_parse("auto-block\tthe update stopped and needs you: Q\nauto-block\tthe last run failed (x)\nend\n")
+text4 = "\n".join(t for t, _, _ in m.status_items(blocked, now))
+eq("status: a reason in the way is never lost", (True, True), ("needs you: Q" in text4, "last run failed (x)" in text4))
 eq("status: nothing to do", True, any("Nothing to do" in t for t, _, _ in m.status_items(m.status_parse("end\n"), now)))
 for part in ("paused until", "date and reason not recorded", "IgnorePkg = linux", "restart needed",
              "rebuild the packages below first", "lonely 1-1"):

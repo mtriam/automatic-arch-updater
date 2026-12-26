@@ -3027,8 +3027,10 @@ def status_items(data, now, todo=(), found=None):
     mark = len(items)
     state = get("auto")[0][:2] if get("auto") else ("unknown", "")
     stop_why = [w for w, *_ in get("auto-block") if "needs you" in w]
-    if "stop" in cached:
+    if "stop" in cached or stop_why:
         add("✗ " + (stop_why[0] if stop_why else "the update stopped and needs you (u = run aau)"), "stop", ("run",))
+    if get("news"):
+        add("unread Arch news stop the automatic update:", "warn")
     for day, title, *_ in get("news"):
         add("✗ unread Arch news %s  %s (u = read it in aau)" % (day, title), "warn", ("run",))
     for kind, why, *_ in get("news-state"):
@@ -3061,7 +3063,9 @@ def status_items(data, now, todo=(), found=None):
         add("! %d .pacnew/.pacsave file(s) at the last run (u = run aau)" % cached["pacnew"][0], "warn", ("run",))
 
     for release, needed, *_ in get("kernel"):
-        if needed == "1":
+        if needed != "1":
+            clean.append("kernel restart")
+        else:
             add("↻ computer: restart needed, the running kernel %s was replaced" % release, "stop")
             cached.pop("restart", None)
             if get("rebuild") or "rebuild" in cached:
@@ -3074,7 +3078,7 @@ def status_items(data, now, todo=(), found=None):
     for name in [r[0] for r in get("rebuild")] or cached.get("rebuild", [[]])[0]:
         add("! rebuild %s (missing libraries; u = run aau)" % name, "warn", ("run",))
 
-    if check("libs", "libs-state", "libs", "libraries", "needs pax-utils"):
+    if check("libs", "libs-state", "libs", "libraries (last record)", "needs pax-utils"):
         cached.pop("libs", None)
     for name, libs, hint, *_ in get("libs"):
         add("! %s needs %s; %s" % (name, libs, hint), "warn")
@@ -3122,6 +3126,8 @@ def status_items(data, now, todo=(), found=None):
             {"on": "ok", "paused": "warn", "stopped": "stop"}.get(name, "dim"))
         if get("auto-run"):
             add("an aau run is going right now", "warn")
+        if any(kind == "read" for kind, *_ in get("news-state")):
+            add("Arch news already read: the next run goes on", "dim")
         for epoch, rc, *_ in get("auto-last"):
             label, style = RUN_RESULT.get(rc, ("exit " + rc, "err"))
             add("last run:  %s · %s (Enter = Logs tab)" % (status_when(epoch, now), label), style, ("goto", "logs"))
@@ -3135,11 +3141,14 @@ def status_items(data, now, todo=(), found=None):
             else:
                 add("next run:  about %s%s" % (status_when(epoch, now), " (every %s)" % every if every else ""))
         for why, *_ in get("auto-block"):
-            if why not in stop_why and not why.startswith("the last run failed"):
+            # not again what "To do" already says
+            if why not in stop_why and not ("failed" in cached and why.startswith("the last run failed")):
                 add("in the way: " + why, "warn")
     else:
         add("checking...", "dim")
 
+    if done("orphans") and not get("orphan") and not get("orphan-state"):
+        clean.append("orphans")
     info = len(items)
     head("Info")
     for name, ver, at, why, cur, *_ in get("held"):
