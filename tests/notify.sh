@@ -66,6 +66,22 @@ grep -qF 'Restarted service(s): sshd.service' "$TMPD/notify-sent" &&
   ok || bad "restart notice remains when routine reports are disabled" "restart line" "$(cat "$TMPD/notify-sent" 2>/dev/null | tr '\n' ' ')"
 NT_RESTART=no
 
+# a standing reminder is not repeated by every update when routine reports are off
+reminder_round() { : > "$TMPD/notify-sent"; printf "$1" > "$AAU_STATUS"; auto_notify 0 >/dev/null; grep -c pacnew "$TMPD/notify-sent"; }
+NT_WAITING=yes; rm -f "$STATE_DIR/notify.reminders" "$STATE_DIR/notify.last"
+eq "reminder: new one is sent" 1 "$(reminder_round 'repo_updated=1\npacnew=1\n')"
+eq "reminder: not repeated by the next update" 0 "$(reminder_round 'repo_updated=1\npacnew=1\n')"
+eq "reminder: not repeated by a round without updates" 0 "$(reminder_round 'pacnew=1\n')"
+eq "reminder: a changed one is sent" 1 "$(reminder_round 'repo_updated=1\npacnew=2\n')"
+reminder_round 'repo_updated=1\n' >/dev/null
+eq "reminder: sent again after it was resolved" 1 "$(reminder_round 'repo_updated=1\npacnew=2\n')"
+NT_RESTART=yes
+eq "reminder: goes along with other news" 1 "$(reminder_round 'repo_updated=1\npacnew=2\nrestarted=sshd.service\n')"
+NT_RESTART=no
+read -r wk _ < "$STATE_DIR/notify.reminders"; printf '%s 1\n' "$wk" > "$STATE_DIR/notify.reminders"
+eq "reminder: sent again after nt.repeat" 1 "$(reminder_round 'repo_updated=1\npacnew=2\n')"
+NT_WAITING=no; unset -f reminder_round
+
 : > "$TMPD/notify-sent"
 NT_SUCCESS=yes
 printf 'repo_updated=2\nrepo_names=foo bar\n' > "$AAU_STATUS"
