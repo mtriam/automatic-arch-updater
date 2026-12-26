@@ -303,6 +303,11 @@ def write_checked(user_state, data, svc_state="/var/lib/aau"):
             out.append("%s=%s\n" % (key, " ".join(r[0] for r in data.get(record, ()) if r)))
         elif key in old:
             out.append("%s=%s\n" % (key, old[key]))
+    # which of the stale units are protected: without sudo this cannot be asked again
+    protected = old.get("protected", "") if data.get("stale-state") else \
+        " ".join(r[0] for r in data.get("stale", ()) if r[1:2] == ["1"])
+    if protected:
+        out.append("protected=%s\n" % protected)
     try:
         os.makedirs(user_state, mode=0o700, exist_ok=True)
         fd, temp = tempfile.mkstemp(prefix=CHECKED_NAME + ".", dir=user_state)
@@ -373,10 +378,12 @@ def found_state(user_state=None, svc_state="/var/lib/aau", current=None):
     last_run = max(_read(os.path.join(svc_state, "last.status"))[1], _read(os.path.join(user_state, "run.status"))[1])
     if mtime >= last_run:
         checked = dict(ln.split("=", 1) for ln in lines if "=" in ln)
+        protected = set(checked.get("protected", "").split())
+        protected.update(u for u, k in best.get("stale", (0, []))[1] if k == "1")
         for key in ("pacnew", "stale"):
             if key in checked and (key not in best or mtime >= best[key][0]):
                 names = checked[key].split()
-                best[key] = (int(mtime), names, 0) if key == "pacnew" else (int(mtime), [(n, "0") for n in names])
+                best[key] = (int(mtime), names, 0) if key == "pacnew" else (int(mtime), [(n, "1" if n in protected else "0") for n in names])
     if "pacnew" in best:
         at, paths, hidden = best["pacnew"]
         best["pacnew"] = (at, [p for p in paths if not _gone(p)], hidden)
@@ -390,6 +397,20 @@ def found_state(user_state=None, svc_state="/var/lib/aau", current=None):
             units = [(u, k) for u, k in units if u in still]
         best["stale"] = (at, units)
     return best
+
+
+def closed_path(path):
+    """True = a directory above the file is not open to everyone (path_open of the engine, which counts such
+    .pacnew files in found.tsv without their names)"""
+    d = os.path.dirname(path)
+    while d not in ("", os.sep):
+        try:
+            if os.stat(d).st_mode & 5 != 5:
+                return True
+        except OSError:
+            return True
+        d = os.path.dirname(d)
+    return False
 
 
 def _gone(path):

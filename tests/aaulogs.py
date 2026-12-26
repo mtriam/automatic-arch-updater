@@ -593,6 +593,34 @@ with tempfile.TemporaryDirectory() as seen_dir:
         m.status_parse("pacnew-state\tpartial\nstale-state\tnoroot\nend\n"), at, found=state))
     eq("status: shown without sudo", (True, True, False),
        ("2 .pacnew/.pacsave file(s) in closed" in shown, "b.service runs old code" in shown, "not checked" in shown))
+with tempfile.TemporaryDirectory() as dirs:
+    os.chmod(dirs, 0o755)
+    for name, mode in (("open", 0o755), ("closed", 0o700)):
+        os.mkdir(os.path.join(dirs, name))
+        os.chmod(os.path.join(dirs, name), mode)
+        open(os.path.join(dirs, name, "x.pacnew"), "w").close()
+    with patch.object(m.aau_warnings.os, "stat", lambda p, real=os.stat:
+                      real(p) if p.startswith(dirs + "/") else real(dirs)):
+        for name, left in (("open", True), ("closed", False)):
+            shown = "\n".join(t for t, _, _ in m.status_items(
+                m.status_parse("pacnew-state\tpartial\npacnew\t%s/%s/x.pacnew\nend\n" % (dirs, name)), now,
+                found={"pacnew": (now, [], 1)}))
+            eq("status: hidden pacnew with a new one in a %s directory" % name, left,
+               "1 .pacnew/.pacsave file(s) in closed" in shown)
+with tempfile.TemporaryDirectory() as user:
+    m.aau_warnings.write_checked(user, {"stale": [["dbus.service", "1"], ["sshd.service", "0"]]}, user)
+    for label in ("after a full check", "kept without sudo"):
+        state = m.aau_warnings.found_state(user, user, current=lambda units, since: set(units))
+        eq("status: protected " + label, [("dbus.service", "1"), ("sshd.service", "0")], state["stale"][1])
+        m.aau_warnings.write_checked(user, {"stale-state": [["noroot"]]}, user)
+shown = "\n".join(t for t, _, _ in m.status_items(m.status_parse(
+    "auto-block\tthe last run stopped and needs you: -> Select the news to read\nnews\t2026-01-02\tStep\nend\n"),
+    now, [("stop",)]))
+eq("status: a news stop takes one line", (1, False), (shown.count("Step"), "stopped and needs you" in shown))
+shown = "\n".join(t for t, _, _ in m.status_items(
+    m.status_parse("kernel\t6.0\t0\nend\n"), now, [("reboot_hint", "glibc")]))
+eq("status: no 'nothing found' for a recommended restart", (True, False),
+   ("restart recommended" in shown, "kernel restart" in shown))
 blocked = m.status_parse("auto-block\tthe update stopped and needs you: Q\nauto-block\tthe last run failed (x)\nend\n")
 text4 = "\n".join(t for t, _, _ in m.status_items(blocked, now))
 eq("status: a reason in the way is never lost", (True, True), ("needs you: Q" in text4, "last run failed (x)" in text4))

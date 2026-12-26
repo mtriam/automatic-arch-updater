@@ -3973,7 +3973,7 @@ core_main_run() {
         if [ "$rc" -eq 0 ]; then printf '\004ok\004\n'
         else printf '\004failed\004\n'; fi
       fi
-      if [ "$rc" -ne 0 ]; then cinfo "-> pacman stopped (code $rc), nothing else was done"; return 1; fi
+      if [ "$rc" -ne 0 ]; then cinfo "-> pacman stopped (code $rc), nothing else was done"; st_found; return 1; fi
       health_arm
       AB_DB_FRESH=1   # this run refreshed the sync database and completed the upgrade
       repo_done=$(printf '%s\n' "$repo" | awk -v h=" $held " 'NF && index(h, " " $1 " ") == 0')
@@ -3981,6 +3981,7 @@ core_main_run() {
       if [ "$ndone" -gt 0 ]; then st repo_updated "$ndone"; st repo_names "$(names_of "$repo_done")"; fi
       rb=$(printf '%s\n' "$repo_done" | awk '$1 ~ /^(systemd|glibc|linux-firmware|intel-ucode|amd-ucode)$/ { printf "%s ", $1 }')
       [ -z "$rb" ] || st_keep reboot_hint "${rb% }"
+      st_found   # at once: a stop later in this run must not leave the state from before the upgrade
     fi
     if [ "$naur" -gt 0 ] && [ "$aur_ok" = 1 ]; then
       if [ "${AAU_AUTO:-0}" = 1 ]; then

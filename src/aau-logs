@@ -3027,16 +3027,21 @@ def status_items(data, now, todo=(), found=None):
     mark = len(items)
     state = get("auto")[0][:2] if get("auto") else ("unknown", "")
     stop_why = [w for w, *_ in get("auto-block") if "needs you" in w]
-    if "stop" in cached or stop_why:
-        would = (cached.get("stop") or [[]])[0]
+    news = ["%s  %s" % (day, title) for day, title, *_ in get("news")]
+    would = (cached.get("stop") or [[]])[0]
+    # a stop because of the news is said by the news lines alone
+    by_news = bool(news) and not would and any("Select the news to read" in why for why in stop_why)
+    if ("stop" in cached or stop_why) and not by_news:
         add("✗ the update stopped: libraries would break (u = run aau)" if would else
             "✗ " + (stop_why[0] if stop_why else "the update stopped and needs you (u = run aau)"), "stop", ("run",))
         for entry in would:
             add("  would break: " + entry, "warn")
-    if get("news"):
-        add("unread Arch news stop the automatic update:", "warn")
-    for day, title, *_ in get("news"):
-        add("✗ unread Arch news %s  %s (u = read it in aau)" % (day, title), "warn", ("run",))
+    if len(news) == 1:
+        add("✗ unread Arch news stops the update: %s (u = read it in aau)" % news[0], "stop", ("run",))
+    elif news:
+        add("✗ unread Arch news stop the update (u = read them in aau):", "stop", ("run",))
+        for line in news:
+            add("  " + line, "warn", ("run",))
     for kind, why, *_ in get("news-state"):
         if kind != "read":
             add("? Arch news not fetched: " + why, "warn")
@@ -3057,7 +3062,9 @@ def status_items(data, now, todo=(), found=None):
         cached.pop("pacnew", None)
         at, names, hidden = found["pacnew"]
         paths += [p for p in names if p not in paths]
-        hidden = max(0, hidden - len([r for r in get("pacnew") if r[0] not in names]))
+        # only a file from a closed directory can be one of the counted ones, not a new one in an open directory
+        hidden = max(0, hidden - len([r for r in get("pacnew")
+                                      if r[0] not in names and aau_warnings.closed_path(r[0])]))
         if hidden:
             add("! %d .pacnew/.pacsave file(s) in closed directories, as of %s (Enter = pacdiff)"
                 % (hidden, status_when(at, now)), "warn", ("pacnew", ""))
@@ -3112,6 +3119,7 @@ def status_items(data, now, todo=(), found=None):
         add("! %s fails since the reboot after an update (Enter = Logs tab)" % unit, "warn", ("goto", "logs"))
     if "reboot_hint" in cached and "restart" not in cached and not any(r[1] == "1" for r in get("kernel")):
         add("↻ computer: restart recommended, updated %s" % cached["reboot_hint"][0], "warn")
+        clean[:] = [c for c in clean if c != "kernel restart"]
 
     if "warnings" in cached:
         add("! %d run(s) with new warnings (Enter = Warnings tab)" % cached["warnings"][0], "warn",
@@ -3178,7 +3186,7 @@ def status_items(data, now, todo=(), found=None):
         if clean:
             add("✓ nothing found: " + ", ".join(clean), "dim")
         if seen:
-            add("✓ as of %s: %s (p = refresh with sudo)" % (
+            add("checked as of %s: %s (p = refresh with sudo)" % (
                 status_when(min(t for t, _ in seen), now), ", ".join(label for _, label in seen)),
                 "dim", ("sudo",))
         for text, action in unchecked:
