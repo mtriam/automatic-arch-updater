@@ -414,6 +414,17 @@ eq "auto_notify: only = no desktop buttons" "aau: notice" "$(cat "$hlog")"
 rm -f "$NOTIFY_HOOK" "$STATE_DIR/notify.last"; : > "$hlog"
 auto_notify 0 >/dev/null; wait
 eq "auto_notify: only without a hook file uses the desktop" "buttons" "$(cat "$hlog")"
+# which button: a service run only where no answer is needed
+save_fn notify_wait_action; save_fn notify_has_actions
+notify_has_actions() { return 0; }
+notify_wait_action() { printf '%s\n' "$*" | grep -oE '(update|run)=' >> "$hlog"; }
+button() { : > "$hlog"; rm -f "$STATE_DIR/notify.last" "$STATE_DIR/notify.reminders"; printf "$2" > "$AAU_STATUS"; auto_notify "$1" >/dev/null; wait; cat "$hlog"; }
+NT_HOOK=fallback; NT_NEEDS=yes
+eq "button: .pacnew needs aau in a terminal" "run=" "$(button 0 'repo_updated=1\npacnew=1\n')"
+eq "button: a question needs aau in a terminal" "run=" "$(button 3 'stop=Proceed?\n')"
+eq "button: a mirror pause is retried by the service" "update=" "$(button 3 'stop=Mirror check: x\n')"
+eq "button: mirror pause and .pacnew need aau" "run=" "$(button 3 'stop=Mirror check: x\npacnew=1\n')"
 restore_fn notify_has_actions; restore_fn notify_wait_action; restore_fn notify_send
+unset -f button
 unset -f stat desk hook_case
 NT_HOOK=fallback

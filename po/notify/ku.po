@@ -245,3 +245,6 @@ msgstr "Kontrola neynikan nûkirin rawestand: di xebitandina din de dîsa tê ce
 
 msgid "aau: warnings"
 msgstr "aau: hişyarî"
+
+msgid "Run aau"
+msgstr "aau bixebitîne"

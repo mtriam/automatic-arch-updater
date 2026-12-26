@@ -245,3 +245,6 @@ msgstr "Peilitarkistus keskeytti päivityksen: yritetään uudelleen seuraavalla
 
 msgid "aau: warnings"
 msgstr "aau: varoituksia"
+
+msgid "Run aau"
+msgstr "Suorita aau"

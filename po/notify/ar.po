@@ -245,3 +245,6 @@ msgstr "أوقف فحص المرايا التحديث مؤقتًا: ستُعاد
 
 msgid "aau: warnings"
 msgstr "aau: تحذيرات"
+
+msgid "Run aau"
+msgstr "تشغيل aau"

@@ -245,3 +245,6 @@ msgstr "Spejlkontrollen satte opdateringen på pause: den prøves igen ved næst
 
 msgid "aau: warnings"
 msgstr "aau: advarsler"
+
+msgid "Run aau"
+msgstr "Kør aau"

@@ -235,3 +235,6 @@ msgstr "미러 확인 때문에 업데이트를 보류했습니다. 다음 실�
 
 msgid "aau: warnings"
 msgstr "aau: 경고"
+
+msgid "Run aau"
+msgstr "aau 실행"

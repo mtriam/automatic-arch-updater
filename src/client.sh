@@ -68,7 +68,7 @@ Notify:  The Alerts tab sets the notification level, routine-success reports, me
          AAU_NOTIFY=all forces "all"; =0 silences notifications (the config remains unchanged). Legacy overrides
          AAU_NOTIFY_REPEAT, AAU_NOTIFY_ACTIONS and AAU_STALE_HOURS still work. notify-send goes to the user's
          session bus (AAU_AUR_USER / SUDO_USER). Buttons (when supported): "Show logs" and, when action is needed,
-         "Run update" in a terminal. aau --notify-test reports the effective settings and tests desktop buttons.
+         "Run aau" (in a terminal) or "Run update" (the service, after a mirror check pause). aau --notify-test reports the effective settings and tests desktop buttons.
 Security: the service runs as root, so: the config lives in /etc/aau, root-owned (the service refuses it
          otherwise; saving it asks for sudo); PGP key import, HoldPkg, IgnorePkg, corrupt-file delete stop it unless YOU set yes/no in the config; unknown
          questions not in the config always stop it; root ignores the caller's PATH;
@@ -1504,6 +1504,15 @@ run_now_file() { echo "${AAU_RUN_NOW_FILE:-$HOME/.local/state/aau/run-now}"; }
 run_now_take() { # 0 = a request was there; it is gone now
   local f; f=$(run_now_file)
   [ -f "$f" ] && rm -f -- "$f" 2>/dev/null
+}
+
+# "Run update" of a notification: a round of the service, like "Update now" of the tray
+ask_service_run() {
+  local f; f=$(run_now_file)
+  if systemctl is-active --quiet aau-agent.service 2>/dev/null; then
+    { mkdir -p -- "${f%/*}" && echo notification > "$f"; } 2>/dev/null && return 0
+  fi
+  systemctl --no-ask-password --no-block start aau-run.service
 }
 
 # the pause between two ticks of the agent (30 s), cut short by a request

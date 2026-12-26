@@ -245,3 +245,6 @@ msgstr "Pemeriksaan mirror menunda pembaruan: akan dicoba lagi pada proses berik
 
 msgid "aau: warnings"
 msgstr "aau: peringatan"
+
+msgid "Run aau"
+msgstr "Jalankan aau"

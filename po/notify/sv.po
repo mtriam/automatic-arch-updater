@@ -235,3 +235,6 @@ msgstr "Spegelkontrollen pausade uppdateringen: nytt försök vid nästa körnin
 
 msgid "aau: warnings"
 msgstr "aau: varningar"
+
+msgid "Run aau"
+msgstr "Kör aau"

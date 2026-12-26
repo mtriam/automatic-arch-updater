@@ -202,3 +202,6 @@ msgstr "SpiegelprÃ¼fung hat die Aktualisierung angehalten: neuer Versuch beim nÃ
 
 msgid "aau: warnings"
 msgstr "aau: Warnungen"
+
+msgid "Run aau"
+msgstr "aau starten"

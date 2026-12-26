@@ -235,3 +235,6 @@ msgstr "镜像检查暂停了更新：下次运行时重试，或运行 'aau'"
 
 msgid "aau: warnings"
 msgstr "aau：警告"
+
+msgid "Run aau"
+msgstr "运行 aau"

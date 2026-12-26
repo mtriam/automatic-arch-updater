@@ -235,3 +235,6 @@ msgstr "A tükörellenőrzés felfüggesztette a frissítést: a következő fut
 
 msgid "aau: warnings"
 msgstr "aau: figyelmeztetések"
+
+msgid "Run aau"
+msgstr "aau futtatása"

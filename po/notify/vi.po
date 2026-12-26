@@ -245,3 +245,6 @@ msgstr "Việc kiểm tra máy chủ nhân bản đã tạm dừng cập nhật:
 
 msgid "aau: warnings"
 msgstr "aau: cảnh báo"
+
+msgid "Run aau"
+msgstr "Chạy aau"

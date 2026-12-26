@@ -245,3 +245,6 @@ msgstr "La comprovació de rèpliques ha aturat l'actualització: es reintentar�
 
 msgid "aau: warnings"
 msgstr "aau: avisos"
+
+msgid "Run aau"
+msgstr "Executa aau"

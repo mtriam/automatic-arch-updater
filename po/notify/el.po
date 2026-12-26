@@ -245,3 +245,6 @@ msgstr "Ο έλεγχος των mirrors διέκοψε την ενημέρωσ�
 
 msgid "aau: warnings"
 msgstr "aau: προειδοποιήσεις"
+
+msgid "Run aau"
+msgstr "Εκτέλεση aau"

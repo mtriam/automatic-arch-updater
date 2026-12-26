@@ -235,3 +235,6 @@ msgstr "Проверка зеркал приостановила обновле�
 
 msgid "aau: warnings"
 msgstr "aau: предупреждения"
+
+msgid "Run aau"
+msgstr "Запустить aau"

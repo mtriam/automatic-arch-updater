@@ -197,3 +197,6 @@ msgstr ""
 
 msgid "aau: warnings"
 msgstr ""
+
+msgid "Run aau"
+msgstr ""

@@ -245,3 +245,6 @@ msgstr "Праверка люстэрак прыпыніла абнаўленн�
 
 msgid "aau: warnings"
 msgstr "aau: папярэджанні"
+
+msgid "Run aau"
+msgstr "Запусціць aau"

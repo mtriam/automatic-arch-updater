@@ -235,3 +235,6 @@ msgstr "Перевірка дзеркал призупинила оновлен�
 
 msgid "aau: warnings"
 msgstr "aau: попередження"
+
+msgid "Run aau"
+msgstr "Запустити aau"

@@ -245,3 +245,6 @@ msgstr "Speilkontrollen satte oppdateringen på pause: prøves igjen ved neste k
 
 msgid "aau: warnings"
 msgstr "aau: advarsler"
+
+msgid "Run aau"
+msgstr "Kjør aau"

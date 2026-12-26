@@ -245,3 +245,6 @@ msgstr "A comprobación de espellos pausou a actualización: tentarase de novo n
 
 msgid "aau: warnings"
 msgstr "aau: avisos"
+
+msgid "Run aau"
+msgstr "Executar aau"

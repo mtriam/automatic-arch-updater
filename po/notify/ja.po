@@ -235,3 +235,6 @@ msgstr "ミラー確認により更新を保留しました。次回の実行で
 
 msgid "aau: warnings"
 msgstr "aau: 警告"
+
+msgid "Run aau"
+msgstr "aau を実行"

@@ -235,3 +235,6 @@ msgstr "Il controllo dei mirror ha sospeso l'aggiornamento: nuovo tentativo alla
 
 msgid "aau: warnings"
 msgstr "aau: avvisi"
+
+msgid "Run aau"
+msgstr "Esegui aau"

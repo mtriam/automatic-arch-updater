@@ -235,3 +235,6 @@ msgstr "Yansı denetimi güncellemeyi duraklattı: sonraki çalıştırmada yeni
 
 msgid "aau: warnings"
 msgstr "aau: uyarılar"
+
+msgid "Run aau"
+msgstr "aau çalıştır"

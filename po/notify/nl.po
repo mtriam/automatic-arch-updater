@@ -235,3 +235,6 @@ msgstr "De mirrorcontrole heeft de update gepauzeerd: bij de volgende run opnieu
 
 msgid "aau: warnings"
 msgstr "aau: waarschuwingen"
+
+msgid "Run aau"
+msgstr "aau uitvoeren"

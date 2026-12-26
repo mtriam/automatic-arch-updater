@@ -235,3 +235,6 @@ msgstr "Kontrola zrcadel pozastavila aktualizaci: zopakuje se při příštím b
 
 msgid "aau: warnings"
 msgstr "aau: varování"
+
+msgid "Run aau"
+msgstr "Spustit aau"

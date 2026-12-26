@@ -245,3 +245,6 @@ msgstr "鏡像站檢查暫停了更新：下次執行時重試，或執行 'aau'
 
 msgid "aau: warnings"
 msgstr "aau：警告"
+
+msgid "Run aau"
+msgstr "執行 aau"

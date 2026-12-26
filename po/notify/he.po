@@ -245,3 +245,6 @@ msgstr "בדיקת המראות השהתה את העדכון: יתבצע ניס�
 
 msgid "aau: warnings"
 msgstr "aau: אזהרות"
+
+msgid "Run aau"
+msgstr "הפעל את aau"

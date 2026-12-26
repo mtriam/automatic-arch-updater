@@ -245,3 +245,6 @@ msgstr "Verificarea oglinzilor a suspendat actualizarea: se reîncearcă la urm�
 
 msgid "aau: warnings"
 msgstr "aau: avertismente"
+
+msgid "Run aau"
+msgstr "Rulează aau"
