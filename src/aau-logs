@@ -215,6 +215,7 @@ class Tx:
         self.rb = None      # rollback_check(): None = nothing to undo, else (possible, missing)
         self.rbk = ""       # dependency check: clean / partial
         self.rbwhy = []     # reasons the dependency check is incomplete
+        self.seq = 0        # position in pacman.log: tells apart transactions of the same second
 
     def counts(self):
         return (sum(1 for p in self.pk if p[0] == "+"),
@@ -236,6 +237,13 @@ def parse_pacman(path):
     if text is None:
         return [], ("pacman.log: " + err)
     txs, cur, cmd = [], None, None
+    pre = None   # what pacman logs between its command line and "transaction started" (PreTransaction hooks)
+
+    def stopped_before_start():   # no transaction followed: an error there is why
+        if pre and any(st == "err" for st, _ in pre.notes):
+            pre.failed = True
+            txs.append(pre)
+
     snap, pending = None, {}   # inside a snap-pac hook: "pre" / "post"
     for line in text.split("\n"):
         m = TS_RE.match(line)
@@ -257,9 +265,12 @@ def parse_pacman(path):
         if body.startswith("[PACMAN] Running"):
             if cur and not cur.done:
                 cur.failed = True
+            stopped_before_start()
             cur = None
             mm = re.search(r"Running '(.*)'\s*$", body)
             cmd = mm.group(1) if mm else body
+            pre = Tx(ts, cmd)
+            pre.log_ts = line[1:line.index("]")]
             continue
         if body.startswith("[ALPM] transaction started"):
             if cur and not cur.done:
@@ -267,31 +278,37 @@ def parse_pacman(path):
             cur = Tx(ts, cmd or "libalpm (no pacman command logged)")
             cur.log_ts = line[1:line.index("]")]
             cur.snap_pre, pending, snap = pending, {}, None
-            cmd = None
+            if pre:
+                cur.notes, cur.script = pre.notes, pre.script
+            cmd, pre = None, None
             txs.append(cur)
             continue
-        if cur is None:
+        entry = cur or pre
+        if entry is None:
             continue
-        cur.end = ts
-        if body.startswith("[ALPM] transaction completed"):
+        entry.end = ts
+        if body.startswith("[ALPM] transaction completed") and cur:
             cur.done = True
             continue
-        if body.startswith("[ALPM] transaction") and ("interrupted" in body or "failed" in body):
+        if cur and body.startswith("[ALPM] transaction") and ("interrupted" in body or "failed" in body):
             cur.failed = True
             continue
         mm = PKG_RE.match(body)
         if mm:
-            if not cur.done:
+            if cur and not cur.done:
                 cur.pk.append((OPS[mm.group(1)], mm.group(2), mm.group(3)))
         elif body.startswith("[ALPM] warning:"):
             t = body[7:]
-            cur.notes.append((classify(t) or "warn", t))
+            entry.notes.append((classify(t) or "warn", t))
         elif body.startswith("[ALPM] error:"):
-            cur.notes.append(("err", body[7:]))
+            entry.notes.append(("err", body[7:]))
         elif body.startswith("[ALPM-SCRIPTLET] "):
-            cur.script.append(body[17:])
+            entry.script.append(body[17:])
         elif body.startswith("[ALPM] running "):
-            cur.script.append("» " + body[7:])
+            entry.script.append("» " + body[7:])
+    stopped_before_start()
+    for n, t in enumerate(txs):
+        t.seq = n
     # the number that "aau --rollback N" uses: the N-th newest COMPLETED transaction that changed packages
     n = 0
     for t in reversed(txs):
@@ -749,7 +766,7 @@ class Data:
 def ident(it):
     """stable identity of an entry across reloads (a running run changes its timestamp every time)"""
     if it.txs:
-        return ("tx", it.txs[0].ts)
+        return ("tx", it.txs[0].ts, it.txs[0].seq)
     return ("run", it.runs[0].lg if it.runs else None)
 
 

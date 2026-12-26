@@ -4543,7 +4543,7 @@ proc finish_run {out} {
 # ---- run ----
 log_user 0
 # the service has no real terminal: give its pty room for pacman's package table
-if {$auto} { set stty_init "columns 160" }
+if {$auto} { set stty_init "columns 100" }
 spawn -noecho $env(AAU_BIN) --core
 set proc_id $spawn_id
 

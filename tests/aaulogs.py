@@ -275,7 +275,7 @@ txf.pk = [("=", "foo", "1 -> 2")]
 txf.done = True
 ti = m.build_items([txf], [run(rc=1, start=t0 - 5 * s, ts=t0 + 20 * s)])[0]
 eq("left_segments: no run note next to a transaction", ("-0", "dim"), m.left_segments(ti)[-1])
-eq("ident of a transaction", ("tx", t0), m.ident(ti))
+eq("ident of a transaction", ("tx", t0, 0), m.ident(ti))
 
 # ---- repeats collapse into one entry (the newest); different results stay apart
 reps = [run(rc=1, start=t0 + 3600 * n * s, ts=t0 + 3600 * n * s + 30 * s) for n in (0, 1, 2)]
@@ -773,5 +773,33 @@ m._NOTIF_POS.clear()
 
 eq("color_diff: maintainer warning", "\x1b[1;31m!!! x\x1b[0m", m.color_diff("!!! x"))
 eq("color_diff", "\x1b[32m+a\x1b[0m\n\x1b[31m-b\x1b[0m\n c", m.color_diff("+a\n-b\n c"))
+
+# ---- parse_pacman: what pacman logs before "transaction started", and two entries of the same second
+with tempfile.TemporaryDirectory() as tmp:
+    path = os.path.join(tmp, "pacman.log")
+
+    def stamp(second, text):
+        return "[2026-03-02T10:00:%02d+0100] %s\n" % (second, text)
+
+    hook = [stamp(1, "[PACMAN] Running 'pacman -Syu'"), stamp(1, "[ALPM] running '00-check.hook'..."),
+            stamp(2, "[ALPM] error: command failed to execute correctly")]
+    same = "".join(stamp(3, x) for name in ("a", "b") for x in (
+        "[PACMAN] Running 'pacman -S %s'" % name, "[ALPM] transaction started",
+        "[ALPM] installed %s (1-1)" % name, "[ALPM] transaction completed"))
+    with open(path, "w") as f:
+        f.write("".join(hook) + same + "".join(hook))   # stopped before another command, and at the end
+    txs, _ = m.parse_pacman(path)
+    eq("parse_pacman: stopped by a hook is listed", [True, False, False, True], [t.failed for t in txs])
+    eq("parse_pacman: its error is kept", (2, 0), txs[0].problems())
+    eq("parse_pacman: it cannot be undone", (0, 2, 1, 0), tuple(t.rbn for t in txs))
+    ids = [m.ident(NS(txs=[t], runs=[])) for t in txs]
+    eq("ident: entries of the same second differ", len(ids), len(set(ids)))
+    with open(path, "w") as f:
+        f.write(hook[0] + stamp(1, "[ALPM-SCRIPTLET] warning: from a pre hook")
+                + stamp(2, "[ALPM] transaction started") + stamp(2, "[ALPM] installed a (1-1)")
+                + stamp(2, "[ALPM] transaction completed"))
+    txs, _ = m.parse_pacman(path)
+    eq("parse_pacman: pre hook output stays with its transaction", (1, False, (0, 1)),
+       (len(txs), txs[0].failed, txs[0].problems()))
 
 sys.exit(1 if fails else 0)
