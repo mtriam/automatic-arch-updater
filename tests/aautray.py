@@ -345,6 +345,15 @@ class TrayStateTests(unittest.TestCase):
         desktop = (Path(__file__).resolve().parents[1] / "data" / "aau-tray.desktop").read_text(encoding="utf-8")
         self.assertIn("Exec=aau-tray --autostart\n", desktop)
 
+    def test_tray_can_leave_out_what_is_only_waiting(self):
+        items = [("stop",), ("aur", "a", "why"), ("aur_pending", 1, "b"), ("pacnew", 2), ("rebuild", ["c"]),
+                 ("orphans", 1), ("libs", ["d"])]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "aau.conf"
+            self.assertEqual(TRAY["counted_todo"](items, path), items)
+            path.write_text("no\tdesk.traywaiting\n", encoding="utf-8")
+            self.assertEqual([i[0] for i in TRAY["counted_todo"](items, path)], ["stop", "aur", "libs"])
+
     def test_refresh_reads_in_a_worker_and_applies_in_the_main_loop(self):
         app = TRAY["TrayApp"].__new__(TRAY["TrayApp"])
         queued = []

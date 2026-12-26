@@ -673,18 +673,33 @@ def tail_text(output: str, limit: int = 500) -> str:
     return text if len(text) <= limit else "…" + text[-limit:]
 
 
-def autostart_enabled(path: Path = CONFIG_FILE) -> bool:
-    """desk.tray from the root-owned config (the last line wins); an unreadable file or no such line = enabled.
-    The packaged /etc/xdg/autostart entry belongs to pacman, so "no" is honoured here, not by deleting that file."""
+def config_on(key: str, path: Path = CONFIG_FILE) -> bool:
+    """a yes/no setting from the root-owned config (the last line wins); an unreadable file or no such line = yes"""
     enabled = True
     try:
         for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
             fields = line.split("\t")
-            if len(fields) == 2 and fields[1] == "desk.tray":
+            if len(fields) == 2 and fields[1] == key:
                 enabled = fields[0].strip() != "no"
     except OSError:
         return True
     return enabled
+
+
+def autostart_enabled(path: Path = CONFIG_FILE) -> bool:
+    """desk.tray. The packaged /etc/xdg/autostart entry belongs to pacman, so "no" is honoured here, not by deleting
+    that file."""
+    return config_on("desk.tray", path)
+
+
+# kinds of aau_warnings.todo() that desk.traywaiting = no leaves out of the tray
+WAITING_KINDS = ("aur_pending", "pacnew", "rebuild", "orphans")
+
+
+def counted_todo(items, path: Path = CONFIG_FILE):
+    if config_on("desk.traywaiting", path):
+        return items
+    return [i for i in items if i[0] not in WAITING_KINDS]
 
 
 def failure_text(action: str, detail) -> str:
@@ -982,7 +997,7 @@ class TrayApp:
             snapshot, error = read_snapshot()
             try:
                 unread, level = self.warnings.read()
-                items = aau_warnings.todo(counter=self.warnings)
+                items = counted_todo(aau_warnings.todo(counter=self.warnings))
                 snapshot = replace(snapshot, unread=unread, unread_level=level, todo=aau_warnings.todo_count(items))
             except Exception as exc:   # the rest of the menu must still be updated
                 logging.warning("Cannot count the warnings: %s", exc)
