@@ -598,6 +598,16 @@ text4 = "\n".join(t for t, _, _ in m.status_items(blocked, now))
 eq("status: a reason in the way is never lost", (True, True), ("needs you: Q" in text4, "last run failed (x)" in text4))
 orphaned = m.status_items(m.status_parse("orphan\tlonely\t1-1\nend\n"), now)
 eq("status: orphans can be removed", [("orphans", ["lonely"])], [a for _, _, a in orphaned if a and a[0] == "orphans"])
+stopped = "\n".join(t for t, _, _ in m.status_items(m.status_parse("end\n"), now, [("stop", ["opencv: libx.so.1"])]))
+eq("status: a stop names what would break", (True, False),
+   ("would break: opencv: libx.so.1" in stopped, "reported libraries" in stopped))
+with tempfile.TemporaryDirectory() as rec:
+    os.makedirs(rec + "/local/opencv-5.1-1")
+    open(rec + "/there.so", "w").close()
+    with open(rec + "/libs.broken", "w") as f:
+        f.write("opencv: gone.so\nremoved: gone.so\nopencv: there.so\n")
+    eq("tray: broken libraries from the records", ["opencv"],
+       m.aau_warnings.libs_broken(rec, rec, rec, rec + "/local")[0])
 eq("status: nothing to do", True, any("Nothing to do" in t for t, _, _ in m.status_items(m.status_parse("end\n"), now)))
 for part in ("paused until", "date and reason not recorded", "IgnorePkg = linux", "restart needed",
              "rebuild the packages below first", "lonely 1-1"):

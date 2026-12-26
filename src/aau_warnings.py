@@ -434,6 +434,26 @@ def kept_events(svc_state, failed=None, user_state=None):
     return out
 
 
+def libs_broken(user_state, svc_state, sysdir="/usr/lib", local="/var/lib/pacman/local"):
+    """(packages of the library records that lack the library now, time of the newest record). A cheap form of
+    libs_still: the package is installed and the library is not there."""
+    try:
+        installed = {d.rsplit("-", 2)[0] for d in os.listdir(local)}
+    except OSError:
+        installed = None
+    names, newest = [], 0
+    for d in (svc_state, user_state):
+        lines, mtime = _read(os.path.join(d, "libs.broken"))
+        newest = max(newest, mtime)
+        for line in lines:
+            pkg, _, lib = CTRL_RE.sub("", line).partition(": ")
+            if (re.fullmatch("[A-Za-z0-9@_+][A-Za-z0-9@._+-]*", pkg) and re.fullmatch("[A-Za-z0-9._+-]+", lib)
+                    and pkg not in names and (installed is None or pkg in installed)
+                    and not os.path.exists(os.path.join(sysdir, lib))):
+                names.append(pkg)
+    return names, newest
+
+
 def todo(user_state=None, svc_state="/var/lib/aau", modules="/usr/lib/modules", release=None, counter=None, failed=None):
     """What the user can act on, shared by the tray and the tab Status: ("stop",), ("failed", exit), ("overdue",),
     ("aur", name, reason), ("aur_pending", n, names), ("pacnew", n), ("rebuild", [names]), ("libs", [names]),
@@ -466,6 +486,9 @@ def todo(user_state=None, svc_state="/var/lib/aau", modules="/usr/lib/modules", 
     lines, mtime = _read(os.path.join(user_state, CHECKED_NAME))
     checked = dict(ln.split("=", 1) for ln in lines if "=" in ln) if mtime >= when else {}
 
+    if found.get("libs_would"):
+        out = [("stop", found["libs_would"].split(";")) if i == ("stop",) else i for i in out]
+
     def number(text):
         return int(text) if re.fullmatch("[0-9]{1,6}", text) else 0
 
@@ -478,8 +501,12 @@ def todo(user_state=None, svc_state="/var/lib/aau", modules="/usr/lib/modules", 
         found.get("rebuild_names", "").replace(",", " ").split()
     if rebuild:
         out.append(("rebuild", rebuild))
-    if checked.get("libs", "").split():
-        out.append(("libs", checked["libs"].split()))
+    # the check of the tab, unless a run has written the records since
+    libs, recorded = libs_broken(user_state, svc_state)
+    if "libs" in checked and mtime >= recorded:
+        libs = checked["libs"].split()
+    if libs:
+        out.append(("libs", libs))
     stale = (checked["stale"] if "stale" in checked else found.get("stale", "")).split()
     if stale:
         out.append(("stale", stale))

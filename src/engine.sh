@@ -3239,6 +3239,7 @@ step_libs() {
   done 4< <(libs_group "$LIBS_BAD")
   libs_record "$LIBS_BAD"
   [ "$mode" = stop ] || return 0
+  st libs_would "$(libs_group "$LIBS_BAD" | awk -F'\t' '{ printf "%s%s: %s", s, $1, $2; s = ";" }')"
   libs_ask "These packages may stop working."
 }
 

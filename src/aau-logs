@@ -3028,7 +3028,11 @@ def status_items(data, now, todo=(), found=None):
     state = get("auto")[0][:2] if get("auto") else ("unknown", "")
     stop_why = [w for w, *_ in get("auto-block") if "needs you" in w]
     if "stop" in cached or stop_why:
-        add("✗ " + (stop_why[0] if stop_why else "the update stopped and needs you (u = run aau)"), "stop", ("run",))
+        would = (cached.get("stop") or [[]])[0]
+        add("✗ the update stopped: libraries would break (u = run aau)" if would else
+            "✗ " + (stop_why[0] if stop_why else "the update stopped and needs you (u = run aau)"), "stop", ("run",))
+        for entry in would:
+            add("  would break: " + entry, "warn")
     if get("news"):
         add("unread Arch news stop the automatic update:", "warn")
     for day, title, *_ in get("news"):
@@ -3078,7 +3082,7 @@ def status_items(data, now, todo=(), found=None):
     for name in [r[0] for r in get("rebuild")] or cached.get("rebuild", [[]])[0]:
         add("! rebuild %s (missing libraries; u = run aau)" % name, "warn", ("run",))
 
-    if check("libs", "libs-state", "libs", "libraries (last record)", "needs pax-utils"):
+    if check("libs", "libs-state", "libs", "reported libraries", "needs pax-utils"):
         cached.pop("libs", None)
     for name, libs, hint, *_ in get("libs"):
         add("! %s needs %s; %s" % (name, libs, hint), "warn")
@@ -3149,6 +3153,8 @@ def status_items(data, now, todo=(), found=None):
 
     if done("orphans") and not get("orphan") and not get("orphan-state"):
         clean.append("orphans")
+    if (cached.get("stop") or [[]])[0]:   # not "nothing found" next to a stop because of them
+        clean[:] = [c for c in clean if "libraries" not in c]
     info = len(items)
     head("Info")
     for name, ver, at, why, cur, *_ in get("held"):
