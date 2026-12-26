@@ -3287,7 +3287,7 @@ def status_view(stdscr):
             data, err, final = loading.pop(0)
             _STATUS["data"] = data
             if final and data and not err:
-                aau_warnings.write_checked(USER_STATE, data)
+                aau_warnings.write_checked(USER_STATE, data, SVC_STATE)
                 todo["at"] = 0.0
             if final:
                 loading, msg = None, err or msg

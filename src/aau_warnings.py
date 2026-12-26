@@ -284,15 +284,21 @@ class Counter:
 CHECKED_NAME = "status.checked"   # what the last full check of the tab Status found (newer than the last run)
 
 
-def write_checked(user_state, data):
+def write_checked(user_state, data, svc_state="/var/lib/aau"):
     """data = the records of "aau --status-data"; only what was really and completely checked is written"""
     if os.geteuid() == 0:
         return
+    # a check that is incomplete now (no sudo ticket) keeps what a complete one found since the last run
+    lines, mtime = _read(os.path.join(user_state, CHECKED_NAME))
+    last_run = max(_read(os.path.join(svc_state, "last.status"))[1], _read(os.path.join(user_state, "run.status"))[1])
+    old = dict(ln.split("=", 1) for ln in lines if "=" in ln) if mtime >= last_run else {}
     out = []
     for key, state, record in (("pacnew", "pacnew-state", "pacnew"), ("rebuild", "rebuild-state", "rebuild"),
                                ("stale", "stale-state", "stale"), ("libs", "libs-state", "libs")):
         if not data.get(state):
             out.append("%s=%s\n" % (key, " ".join(r[0] for r in data.get(record, ()) if r)))
+        elif key in old:
+            out.append("%s=%s\n" % (key, old[key]))
     try:
         os.makedirs(user_state, mode=0o700, exist_ok=True)
         fd, temp = tempfile.mkstemp(prefix=CHECKED_NAME + ".", dir=user_state)
