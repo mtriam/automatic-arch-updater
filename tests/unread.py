@@ -186,12 +186,14 @@ eq("the mark follows its line after a rebuild", 3,
 # ---- tray: label and icon
 tray = runpy.run_path(str(ROOT / "src" / "aau-tray"))
 snap, icon = tray["Snapshot"], tray["icon_for"]
-for result in (1, 2, 3):
+eq("icon: a stopped update stays red after reading", "aau-tray-failed", icon(snap(True, True, False, (3, 1))))
+for result in (1, 2):
     eq("icon: read result %d is normal" % result, "aau-tray-enabled", icon(snap(True, True, False, (result, 1))))
 eq("icon: unread warning", "aau-tray-warning", icon(snap(True, True, False, (2, 1), unread=1, unread_level="warn")))
 eq("icon: unread stop", "aau-tray-failed", icon(snap(True, True, False, (0, 1), unread=1, unread_level="stop")))
 eq("icon: agent failed stays", "aau-tray-failed", icon(snap(True, False, False, None, agent_failed=True)))
-eq("label", ("Warnings", "Warnings (3)"), (tray["warnings_label"](0), tray["warnings_label"](3)))
+eq("label", ("", "To do (3)"), (tray["todo_label"](snap(True, True, False, None)),
+                               tray["todo_label"](snap(True, True, False, None, todo=3))))
 eq("every state has an icon file", [], [n for n in tray["ICON_FOR_STATE"].values()
                                         if not (ROOT / "data" / "icons" / (n + ".svg")).is_file()])
 sys.exit(1 if fails else 0)

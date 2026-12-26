@@ -36,10 +36,6 @@ msgstr "7 أيام"
 msgid "Logs"
 msgstr "السجلات"
 
-#: src/aau-tray:102
-msgid "Notifications"
-msgstr "الإشعارات"
-
 #: src/aau-tray:103
 msgid "Config"
 msgstr "الإعدادات"
@@ -260,14 +256,21 @@ msgid "Last update"
 msgstr "آخر تحديث"
 
 #: src/aau-tray
-msgid "Warnings"
-msgstr "تحذيرات"
-
-#: src/aau-tray
-#, python-brace-format
-msgid "Warnings ({count})"
-msgstr "تحذيرات ({count})"
-
-#: src/aau-tray
 msgid "Next check: waiting (hours or metered connection)"
 msgstr "الفحص التالي: في الانتظار (الساعات أو اتصال محدود)"
+
+#: src/aau-tray
+msgid "To do ({count})"
+msgstr "للتنفيذ ({count})"
+
+#: src/aau-tray
+msgid "Update stopped: needs you"
+msgstr "توقف التحديث: بانتظارك"
+
+#: src/aau-tray
+msgid "Update requested…"
+msgstr "طُلب التحديث…"
+
+#: src/aau-tray
+msgid "Cannot request an update: {detail}"
+msgstr "تعذر طلب التحديث: {detail}"

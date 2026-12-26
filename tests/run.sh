@@ -499,6 +499,10 @@ eq "held: time and reason are kept by add, remove and prune" \
 # shellcheck disable=SC1091
 source tests/status.sh
 
+eval "$(sed -n '/^run_now_file() /p;/^run_now_take() {/,/^}/p' src/client.sh)"
+: > "$TMPD/run-now"
+eq "run-now: a request is taken once" "0 1" "$(AAU_RUN_NOW_FILE=$TMPD/run-now; run_now_take; a=$?; run_now_take; echo "$a $?")"
+
 # ---------------------------------------------------------------- aurck_verdict (run_aurck stubbed)
 # shellcheck disable=SC1091
 source src/aurck.sh

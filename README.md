@@ -14,7 +14,7 @@ AAU is designed for Arch Linux with systemd. Updates can be started manually or 
 - **Service and mirror handling:** optionally checks mirror health and can smart-restart services still using old files, using protected and allowed lists.
 - **Notifications and logs:** reports results and action-needed events. Browse run history, warnings, and detailed logs in the terminal or desktop apps.
 - **Rollback:** inspect a rollback plan or undo a completed pacman transaction while the required package versions are available.
-- **Tray controls:** check status, pause or stop automatic updates, open logs and configuration, or start an update.
+- **Tray controls:** check status, pause or stop automatic updates, open logs and configuration, or ask the service to update now. A **To do** line appears only when something needs you (a stopped update, a refused AUR package, new warnings, a restart) and opens the Status tab.
 
 The service stops and notifies you when a configured answer requires your attention, an unknown pacman question appears, or a critical check prevents it from proceeding. Some package-check failures hold back only the affected packages. AUR auto-build is off by default; normally, AUR updates wait for you to review them in a manual run.
 
@@ -155,7 +155,7 @@ aau --held            # versions held after a rollback (release: aau --unhold PK
 aau --help            # all commands
 ```
 
-The desktop applications **AAU Config** and **AAU Logs** are also available from your application menu. The tray icon provides quick access to status, pause/stop, logs, configuration, and **Run AAU Update**.
+The desktop applications **AAU Config** and **AAU Logs** are also available from your application menu. The tray icon provides quick access to status, pause/stop, logs, configuration, and **Update now**.
 
 `aau --accept-aur` shows what changed since the recorded recipe (in `less`, in color) and asks for confirmation before saving the recipe for strict mode. `p` shows the whole recipe (PKGBUILD and the other files, highlighted when `bat` is installed), `d` shows the diff again, `y` accepts and Enter skips. The whole recipe is shown unasked when there is nothing to compare with, the diff is cut or empty, or a binary file changed. The recorded recipe may come from the service, so it is not necessarily one you have read. The maintainer is shown at the top, and a change since the record is repeated next to the question. It covers pending regular and development updates, including allowlisted `-git` updates detected by AAU. Use `aau --accept-aur PACKAGE ...` to review specific installed AUR packages, including ones that are already up to date. The command uses sudo to save AAU's baselines without building or installing packages. The service still uses its configured allowlists, cooldown and build checks.
 

@@ -36,10 +36,6 @@ msgstr "7 zile"
 msgid "Logs"
 msgstr "Jurnale"
 
-#: src/aau-tray:102
-msgid "Notifications"
-msgstr "Notificări"
-
 #: src/aau-tray:103
 msgid "Config"
 msgstr "Configurare"
@@ -260,14 +256,21 @@ msgid "Last update"
 msgstr "Ultima actualizare"
 
 #: src/aau-tray
-msgid "Warnings"
-msgstr "Avertismente"
-
-#: src/aau-tray
-#, python-brace-format
-msgid "Warnings ({count})"
-msgstr "Avertismente ({count})"
-
-#: src/aau-tray
 msgid "Next check: waiting (hours or metered connection)"
 msgstr "Următoarea verificare: în așteptare (interval orar sau conexiune contorizată)"
+
+#: src/aau-tray
+msgid "To do ({count})"
+msgstr "De făcut ({count})"
+
+#: src/aau-tray
+msgid "Update stopped: needs you"
+msgstr "Actualizare oprită: necesită intervenția dvs."
+
+#: src/aau-tray
+msgid "Update requested…"
+msgstr "Actualizare solicitată…"
+
+#: src/aau-tray
+msgid "Cannot request an update: {detail}"
+msgstr "Nu se poate solicita actualizarea: {detail}"

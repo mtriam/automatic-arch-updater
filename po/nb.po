@@ -36,10 +36,6 @@ msgstr "7 dager"
 msgid "Logs"
 msgstr "Logger"
 
-#: src/aau-tray:102
-msgid "Notifications"
-msgstr "Varsler"
-
 #: src/aau-tray:103
 msgid "Config"
 msgstr "Innstillinger"
@@ -260,14 +256,21 @@ msgid "Last update"
 msgstr "Siste oppdatering"
 
 #: src/aau-tray
-msgid "Warnings"
-msgstr "Advarsler"
-
-#: src/aau-tray
-#, python-brace-format
-msgid "Warnings ({count})"
-msgstr "Advarsler ({count})"
-
-#: src/aau-tray
 msgid "Next check: waiting (hours or metered connection)"
 msgstr "Neste sjekk: venter (tidsrom eller målt tilkobling)"
+
+#: src/aau-tray
+msgid "To do ({count})"
+msgstr "Å gjøre ({count})"
+
+#: src/aau-tray
+msgid "Update stopped: needs you"
+msgstr "Oppdateringen stoppet: krever handling"
+
+#: src/aau-tray
+msgid "Update requested…"
+msgstr "Oppdatering forespurt…"
+
+#: src/aau-tray
+msgid "Cannot request an update: {detail}"
+msgstr "Kan ikke be om oppdatering: {detail}"

@@ -281,6 +281,40 @@ class Counter:
         return self.value
 
 
+def todo(user_state=None, svc_state="/var/lib/aau", modules="/usr/lib/modules", release=None, counter=None):
+    """What the user can act on, shared by the tray and the tab Status:
+    ("stop",), ("aur", name, reason), ("warnings", runs), ("restart", kernel release)"""
+    out = []
+
+    def lines(name):
+        try:
+            with open(os.path.join(svc_state, name), "r", encoding="utf-8", errors="replace") as f:
+                return f.read().split("\n")
+        except OSError:
+            return []
+
+    last = (lines("last-run") or [""])[0].split()
+    if len(last) >= 3 and last[1] == "3":
+        out.append(("stop",))
+    for line in lines("ab-status.tsv"):
+        f = [CTRL_RE.sub("", x) for x in line.split("\t")]
+        if len(f) not in (6, 7):
+            continue
+        name, code, reason = f[0], f[4], f[5]
+        # the run after a config refusal only says "the last build failed": it is still a refusal
+        if code == "refused" or (reason.startswith("the last build failed") and "/" not in name
+                                 and os.path.isfile(os.path.join(svc_state, "ab-%s.confdiff" % name))):
+            out.append(("aur", name, reason if code == "refused" else "changed config file(s) in /etc"))
+    unread = (counter or Counter(user_state, svc_state)).read()[0]
+    if unread:
+        out.append(("warnings", unread))
+    release = release or os.uname().release
+    # no modules of the running kernel any more: it was replaced by an update
+    if os.path.isdir(modules) and not os.path.isdir(os.path.join(modules, release)):
+        out.append(("restart", release))
+    return out
+
+
 def main(argv):
     """aau --warnings: the text of the logs on stdin.  show STATE_DIR ALL(0|1) N MARK(0|1) COLOR(0|1)"""
     if len(argv) != 6 or argv[0] != "show" or not argv[3].isdigit():

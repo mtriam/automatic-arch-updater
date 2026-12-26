@@ -36,10 +36,6 @@ msgstr "7 päivää"
 msgid "Logs"
 msgstr "Lokit"
 
-#: src/aau-tray:102
-msgid "Notifications"
-msgstr "Ilmoitukset"
-
 #: src/aau-tray:103
 msgid "Config"
 msgstr "Asetukset"
@@ -260,14 +256,21 @@ msgid "Last update"
 msgstr "Viimeisin päivitys"
 
 #: src/aau-tray
-msgid "Warnings"
-msgstr "Varoitukset"
-
-#: src/aau-tray
-#, python-brace-format
-msgid "Warnings ({count})"
-msgstr "Varoitukset ({count})"
-
-#: src/aau-tray
 msgid "Next check: waiting (hours or metered connection)"
 msgstr "Seuraava tarkistus: odottaa (kellonaika tai käytön mukaan laskutettava yhteys)"
+
+#: src/aau-tray
+msgid "To do ({count})"
+msgstr "Tehtävää ({count})"
+
+#: src/aau-tray
+msgid "Update stopped: needs you"
+msgstr "Päivitys pysähtyi: tarvitsee sinua"
+
+#: src/aau-tray
+msgid "Update requested…"
+msgstr "Päivitystä pyydetty…"
+
+#: src/aau-tray
+msgid "Cannot request an update: {detail}"
+msgstr "Päivitystä ei voi pyytää: {detail}"

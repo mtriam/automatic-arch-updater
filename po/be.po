@@ -36,10 +36,6 @@ msgstr "7 дзён"
 msgid "Logs"
 msgstr "Журналы"
 
-#: src/aau-tray:102
-msgid "Notifications"
-msgstr "Апавяшчэнні"
-
 #: src/aau-tray:103
 msgid "Config"
 msgstr "Налады"
@@ -260,14 +256,21 @@ msgid "Last update"
 msgstr "Апошняе абнаўленне"
 
 #: src/aau-tray
-msgid "Warnings"
-msgstr "Папярэджанні"
-
-#: src/aau-tray
-#, python-brace-format
-msgid "Warnings ({count})"
-msgstr "Папярэджанні ({count})"
-
-#: src/aau-tray
 msgid "Next check: waiting (hours or metered connection)"
 msgstr "Наступная праверка: чаканне (гадзіны або лімітнае злучэнне)"
+
+#: src/aau-tray
+msgid "To do ({count})"
+msgstr "Трэба зрабіць ({count})"
+
+#: src/aau-tray
+msgid "Update stopped: needs you"
+msgstr "Абнаўленне спынена: патрабуецца ваша ўвага"
+
+#: src/aau-tray
+msgid "Update requested…"
+msgstr "Абнаўленне запытана…"
+
+#: src/aau-tray
+msgid "Cannot request an update: {detail}"
+msgstr "Не ўдалося запытаць абнаўленне: {detail}"

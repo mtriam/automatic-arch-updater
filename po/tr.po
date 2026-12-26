@@ -36,10 +36,6 @@ msgstr "7 gün"
 msgid "Logs"
 msgstr "Günlükler"
 
-#: src/aau-tray:102
-msgid "Notifications"
-msgstr "Bildirimler"
-
 #: src/aau-tray:103
 msgid "Config"
 msgstr "Yapılandırma"
@@ -260,14 +256,21 @@ msgid "Last update"
 msgstr "Son güncelleme"
 
 #: src/aau-tray
-msgid "Warnings"
-msgstr "Uyarılar"
-
-#: src/aau-tray
-#, python-brace-format
-msgid "Warnings ({count})"
-msgstr "Uyarılar ({count})"
-
-#: src/aau-tray
 msgid "Next check: waiting (hours or metered connection)"
 msgstr "Sonraki denetim: bekliyor (saat aralığı veya kotalı bağlantı)"
+
+#: src/aau-tray
+msgid "To do ({count})"
+msgstr "Yapılacaklar ({count})"
+
+#: src/aau-tray
+msgid "Update stopped: needs you"
+msgstr "Güncelleme durdu: ilgilenmeniz gerekiyor"
+
+#: src/aau-tray
+msgid "Update requested…"
+msgstr "Güncelleme istendi…"
+
+#: src/aau-tray
+msgid "Cannot request an update: {detail}"
+msgstr "Güncelleme istenemiyor: {detail}"

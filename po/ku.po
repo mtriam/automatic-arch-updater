@@ -36,10 +36,6 @@ msgstr "7 roj"
 msgid "Logs"
 msgstr "Tomar"
 
-#: src/aau-tray:102
-msgid "Notifications"
-msgstr "Agahdarî"
-
 #: src/aau-tray:103
 msgid "Config"
 msgstr "Mîheng"
@@ -260,14 +256,21 @@ msgid "Last update"
 msgstr "Rojanekirina dawî"
 
 #: src/aau-tray
-msgid "Warnings"
-msgstr "Hişyarî"
-
-#: src/aau-tray
-#, python-brace-format
-msgid "Warnings ({count})"
-msgstr "Hişyarî ({count})"
-
-#: src/aau-tray
 msgid "Next check: waiting (hours or metered connection)"
 msgstr "Kontrola pêş: li bendê ye (saet an girêdana bi sînor)"
+
+#: src/aau-tray
+msgid "To do ({count})"
+msgstr "Divê were kirin ({count})"
+
+#: src/aau-tray
+msgid "Update stopped: needs you"
+msgstr "Rojanekirin rawestiya: hewcedarê te ye"
+
+#: src/aau-tray
+msgid "Update requested…"
+msgstr "Rojanekirin hat xwestin…"
+
+#: src/aau-tray
+msgid "Cannot request an update: {detail}"
+msgstr "Nikare rojanekirinê bixwaze: {detail}"

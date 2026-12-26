@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+NoDisplay=true
+Name=AAU Status (tray)
+Comment=What needs your attention
+Exec=aau-terminal status
+TryExec=aau-terminal
+Icon=aau-logs
+Terminal=false

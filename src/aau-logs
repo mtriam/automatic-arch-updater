@@ -35,6 +35,7 @@ Other : aau-logs --dump [N]  print the N newest entries as plain text (no TUI)
         tab Status: state of the automatic updates, unread Arch news that stop them, versions held after a
         rollback (x releases), IgnorePkg / IgnoreGroup, restart needs (s restarts services), .pacnew / .pacsave
         files (d: $DIFFPROG, else diff in $VIEWER / $PAGER; Enter: pacdiff, which goes through all of them), foreign packages to rebuild, broken repository packages, orphans. u runs aau, p checks with sudo, r reloads.
+        aau-logs --status  open the tab Status
         aau-logs --no-color  --dump without colors
         aau-logs --no-mouse  do not grab the mouse (the terminal keeps its text selection)
         One window: a new aau-logs takes the place of the open one (opt.onelogs; AAU_ONE_WINDOW=0 for this run).
@@ -2963,7 +2964,7 @@ def status_when(epoch, now):
     return time.strftime("%H:%M" if t[:3] == time.localtime(now)[:3] else "%d.%m.%Y %H:%M", t)
 
 
-def status_items(data, now):
+def status_items(data, now, todo=()):
     """[(text, style, action)], one per entry of the list; action = None or (kind, ...) of what a key can do there"""
     items = []
 
@@ -2995,6 +2996,18 @@ def status_items(data, now):
             return False
         add("checking...", "dim")
         return True
+
+    if todo:
+        head("To do")
+        for kind, *args in todo:
+            if kind == "stop":
+                add("✗ the update stopped and needs you (Enter = run aau)", "stop", ("run",))
+            elif kind == "aur":
+                add("✗ AUR: %s refused: %s (Enter = AUR tab)" % (args[0], ab_why(args[1])), "err", ("goto", "aur"))
+            elif kind == "warnings":
+                add("! %d run(s) with new warnings (Enter = Warnings tab)" % args[0], "warn", ("goto", "warnings"))
+            elif kind == "restart":
+                add("↻ restart the computer: the running kernel %s was replaced" % args[0], "warn")
 
     head("Automatic updates")
     if not checking("auto"):
@@ -3202,6 +3215,7 @@ def status_view(stdscr):
     sel = top = 0
     msg = ""
     items = []
+    todo = {"at": 0.0, "list": []}
 
     def paint():
         nonlocal sel, top, items
@@ -3210,7 +3224,9 @@ def status_view(stdscr):
         data = _STATUS["data"]
         anchor = status_anchor(items, sel)
         waiting = {"partial": [[]]} if loading is not None else None   # the headings at once
-        items = status_items(data or waiting, time.time()) if data or waiting else []
+        if time.monotonic() - todo["at"] > 2:
+            todo.update(at=time.monotonic(), list=aau_warnings.todo(USER_STATE, SVC_STATE))
+        items = status_items(data or waiting, time.time(), todo["list"]) if data or waiting else []
         sel = status_find(items, anchor, sel)
         lines, spans = status_doc(items, w - 3)
         page = max(1, h - 6)
@@ -3272,6 +3288,8 @@ def status_view(stdscr):
         if tab_key(k) == 4:
             return "aur"
         enter = k in (10, 13, curses.KEY_ENTER)
+        if enter and kind == "goto":
+            return action[1]
         if enter and kind == "pacnew":
             argv = pacdiff_argv()
             if argv:
@@ -3281,7 +3299,7 @@ def status_view(stdscr):
                 msg = "pacdiff is missing (package pacman-contrib)"
             continue
         if enter:   # Enter does what the selected line is about
-            k = {"held": ord("x"), "stale": ord("s"), "sudo": ord("p")}.get(kind, k)
+            k = {"held": ord("x"), "stale": ord("s"), "sudo": ord("p"), "run": ord("u")}.get(kind, k)
         if k == curses.KEY_UP:
             sel -= 1
             if sel > 0 and not items[sel][0]:
@@ -3317,7 +3335,7 @@ def status_view(stdscr):
             loading = status_start()
         elif k == ord("u") and shown:
             run_outside(stdscr, [exe])
-            loading = status_start()
+            loading, todo["at"] = status_start(), 0.0
         elif k == curses.KEY_MOUSE:
             try:
                 _, mx, my, _, bs = get_mouse()
@@ -3381,7 +3399,8 @@ def ui(stdscr, filt, mouse=True, start_notifications=False):
             pass
     jump = False   # (log name, text) picked in the warnings view
     if start_notifications:
-        jump = tab_views(stdscr, start_notifications == "warnings", show_all=True)
+        jump = tab_views(stdscr, start_notifications == "warnings", show_all=True,
+                         status_first=start_notifications == "status")
         if jump is True:
             return
     seen = run_files()   # before the load: a run that starts meanwhile is noticed at the next look
@@ -3772,6 +3791,8 @@ def main():
             start_notifications = True
         elif a == "--warnings":
             start_notifications = "warnings"
+        elif a == "--status":
+            start_notifications = "status"
         elif a == "--no-color":
             color = False
         elif a == "--no-mouse":

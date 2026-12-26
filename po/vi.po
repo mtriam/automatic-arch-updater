@@ -36,10 +36,6 @@ msgstr "7 ngày"
 msgid "Logs"
 msgstr "Nhật ký"
 
-#: src/aau-tray:102
-msgid "Notifications"
-msgstr "Thông báo"
-
 #: src/aau-tray:103
 msgid "Config"
 msgstr "Cấu hình"
@@ -260,14 +256,21 @@ msgid "Last update"
 msgstr "Cập nhật gần nhất"
 
 #: src/aau-tray
-msgid "Warnings"
-msgstr "Cảnh báo"
-
-#: src/aau-tray
-#, python-brace-format
-msgid "Warnings ({count})"
-msgstr "Cảnh báo ({count})"
-
-#: src/aau-tray
 msgid "Next check: waiting (hours or metered connection)"
 msgstr "Lần kiểm tra tiếp theo: đang chờ (giờ hoặc kết nối tính lưu lượng)"
+
+#: src/aau-tray
+msgid "To do ({count})"
+msgstr "Cần làm ({count})"
+
+#: src/aau-tray
+msgid "Update stopped: needs you"
+msgstr "Cập nhật đã dừng: cần bạn xử lý"
+
+#: src/aau-tray
+msgid "Update requested…"
+msgstr "Đã yêu cầu cập nhật…"
+
+#: src/aau-tray
+msgid "Cannot request an update: {detail}"
+msgstr "Không thể yêu cầu cập nhật: {detail}"

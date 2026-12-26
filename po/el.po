@@ -36,10 +36,6 @@ msgstr "7 ημέρες"
 msgid "Logs"
 msgstr "Αρχεία καταγραφής"
 
-#: src/aau-tray:102
-msgid "Notifications"
-msgstr "Ειδοποιήσεις"
-
 #: src/aau-tray:103
 msgid "Config"
 msgstr "Ρυθμίσεις"
@@ -260,14 +256,21 @@ msgid "Last update"
 msgstr "Τελευταία ενημέρωση"
 
 #: src/aau-tray
-msgid "Warnings"
-msgstr "Προειδοποιήσεις"
-
-#: src/aau-tray
-#, python-brace-format
-msgid "Warnings ({count})"
-msgstr "Προειδοποιήσεις ({count})"
-
-#: src/aau-tray
 msgid "Next check: waiting (hours or metered connection)"
 msgstr "Επόμενος έλεγχος: σε αναμονή (ώρες ή σύνδεση με χρέωση)"
+
+#: src/aau-tray
+msgid "To do ({count})"
+msgstr "Εκκρεμότητες ({count})"
+
+#: src/aau-tray
+msgid "Update stopped: needs you"
+msgstr "Η ενημέρωση σταμάτησε: σας χρειάζεται"
+
+#: src/aau-tray
+msgid "Update requested…"
+msgstr "Ζητήθηκε ενημέρωση…"
+
+#: src/aau-tray
+msgid "Cannot request an update: {detail}"
+msgstr "Αδύνατο το αίτημα ενημέρωσης: {detail}"

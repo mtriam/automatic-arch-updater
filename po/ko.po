@@ -36,10 +36,6 @@ msgstr "7일"
 msgid "Logs"
 msgstr "로그"
 
-#: src/aau-tray:102
-msgid "Notifications"
-msgstr "알림"
-
 #: src/aau-tray:103
 msgid "Config"
 msgstr "설정"
@@ -260,14 +256,21 @@ msgid "Last update"
 msgstr "마지막 업데이트"
 
 #: src/aau-tray
-msgid "Warnings"
-msgstr "경고"
-
-#: src/aau-tray
-#, python-brace-format
-msgid "Warnings ({count})"
-msgstr "경고 ({count})"
-
-#: src/aau-tray
 msgid "Next check: waiting (hours or metered connection)"
 msgstr "다음 확인: 대기 중 (시간대 또는 데이터 통신 연결)"
+
+#: src/aau-tray
+msgid "To do ({count})"
+msgstr "할 일 ({count})"
+
+#: src/aau-tray
+msgid "Update stopped: needs you"
+msgstr "업데이트 중단: 확인이 필요합니다"
+
+#: src/aau-tray
+msgid "Update requested…"
+msgstr "업데이트 요청됨…"
+
+#: src/aau-tray
+msgid "Cannot request an update: {detail}"
+msgstr "업데이트를 요청할 수 없습니다: {detail}"

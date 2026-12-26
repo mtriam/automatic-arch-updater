@@ -109,11 +109,11 @@ ICON_FOR_STATE = {
 }
 TRAY_ACTIONS = (
     (N_("Logs"), "aau-tray-logs.desktop"),
-    (N_("Notifications"), "aau-tray-notifications.desktop"),
-    (N_("Warnings"), "aau-tray-warnings.desktop"),
     (N_("Config"), "aau-tray-config.desktop"),
-    (N_("Update now"), "aau-update.desktop"),
 )
+STATUS_DESKTOP = "aau-tray-status.desktop"
+RUN_NOW_FILE = Path.home() / ".local/state/aau/run-now"   # same path as run_now_file() of "aau --agent"
+RUN_NOW_MAX_AGE = 120   # an older request was not picked up: let the user ask again
 SYSTEMCTL = "/usr/bin/systemctl"
 ENV_BIN = "/usr/bin/env"
 AAU_BIN = "/usr/bin/aau"
@@ -126,10 +126,7 @@ CONTROL_ICONS = {
 }
 ACTION_ICONS = {
     "aau-tray-logs.desktop": ("aau-logs",),
-    "aau-tray-warnings.desktop": ("aau-logs",),
-    "aau-tray-notifications.desktop": ("preferences-system-notifications", "aau-logs"),
     "aau-tray-config.desktop": ("aau-config",),
-    "aau-update.desktop": ("aau-tray-running",),
 }
 _LAST_UPDATE_CACHE: Dict[
     str, Tuple[Tuple[int, int, int], Optional[Tuple[int, Tuple[Tuple[str, str], ...]]]]
@@ -187,6 +184,8 @@ class Snapshot:
     unread: int = 0   # runs with unread warnings
     unread_level: Optional[str] = None   # "stop", "warn" or None
     waiting: bool = False   # a due round is held back by up.hours / up.metered
+    todo: int = 0   # lines of the "To do" section of the tab Status
+    requested: bool = False   # "Update now" was clicked, the agent has not started yet
 
 
 def read_pause(path: Path = PAUSE_FILE, now: Optional[float] = None) -> Optional[int]:
@@ -462,6 +461,7 @@ def read_snapshot(
             agent_failed=bool(agent and agent.get("ActiveState") == "failed"),
             building=building_reader() if update_active else None,
             waiting=waiting_reader(),
+            requested=read_requested(),
         ),
         "; ".join(errors) if errors else None,
     )
@@ -476,6 +476,8 @@ def icon_for(snapshot: Snapshot) -> str:
         return ICON_FOR_STATE["failed"]
     if snapshot.update_active:
         return ICON_FOR_STATE["running"]
+    if stopped(snapshot):   # stays until a run gets through, seen or not
+        return ICON_FOR_STATE["failed"]
     if snapshot.enabled and snapshot.agent_active and snapshot.paused_until:
         return ICON_FOR_STATE["paused"]
     if snapshot.agent_failed:
@@ -484,7 +486,7 @@ def icon_for(snapshot: Snapshot) -> str:
         return ICON_FOR_STATE["unknown"]
     if level == "stop":
         return ICON_FOR_STATE["failed"]
-    if level == "warn":
+    if level == "warn" or snapshot.todo:
         return ICON_FOR_STATE["warning"]
     if (
         snapshot.enabled is None
@@ -495,16 +497,28 @@ def icon_for(snapshot: Snapshot) -> str:
     return ICON_FOR_STATE["enabled"] if snapshot.enabled else ICON_FOR_STATE["disabled"]
 
 
-def warnings_label(count: int) -> str:
-    return _("Warnings ({count})").format(count=count) if count else _("Warnings")
+def stopped(snapshot: Snapshot) -> bool:
+    return bool(snapshot.last_run) and snapshot.last_run[0] == 3
 
 
-def warnings_icon(level: Optional[str]) -> Tuple[str, ...]:
-    if level == "stop":
-        return ("aau-tray-failed",)
-    if level == "warn":
-        return ("aau-tray-warning", "dialog-warning")
-    return ("aau-logs",)
+def todo_label(snapshot: Snapshot) -> str:
+    """'' = nothing to do, the line is hidden"""
+    if stopped(snapshot):
+        return _("Update stopped: needs you")
+    return _("To do ({count})").format(count=snapshot.todo) if snapshot.todo else ""
+
+
+def request_run(path: Path = RUN_NOW_FILE) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("tray\\n", encoding="ascii")
+
+
+def read_requested(path: Path = RUN_NOW_FILE, now: Optional[float] = None) -> bool:
+    try:
+        age = (time.time() if now is None else now) - path.stat().st_mtime
+    except OSError:
+        return False
+    return age < RUN_NOW_MAX_AGE
 
 
 REASON_BATTERY = re.compile(r"low battery \((\d+)%, limit (\d+)%\)")
@@ -613,6 +627,8 @@ def activity_text(snapshot: Snapshot, due: Optional[int]) -> str:
         return running_text(snapshot)
     if snapshot.update_active is None:
         return _("Update: unknown")
+    if snapshot.requested:
+        return _("Update requested…")
     if snapshot.waiting and snapshot.enabled and snapshot.agent_active and not snapshot.paused_until:
         return _("Next check: waiting (hours or metered connection)")
     return _("Next check: ~{when}").format(when=format_when(due)) if due else ""
@@ -711,7 +727,6 @@ class TrayApp:
         self.busy = False
         self._icons = {}
         self.warnings = aau_warnings.Counter()
-        self.warnings_item = None
         self.indicator = indicator_module.Indicator.new(
             "aau-tray",
             ICON_FOR_STATE["unknown"],
@@ -731,6 +746,16 @@ class TrayApp:
         self.menu.append(self.update_item)
         self.menu.append(self.last_run_item)
         self.menu.append(gtk.SeparatorMenuItem())
+        self.todo_item = gtk.ImageMenuItem.new_with_label("")
+        self._set_icon(self.todo_item, ("aau-tray-warning", "dialog-warning"))
+        self.todo_item.connect("activate", self._launch, STATUS_DESKTOP)
+        self.menu.append(self.todo_item)
+        self.todo_separator = gtk.SeparatorMenuItem()
+        self.menu.append(self.todo_separator)
+        self.update_now_item = gtk.ImageMenuItem.new_with_label(_("Update now"))
+        self._set_icon(self.update_now_item, ("aau-tray-running",))
+        self.update_now_item.connect("activate", self._update_now)
+        self.menu.append(self.update_now_item)
         self.controls = {}
         self.controls["start"] = self._control_item(
             _("Start auto updates"), self._privileged, "start", "start"
@@ -756,6 +781,8 @@ class TrayApp:
         for label, desktop_file in TRAY_ACTIONS:
             self._action_item(label, desktop_file)
         self.menu.show_all()
+        self.todo_item.hide()
+        self.todo_separator.hide()
         self.indicator.set_menu(self.menu)
         self.refresh()
         glib.timeout_add_seconds(POLL_SECONDS, self.refresh)
@@ -776,8 +803,6 @@ class TrayApp:
         self._set_icon(item, ACTION_ICONS.get(desktop_file, ()))
         item.connect("activate", self._launch, desktop_file)
         self.menu.append(item)
-        if desktop_file == "aau-tray-warnings.desktop":
-            self.warnings_item = item
 
     def _launch(self, _item, desktop_file):
         name = dict((desktop, label) for label, desktop in TRAY_ACTIONS).get(desktop_file, N_("application"))
@@ -805,6 +830,23 @@ class TrayApp:
             write_pause(seconds)
         except OSError as exc:
             self._show_error(_("Cannot change the pause: {detail}").format(detail=exc))
+        self.refresh()
+
+    def _update_now(self, _item):
+        """Ask the service for a run now. A running agent does a whole round (system, AUR, Flatpak, notification);
+        without it only the system service can be started."""
+        try:
+            if self.snapshot and self.snapshot.agent_active:
+                request_run()
+            else:
+                done = subprocess.run(
+                    [SYSTEMCTL, "--no-ask-password", "--no-block", "start", RUN_UNIT],
+                    stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace", timeout=10,
+                )
+                if done.returncode:
+                    raise OSError(tail_text(done.stderr) or "systemctl exit {}".format(done.returncode))
+        except (OSError, subprocess.SubprocessError) as exc:
+            self._show_error(_("Cannot request an update: {detail}").format(detail=exc))
         self.refresh()
 
     def _terminal(self, _item, action):
@@ -940,7 +982,8 @@ class TrayApp:
             snapshot, error = read_snapshot()
             try:
                 unread, level = self.warnings.read()
-                snapshot = replace(snapshot, unread=unread, unread_level=level)
+                items = aau_warnings.todo(counter=self.warnings)
+                snapshot = replace(snapshot, unread=unread, unread_level=level, todo=len(items))
             except Exception as exc:   # the rest of the menu must still be updated
                 logging.warning("Cannot count the warnings: %s", exc)
             result = (snapshot, error, read_interval(), read_last_update())
@@ -971,10 +1014,13 @@ class TrayApp:
         shown = menu_controls(snapshot)
         for name, item in self.controls.items():
             item.set_visible(name in shown)
-        self.controls_separator.set_visible(bool(shown))
         self.last_run_item.set_label(last_run)
-        self.warnings_item.set_label(warnings_label(snapshot.unread))
-        self._set_icon(self.warnings_item, warnings_icon(snapshot.unread_level))
+        label = todo_label(snapshot)
+        self.todo_item.set_label(label)
+        self.todo_item.set_visible(bool(label))
+        self.todo_separator.set_visible(bool(label))
+        self.update_now_item.set_visible(snapshot.installed is not False)
+        self.update_now_item.set_sensitive(not (snapshot.update_active or snapshot.requested))
         self.snapshot = snapshot
         self._set_icon(self.service_item, (icon, "dialog-information"))
         self._set_icon(

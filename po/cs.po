@@ -36,10 +36,6 @@ msgstr "7 dní"
 msgid "Logs"
 msgstr "Protokoly"
 
-#: src/aau-tray:102
-msgid "Notifications"
-msgstr "Oznámení"
-
 #: src/aau-tray:103
 msgid "Config"
 msgstr "Nastavení"
@@ -260,14 +256,21 @@ msgid "Last update"
 msgstr "Poslední aktualizace"
 
 #: src/aau-tray
-msgid "Warnings"
-msgstr "Varování"
-
-#: src/aau-tray
-#, python-brace-format
-msgid "Warnings ({count})"
-msgstr "Varování ({count})"
-
-#: src/aau-tray
 msgid "Next check: waiting (hours or metered connection)"
 msgstr "Další kontrola: čeká (hodiny nebo měřené připojení)"
+
+#: src/aau-tray
+msgid "To do ({count})"
+msgstr "K vyřízení ({count})"
+
+#: src/aau-tray
+msgid "Update stopped: needs you"
+msgstr "Aktualizace zastavena: čeká na vás"
+
+#: src/aau-tray
+msgid "Update requested…"
+msgstr "Aktualizace vyžádána…"
+
+#: src/aau-tray
+msgid "Cannot request an update: {detail}"
+msgstr "Nelze vyžádat aktualizaci: {detail}"

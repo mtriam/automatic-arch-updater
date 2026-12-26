@@ -22,10 +22,7 @@ class TrayStateTests(unittest.TestCase):
             labels,
             {
                 "aau-tray-logs.desktop": "Logs",
-                "aau-tray-notifications.desktop": "Notifications",
-                "aau-tray-warnings.desktop": "Warnings",
                 "aau-tray-config.desktop": "Config",
-                "aau-update.desktop": "Update now",
             },
         )
         data = Path(__file__).resolve().parents[1] / "data"
@@ -409,6 +406,34 @@ class TrayStateTests(unittest.TestCase):
             self.assertEqual(snapshot.building, "foo")
             snapshot, _ = TRAY["read_snapshot"](reader, last_run, lambda: False, lambda: None, lambda: "foo")
             self.assertIsNone(snapshot.building)
+
+    def test_to_do_lists_only_what_can_be_acted_on(self):
+        todo = TRAY["aau_warnings"].todo
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            args = dict(user_state=str(root / "user"), svc_state=directory, modules=str(root / "mod"), release="1")
+            self.assertEqual(todo(**args), [])
+            (root / "last-run").write_text("1761234567890 3 1761234567\n")
+            (root / "ab-status.tsv").write_text("foo\tfoo\t1\t1-1\trefused\tnew source host\nbar\tbar\t1\t1-1\tok\t\n")
+            (root / "mod").mkdir()
+            self.assertEqual(todo(**args), [("stop",), ("aur", "foo", "new source host"), ("restart", "1")])
+
+    def test_to_do_line_and_stopped_icon(self):
+        snapshot = TRAY["Snapshot"]
+        self.assertEqual(TRAY["todo_label"](snapshot(True, True, False, (0, 1))), "")
+        self.assertEqual(TRAY["todo_label"](snapshot(True, True, False, (0, 1), todo=2)), "To do (2)")
+        stop = snapshot(True, True, False, (3, 1), todo=1)
+        self.assertEqual(TRAY["todo_label"](stop), "Update stopped: needs you")
+        self.assertEqual(TRAY["icon_for"](stop), "aau-tray-failed")
+        self.assertEqual(TRAY["icon_for"](snapshot(True, True, False, (0, 1), todo=1)), "aau-tray-warning")
+
+    def test_update_now_leaves_a_request_that_expires(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "state" / "run-now"
+            self.assertFalse(TRAY["read_requested"](path))
+            TRAY["request_run"](path)
+            self.assertTrue(TRAY["read_requested"](path))
+            self.assertFalse(TRAY["read_requested"](path, now=path.stat().st_mtime + 600))
 
 
 if __name__ == "__main__":

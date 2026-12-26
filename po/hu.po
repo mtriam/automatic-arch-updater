@@ -36,10 +36,6 @@ msgstr "7 nap"
 msgid "Logs"
 msgstr "Naplók"
 
-#: src/aau-tray:102
-msgid "Notifications"
-msgstr "Értesítések"
-
 #: src/aau-tray:103
 msgid "Config"
 msgstr "Beállítások"
@@ -260,14 +256,21 @@ msgid "Last update"
 msgstr "Utolsó frissítés"
 
 #: src/aau-tray
-msgid "Warnings"
-msgstr "Figyelmeztetések"
-
-#: src/aau-tray
-#, python-brace-format
-msgid "Warnings ({count})"
-msgstr "Figyelmeztetések ({count})"
-
-#: src/aau-tray
 msgid "Next check: waiting (hours or metered connection)"
 msgstr "Következő ellenőrzés: várakozik (időszak vagy forgalomkorlátos kapcsolat)"
+
+#: src/aau-tray
+msgid "To do ({count})"
+msgstr "Teendők ({count})"
+
+#: src/aau-tray
+msgid "Update stopped: needs you"
+msgstr "A frissítés leállt: beavatkozás szükséges"
+
+#: src/aau-tray
+msgid "Update requested…"
+msgstr "Frissítés kérve…"
+
+#: src/aau-tray
+msgid "Cannot request an update: {detail}"
+msgstr "Nem kérhető frissítés: {detail}"

@@ -36,10 +36,6 @@ msgstr "7 dagar"
 msgid "Logs"
 msgstr "Loggar"
 
-#: src/aau-tray:102
-msgid "Notifications"
-msgstr "Aviseringar"
-
 #: src/aau-tray:103
 msgid "Config"
 msgstr "Inställningar"
@@ -260,14 +256,21 @@ msgid "Last update"
 msgstr "Senaste uppdatering"
 
 #: src/aau-tray
-msgid "Warnings"
-msgstr "Varningar"
-
-#: src/aau-tray
-#, python-brace-format
-msgid "Warnings ({count})"
-msgstr "Varningar ({count})"
-
-#: src/aau-tray
 msgid "Next check: waiting (hours or metered connection)"
 msgstr "Nästa kontroll: väntar (tidsintervall eller anslutning med datapriser)"
+
+#: src/aau-tray
+msgid "To do ({count})"
+msgstr "Att göra ({count})"
+
+#: src/aau-tray
+msgid "Update stopped: needs you"
+msgstr "Uppdateringen stoppad: kräver dig"
+
+#: src/aau-tray
+msgid "Update requested…"
+msgstr "Uppdatering begärd…"
+
+#: src/aau-tray
+msgid "Cannot request an update: {detail}"
+msgstr "Kan inte begära uppdatering: {detail}"

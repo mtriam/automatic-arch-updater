@@ -36,10 +36,6 @@ msgstr "7 dies"
 msgid "Logs"
 msgstr "Registres"
 
-#: src/aau-tray:102
-msgid "Notifications"
-msgstr "Notificacions"
-
 #: src/aau-tray:103
 msgid "Config"
 msgstr "Configuració"
@@ -260,14 +256,21 @@ msgid "Last update"
 msgstr "Última actualització"
 
 #: src/aau-tray
-msgid "Warnings"
-msgstr "Avisos"
-
-#: src/aau-tray
-#, python-brace-format
-msgid "Warnings ({count})"
-msgstr "Avisos ({count})"
-
-#: src/aau-tray
 msgid "Next check: waiting (hours or metered connection)"
 msgstr "Pròxima comprovació: en espera (horari o connexió d’ús mesurat)"
+
+#: src/aau-tray
+msgid "To do ({count})"
+msgstr "Per fer ({count})"
+
+#: src/aau-tray
+msgid "Update stopped: needs you"
+msgstr "Actualització aturada: cal que actueu"
+
+#: src/aau-tray
+msgid "Update requested…"
+msgstr "S'ha demanat l'actualització…"
+
+#: src/aau-tray
+msgid "Cannot request an update: {detail}"
+msgstr "No es pot demanar l'actualització: {detail}"

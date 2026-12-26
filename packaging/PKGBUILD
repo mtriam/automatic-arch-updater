@@ -53,12 +53,12 @@ package() {
   if [ -f build/aau-hm ]; then install -Dm755 build/aau-hm "$pkgdir/usr/lib/aau/aau-hm"; fi
   install -Dm644 data/aau.desktop data/aau-config.desktop data/aau-logs.desktop \
     data/aau-update.desktop data/aau-tray-config.desktop data/aau-tray-logs.desktop \
-    data/aau-tray-notifications.desktop data/aau-tray-warnings.desktop \
+    data/aau-tray-notifications.desktop data/aau-tray-warnings.desktop data/aau-tray-status.desktop \
     -t "$pkgdir/usr/share/applications"
   install -Dm644 data/aau-tray.desktop "$pkgdir/etc/xdg/autostart/aau-tray.desktop"
   install -Dm644 data/aau.desktop data/aau-config.desktop data/aau-logs.desktop \
     data/aau-update.desktop data/aau-tray.desktop data/aau-tray-config.desktop \
-    data/aau-tray-logs.desktop data/aau-tray-notifications.desktop data/aau-tray-warnings.desktop -t "$pkgdir/usr/share/aau/desktop"
+    data/aau-tray-logs.desktop data/aau-tray-notifications.desktop data/aau-tray-warnings.desktop data/aau-tray-status.desktop -t "$pkgdir/usr/share/aau/desktop"
   install -Dm644 data/icons/aau-config.svg data/icons/aau-logs.svg data/icons/aau-tray-*.svg \
     -t "$pkgdir/usr/share/icons/hicolor/scalable/apps"
   install -Dm644 data/examples/notify-hook-ntfy data/examples/notify-hook-msmtp -t "$pkgdir/usr/share/aau/examples"

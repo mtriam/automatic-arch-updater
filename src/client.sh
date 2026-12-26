@@ -1498,15 +1498,33 @@ agent_quiet_now() {
   ) >/dev/null 2>&1
 }
 
+# "Update now" of the tray: a file in the user's state directory asks for a round at once
+run_now_file() { echo "${AAU_RUN_NOW_FILE:-$HOME/.local/state/aau/run-now}"; }
+
+run_now_take() { # 0 = a request was there; it is gone now
+  local f; f=$(run_now_file)
+  [ -f "$f" ] && rm -f -- "$f" 2>/dev/null
+}
+
+# the pause between two ticks of the agent (30 s), cut short by a request
+agent_nap() {
+  local f i; f=$(run_now_file)
+  for ((i = 0; i < 15; i++)); do
+    [ ! -f "$f" ] || return 0
+    sleep 2 & wait $!
+  done
+}
+
 # what aau-agent.service runs: wall-clock ticks (a resume from sleep is noticed within 30 s).
 # The interval is re-read from /etc/aau/aau.conf on every tick; --every / AAU_AUTO_INTERVAL is the fallback.
 agent_loop() {
-  local base=${EVERY:-${AAU_AUTO_INTERVAL:-1h}} cur="" new secs=3600 last=0 retry=0 prev now rc warned_bad="" paused="" wait_at=0 early=0 boot_said=0 held_said=""
+  local base=${EVERY:-${AAU_AUTO_INTERVAL:-1h}} cur="" new secs=3600 last=0 retry=0 prev now rc warned_bad="" paused="" wait_at=0 early=0 asked=0 boot_said=0 held_said=""
   valid_interval "$base" || { echo "aau: bad interval '$base' (use e.g. 90s, 30m, 2h, 1d; at least 60s)" >&2; return 1; }
   trap 'exit 0' INT TERM
   echo "aau --agent: aau-run.service (with the AUR check) -> AUR/Flatpak -> notification; interval from $CONF (fallback $base)"
   prev=$(date +%s)
   agent_mark
+  run_now_take   # a request from before the start is stale
   while :; do
     now=$(date +%s)
     conf_every "$base"; new=$CONF_EVERY
@@ -1538,22 +1556,29 @@ agent_loop() {
       conf_retry; wait_at=$((now + CONF_RETRY))
       if agent_quiet_now; then early=1; fi
     fi
-    if [ -z "$paused" ] && { [ "$now" -ge $((last + secs)) ] || [ "$early" = 1 ]; } && [ "$now" -ge "$retry" ]; then
+    # asked for by the user: runs even when paused, outside up.hours, on a metered connection or just after boot
+    asked=0
+    if run_now_take; then
+      asked=1
+      printf '%s aau --agent: update requested from the tray\n' "$(date '+%F %T')"
+    fi
+    if [ "$asked" = 1 ] || { [ -z "$paused" ] && { [ "$now" -ge $((last + secs)) ] || [ "$early" = 1 ]; } && [ "$now" -ge "$retry" ]; }; then
       # up.hours / up.metered: the round stays due and starts as soon as neither holds it back
-      if agent_hold; then
+      if [ "$asked" = 0 ] && agent_hold; then
         agent_mark "$AGENT_HOLD"
         [ "$AGENT_HOLD" = "$held_said" ] || printf '%s aau --agent: waiting: %s\n' "$(date '+%F %T')" "$AGENT_HOLD"
         held_said=$AGENT_HOLD
-      elif boot_wait; then
+      elif [ "$asked" = 0 ] && boot_wait; then
         if [ "$boot_said" = 0 ]; then
           boot_said=1
           printf '%s aau --agent: just booted, first round at about %s (svc.bootdelay)\n' "$(date '+%F %T')" "$(date -d "@$((now + BOOT_LEFT))" '+%T')"
         fi
       elif ! wait_net 180; then
         retry=$(( $(date +%s) + 300 ))
+        [ "$asked" = 0 ] || last=0   # the request is not lost: the round stays due
         printf '%s aau --agent: no network, trying again in 300s\n' "$(date '+%F %T')"
       # looked at again: only with the network up is it known whether the connection is metered
-      elif ! agent_hold; then
+      elif [ "$asked" = 1 ] || ! agent_hold; then
         held_said=""
         agent_mark
         ( agent_cycle ); rc=$?
@@ -1571,7 +1596,7 @@ agent_loop() {
       fi
     fi
     prev=$(date +%s)
-    sleep 30 & wait $!
+    agent_nap
   done
 }
 

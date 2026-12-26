@@ -36,10 +36,6 @@ msgstr "7 日"
 msgid "Logs"
 msgstr "ログ"
 
-#: src/aau-tray:102
-msgid "Notifications"
-msgstr "通知"
-
 #: src/aau-tray:103
 msgid "Config"
 msgstr "設定"
@@ -260,14 +256,21 @@ msgid "Last update"
 msgstr "最終更新"
 
 #: src/aau-tray
-msgid "Warnings"
-msgstr "警告"
-
-#: src/aau-tray
-#, python-brace-format
-msgid "Warnings ({count})"
-msgstr "警告（{count}）"
-
-#: src/aau-tray
 msgid "Next check: waiting (hours or metered connection)"
 msgstr "次の確認: 待機中（時間帯または従量制接続）"
+
+#: src/aau-tray
+msgid "To do ({count})"
+msgstr "要対応 ({count})"
+
+#: src/aau-tray
+msgid "Update stopped: needs you"
+msgstr "更新が停止しました: 対応が必要です"
+
+#: src/aau-tray
+msgid "Update requested…"
+msgstr "更新を要求しました…"
+
+#: src/aau-tray
+msgid "Cannot request an update: {detail}"
+msgstr "更新を要求できません: {detail}"
