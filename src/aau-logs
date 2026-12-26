@@ -2988,6 +2988,16 @@ def status_start():
     return box
 
 
+def status_take(data, err, final):
+    """one answer of status_start() -> what is shown; a failed check keeps the last complete answer"""
+    if final:
+        _STATUS["error"] = err
+        if data:
+            _STATUS["last"] = data
+        data = _STATUS["last"]
+    _STATUS["data"] = data
+
+
 def status_anchor(items, sel):
     """(section title, offset) of the selected line: sections grow while the answer arrives"""
     for i in range(min(sel, len(items) - 1), -1, -1):
@@ -3160,8 +3170,12 @@ def status_items(data, now, todo=(), found=None):
     if "warnings" in cached:
         add("! %d run(s) with new warnings (Enter = Warnings tab)" % cached["warnings"][0], "warn",
             ("goto", "warnings"))
+    failed = "load-failed" in data   # the check gave no answer: only what the last run knows is listed
     checking = not all(done(section) for section in STATUS_SECTIONS)
-    if checking:
+    if failed:
+        if len(items) == mark:
+            add("? not checked (r = reload)", "warn")
+    elif checking:
         add("checking...", "dim")
     elif len(items) == mark:
         add("✓ Nothing to do" if not unchecked else "✓ Nothing found (see Checks)", "ok" if not unchecked else "dim")
@@ -3193,7 +3207,7 @@ def status_items(data, now, todo=(), found=None):
             if why not in stop_why and not ("failed" in cached and why.startswith("the last run failed")):
                 add("in the way: " + why, "warn")
     else:
-        add("checking...", "dim")
+        add("not checked" if failed else "checking...", "dim")
 
     if done("orphans") and not get("orphan") and not get("orphan-state"):
         clean.append("orphans")
@@ -3352,7 +3366,11 @@ def status_view(stdscr):
         stdscr.erase()
         data = _STATUS["data"]
         anchor = status_anchor(items, sel)
-        waiting = {"partial": [[]]} if loading is not None else None   # the headings at once
+        waiting = None   # without data: the headings and what the last run knows
+        if loading is not None:
+            waiting = {"partial": [[]]}
+        elif _STATUS.get("error"):
+            waiting = {"partial": [[]], "load-failed": [[]]}
         if time.monotonic() - todo["at"] > 2:
             todo.update(at=time.monotonic(), list=aau_warnings.todo(USER_STATE, SVC_STATE),
                         found=aau_warnings.found_state(USER_STATE, SVC_STATE))
@@ -3387,7 +3405,8 @@ def status_view(stdscr):
                     t, attr = t.ljust(w - 2), attr | curses.A_REVERSE
                 put(stdscr, 4 + r, 1, t, attr, w - 2)
             put(stdscr, h - 2, 0, "─" * (w - 1), S["dim"], w - 1)
-            note = msg or ("checking..." if loading is not None else "" if data else "no data (r = reload)")
+            note = msg or ("checking..." if loading is not None else
+                           _STATUS.get("error") or ("" if data else "no data (r = reload)"))
             put(stdscr, h - 1, 1, note, S["warn"], w - 2)
         else:
             put(stdscr, 0, 0, "terminal too small, Esc = back, q = quit", 0, w - 1)
@@ -3396,13 +3415,12 @@ def status_view(stdscr):
     while True:
         while loading:
             data, err, final = loading.pop(0)
-            _STATUS["data"] = data
+            status_take(data, err, final)
             if final and data and not err:
                 aau_warnings.write_checked(USER_STATE, data, SVC_STATE)
                 todo["at"] = 0.0
             if final:
                 loading, msg = None, err or msg
-                _STATUS["last"] = data
         h, w, spans, page, shown = paint()
         stdscr.refresh()
         k = read_key(stdscr, 150 if loading is not None else -1)
@@ -3969,6 +3987,8 @@ def main():
         curses.wrapper(ui, filt, mouse and mouse_enabled(), start_notifications)
     except TakenOver:
         taken = True
+    except KeyboardInterrupt:   # Ctrl-C quits; curses.wrapper has restored the terminal
+        return 130
     finally:
         mouse_track(False)
     if taken:

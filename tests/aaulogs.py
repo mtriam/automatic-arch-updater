@@ -802,4 +802,27 @@ with tempfile.TemporaryDirectory() as tmp:
     eq("parse_pacman: pre hook output stays with its transaction", (1, False, (0, 1)),
        (len(txs), txs[0].failed, txs[0].problems()))
 
+# ---- status: a failed check keeps the last complete answer
+with patch.dict(m._STATUS, {"data": None, "last": None}, clear=True):
+    good = {"auto": [["on", ""]]}
+    m.status_take(good, "", True)
+    m.status_take({"partial": [[]]}, "", False)
+    m.status_take(None, "status not available: boom", True)
+    eq("status: failed reload keeps the data", (good, good, "status not available: boom"),
+       (m._STATUS["data"], m._STATUS["last"], m._STATUS["error"]))
+    m.status_take(good, "", True)
+    eq("status: the next good answer clears the error", "", m._STATUS["error"])
+shown = [x[0] for x in m.status_items({"partial": [[]], "load-failed": [[]]}, 0, [("aur", "foo", "changed recipe")])]
+eq("status: failed first check still lists the last run", (True, False, True),
+   (any("AUR: foo" in x for x in shown), any("checking" in x for x in shown), "  not checked" in shown))
+shown = [x[0] for x in m.status_items({"partial": [[]], "load-failed": [[]]}, 0)]
+eq("status: failed check is not 'nothing to do'", (True, False),
+   ("  ? not checked (r = reload)" in shown, any("Nothing to do" in x for x in shown)))
+
+# ---- Ctrl-C quits without a traceback
+with patch.dict(os.environ, {"AAU_CONFIG_MOUSE": "0", "AAU_ONE_WINDOW": "0"}), \
+     patch.object(sys.stdin, "isatty", return_value=True), patch.object(sys.stdout, "isatty", return_value=True), \
+     patch.object(sys, "argv", ["aau-logs"]), patch.object(m.curses, "wrapper", side_effect=KeyboardInterrupt):
+    eq("Ctrl-C: exit status", 130, m.main())
+
 sys.exit(1 if fails else 0)
