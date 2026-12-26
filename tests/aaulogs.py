@@ -612,6 +612,17 @@ with tempfile.TemporaryDirectory() as d, patch.object(m, "SVC_STATE", d):
     open(os.path.join(d, "ab-p.recipediff"), "w").close()
     eq("recipe diff: d on a current package with a stale recipe", "ab-p.recipediff", m.ab_diff_name(r))
     eq("recipe diff: not after an update by hand", "", m.ab_diff_name(dict(r, was="0-1")))
+_which, _env = m.shutil.which, dict(os.environ)
+m.shutil.which = lambda c: "/usr/bin/" + c
+os.environ.pop("AAU_DIFFPROG", None)
+eq("pacdiff: as the user", ["pacdiff", "-s"] if os.getuid() else ["pacdiff"], m.pacdiff_argv())
+os.environ["AAU_DIFFPROG"] = "meld"
+eq("pacdiff: AAU_DIFFPROG wins", ["env", "DIFFPROG=meld", "pacdiff"], m.pacdiff_argv()[:3])
+m.shutil.which = lambda c: None
+eq("pacdiff: missing", None, m.pacdiff_argv())
+m.shutil.which = _which
+os.environ.clear()
+os.environ.update(_env)
 eq("color_diff: maintainer warning", "\x1b[1;31m!!! x\x1b[0m", m.color_diff("!!! x"))
 eq("color_diff", "\x1b[32m+a\x1b[0m\n\x1b[31m-b\x1b[0m\n c", m.color_diff("+a\n-b\n c"))
 
