@@ -72,8 +72,10 @@ def classify(message):
     "warn"  everything else: yellow"""
     if message.startswith("STOP:") or EXIT_RE.match(message):
         return "stop"
-    if ("ERROR" in message or "Error" in message or "error" in message or message.startswith("exit code")
-            or any(word in message for word in error_words())):
+    # not as a part of a package name such as libgpg-error or error-chain
+    if message.startswith("exit code") or any(
+            re.search(r"(?<![-_+/])%s(?![-_+])" % re.escape(word), message)
+            for word in ("ERROR", "Error", "error") + error_words()):
         return "error"
     return "warn"
 
@@ -93,8 +95,34 @@ def read_rules(path):
     return [x.strip() for x in lines if x.strip() and not x.startswith("#")]
 
 
-def rules_text(rules):
-    return "# aau warning rules: one per line, * = any text\n" + "".join(r + "\n" for r in rules)
+def rules_text(rules, old=""):
+    """the new content of a rule file; comments, blank lines and the order of the old content are kept"""
+    if not old.strip():
+        return "# aau warning rules: one per line, * = any text\n" + "".join(r + "\n" for r in rules)
+    lines = old.rstrip("\n").split("\n")
+
+    def rule(line):   # as read_rules sees it
+        return "" if line.startswith("#") else line.strip()
+
+    present = {rule(x) for x in lines} - {""}
+    added = [r for r in rules if r not in present]
+    gone = present - set(rules)
+    out = []
+    for line in lines:
+        if not rule(line) or rule(line) in rules:
+            out.append(line)
+        elif len(gone) == 1 and len(added) == 1:   # an edited rule stays where it was
+            out.append(added.pop())
+    return "".join(x + "\n" for x in out + added)
+
+
+def old_rules(path):
+    """the content of a rule file, "" when there is none; OSError when it exists and cannot be read"""
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as f:
+            return f.read()
+    except FileNotFoundError:
+        return ""
 
 
 def matches(pattern, message):

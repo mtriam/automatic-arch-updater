@@ -736,6 +736,41 @@ eq("pacdiff: missing", None, m.pacdiff_argv())
 m.shutil.which = _which
 os.environ.clear()
 os.environ.update(_env)
+# ---- Notifications and Warnings: rule files, severity, kept position
+rt = m.aau_warnings.rules_text
+old = "# mine\nfirst*\n\n# about the second\nsecond*\n"
+eq("rules: a new one keeps the comments", old + "third\n", rt(["first*", "second*", "third"], old))
+eq("rules: an edited one stays in place", old.replace("first*", "changed*"), rt(["changed*", "second*"], old))
+eq("rules: a deleted one leaves the rest", "# mine\n\n# about the second\nsecond*\n", rt(["second*"], old))
+eq("rules: the order of the file wins", old, rt(["second*", "first*"], old))
+eq("classify: error in a package name", ["warn", "warn", "error", "error", "error"],
+   [m.aau_warnings.classify(x) for x in (
+       "warning: libgpg-error: local is newer than core", "warning: error-chain is out of date",
+       "error: failed", "==> ERROR: boom", "ValueError: bad value")])
+with patch.object(m, "load_rules", return_value=[["x*", True, False]]), \
+     patch.object(m, "Box") as box, patch.object(m, "draw_buttons"), \
+     patch.object(m, "box_input", side_effect=[("\n", None, None), ("\x1b", None, None)]), \
+     patch.object(m, "rule_dialog", return_value=("", "==> WARNING: ", False, False)), \
+     patch.object(m, "store_rules") as store, patch.object(m, "S", __import__("collections").defaultdict(int)):
+    screen = Mock()
+    screen.getmaxyx.return_value = (24, 80)
+    m.rules_view(screen, [])
+    eq("rules: an emptied edit deletes nothing", False, store.called)
+seen_all = []
+m._NOTIF_POS.clear()
+with patch.object(m, "load_notifications", side_effect=lambda days, show_all: seen_all.append(show_all) or ([], None)), \
+     patch.object(m, "notif_doc", return_value=[("x", "norm")] * 100), \
+     patch.object(m, "read_key", side_effect=[ord("a"), m.curses.KEY_DOWN, 9, 9]), \
+     patch.object(m, "tab_bar"), patch.object(m, "put"), patch.object(m, "put_segs"), patch.object(m, "hint_line"), \
+     patch.object(m, "S", __import__("collections").defaultdict(int)):
+    screen = Mock()
+    screen.getmaxyx.return_value = (24, 80)
+    m.notifications_view(screen, 90)
+    m.notifications_view(screen, 90)
+eq("notifications: a and the position survive a tab change", ([False, True, True], {"all": True, "top": 1}),
+   (seen_all, m._NOTIF_POS))
+m._NOTIF_POS.clear()
+
 eq("color_diff: maintainer warning", "\x1b[1;31m!!! x\x1b[0m", m.color_diff("!!! x"))
 eq("color_diff", "\x1b[32m+a\x1b[0m\n\x1b[31m-b\x1b[0m\n c", m.color_diff("+a\n-b\n c"))
 

@@ -2174,11 +2174,15 @@ def notif_doc(items, width, show_all=False):
     return out
 
 
+_NOTIF_POS = {}   # "all" and "top" of the notifications view, kept until quit
+
+
 def notifications_view(stdscr, days, show_all=False):
     """the Tab view: service notification activity. Returns True to quit the whole program, False to go back to the
     logs (Esc), "warnings" for the next view (Tab)."""
+    show_all = _NOTIF_POS.get("all", show_all)
     items, err = load_notifications(days, show_all)
-    top, msg = 0, err or ""
+    top, msg = _NOTIF_POS.get("top", 0), err or ""
     while True:
         h, w = stdscr.getmaxyx()
         stdscr.erase()
@@ -2186,6 +2190,7 @@ def notifications_view(stdscr, days, show_all=False):
         rows = max(1, h - 6)
         maxtop = max(0, len(doc) - rows)
         top = max(0, min(top, maxtop))
+        _NOTIF_POS.update(all=show_all, top=top)
         if h >= 8 and w >= 40:
             tab_bar(stdscr, w, 2)
             hint_line(stdscr, 1, w, [("↑ ↓", "scroll"), ("PgUp PgDn", "page"), ("Home End", "top/bottom")])
@@ -2325,8 +2330,9 @@ def save_ignore(rules):
         return "run aau-logs as your user to change the tray rules"
     try:
         os.makedirs(os.path.dirname(path), exist_ok=True)
+        old = aau_warnings.old_rules(path)
         with open(path + ".new", "w", encoding="utf-8") as f:
-            f.write(aau_warnings.rules_text(rules))
+            f.write(aau_warnings.rules_text(rules, old))
         os.replace(path + ".new", path)
     except OSError as e:
         return str(e)
@@ -2335,8 +2341,12 @@ def save_ignore(rules):
 
 def save_nostop(stdscr, rules):
     """write /etc/aau/warn-nostop with sudo on the normal screen (it may ask for the password)"""
+    try:
+        old = aau_warnings.old_rules(aau_warnings.NOSTOP_PATH)
+    except OSError as e:
+        return "the no-stop rule was not saved: %s" % e
     with tempfile.NamedTemporaryFile("w", encoding="utf-8") as f:
-        f.write(aau_warnings.rules_text(rules))
+        f.write(aau_warnings.rules_text(rules, old))
         f.flush()
         cmd = ["install", "-D", "-m", "644", "-o", "root", "-g", "root", f.name, aau_warnings.NOSTOP_PATH]
         if os.geteuid() != 0:
@@ -2752,7 +2762,9 @@ def rules_view(stdscr, rows, back=None):
             p, a, b = rules[sel]
             service = p if p.startswith("==> WARNING:") else "==> WARNING: "
             got = rule_dialog(stdscr, rows, p, service, a, b, b or service == p, back)
-            if got:
+            if got and not (got[2] or got[3]):   # saving this would delete the rule without asking
+                msg = "nothing is switched on: not saved (d deletes the rule)"
+            elif got:
                 new = merge_rule(rules[:sel] + rules[sel + 1:], *got, at=sel)
                 msg = store_rules(stdscr, rules, new)
 
