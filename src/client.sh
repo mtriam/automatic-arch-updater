@@ -1378,9 +1378,31 @@ aau_rollback() {
   [ "${#gone[@]}" -eq 0 ] || q+="${q:+, }remove ${#gone[@]}"
   ask_yn "Undo that transaction ($q)?" || { echo "Cancelled."; return 0; }
   # first the old versions come back, then what it added goes (that package may have needed the newer ones)
-  if [ "${#files[@]}" -gt 0 ]; then pm_run pacman -U -- "${files[@]}" 9<&- || return 1; fi
-  if [ "${#reinst[@]}" -gt 0 ]; then pm_run pacman -S --needed -- "${reinst[@]}" 9<&- || return 1; fi
-  if [ "${#gone[@]}" -gt 0 ]; then pm_run pacman -R -- "${gone[@]}" 9<&- || return 1; fi
+  local failed=0 ran=0 u
+  local -a rest=() back=()
+  if [ "${#files[@]}" -gt 0 ]; then
+    if pm_run pacman -U -- "${files[@]}" 9<&-; then ran=1
+    else failed=1; u=$(printf ' %q' "${files[@]}"); rest+=("pacman -U --$u"); fi
+  fi
+  if [ "${#reinst[@]}" -gt 0 ]; then
+    if [ "$failed" = 0 ] && pm_run pacman -S --needed -- "${reinst[@]}" 9<&-; then ran=1
+    else failed=1; rest+=("pacman -S --needed -- ${reinst[*]}"); fi
+  fi
+  if [ "${#gone[@]}" -gt 0 ]; then
+    if [ "$failed" = 0 ] && pm_run pacman -R -- "${gone[@]}" 9<&-; then ran=1
+    else failed=1; rest+=("pacman -R -- ${gone[*]}"); fi
+  fi
+  if [ "$failed" = 1 ]; then
+    # only what really left the newer version can be held
+    for u in "${undone[@]}"; do
+      [ "$(pacman -Q -- "${u%% *}" 2>/dev/null | awk '{print $2}')" = "${u#* }" ] || back+=("$u")
+    done
+    undone=("${back[@]}")
+    [ "$ran" = 1 ] || [ "${#undone[@]}" -gt 0 ] || return 1
+    echo "aau: the rollback stopped half way (a step failed or was declined)" >&2
+    echo "Still to do by hand:"
+    printf '  sudo %s\n' "${rest[@]}"
+  fi
   if [ "${#undone[@]}" -gt 0 ]; then
     echo "Without a hold the next aau run installs these versions again:"
     printf '  %s\n' "${undone[@]}"
@@ -1393,6 +1415,7 @@ aau_rollback() {
       else echo "aau: could not save the hold" >&2; return 1; fi
     fi
   fi
+  [ "$failed" = 0 ] || return 1
   echo "Done."
 }
 
