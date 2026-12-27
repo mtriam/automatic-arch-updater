@@ -16,11 +16,20 @@ eval "$(sed -n '/^# =* local packages/,/^# =* aau --plan/p' src/client.sh)"
     esac
   }
   pacman() { echo "mine 1-1"; }
-  vercmp() { if [ "$1" = "$2" ]; then echo 0; else echo 1; fi; }
+  vercmp() {
+    if [ "$1" = "$2" ]; then echo 0
+    elif [ "$(printf '%s\n' "$1" "$2" | sort -V | head -n 1)" = "$1" ]; then echo -1
+    else echo 1; fi
+  }
   s() { lp_state mine "${1:-}" | cut -f2; }
   echo "first $(s)"
   echo "rebuild $(s mine)"
   ver=2; echo "newer $(s)"; ver=1
+  ver=0; echo "older $(s) / $(s mine)"
+  printf 'n\n' | lp_update mine >/dev/null 2>&1; echo "declined $? $([ -f "$d/built" ] || echo nothing built)"
+  printf 'y\n' | lp_update mine >/dev/null 2>&1; echo "confirmed $? $(cat "$d/built")"
+  echo 'pkgver() { :; }' >> "$d/pkg/PKGBUILD"; echo "with pkgver() $(s)"
+  g -C "$d/pkg" checkout PKGBUILD; rm "$d/built"; ver=1
   lp_update mine >/dev/null 2>&1; echo "built $(cat "$d/built") $(s)"
   g -C "$d/src" commit --allow-empty -m two; echo "after a commit $(s)"
   g -C "$d/up" commit --allow-empty -m two; echo "repository $(s)"
@@ -34,6 +43,10 @@ eval "$(sed -n '/^# =* local packages/,/^# =* aau --plan/p' src/client.sh)"
 eq "local packages: states, consent before pull, build" 'first ok
 rebuild rebuild
 newer newer
+older older / older
+declined 1 nothing built
+confirmed 0 build -siCf
+with pkgver() ok
 built build -siCf ok
 after a commit commits
 repository remote

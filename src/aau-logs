@@ -1543,7 +1543,7 @@ def ab_parse(text):
 
 def ab_sort(rows):
     """auto-build rows by urgency, then the packages you update yourself"""
-    order = {"lp-rebuild": 1, "lp-commits": 1, "lp-remote": 1, "lp-newer": 1, "lp-missing": 1, "lp-error": 1,
+    order = {"lp-rebuild": 1, "lp-commits": 1, "lp-remote": 1, "lp-newer": 1, "lp-older": 1, "lp-missing": 1, "lp-error": 1,
              "lp-ok": 4, "lp-wait": 4, "taken": 0, "outside": 5, "off": 5, "own": 4, "refused": 0, "note": 1, "unknown": 2, "new": 2, "ok": 3, "local": 4, "manual": 5}
     return sorted(rows, key=lambda r: (order.get(r["code"], 1), r["name"]))
 
@@ -1553,6 +1553,7 @@ LP_STATES = {"rebuild": ("↻ rebuild", "warn", "u builds it again"),
              "commits": ("↑ commits", "warn", "u builds the new commits"),
              "remote": ("↑ PKGBUILD", "warn", "u shows the changes, pulls and builds"),
              "newer": ("↑ newer", "warn", "u builds it"),
+             "older": ("! older", "warn", "u asks before it installs the older version"),
              "ok": ("⌂ current", "dim", "nothing to do (u builds it again)"),
              "missing": ("! missing", "err", "s sets the directory"),
              "error": ("! error", "err", "see the reason (s sets the directory)"),

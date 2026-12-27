@@ -994,6 +994,10 @@ lp_info() { (cd -- "$1" && makepkg --printsrcinfo) 2>/dev/null; }
 lp_has() { awk -v n="$2" '$1 == "pkgname" && $3 == n { f = 1 } END { exit !f }' <<<"$1"; }
 lp_version() { awk '$1 == "pkgver" { v = $3 } $1 == "pkgrel" { r = $3 } $1 == "epoch" { e = $3 ":" } END { print e v "-" r }' <<<"$1"; }
 lp_owned() { [ -O "$1" ] && [ -f "$1/PKGBUILD" ] && [ -O "$1/PKGBUILD" ]; }
+# the PKGBUILD version is below the installed one. Not judged with pkgver(): the file holds an old value until a build
+lp_older() { # directory, PKGBUILD version, installed version
+  ! grep -qE '^[[:space:]]*(function[[:space:]]+)?pkgver[[:space:]]*\(\)' "$1/PKGBUILD" && [ "$(vercmp "$2" "$3")" -lt 0 ]
+}
 
 # "url ref commit" of every git source that can move; fails when one cannot be asked
 lp_heads() { # srcinfo
@@ -1021,14 +1025,15 @@ lp_state() { # name, names that need a rebuild -> one line: name TAB state TAB d
   info=$(lp_info "$dir") && lp_has "$info" "$n" || { lp_say error "the PKGBUILD does not build $n"; return; }
   have=$(pacman -Q -- "$n" 2>/dev/null | awk '{ print $2 }')
   [ -n "$have" ] || { lp_say error "not installed"; return; }
-  grep -qxF -- "$n" <<<"$2" && { lp_say rebuild "libraries changed"; return; }
+  new=$(lp_version "$info")
+  ! lp_older "$dir" "$new" "$have" && grep -qxF -- "$n" <<<"$2" && { lp_say rebuild "libraries changed"; return; }
   if lp_git -C "$dir" rev-parse -q --verify '@{u}' >/dev/null 2>&1; then
     lp_git -C "$dir" fetch -q >/dev/null 2>&1 || note="could not fetch the PKGBUILD repository"
     behind=$(lp_git -C "$dir" rev-list --count 'HEAD..@{u}' 2>/dev/null)
     [ "${behind:-0}" = 0 ] || { lp_say remote "PKGBUILD repository: $behind new commit(s)"; return; }
   fi
-  new=$(lp_version "$info")
   [ "$(vercmp "$new" "$have")" -le 0 ] || { lp_say newer "PKGBUILD has $new"; return; }
+  ! lp_older "$dir" "$new" "$have" || { lp_say older "PKGBUILD has $new, installed is $have"; return; }
   rec=$(state_dir)/local/$n
   if heads=$(lp_heads "$info"); then
     if [ -n "$heads" ] && [ ! -f "$rec" ]; then note=${note:-"commits are watched after the first build with u"}
@@ -1051,7 +1056,7 @@ lp_status() {
 lp_yes() { local a; read -rp "$1 [y/N] " a && [[ $a == [yY] ]]; }
 
 lp_update() { # name
-  local n=${1:-} dir info target heads rec
+  local n=${1:-} dir info target heads rec have new
   [ "$(id -u)" != 0 ] || { echo "aau: run it as your user, not root" >&2; return 1; }
   dir=$(lp_dir "$n")
   [ -n "$dir" ] || { echo "aau: no directory for $n (aau --local-add $n)" >&2; return 1; }
@@ -1069,6 +1074,13 @@ lp_update() { # name
     fi
   fi
   info=$(lp_info "$dir") && lp_has "$info" "$n" || { echo "aau: the PKGBUILD in $dir does not build $n" >&2; return 1; }
+  have=$(pacman -Q -- "$n" 2>/dev/null | awk '{ print $2 }')
+  new=$(lp_version "$info")
+  if [ -n "$have" ] && lp_older "$dir" "$new" "$have"; then
+    echo "aau: the PKGBUILD in $dir has $n $new, OLDER than the installed $have."
+    echo "aau: building it downgrades the package; changes that only the installed build has are lost."
+    lp_yes "Build and install the older version?" || return 1
+  fi
   heads=$(lp_heads "$info") || heads=""   # read before the build: a commit that lands meanwhile shows up again
   (cd -- "$dir" && makepkg -siCf) || return 1
   rec=$(state_dir)/local/$n
