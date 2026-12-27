@@ -4142,6 +4142,13 @@ if {[llength $list_pats]} {
     set list_re "\u0001never\u0001"
 }
 
+# manual run: a question without [x/y] that aau does not know, e.g. "Enter a selection (default=all): "
+if {$auto} {
+    set ask_re "\u0001never\u0001"
+} else {
+    set ask_re {\):(?:[ \t]|\x1b\[[0-9;]*m)*$}
+}
+
 # ---- output ----
 
 # prints program output, dropping empty lines when squeeze is on
@@ -4598,6 +4605,12 @@ expect {
     -re {\[[A-Za-z]/[A-Za-z]\](?:[ \t]|\x1b\[[0-9;]*m)*$} {
         show $expect_out(buffer)
         act [lastline $expect_out(buffer)]
+        exp_continue
+    }
+    # manual run only, after all known prompts: the output stops at "): " = yours at once
+    -re $ask_re {
+        show $expect_out(buffer)
+        manual_act
         exp_continue
     }
     # everything else: print complete lines (a partial last line stays buffered,
