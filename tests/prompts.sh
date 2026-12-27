@@ -42,6 +42,14 @@ P
 pt_has "expect: a known question is answered" "answered [y]" "$pt_out"
 
 pt_out=$(pt_run 1 "" <<'P'
+printf ':: Proceed with installation? [Y/n]\033[0m \033[?25h'
+read -r -t 10 a
+echo "answered [$a]"
+P
+)
+pt_has "expect: pacman switches the cursor on after the question" "answered [y]" "$pt_out"
+
+pt_out=$(pt_run 1 "" <<'P'
 echo ':: Proceed with installation? [Y/n] '
 printf ':: Remove everything? [y/N] '
 read -r -t 10 a

@@ -4142,11 +4142,17 @@ if {[llength $list_pats]} {
     set list_re "\u0001never\u0001"
 }
 
+# what may still follow a question on its line: blanks, CR and terminal control sequences. pacman switches the
+# cursor back on (ESC[?25h) after "[Y/n] ", just before it reads the answer.
+set tail_re {[ \t\r]|\x1b\[[0-9;?]*[A-Za-z]|\x1b[()][A-Za-z0-9]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)}
+set multi_re "\\\[\[A-Za-z\](?:/\[A-Za-z\]){2,}\\\](?:$tail_re)*\$"
+set yn_re "\\\[\[A-Za-z\]/\[A-Za-z\]\\\](?:$tail_re)*\$"
+
 # manual run: a question without [x/y] that aau does not know, e.g. "Enter a selection (default=all): "
 if {$auto} {
     set ask_re "\u0001never\u0001"
 } else {
-    set ask_re {\):(?:[ \t]|\x1b\[[0-9;]*m)*$}
+    set ask_re "\\):(?:$tail_re)*\$"
 }
 
 # ---- output ----
@@ -4596,13 +4602,13 @@ expect {
         exp_continue
     }
     # multi-choice prompts such as pacdiff's [v/s/r/o/q]: always yours
-    -re {\[[A-Za-z](?:/[A-Za-z]){2,}\](?:[ \t]|\x1b\[[0-9;]*m)*$} {
+    -re $multi_re {
         show $expect_out(buffer)
         manual_act [lastline $expect_out(buffer)]
         exp_continue
     }
     # every [Y/n] / [y/N] / [T/n] / [t/N] prompt
-    -re {\[[A-Za-z]/[A-Za-z]\](?:[ \t]|\x1b\[[0-9;]*m)*$} {
+    -re $yn_re {
         show $expect_out(buffer)
         act [lastline $expect_out(buffer)]
         exp_continue
