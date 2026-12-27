@@ -4589,13 +4589,13 @@ expect {
         exp_continue
     }
     # multi-choice prompts such as pacdiff's [v/s/r/o/q]: always yours
-    -re {\[[A-Za-z](?:/[A-Za-z]){2,}\]} {
+    -re {\[[A-Za-z](?:/[A-Za-z]){2,}\](?:[ \t]|\x1b\[[0-9;]*m)*$} {
         show $expect_out(buffer)
         manual_act [lastline $expect_out(buffer)]
         exp_continue
     }
     # every [Y/n] / [y/N] / [T/n] / [t/N] prompt
-    -re {\[[A-Za-z]/[A-Za-z]\]} {
+    -re {\[[A-Za-z]/[A-Za-z]\](?:[ \t]|\x1b\[[0-9;]*m)*$} {
         show $expect_out(buffer)
         act [lastline $expect_out(buffer)]
         exp_continue
