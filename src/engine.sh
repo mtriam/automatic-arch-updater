@@ -59,7 +59,7 @@ paru_regex() { # msgid
   IFS=$SEP read -ra alts <<<"${LOC["paru|$1"]-}"
   for t in "$1" "${alts[@]}"; do [ -z "$t" ] || parts+=("$(to_re "$t")"); done
   re=$(IFS='|'; echo "${parts[*]}")
-  printf '(?:%s)\\s*\\[[A-Za-z]/[A-Za-z]\\]\\s*$' "$re"
+  printf '(?:^|::)\\s*(?:%s)\\s*\\[[A-Za-z]/[A-Za-z]\\]\\s*$' "$re"
 }
 
 # action<TAB>kind<TAB>regex, one rule per line

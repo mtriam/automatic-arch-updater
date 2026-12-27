@@ -357,8 +357,8 @@ if grep -qP x <<<x 2>/dev/null; then
   unset 'LOC[pacman-scripts|WARNING:]' 'LOC[pacman-scripts|ERROR:]' 'LOC[paru|error:]'
   wre=$(warn_regex)
   wm "no translation loaded, no match" '==> OSTRZEŻENIE: coś' 1
-  eq "build_rules: AUR review keeps the keyboard" 1 "$(build_rules | grep -c $'^hold\tyn\t(?:Proceed to review')"
-  eq "build_rules: accepting is your answer" 1 "$(build_rules | grep -c $'^ask\tyn\t(?:Accept changes')"
+  eq "build_rules: AUR review keeps the keyboard" 1 "$(build_rules | grep -c $'^hold\tyn\t.*(?:Proceed to review')"
+  eq "build_rules: accepting is your answer" 1 "$(build_rules | grep -c $'^ask\tyn\t.*(?:Accept changes')"
   LOC["paru|Proceed with installation?"]="Kontynuowac instalacje?"   # paru's wording differs from pacman's
   eq "build_rules: with review no paru install rule" 0 "$(build_rules | grep -c 'Kontynuowac instalacje')"
   i=$(idx_of pr.noreview); V[i]=yes

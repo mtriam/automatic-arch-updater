@@ -245,7 +245,7 @@ pm.hold|pacman|a|ask|yn|pacman|HoldPkg was found in target list. Do you want to 
 pm.cacheall|pacman|a|ask|yn|pacman|Do you want to remove ALL files from cache?|Delete all downloaded packages|From pacman -Sc/-Scc. Deletes all cached package files, so downgrades and offline reinstalls are unavailable. aau does not ask this itself. Recommended: ask.
 pm.cacheother|pacman|a|ask|yn|pacman|Do you want to remove all other packages from cache?|Delete downloads of removed packages|From pacman -Sc. Removes cached packages that are no longer installed. aau does not run this itself. Recommended: ask.
 pm.unusedrepo|pacman|a|ask|yn|pacman|Do you want to remove unused repositories?|Delete data of unused repositories|From pacman -Sc. Removes sync databases for repositories no longer in pacman.conf. aau does not run this itself. Recommended: ask.
-pm.conflict|pacman|a|ask|yn|pacman|%s and %s are in conflict. Remove %s?;;%s and %s are in conflict (%s). Remove %s?|Remove a conflicting package|Two packages cannot coexist. yes removes the named installed package to resolve the conflict. Check the names. Recommended: ask.
+pm.conflict|pacman|a|ask|yn|pacman|%s and %s are in conflict. Remove %s?;;%s and %s are in conflict (%s). Remove %s?;;%s-%s%s%s and %s-%s%s%s are in conflict. Remove %s?;;%s-%s%s%s and %s-%s%s%s are in conflict (%s). Remove %s?|Remove a conflicting package|Two packages cannot coexist. yes removes the named installed package to resolve the conflict. Check the names. Recommended: ask.
 pr.cacheall|paru (AUR)|a|ask|yn|paru|Do you want to clean ALL AUR packages from cache?|AUR: delete the whole cache|From paru -Sc/-Scc. Deletes all built AUR packages in paru's cache; reinstalling requires rebuilding. aau does not run this itself. Recommended: ask.
 pr.cacheother|paru (AUR)|a|ask|yn|paru|Do you want to clean all other AUR packages from cache?;;Do you want to remove all other AUR packages from cache?|AUR: delete cache of removed packages|From paru -Sc. Deletes cached AUR packages that are no longer installed. aau does not run this itself. Recommended: ask.
 pr.untracked|paru (AUR)|a|ask|yn|paru|Do you want to remove ALL untracked AUR files?|AUR: delete build leftovers|From paru -Sc/-Scc. Deletes untracked build files and downloaded sources; they will be fetched again when needed. aau does not run this itself. Recommended: ask.
@@ -697,8 +697,8 @@ item_texts() {
   done < <(printf '%s\n' "${IDS[i]//;;/$'\n'}")
 }
 
-# regex for one item. A yes/no question must END with its [Y/n]-style bracket,
-# so a longer, different question that merely contains the text does not match.
+# regex for one item. A yes/no question must start the line (or follow "::") and END with its
+# [Y/n]-style bracket, so a longer, different question that contains or ends with the text does not match.
 item_regex() {
   local i=$1 t re
   local -a parts=()
@@ -709,7 +709,7 @@ item_regex() {
   if [ "${#parts[@]}" -eq 0 ]; then printf '\\x01never\\x01'; return; fi
   re=$(IFS='|'; echo "${parts[*]}")
   if [ "${T[i]}" = list ]; then printf '(?:%s)[^\\r\\n]*:' "$re"
-  else printf '(?:%s)\\s*\\[[A-Za-z]/[A-Za-z]\\]\\s*$' "$re"; fi
+  else printf '(?:^|::)\\s*(?:%s)\\s*\\[[A-Za-z]/[A-Za-z]\\]\\s*$' "$re"; fi
 }
 
 # ---- list helpers

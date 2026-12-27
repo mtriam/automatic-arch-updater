@@ -89,3 +89,8 @@ CORE
     esac
   done
 fi
+
+# a yes/no rule must not catch a longer question that only ENDS with its text
+re=$(item_regex "$(idx_of pm.delete)")
+grep -qiP -- "$re" <<<':: Do you want to delete it? [Y/n]' && ok || bad "rule catches its question after ::" "match" "$re"
+grep -qiP -- "$re" <<<':: Other files too: do you want to delete it? [Y/n]' && bad "rule ignores a longer question" "no match" "$re" || ok
