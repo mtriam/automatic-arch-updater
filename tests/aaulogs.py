@@ -478,6 +478,8 @@ with patch.object(m.curses, "curs_set"), patch.object(m, "init_styles"), \
     eq("closing notifications never loads transaction history", False, load_history.called)
 
 # ---- AUR tab: live versions, remaining cooldown, service start without waiting
+real_settings = m.ab_settings
+m.ab_settings = lambda: None   # the rows of the service alone, whatever is installed here
 with tempfile.TemporaryDirectory() as d, patch.object(m, "SVC_STATE", d):
     with open(os.path.join(d, "ab-status.tsv"), "w") as f:
         f.write("a-git\ta-git\t1\t1-1\tnote\tcooling down\t200000\nb\tb\t1\t1-1\tok\t\nc\tc\t1\t1-1\tok\t\n")
@@ -572,6 +574,31 @@ eq("AUR: a reload keeps the selected package", ["ab-x.log"], opened)
 eq("AUR: l is named after the log it opens", True, ("l", "scan log") in hints)
 eq("AUR details: without the file", True,
    "next service run" in m.ab_detail_doc(rows[0], None, "missing", 80, 0)[-1][0])
+
+# ---- AUR tab: every package from outside the repositories
+cfg = {"aur": True, "auto": True, "allow": ["foo*", "x-git"], "vcs": ["mangowm-git"]}
+eq("AUR lists: listed, glob, wrong list, not listed", [True, True, False, False],
+   [m.ab_listed(n, cfg)[0] for n in ("mangowm-git", "foo-bar", "x-git", "other")])
+eq("AUR lists: the wrong list is named", True, "-git packages to build" in m.ab_listed("x-git", cfg)[1])
+old = [arow("taken-off", "ok", ""), arow("foo", "ok", "")]
+merged = m.ab_merge(old, {"foo": "1-1", "mangowm-git": "2-1", "paru": "3-1", "taken-off": "1-1"}, cfg)
+eq("AUR merge: auto rows first, stale rows gone",
+   [("mangowm-git", "new"), ("foo", "ok"), ("paru", "manual"), ("taken-off", "manual")],
+   [(r["name"], r["code"]) for r in merged])
+eq("AUR manual row: no accept, no diff, u works", ("", False, True),
+   (m.ab_can(merged[2]), m.ab_has_diff(merged[2]), m.ab_has_update(merged[2])))
+eq("AUR merge: auto-build off makes every row manual", {"manual"},
+   {r["code"] for r in m.ab_merge(old, {"foo": "1-1"}, dict(cfg, auto=False))})
+eq("AUR hint", ["", "auto-build is off: u updates by hand", "build lists are empty: the service builds nothing"],
+   [m.ab_hint(c) for c in (cfg, dict(cfg, auto=False), dict(cfg, allow=[], vcs=[]))])
+with tempfile.TemporaryDirectory() as d, patch.object(m, "SVC_STATE", d), \
+     patch.object(m, "ab_settings", return_value=cfg), patch.object(m, "ab_foreign", return_value={"paru": "3-1"}):
+    eq("AUR: a list before the first service run", (["paru"], ""), (lambda r: ([x["name"] for x in r[0]], r[1]))(m.ab_load()))
+with patch.object(m, "ab_settings", return_value=dict(cfg, aur=False)):
+    eq("AUR off", ([], "AUR is off (General: Use AUR at all)"), m.ab_load())
+with patch.object(m, "config_value", side_effect={"aur.master": "yes", "aur.enable": "no", "aur.enable@service": "yes",
+                                                  "ab.enable": "yes", "ab.allow": "a b", "ab.vcs": ""}.get):
+    eq("AUR settings", {"aur": True, "auto": True, "allow": ["a", "b"], "vcs": []}, real_settings())
 
 # ---- tab Status
 eq("status: five tabs fit 80 columns, short names on 50", ("Status", "Stat", 5),

@@ -1308,6 +1308,14 @@ ab_snapshot() {
   done
   return 0
 }
+# the service round: auto-build off or nothing on the lists = drop the report of an earlier round (AUR tab)
+ab_forget() {
+  [ "${AAU_PART:-all}" = root ] && [ -n "${STATE_DIR:-}" ] && [ -d "$STATE_DIR" ] || return 0
+  if [ "${AAU_AB:-0}" != 1 ] || [ "${AAU_AUR_ON:-1}" != 1 ] || [ -z "${AAU_AB_ALLOW:-}${AAU_AB_VCS:-}" ]; then
+    rm -f -- "$STATE_DIR/ab-status.tsv" "$STATE_DIR"/ab-*.status
+  fi
+  return 0
+}
 AB_REFUSE=0   # set by ab_prepare: 1 = it said no on security grounds (not just "not now")
 
 # A package the auto-build REFUSED on security grounds (as opposed to "not now": cooldown, no baseline, failed
@@ -2494,6 +2502,7 @@ step_autobuild() {
   AB_ST=(); AB_UNTIL=(); AB_CAND=()
   step_autobuild_run; rc=$?
   rb_after_stop
+  ab_forget
   ab_snapshot
   return "$rc"
 }

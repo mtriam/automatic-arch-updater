@@ -48,6 +48,7 @@ import curses
 from collections import Counter
 import datetime as dt
 import fcntl
+import fnmatch
 import gettext
 import locale
 import os
@@ -1526,8 +1527,76 @@ def ab_parse(text):
             row = dict(zip(("name", "base", "when", "version", "code", "reason"), f))
             row["until"] = int(f[6]) if len(f) == 7 and re.fullmatch("[0-9]{1,12}", f[6]) else 0
             rows.append(row)
-    order = {"refused": 0, "note": 1, "unknown": 2, "ok": 3, "local": 4}
+    return ab_sort(rows)
+
+
+def ab_sort(rows):
+    """auto-build rows by urgency, then the packages you update yourself"""
+    order = {"refused": 0, "note": 1, "unknown": 2, "new": 2, "ok": 3, "local": 4, "manual": 5}
     return sorted(rows, key=lambda r: (order.get(r["code"], 1), r["name"]))
+
+
+AB_BY_HAND = ("manual", "new")   # rows made here: the service has written nothing about them
+AB_OTHER_VCS = ("-svn", "-hg", "-bzr", "-darcs", "-nightly")   # never built by the service (step_autobuild_run)
+
+
+def ab_settings():
+    """what the AUR tab needs from the config, None when it cannot be read"""
+    keys = ("aur.master", "aur.enable", "aur.enable@service", "ab.enable", "ab.allow", "ab.vcs")
+    got = {k: config_value(k) for k in keys}
+    if not got["aur.master"]:
+        return None
+    master = got["aur.master"] == "yes"
+    return {"aur": master and "yes" in (got["aur.enable"], got["aur.enable@service"]),
+            "auto": master and got["aur.enable@service"] == "yes" and got["ab.enable"] == "yes",
+            "allow": got["ab.allow"].split(), "vcs": got["ab.vcs"].split()}
+
+
+def ab_listed(name, cfg):
+    """(True when the auto-build takes this package, else why its place on a list has no effect or "")"""
+    on = {k: any(fnmatch.fnmatchcase(name, p) for p in cfg[k]) for k in ("allow", "vcs")}
+    if not cfg["auto"] or not (on["allow"] or on["vcs"]):
+        return False, ""
+    if name.endswith("-git"):
+        return on["vcs"], "" if on["vcs"] else "-git package: move it to '-git packages to build'"
+    if name.endswith(AB_OTHER_VCS):
+        return False, "only -git VCS packages are built by the service"
+    return on["allow"], "" if on["allow"] else "not a -git package: move it to 'Packages to build'"
+
+
+def ab_hint(cfg):
+    """why the service builds nothing, "" when it has something to do or the config is unknown"""
+    if cfg is None or not cfg["aur"]:
+        return ""
+    if not cfg["auto"]:
+        return "auto-build is off: u updates by hand"
+    return "" if cfg["allow"] or cfg["vcs"] else "build lists are empty: the service builds nothing"
+
+
+def ab_foreign():
+    """{name: version} of the installed packages that no repository has, None when pacman cannot tell"""
+    try:
+        p = subprocess.run(["pacman", "-Qm"], capture_output=True, text=True, errors="replace",
+                           env=dict(os.environ, LC_ALL="C"), timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if p.returncode and (p.stderr or p.stdout):   # 1 without any output = there is none
+        return None
+    return {f[0]: f[1] for f in (ln.split(" ") for ln in p.stdout.split("\n"))
+            if len(f) == 2 and AB_NAME.match(f[0])}
+
+
+def ab_merge(rows, foreign, cfg):
+    """every package from outside the repositories: the service's row when the lists hold it now (an older row
+    of a package that was taken off them is dropped), else a row of its own"""
+    out = [r for r in rows if ab_listed(r["name"], cfg)[0]]
+    have = {r["name"] for r in out}
+    for name, version in foreign.items():
+        if name not in have:
+            auto, why = ab_listed(name, cfg)
+            out.append(dict(name=name, base=name, when="", version=version, until=0, code="new" if auto else "manual",
+                            reason="waits for the first service run (b)" if auto else why))
+    return ab_sort(out)
 
 
 def ab_left(seconds):
@@ -1587,7 +1656,7 @@ AB_MARKED = ("recipe accepted", "retry allowed")   # written by --accept-aur and
 
 def ab_can(row):
     """the actions that can change something for this package: "a" accept, "r" retry"""
-    if row["code"] == "local" or "was" in row:
+    if row["code"] in ("local",) + AB_BY_HAND or "was" in row:
         return ""
     if row["code"] in ("refused", "note") and row["reason"].startswith(AB_ACCEPTABLE):
         return "a"
@@ -1606,6 +1675,8 @@ def ab_diff_name(row):
     name = "ab-%s.recipediff" % row["name"]
     if "a" in ab_can(row) and os.path.isfile(os.path.join(SVC_STATE, name)):
         return name
+    if row["code"] in AB_BY_HAND:
+        return ""
     name = "ab-%s.confdiff" % row["name"]
     return name if ab_has_update(row) and os.path.isfile(os.path.join(SVC_STATE, name)) else ""
 
@@ -1634,6 +1705,10 @@ def ab_log_name(row):
 def ab_state(row):
     """(label, style, next step)"""
     code, why = row["code"], row["reason"]
+    if code == "manual":
+        return "✎ manual", "warn" if why else "dim", "update it yourself (u)" if not why else "fix the lists (aau --config)"
+    if code == "new":
+        return "… not run", "warn", "run the service (b)"
     if code == "local" and ("was" not in row or row["version"]):   # rebuilding your own package is no news
         return "⌂ local", "dim", "nothing to do: your own package, the service leaves it alone"
     if "was" in row:   # updated or removed by hand: what the service said is about the old version
@@ -1682,10 +1757,16 @@ def ab_installed(names):
 
 
 def ab_load():
+    cfg = ab_settings()
+    if cfg is not None and not cfg["aur"]:
+        return [], "AUR is off (General: Use AUR at all)"
+    foreign = None if cfg is None else ab_foreign()
     text, err = read_text(os.path.join(SVC_STATE, "ab-status.tsv"))
-    if text is None:
-        return [], "no data yet: b runs the service" if err == "missing" else err
-    rows = ab_parse(text)
+    if text is None and (foreign is None or err != "missing"):
+        if err != "missing":
+            return [], err
+        return [], "no data yet: b runs the service"
+    rows = ab_parse(text or "")
     for r in rows:   # the run after a config refusal only says "failed less than 6 h ago": keep the real reason
         if r["reason"].startswith("the last build failed") and \
                 os.path.isfile(os.path.join(SVC_STATE, "ab-%s.confdiff" % r["name"])):
@@ -1696,6 +1777,10 @@ def ab_load():
         v = installed.get(r["name"])
         if v is not None and r["version"] and v != r["version"]:
             r["was"], r["version"] = r["version"], CTRL_RE.sub("", v)
+    if foreign is not None:
+        rows = ab_merge(rows, foreign, cfg)
+        if not rows:
+            return [], "no packages from outside the repositories"
     return rows, ""
 
 
@@ -1880,7 +1965,9 @@ def ab_detail_doc(row, text, err, width, now):
                               and not ab_state(row)[0].endswith("cooldown") else ab_reason(row, now) or "-"), "norm"),
              ("next:      " + step, "key"), ("installed: " + (row["version"] or "-"), "norm"),
              ("checked:   " + seen, "dim"), ("", "norm")]
-    if text is None:
+    if row["code"] in AB_BY_HAND:
+        lines = lines[:-2] + [("", "norm")]   # never checked by the service
+    elif text is None:
         lines.append(("more details appear after the next service run (b)" if err == "missing" else err, "dim"))
     else:
         body = [CTRL_RE.sub("", ANSI_RE.sub("", ln.expandtabs(4))) for ln in text.strip("\n").split("\n")]
@@ -1891,10 +1978,11 @@ def ab_detail_doc(row, text, err, width, now):
 
 def ab_details(stdscr, row, back):
     """window over the AUR tab. Returns the key of the chosen action, or "" """
-    text, err = read_text(os.path.join(SVC_STATE, "ab-%s.status" % row["name"]))
+    by_hand = row["code"] in AB_BY_HAND
+    text, err = (None, "") if by_hand else read_text(os.path.join(SVC_STATE, "ab-%s.status" % row["name"]))
     scroll, hover = 0, None
     can = ab_can(row)
-    actions = [] if row["code"] == "local" else [("d", "diff")] * ab_has_diff(row) + [("l", ab_log_name(row)[1])]
+    actions = [] if by_hand or row["code"] == "local" else [("d", "diff")] * ab_has_diff(row) + [("l", ab_log_name(row)[1])]
     actions += [(key, label) for key, label in (("a", "accept"), ("r", "retry")) if key in can]
     while True:
         h, w = stdscr.getmaxyx()
@@ -1965,12 +2053,14 @@ def ab_ask_refresh(stdscr, back):
 def aur_view(stdscr):
     """Returns "quit", "logs", "notices", "warnings" or "status"."""
     rows, msg = ab_load()
+    cfg = ab_settings()
     sel = top = 0
     exe = shutil.which("aau") or "/usr/bin/aau"
     running = service_running()
 
     def reload():   # the order follows the states: the selection stays on its package
-        nonlocal rows, msg, sel
+        nonlocal rows, msg, sel, cfg
+        cfg = ab_settings()
         name = rows[sel]["name"] if 0 <= sel < len(rows) else ""
         rows, msg = ab_load()
         sel = next((i for i, r in enumerate(rows) if r["name"] == name), sel)
@@ -1987,10 +2077,10 @@ def aur_view(stdscr):
             tab_bar(stdscr, w, 4)
             hint_line(stdscr, 1, w, [("q", "quit"), ("Enter", "details")] +
                       [("d", "diff")] * bool(row and ab_has_diff(row)) +
-                      [("l", ab_log_name(row)[1] if row else "build log")])
+                      [("l", ab_log_name(row)[1] if row else "build log")] * (not row or row["code"] not in AB_BY_HAND))
             can = ab_can(row) if row else ""
             hint_line(stdscr, 2, w, [(key, label) for key, label in (("a", "accept recipe"), ("r", "retry")) if key in can]
-                      + [("b", "run service")] + [("u", "update")] * (not row or ab_has_update(row))
+                      + [("b", "run service")] * (not ab_hint(cfg)) + [("u", "update")] * (not row or ab_has_update(row))
                       + [("R", "reload")])
             put(stdscr, 3, 0, "─" * (w - 1), S["dim"], w - 1)
             below = w - 42 < 30   # narrow terminal: the reason goes under the name
@@ -2023,12 +2113,12 @@ def aur_view(stdscr):
             if rows:
                 row = rows[sel]
                 try:
-                    seen = time.strftime("%d.%m %H:%M", time.localtime(int(row["when"])))
+                    seen = "  (checked %s)" % time.strftime("%d.%m %H:%M", time.localtime(int(row["when"])))
                 except (ValueError, OverflowError, OSError):
-                    seen = "?"
-                put(stdscr, h - 3, 1, "%s %s  (checked %s)" % (row["name"], row["version"], seen), 0, w - 2)
+                    seen = "" if row["code"] in AB_BY_HAND else "  (checked ?)"
+                put(stdscr, h - 3, 1, "%s %s%s" % (row["name"], row["version"], seen), 0, w - 2)
                 put(stdscr, h - 2, 1, "next: " + ab_state(row)[2], S["key"], w - 2)
-            note = msg or "%d package(s)" % len(rows)
+            note = msg or " · ".join(filter(None, ("%d package(s)" % len(rows), ab_hint(cfg))))
             if running:
                 note += " · service running (journalctl -fu %s)" % RUN_UNIT
             put(stdscr, h - 1, 1, note, S["warn"] if msg or running else S["dim"], w - 2)
@@ -2083,6 +2173,10 @@ def aur_view(stdscr):
             msg = "accept cannot change anything for this package"
         elif k == ord("r") and row and "r" not in ab_can(row):
             msg = "no failed build to retry for this package"
+        elif k == ord("l") and row and row["code"] in AB_BY_HAND:
+            msg = "no log: the service has not built this package"
+        elif k == ord("b") and ab_hint(cfg):
+            msg = ab_hint(cfg)
         elif k == ord("d") and row and not ab_has_diff(row):
             msg = "no recipe or config diff for this package"
         elif k == ord("u") and row and not ab_has_update(row):
@@ -2105,7 +2199,7 @@ def aur_view(stdscr):
             run_outside(stdscr, [exe])
             reload()
             running = service_running()
-            if not running and ab_ask_refresh(stdscr, paint):
+            if not running and not ab_hint(cfg) and ab_ask_refresh(stdscr, paint):
                 running, msg = service_start()
         elif k == curses.KEY_MOUSE:
             try:
