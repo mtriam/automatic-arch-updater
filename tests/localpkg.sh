@@ -52,6 +52,8 @@ eval "$(sed -n '/^# =* local packages/,/^# =* aau --plan/p' src/client.sh)"
   echo "elsewhere $(s)"
   echo '# new' >> "$d/up/sub/PKGBUILD"; g -C "$d/up" commit -am recipe; echo "in the directory $(s)"
   pacman() { return 1; }; echo "uninstalled $(s)"
+  [ "$(lp_check mine "$d/mono/sub" 2>&1)" = "$d/mono/sub" ] && echo "check ok"
+  lp_check mine "$d/nowhere" >/dev/null 2>&1; echo "check $? [$(lp_dir mine)]" | sed "s|$d|D|"
   lp_write mine; echo "removed [$(lp_names)]"
 ) > "$TMPD/localpkg-result" 2>&1
 eq "local packages: states, consent before pull, build" 'first unknown
@@ -73,6 +75,8 @@ pulled 0 moved ok
 elsewhere ok
 in the directory remote
 uninstalled gone
+check ok
+check 1 [D/mono/sub]
 removed []' "$(cat "$TMPD/localpkg-result")"
 
 (

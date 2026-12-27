@@ -34,6 +34,7 @@ aau --aurck [-v] [--vaur] [pkg]  the built-in AUR check by hand (updates run it 
 aau --accept-aur [pkg ...]  show PKGBUILDs and confirm each recipe for strict without building
 aau --ab-status [pkg ...]   auto-build state: accepted commit, cooldown, pause after a failure, last refusal, config diff
 aau --local-add PKG [DIR]   build the local package PKG from the PKGBUILD in DIR (--local-remove PKG, --local-list)
+aau --local-check PKG DIR   only check that DIR builds PKG (the "set directory" window of aau logs)
 aau --local-status          local packages with a directory: rebuild needed, new commits, newer PKGBUILD
 aau --local-update PKG      show and pull new PKGBUILD changes, then build and install PKG with makepkg
 aau --aur-commits           AUR -git packages: has the source new commits since the installed build
@@ -1229,16 +1230,23 @@ lp_write() { # name [directory]: replace or drop the line, as root
   else printf '%s\n' "$new" | sudo tee "$LP_CONF" >/dev/null && sudo chmod 644 "$LP_CONF"; fi
 }
 
-lp_add() { # name [directory]
+# prints the absolute path when DIRECTORY has a PKGBUILD of yours that builds the package (nothing is written)
+lp_check() { # name directory
   local n=${1:-} dir=${2:-} info
-  [[ $n =~ ^[A-Za-z0-9@_+][A-Za-z0-9@._+-]*$ ]] || { echo "usage: aau --local-add PACKAGE [DIRECTORY]" >&2; return 1; }
-  [ "$(id -u)" != 0 ] || { echo "aau: run it as your user (it asks for sudo itself)" >&2; return 1; }
-  [ -n "$dir" ] || read -rep "Directory with the PKGBUILD of $n (empty = cancel): " dir || return 1
-  [ -n "$dir" ] || return 1
   dir=${dir/#\~/$HOME}
   dir=$(cd -- "$dir" 2>/dev/null && pwd) || { echo "aau: no such directory" >&2; return 1; }
   lp_owned "$dir" || { echo "aau: $dir: no PKGBUILD of yours there" >&2; return 1; }
   info=$(lp_info "$dir") && lp_has "$info" "$n" || { echo "aau: the PKGBUILD there does not build $n" >&2; return 1; }
+  printf '%s\n' "$dir"
+}
+
+lp_add() { # name [directory]
+  local n=${1:-} dir=${2:-}
+  [[ $n =~ ^[A-Za-z0-9@_+][A-Za-z0-9@._+-]*$ ]] || { echo "usage: aau --local-add PACKAGE [DIRECTORY]" >&2; return 1; }
+  [ "$(id -u)" != 0 ] || { echo "aau: run it as your user (it asks for sudo itself)" >&2; return 1; }
+  [ -n "$dir" ] || read -rep "Directory with the PKGBUILD of $n (empty = cancel): " dir || return 1
+  [ -n "$dir" ] || return 1
+  dir=$(lp_check "$n" "$dir") || return 1
   lp_write "$n" "$dir" && echo "aau: $n is built from $dir"
 }
 
@@ -1950,6 +1958,7 @@ case "${1:-}" in
   --local-status) lp_status; exit 0 ;;
   --local-update) shift; lp_update "$@"; exit $? ;;
   --local-add)   shift; lp_add "$@"; exit $? ;;
+  --local-check) shift; lp_check "$@"; exit $? ;;
   --local-remove) shift; [ -n "${1:-}" ] || { echo "usage: aau --local-remove PACKAGE" >&2; exit 1; }
                  lp_write "$1"; exit $? ;;
   --local-list)  lp_list; exit 0 ;;
