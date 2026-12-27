@@ -33,6 +33,9 @@ aau --check          self-test of the rule order only (not of the expect run)
 aau --aurck [-v] [--vaur] [pkg]  the built-in AUR check by hand (updates run it when relevant packages are pending; AAU_AURCK=0 skips it)
 aau --accept-aur [pkg ...]  show PKGBUILDs and confirm each recipe for strict without building
 aau --ab-status [pkg ...]   auto-build state: accepted commit, cooldown, pause after a failure, last refusal, config diff
+aau --local-add PKG [DIR]   build the local package PKG from the PKGBUILD in DIR (--local-remove PKG, --local-list)
+aau --local-status          local packages with a directory: rebuild needed, new commits, newer PKGBUILD
+aau --local-update PKG      show and pull new PKGBUILD changes, then build and install PKG with makepkg
 aau --held                  versions held after a rollback (aau --unhold PACKAGE...|all releases them)
 aau --ab-retry pkg ...      drop the 6 h pause after a failed or refused build (cooldown and checks stay)
 one run now:         systemctl start aau-run.service (as you; log: aau --log -s)
@@ -970,13 +973,129 @@ status_orphans() {
 
 # "done <section>" after each one: the view shows it at once. The quick ones come first; news needs status_auto.
 status_data() {
+  status_local() { local n s d; while IFS=$'\t' read -r n s d; do [ -z "$n" ] || srow local "$n" "$s" "$d"; done < <(lp_status); }
   local s
-  for s in auto held ignored orphans pacnew news restart libs rebuild; do
+  for s in auto held ignored orphans pacnew news restart libs rebuild local; do
     "status_$s"
     srow "done" "$s"
   done
   srow end   # a reader that does not see it got a cut-off answer
 }
+
+# ============================================================ local packages (aau --local-*)
+# packages that no repository and no AUR has, built from a directory of the user. The list is root's file, the
+# checks and the build run as the user: makepkg runs the PKGBUILD, so nothing here ever runs as root.
+LP_CONF="${AAU_LOCAL_CONF:-/etc/aau/local-packages}"   # lines: NAME DIRECTORY
+
+lp_dir() { awk -v n="$1" '$1 == n { sub(/^[^ ]+ +/, ""); print; exit }' "$LP_CONF" 2>/dev/null; }
+lp_names() { awk '$1 !~ /^#/ && NF > 1 { print $1 }' "$LP_CONF" 2>/dev/null; }
+lp_git() { GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND='ssh -oBatchMode=yes' timeout 30 git "$@"; }
+lp_info() { (cd -- "$1" && makepkg --printsrcinfo) 2>/dev/null; }
+lp_has() { awk -v n="$2" '$1 == "pkgname" && $3 == n { f = 1 } END { exit !f }' <<<"$1"; }
+lp_version() { awk '$1 == "pkgver" { v = $3 } $1 == "pkgrel" { r = $3 } $1 == "epoch" { e = $3 ":" } END { print e v "-" r }' <<<"$1"; }
+lp_owned() { [ -O "$1" ] && [ -f "$1/PKGBUILD" ] && [ -O "$1/PKGBUILD" ]; }
+
+# "url ref commit" of every git source that can move; fails when one cannot be asked
+lp_heads() { # srcinfo
+  local src url ref sha
+  while read -r src; do
+    src=${src#*::}
+    case "$src" in git+*) src=${src#git+} ;; git://*) ;; *) continue ;; esac
+    url=${src%%#*}; url=${url%%\?*}; ref=HEAD
+    case "$src" in
+      *'#branch='*) ref=${src##*#branch=}; ref=refs/heads/${ref%%\?*} ;;
+      *'#'*) continue ;;   # pinned to a commit or tag
+    esac
+    sha=$(lp_git ls-remote -- "$url" "$ref" 2>/dev/null | awk 'NR == 1 { print $1 }')
+    [ -n "$sha" ] || return 1
+    printf '%s %s %s\n' "$url" "$ref" "$sha"
+  done < <(awk '$1 ~ /^source(_[a-z0-9_]+)?$/ { print $3 }' <<<"$1")
+}
+
+lp_state() { # name, names that need a rebuild -> one line: name TAB state TAB detail
+  local n=$1 dir info have new heads rec behind note=""
+  dir=$(lp_dir "$n")
+  lp_say() { printf '%s\t%s\t%s\n' "$n" "$1" "$2"; }
+  [ -f "$dir/PKGBUILD" ] || { lp_say missing "no PKGBUILD in $dir"; return; }
+  lp_owned "$dir" || { lp_say error "the directory or PKGBUILD is not yours"; return; }
+  info=$(lp_info "$dir") && lp_has "$info" "$n" || { lp_say error "the PKGBUILD does not build $n"; return; }
+  have=$(pacman -Q -- "$n" 2>/dev/null | awk '{ print $2 }')
+  [ -n "$have" ] || { lp_say error "not installed"; return; }
+  grep -qxF -- "$n" <<<"$2" && { lp_say rebuild "libraries changed"; return; }
+  if lp_git -C "$dir" rev-parse -q --verify '@{u}' >/dev/null 2>&1; then
+    lp_git -C "$dir" fetch -q >/dev/null 2>&1 || note="could not fetch the PKGBUILD repository"
+    behind=$(lp_git -C "$dir" rev-list --count 'HEAD..@{u}' 2>/dev/null)
+    [ "${behind:-0}" = 0 ] || { lp_say remote "PKGBUILD repository: $behind new commit(s)"; return; }
+  fi
+  new=$(lp_version "$info")
+  [ "$(vercmp "$new" "$have")" -le 0 ] || { lp_say newer "PKGBUILD has $new"; return; }
+  rec=$(state_dir)/local/$n
+  if heads=$(lp_heads "$info"); then
+    if [ -n "$heads" ] && [ ! -f "$rec" ]; then note=${note:-"commits are watched after the first build with u"}
+    elif [ -n "$heads" ] && [ "$heads" != "$(cat -- "$rec")" ]; then lp_say commits "new commits in the source"; return
+    fi
+  else
+    note="could not ask the source for new commits"
+  fi
+  lp_say ok "$note"
+}
+
+lp_status() {
+  local n rebuild=""
+  [ "$(id -u)" != 0 ] || return 0
+  [ -n "$(lp_names)" ] || return 0
+  ! command -v checkrebuild >/dev/null 2>&1 || rebuild=$(checkrebuild 2>/dev/null | awk 'NF { print $NF }')
+  while read -r n; do lp_state "$n" "$rebuild" </dev/null; done < <(lp_names)
+}
+
+lp_yes() { local a; read -rp "$1 [y/N] " a && [[ $a == [yY] ]]; }
+
+lp_update() { # name
+  local n=${1:-} dir info target heads rec
+  [ "$(id -u)" != 0 ] || { echo "aau: run it as your user, not root" >&2; return 1; }
+  dir=$(lp_dir "$n")
+  [ -n "$dir" ] || { echo "aau: no directory for $n (aau --local-add $n)" >&2; return 1; }
+  lp_owned "$dir" || { echo "aau: $dir: no PKGBUILD of yours there" >&2; return 1; }
+  if git -C "$dir" rev-parse -q --verify '@{u}' >/dev/null 2>&1; then
+    git -C "$dir" fetch || echo "aau: could not fetch, going on with the files you have" >&2
+    target=$(git -C "$dir" rev-parse '@{u}') || return 1
+    if [ "$(git -C "$dir" rev-list --count "HEAD..$target")" != 0 ]; then
+      git -C "$dir" diff "HEAD...$target"
+      if lp_yes "Pull these changes into $dir?"; then
+        git -C "$dir" merge --ff-only "$target" || { echo "aau: not a fast-forward: nothing was built, sort it out by hand" >&2; return 1; }
+      else
+        lp_yes "Build the files you have now?" || return 1
+      fi
+    fi
+  fi
+  info=$(lp_info "$dir") && lp_has "$info" "$n" || { echo "aau: the PKGBUILD in $dir does not build $n" >&2; return 1; }
+  heads=$(lp_heads "$info") || heads=""   # read before the build: a commit that lands meanwhile shows up again
+  (cd -- "$dir" && makepkg -siCf) || return 1
+  rec=$(state_dir)/local/$n
+  if [ -n "$heads" ]; then mkdir -p -- "${rec%/*}" && printf '%s\n' "$heads" > "$rec"; else rm -f -- "$rec"; fi
+}
+
+lp_write() { # name [directory]: replace or drop the line, as root
+  local new
+  new=$( { awk -v n="$1" '$1 != n' "$LP_CONF" 2>/dev/null; [ -z "${2:-}" ] || printf '%s %s\n' "$1" "$2"; } )
+  if [ -w "${LP_CONF%/*}" ]; then printf '%s\n' "$new" > "$LP_CONF"
+  else printf '%s\n' "$new" | sudo tee "$LP_CONF" >/dev/null && sudo chmod 644 "$LP_CONF"; fi
+}
+
+lp_add() { # name [directory]
+  local n=${1:-} dir=${2:-} info
+  [[ $n =~ ^[A-Za-z0-9@_+][A-Za-z0-9@._+-]*$ ]] || { echo "usage: aau --local-add PACKAGE [DIRECTORY]" >&2; return 1; }
+  [ "$(id -u)" != 0 ] || { echo "aau: run it as your user (it asks for sudo itself)" >&2; return 1; }
+  [ -n "$dir" ] || read -rep "Directory with the PKGBUILD of $n (empty = cancel): " dir || return 1
+  [ -n "$dir" ] || return 1
+  dir=${dir/#\~/$HOME}
+  dir=$(cd -- "$dir" 2>/dev/null && pwd) || { echo "aau: no such directory" >&2; return 1; }
+  lp_owned "$dir" || { echo "aau: $dir: no PKGBUILD of yours there" >&2; return 1; }
+  info=$(lp_info "$dir") && lp_has "$info" "$n" || { echo "aau: the PKGBUILD there does not build $n" >&2; return 1; }
+  lp_write "$n" "$dir" && echo "aau: $n is built from $dir"
+}
+
+lp_list() { cat -- "$LP_CONF" 2>/dev/null; }
 
 # ============================================================ aau --plan
 pl_asks() { [ "$1" = ask ] || [ "$1" = stop ]; }
@@ -1681,6 +1800,12 @@ case "${1:-}" in
   --rollback-package-states) rollback_package_states; exit $? ;;
   --rollback)    shift; aau_rollback "$@"; exit $? ;;
   --held)        held_list; exit 0 ;;
+  --local-status) lp_status; exit 0 ;;
+  --local-update) shift; lp_update "$@"; exit $? ;;
+  --local-add)   shift; lp_add "$@"; exit $? ;;
+  --local-remove) shift; [ -n "${1:-}" ] || { echo "usage: aau --local-remove PACKAGE" >&2; exit 1; }
+                 lp_write "$1"; exit $? ;;
+  --local-list)  lp_list; exit 0 ;;
   --unhold)      shift; [ "$#" -gt 0 ] || { echo "usage: aau --unhold PACKAGE...|all" >&2; exit 1; }
                  held_remove "$@"; exit $? ;;
   --aurck)       shift; load_catalog; load_config; run_aurck "$@"; exit $? ;;

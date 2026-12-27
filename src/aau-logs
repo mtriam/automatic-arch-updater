@@ -1543,11 +1543,21 @@ def ab_parse(text):
 
 def ab_sort(rows):
     """auto-build rows by urgency, then the packages you update yourself"""
-    order = {"taken": 0, "outside": 5, "off": 5, "own": 4, "refused": 0, "note": 1, "unknown": 2, "new": 2, "ok": 3, "local": 4, "manual": 5}
+    order = {"lp-rebuild": 1, "lp-commits": 1, "lp-remote": 1, "lp-newer": 1, "lp-missing": 1, "lp-error": 1,
+             "lp-ok": 4, "lp-wait": 4, "taken": 0, "outside": 5, "off": 5, "own": 4, "refused": 0, "note": 1, "unknown": 2, "new": 2, "ok": 3, "local": 4, "manual": 5}
     return sorted(rows, key=lambda r: (order.get(r["code"], 1), r["name"]))
 
 
-AB_BY_HAND = ("manual", "new", "off", "own", "taken", "outside")   # rows made here: the service has written nothing about them
+LP_CONF = os.environ.get("AAU_LOCAL_CONF") or "/etc/aau/local-packages"   # client.sh
+LP_STATES = {"rebuild": ("↻ rebuild", "warn", "u builds it again"),
+             "commits": ("↑ commits", "warn", "u builds the new commits"),
+             "remote": ("↑ PKGBUILD", "warn", "u shows the changes, pulls and builds"),
+             "newer": ("↑ newer", "warn", "u builds it"),
+             "ok": ("⌂ current", "dim", "nothing to do (u builds it again)"),
+             "missing": ("! missing", "err", "s sets the directory"),
+             "error": ("! error", "err", "see the reason (s sets the directory)"),
+             "wait": ("⌂ local", "dim", "checking...")}
+AB_BY_HAND = ("manual", "new", "off", "own", "taken", "outside") + tuple("lp-" + s for s in LP_STATES)   # rows made here: the service has written nothing about them
 AB_OTHER_VCS = ("-svn", "-hg", "-bzr", "-darcs", "-nightly")   # never built by the service (step_autobuild_run)
 
 
@@ -1652,6 +1662,38 @@ def ab_classify(rows, seen, found):
     return ab_sort(out)
 
 
+def lp_configured():
+    """the names that have a directory"""
+    return {f[0] for f in (ln.split(None, 1) for ln in (read_text(LP_CONF)[0] or "").split("\n"))
+            if len(f) == 2 and AB_NAME.match(f[0])}
+
+
+def lp_ask(exe):
+    """{name: (state, detail)} of "aau --local-status"; asks git, so it is called from a thread"""
+    try:
+        p = subprocess.run([exe, "--local-status"], stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                           errors="replace", timeout=300)
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    out = {}
+    for ln in p.stdout.split("\n"):
+        f = [CTRL_RE.sub("", x) for x in ln.split("\t")]
+        if len(f) == 3 and f[1] in LP_STATES:
+            out[f[0]] = (f[1], f[2])
+    return out
+
+
+def lp_apply(rows, names, states):
+    """a package with a directory shows its state there, whatever else is known about its name"""
+    out = []
+    for r in rows:
+        if r["name"] in names:
+            state, detail = states.get(r["name"], ("wait", ""))
+            r = dict(r, code="lp-" + state, reason=detail, when="")
+        out.append(r)
+    return ab_sort(out)
+
+
 def ab_merge(rows, foreign, cfg):
     """every package from outside the repositories: the service's row when the lists hold it now (an older row
     of a package that was taken off them is dropped), else a row of its own"""
@@ -1733,6 +1775,8 @@ def ab_has_update(row):
     """False when there is nothing that u (a full update by hand) would do for this package"""
     if AB_STALE in row["reason"] and "was" not in row:
         return False
+    if row["code"].startswith("lp-"):
+        return row["code"] not in ("lp-missing", "lp-error", "lp-wait")
     if row["code"] in ("off", "own", "taken"):
         return False
     return ab_state(row)[0] not in ("✓ no action", "⌂ local", "↑ updated", "– removed")
@@ -1773,6 +1817,8 @@ def ab_log_name(row):
 def ab_state(row):
     """(label, style, next step)"""
     code, why = row["code"], row["reason"]
+    if code.startswith("lp-"):
+        return LP_STATES[code[3:]]
     if code == "off":
         return "? outside", "dim", "AUR is off: not checked, aau does not update it"
     if code == "outside":
@@ -2152,6 +2198,20 @@ def aur_view(stdscr):
     loader.start()
     loader.join(0.05)
     seen, found, asking = ab_seen(), {}, []
+    local, checking = {}, []   # states of the packages with a directory, the thread that asks for them
+    base = []   # the rows as loaded
+
+    def check_local():
+        if lp_configured() and not checking:
+            def work():
+                got = lp_ask(exe)
+                local.clear()
+                local.update(got)
+            checking.append(threading.Thread(target=work, daemon=True))
+            checking[0].start()
+
+    def view():
+        return lp_apply(ab_classify(base, seen, found), lp_configured(), local)
 
     def select(new):   # the order follows the states: the selection stays on its package
         nonlocal rows, sel
@@ -2159,9 +2219,12 @@ def aur_view(stdscr):
         rows = new
         sel = next((i for i, r in enumerate(rows) if r["name"] == name), sel)
 
-    def classify():   # from what is known now; the AUR is asked about the rest in the background
-        select(ab_classify(rows, seen, found))
-        names = [r["name"] for r in rows if r.get("asked") == "manual" and r["name"] not in found]
+    def classify(new=None):   # from what is known now; the AUR is asked about the rest in the background
+        base[:] = rows if new is None else new
+        select(view())
+        check_local()
+        names = [r["name"] for r in ab_classify(base, seen, found)
+                 if r.get("asked") == "manual" and r["name"] not in found]
         if names and cfg and cfg["aur"] and not asking:
             asking.append(threading.Thread(target=lambda: found.update(ab_ask_aur(names)), daemon=True))
             asking[0].start()
@@ -2170,8 +2233,8 @@ def aur_view(stdscr):
         nonlocal msg, cfg
         cfg = ab_settings()
         new, msg = ab_load(cfg)
-        select(new)
-        classify()
+        local.clear()
+        classify(new)
 
     def paint():
         nonlocal sel, top
@@ -2189,6 +2252,7 @@ def aur_view(stdscr):
             can = ab_can(row) if row else ""
             hint_line(stdscr, 2, w, [(key, label) for key, label in (("a", "accept recipe"), ("r", "retry")) if key in can]
                       + [("b", "run service")] * (not ab_hint(cfg)) + [("u", "update")] * (not row or ab_has_update(row))
+                      + [("s", "set directory")] * bool(row and (row["code"] == "own" or row["code"].startswith("lp-")))
                       + [("R", "reload")])
             put(stdscr, 3, 0, "─" * (w - 1), S["dim"], w - 1)
             below = w - 42 < 30   # narrow terminal: the reason goes under the name
@@ -2240,7 +2304,10 @@ def aur_view(stdscr):
             classify()
         if asking and not asking[0].is_alive():
             asking.clear()
-            select(ab_classify(rows, seen, found))
+            select(view())
+        if checking and not checking[0].is_alive():
+            checking.clear()
+            select(view())
         h, w, lines = paint()
         stdscr.refresh()
         if loader:   # only leaving works until the list is there
@@ -2263,7 +2330,7 @@ def aur_view(stdscr):
                     return tab or "logs"
             continue
         cooling = any(r["until"] > time.time() for r in rows)
-        k = read_key(stdscr, 200 if asking else REFRESH_MS if running else 60000 if cooling else -1)
+        k = read_key(stdscr, 200 if asking or checking else REFRESH_MS if running else 60000 if cooling else -1)
         if k == -1:   # timeout: look at the service again, redraw the remaining times
             if running and not service_running():
                 running = False
@@ -2314,6 +2381,12 @@ def aur_view(stdscr):
             msg = ab_hint(cfg)
         elif k == ord("d") and row and not ab_has_diff(row):
             msg = "no recipe or config diff for this package"
+        elif k == ord("s") and row and (row["code"] == "own" or row["code"].startswith("lp-")):
+            run_outside(stdscr, [exe, "--local-add", row["name"]])
+            reload()
+        elif k == ord("u") and row and row["code"].startswith("lp-") and ab_has_update(row):
+            run_outside(stdscr, [exe, "--local-update", row["name"]])
+            reload()
         elif k == ord("u") and row and not ab_has_update(row):
             msg = "nothing to update for this package"
         elif k == ord("d") and row:
@@ -3139,6 +3212,7 @@ STATUS_SECTIONS = {   # section of "aau --status-data" -> its records
     "auto": ("auto", "auto-run", "auto-block", "auto-last", "auto-next"), "news": ("news", "news-state"),
     "held": ("held",), "ignored": ("ignore", "ignore-state"), "restart": ("kernel", "stale", "stale-state"),
     "pacnew": ("pacnew", "pacnew-state"), "rebuild": ("rebuild", "rebuild-state"), "libs": ("libs", "libs-state"),
+    "local": ("local",),
     "orphans": ("orphan", "orphan-state")}
 
 
@@ -3367,6 +3441,11 @@ def status_items(data, now, todo=(), found=None):
         cached.pop("rebuild", None)
     for name in [r[0] for r in get("rebuild")] or cached.get("rebuild", [[]])[0]:
         add("! rebuild %s (missing libraries; u = run aau)" % name, "warn", ("run",))
+
+    for name, lpstate, detail, *_ in get("local"):
+        if lpstate in LP_STATES and lpstate not in ("ok", "wait"):
+            how = "Enter = AUR/Local tab" if AUR_TAB["on"] else "aau --local-update " + name
+            add("! local %s: %s (%s)" % (name, detail, how), "warn", ("goto", "aur"))
 
     if check("libs", "libs-state", "libs", "reported libraries", "needs pax-utils"):
         cached.pop("libs", None)

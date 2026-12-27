@@ -498,6 +498,7 @@ eq "held: time and reason are kept by add, remove and prune" \
 
 # shellcheck disable=SC1091
 source tests/status.sh
+source tests/localpkg.sh
 
 eval "$(sed -n '/^run_now_file() /p;/^run_now_take() {/,/^}/p' src/client.sh)"
 : > "$TMPD/run-now"

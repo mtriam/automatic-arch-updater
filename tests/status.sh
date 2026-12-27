@@ -26,6 +26,7 @@ eval "$(sed -n '/^# =* aau --status-data/,/^# =* aau --plan/p' src/client.sh)"
   probe_root() { "$@"; }
   svc_keep() { [ "$1" = dbus.service ]; }
   bash() { printf 'dbus.service\nsshd.service\n'; }
+  LP_CONF=$TMPD/no-local
   rows() { status_data | tr '\t' '|'; }
 
   printf '1234567890123 0 4000\n' > "$SVC_STATE/last-run"
@@ -61,6 +62,7 @@ libs|foo|libgone.so.1|wait for a rebuild on your mirror
 done|libs
 rebuild|bar
 done|rebuild
+done|local
 end
 == root
 stale|dbus.service|1
@@ -77,7 +79,7 @@ eq "status data" "$want" "$(cat "$TMPD/status-result")"
 eq "status: rebuild-detector is not missed without AUR / local support" 'rebuild-state|missing
 rebuild-state|off' "$(cat "$TMPD/status-rebuild")"
 unset -f srow status_can_root status_auto status_news status_held status_ignored status_restart status_pacnew \
-  status_rebuild status_libs status_orphans status_data
+  status_rebuild status_libs status_orphans status_local status_data
 
 # AUR tab: every package of a split package gets a line; r clears a "failed" row also after the pause
 (

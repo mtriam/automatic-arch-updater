@@ -609,6 +609,14 @@ eq("AUR origin: u only where it can help", [False, True, False, True],
 eq("AUR origin: a later answer replaces an open one", ["own"],
    [r["code"] for r in m.ab_classify(m.ab_classify([arow("x", "manual", "")], {}, {}), {}, {"x": False})])
 
+rows_ = [arow("mine", "own", ""), arow("other", "manual", "")]
+eq("local: a directory gives the row its state", [("mine", "lp-commits", True), ("other", "manual", True)],
+   [(r["name"], r["code"], m.ab_has_update(r)) for r in m.lp_apply(rows_, {"mine"}, {"mine": ("commits", "new")})])
+eq("local: before the answer u waits", [False], [m.ab_has_update(r) for r in m.lp_apply(rows_[:1], {"mine"}, {})])
+lines = [t for t, _, _ in m.status_items(m.status_parse("local\tmine\trebuild\tlibraries changed\nlocal\tok\tok\t\nend\n"), 1)
+         if t.strip().startswith("! local")]
+eq("status: only local packages that need something", 1, len(lines))
+
 # ---- tab Status
 eq("tabs: order, short names on 50 columns", ("Status", "AUR/Local", "Log", "aur"),
    (m.tab_names(80)[0], m.tab_names(80)[4], m.tab_names(50)[1], m.tab_hit(50, m.tab_spans(50)[4][0])))
