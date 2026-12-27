@@ -626,6 +626,9 @@ eq("-git: waits, then says what the source has; other rows stay", [("… checkin
 eq("local: before the answer u waits", [False], [m.ab_has_update(r) for r in m.lp_apply(rows_[:1], {"mine": "/srv/mine"}, None)])
 eq("local: no answer is not an endless check", [("? commits", True)],
    [(m.ab_state(r)[0], m.ab_has_update(r)) for r in m.lp_apply(rows_[:1], {"mine": "/srv/mine"}, {})])
+gone_ = m.lp_apply([], {"mine": "/srv/mine"}, {"mine": ("gone", "not installed")})[0]
+eq("local: a removed package is grey, not an error", ("– not installed", "dim", True, ""),
+   m.ab_state(gone_)[:2] + (m.ab_has_update(gone_), m.ab_reason(gone_, 0)))
 eq("local: a directory has its row even when the list has not", [("gone", "lp-error")],
    [(r["name"], r["code"]) for r in m.lp_apply([], {"gone": "/srv/gone"}, {"gone": ("error", "not installed")})])
 lines = [t for t, _, _ in m.status_items(m.status_parse("local\tmine\trebuild\tlibraries changed\nlocal\tok\tok\t\nend\n"), 1)

@@ -30,6 +30,9 @@ M
   eq "local: reported as new" 1 "$(grep -c '^warning: new local packages.*mine' <<<"$LOUT")"
   eq "local: recorded" "local mine" "$(cat "$TMPD/new")"
   eq "local: not scanned" "" "$(cat "$TMPD/scanned" 2>/dev/null)"
+  AURCK_OWN=mine lrun no ""
+  eq "local: one with a directory is recorded, not reported" "0 0 local mine" \
+    "$LRC $(grep -c '^warning' <<<"$LOUT") $(cat "$TMPD/new")"
   lrun no "local mine"
   eq "local: known one passes quietly" "0 0" "$LRC $(grep -c '^warning' <<<"$LOUT")"
   lrun no "aur mine"

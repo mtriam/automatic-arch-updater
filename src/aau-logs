@@ -1544,7 +1544,7 @@ def ab_parse(text):
 def ab_sort(rows):
     """auto-build rows by urgency, then the packages you update yourself"""
     order = {"lp-rebuild": 1, "lp-commits": 1, "lp-remote": 1, "lp-newer": 1, "lp-older": 1, "lp-unknown": 2, "lp-missing": 1, "lp-error": 1,
-             "lp-ok": 4, "vc-commits": 1, "vc-unknown": 2, "vc-ok": 3, "vc-wait": 3, "lp-wait": 4, "taken": 0, "outside": 5, "off": 5, "own": 4, "refused": 0, "note": 1, "unknown": 2, "new": 2, "ok": 3, "local": 4, "manual": 5}
+             "lp-ok": 4, "lp-gone": 6, "vc-commits": 1, "vc-unknown": 2, "vc-ok": 3, "vc-wait": 3, "lp-wait": 4, "taken": 0, "outside": 5, "off": 5, "own": 4, "refused": 0, "note": 1, "unknown": 2, "new": 2, "ok": 3, "local": 4, "manual": 5}
     return sorted(rows, key=lambda r: (order.get(r["code"], 1), r["name"]))
 
 
@@ -1558,6 +1558,7 @@ LP_STATES = {"rebuild": ("↻ rebuild", "warn", "u builds it again"),
              "ok": ("⌂ current", "dim", "nothing to do (u builds it again)"),
              "missing": ("! missing", "err", "s sets the directory"),
              "error": ("! error", "err", "see the reason (s sets the directory)"),
+             "gone": ("– not installed", "dim", "u installs it again · x forgets the directory"),
              "wait": ("… checking", "dim", "wait for the check")}
 VC_STATES = {"commits": ("↑ commits", "warn", "u builds the new commits"),   # AUR -git packages you build
              "ok": ("✓ current", "dim", "nothing new in the source (u rebuilds it)"),
@@ -1702,7 +1703,7 @@ def lp_apply(rows, names, states):
     for r in rows:
         if r["name"] in names:
             state, detail = of(r["name"])
-            r = dict(r, code="lp-" + state, reason=detail, when="", dir=names[r["name"]])
+            r = dict(r, code="lp-" + state, reason="" if state == "gone" else detail, when="", dir=names[r["name"]])
         out.append(r)
     return ab_sort(out)
 
@@ -2152,6 +2153,8 @@ def ab_details(stdscr, row, back):
     can = ab_can(row)
     actions = [] if by_hand or row["code"] == "local" else [("d", "diff")] * ab_has_diff(row) + [("l", ab_log_name(row)[1])]
     actions += [(key, label) for key, label in (("a", "accept"), ("r", "retry")) if key in can]
+    if row["code"] == "lp-gone":
+        actions += [("u", "install"), ("x", "forget directory")]
     while True:
         h, w = stdscr.getmaxyx()
         stdscr.erase()
@@ -2222,6 +2225,7 @@ def aur_view(stdscr):
     """Returns "quit", "logs", "notices", "warnings" or "status"."""
     rows, msg, cfg = [], "", None
     sel = top = 0
+    forget = ""   # the package x was pressed on once
     exe = shutil.which("aau") or "/usr/bin/aau"
     running = service_running()
     loaded = []
@@ -2290,7 +2294,7 @@ def aur_view(stdscr):
         classify(new)
 
     def paint():
-        nonlocal sel, top
+        nonlocal sel, top, msg
         h, w = stdscr.getmaxyx()
         stdscr.erase()
         page = max(1, h - 9)
@@ -2304,7 +2308,9 @@ def aur_view(stdscr):
                       [("l", ab_log_name(row)[1] if row else "build log")] * (not row or row["code"] not in AB_BY_HAND))
             can = ab_can(row) if row else ""
             hint_line(stdscr, 2, w, [(key, label) for key, label in (("a", "accept recipe"), ("r", "retry")) if key in can]
-                      + [("b", "run service")] * (not ab_hint(cfg)) + [("u", "update")] * (not row or ab_has_update(row))
+                      + [("b", "run service")] * (not ab_hint(cfg))
+                      + [("u", "install" if row and row["code"] == "lp-gone" else "update")] * (not row or ab_has_update(row))
+                      + [("x", "forget directory")] * bool(row and row["code"] == "lp-gone")
                       + [("s", "set directory")] * bool(row and (row["code"] == "own" or row["code"].startswith("lp-")))
                       + [("R", "reload")])
             put(stdscr, 3, 0, "─" * (w - 1), S["dim"], w - 1)
@@ -2327,12 +2333,13 @@ def aur_view(stdscr):
             for i in range(top, len(rows)):
                 label, sty, _ = ab_state(rows[i])
                 on = curses.A_REVERSE if i == sel else 0
+                grey = S["dim"] if rows[i]["code"] == "lp-gone" else 0   # the whole row, not only the label
                 for n, text in enumerate(texts[i]):
                     if len(lines) >= page:
                         break
                     y = 4 + len(lines)
                     if not n:
-                        put(stdscr, y, 1, "%-24.24s " % rows[i]["name"], on, w - 2)
+                        put(stdscr, y, 1, "%-24.24s " % rows[i]["name"], grey | on, w - 2)
                         put(stdscr, y, 27, "%-12s " % label, S.get(sty, 0) | on, w - 28)
                     is_dir = rows[i].get("dir") and n == len(texts[i]) - 1
                     put(stdscr, y, col, text, (S["dim"] if is_dir else 0) | on, w - col - 1)
@@ -2346,6 +2353,8 @@ def aur_view(stdscr):
                     seen = "" if row["code"] in AB_BY_HAND else "  (checked ?)"
                 put(stdscr, h - 3, 1, "%s %s%s" % (row["name"], row["version"], seen), 0, w - 2)
                 put(stdscr, h - 2, 1, "next: " + ab_state(row)[2], S["key"], w - 2)
+            if rows and msg == "no packages from outside the repositories":
+                msg = ""   # a removed package still has its row
             note = "loading..." if loader else msg or " · ".join(filter(None, ("%d package(s)" % len(rows), ab_hint(cfg))))
             if running:
                 note += " · service running (journalctl -fu %s)" % RUN_UNIT
@@ -2400,6 +2409,7 @@ def aur_view(stdscr):
             continue
         msg = ""
         row = rows[sel] if rows else None
+        asked_forget, forget = forget, ""
         if k == ord("R"):
             found.clear()
         # these wait for the lock of a service run (up to 30 min) with nothing on the screen
@@ -2444,6 +2454,12 @@ def aur_view(stdscr):
         elif k == ord("s") and row and (row["code"] == "own" or row["code"].startswith("lp-")):
             run_outside(stdscr, [exe, "--local-add", row["name"]])
             reload()
+        elif k == ord("x") and row and row["code"] == "lp-gone":
+            if asked_forget != row["name"]:
+                forget, msg = row["name"], "x again forgets %s (the files stay)" % lp_short(row["dir"], 40)
+            else:
+                run_outside(stdscr, [exe, "--local-remove", row["name"]])
+                reload()
         elif k == ord("u") and row and row["code"].startswith("lp-") and ab_has_update(row):
             run_outside(stdscr, [exe, "--local-update", row["name"]])
             reload()
@@ -3507,7 +3523,7 @@ def status_items(data, now, todo=(), found=None):
         add("! rebuild %s (missing libraries; u = run aau)" % name, "warn", ("run",))
 
     for name, lpstate, detail, *_ in get("local"):
-        if lpstate in LP_STATES and lpstate not in ("ok", "wait", "unknown"):
+        if lpstate in LP_STATES and lpstate not in ("ok", "wait", "unknown", "gone"):
             how = "Enter = AUR/Local tab" if AUR_TAB["on"] else "aau --local-update " + name
             add("! local %s: %s (%s)" % (name, detail, how), "warn", ("goto", "aur"))
 

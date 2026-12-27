@@ -276,7 +276,8 @@ fi
 for n in "${names[@]}"; do
   if [ -n "${asked[$n]:-}" ] && [ -z "${inaur[$n]:-}" ] && [ "${hist[$n]:-}" != aur ]; then
     is_local[$n]=1
-    [ -n "${hist[$n]:-}" ] || new_local+=("$n")
+    # a package you set a directory for is known to be your own: recorded, not reported
+    [ -n "${hist[$n]:-}" ] || grep -qxF -- "$n" <<<"${AURCK_OWN:-}" || new_local+=("$n")
   else
     printf '%s\n' "$n" >> "$tmp/check"
   fi
@@ -577,18 +578,19 @@ aur_seen_add() {
 # As root (service, sudo aau) it runs in a fresh empty HOME with a clean environment: none of your
 # dotfiles (~/.gitconfig, ~/.curlrc, ...) can bend it, and it works under ProtectHome=yes.
 run_aurck() {
-  local ig sc at ch au vr home rc seen new behind_ok=0
+  local ig sc at ch au vr home rc seen own new behind_ok=0
   ! ab_vaur || behind_ok=1
   ig=$(aurck_ignore_value); sc=$(aurck_flag ck.scan); at=$(aurck_flag ck.atoll); ch=$(aurck_flag ck.chaotic); au=$(aurck_flag aur.enable); vr=$(aurck_flag ck.vaur)
   ch=${check_chaotic:-$ch}; au=${check_aur:-$au}
   seen=$(aur_seen_read)
+  own=$(awk '$1 !~ /^#/ && NF > 1 { print $1 }' "${AAU_LOCAL_CONF:-/etc/aau/local-packages}" 2>/dev/null)   # aau --local-add
   new=$(mktemp) || return 2   # ours, not in the user's HOME: the check only gets it as fd 3
   if [ "$(id -u)" = 0 ] && [ -n "$RUSER" ]; then
     home=$(mktemp -d) || { rm -f -- "$new"; return 2; }
     chown -- "$RUSER:" "$home" && chmod 700 -- "$home" || { rm -rf -- "$home" "$new"; return 2; }
     runuser -u "$RUSER" -- setsid -w env -i PATH="$PATH" HOME="$home" USER="$RUSER" LOGNAME="$RUSER" \
       AAU_AURCK_IGNORE="$ig" ATOLL_IGNORE=/dev/null AURCK_SCAN="$sc" AURCK_ATOLL="$at" AURCK_VAUR="$vr" AURCK_VAUR_BEHIND_OK="$behind_ok" ATOLL_CHAOTIC="$ch" AURCK_AUR="$au" \
-      AURCK_SEEN="$seen" AURCK_SEEN_FD=1 \
+      AURCK_SEEN="$seen" AURCK_OWN="$own" AURCK_SEEN_FD=1 \
       AURCK_COLOR="${AURCK_COLOR:-}" ATOLL_CHAOTIC_REPO="${ATOLL_CHAOTIC_REPO:-chaotic-aur}" bash -c "$AURCK_SH" aurck "$@" 3>"$new"
     rc=$?
     aur_seen_add "$new"
@@ -596,7 +598,7 @@ run_aurck() {
     return $rc
   fi
   as_user env AAU_AURCK_IGNORE="$ig" ATOLL_IGNORE=/dev/null AURCK_SCAN="$sc" AURCK_ATOLL="$at" AURCK_VAUR="$vr" AURCK_VAUR_BEHIND_OK="$behind_ok" ATOLL_CHAOTIC="$ch" AURCK_AUR="$au" \
-    AURCK_SEEN="$seen" AURCK_SEEN_FD=1 AURCK_COLOR="${AURCK_COLOR:-}" bash -c "$AURCK_SH" aurck "$@" 3>"$new"
+    AURCK_SEEN="$seen" AURCK_OWN="$own" AURCK_SEEN_FD=1 AURCK_COLOR="${AURCK_COLOR:-}" bash -c "$AURCK_SH" aurck "$@" 3>"$new"
   rc=$?
   aur_seen_add "$new"
   rm -f -- "$new"

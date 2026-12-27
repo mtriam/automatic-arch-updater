@@ -1036,11 +1036,11 @@ lp_state() { # name, names that need a rebuild -> one line: name TAB state TAB d
   local n=$1 dir info have new heads rec behind built note=""
   dir=$(lp_dir "$n")
   lp_say() { printf '%s\t%s\t%s\n' "$n" "$1" "$2"; }
+  have=$(pacman -Q -- "$n" 2>/dev/null | awk '{ print $2 }')
+  [ -n "$have" ] || { lp_say gone "not installed"; return; }   # removed: not a problem, the directory is kept
   [ -f "$dir/PKGBUILD" ] || { lp_say missing "no PKGBUILD in $dir"; return; }
   lp_owned "$dir" || { lp_say error "the directory or PKGBUILD is not yours"; return; }
   info=$(lp_info "$dir") && lp_has "$info" "$n" || { lp_say error "the PKGBUILD does not build $n"; return; }
-  have=$(pacman -Q -- "$n" 2>/dev/null | awk '{ print $2 }')
-  [ -n "$have" ] || { lp_say error "not installed (aau --local-remove $n)"; return; }
   new=$(lp_version "$info")
   { ! lp_older "$dir" "$new" "$have" || lp_stamped "$new" "$have"; } && grep -qxF -- "$n" <<<"$2" && { lp_say rebuild "libraries changed"; return; }
   if lp_git -C "$dir" rev-parse -q --verify '@{u}' >/dev/null 2>&1; then

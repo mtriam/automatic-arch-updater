@@ -51,6 +51,7 @@ eval "$(sed -n '/^# =* local packages/,/^# =* aau --plan/p' src/client.sh)"
   g -C "$d/up" commit --allow-empty -m empty; echo x > "$d/up/README"; g -C "$d/up" add README; g -C "$d/up" commit -m readme
   echo "elsewhere $(s)"
   echo '# new' >> "$d/up/sub/PKGBUILD"; g -C "$d/up" commit -am recipe; echo "in the directory $(s)"
+  pacman() { return 1; }; echo "uninstalled $(s)"
   lp_write mine; echo "removed [$(lp_names)]"
 ) > "$TMPD/localpkg-result" 2>&1
 eq "local packages: states, consent before pull, build" 'first unknown
@@ -71,6 +72,7 @@ refused 1 untouched 0
 pulled 0 moved ok
 elsewhere ok
 in the directory remote
+uninstalled gone
 removed []' "$(cat "$TMPD/localpkg-result")"
 
 (
