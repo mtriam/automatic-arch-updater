@@ -64,3 +64,23 @@ repository remote
 refused 1 untouched 0
 pulled 0 moved ok
 removed []' "$(cat "$TMPD/localpkg-result")"
+
+(
+  d=$TMPD/vc; mkdir -p "$d"; export AAU_STATE_DIR=$d/state LP_CONF=$d/list
+  export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="url.file://$d/.insteadOf" GIT_CONFIG_VALUE_0=https://t/
+  g() { git -c user.name=t -c user.email=t@t "$@" >/dev/null 2>&1; }
+  g init "$d/src"; g -C "$d/src" commit --allow-empty -m one
+  g init "$d/x-git.git"; printf 'pkgbase = x-git\n\tsource = git+https://t/src\n' > "$d/x-git.git/.SRCINFO"
+  g -C "$d/x-git.git" add .SRCINFO; g -C "$d/x-git.git" commit -m one
+  sha=$(git -C "$d/src" rev-parse HEAD)
+  ab_url() { echo https://t; }; ab_src() { echo AUR; }
+  s() { vc_state x-git x-git "$1" | cut -f2; }
+  echo "head $(s "r1.g${sha:0:9}-1")"
+  echo "old $(s r1.g0000000-1)"
+  echo "plain $(s 1.0-1)"
+  echo "unlisted $(vc_state x-git - 1-1 | cut -f2)"
+) > "$TMPD/vc-result" 2>&1
+eq "AUR -git packages: new commits" 'head ok
+old commits
+plain unknown
+unlisted unknown' "$(cat "$TMPD/vc-result")"

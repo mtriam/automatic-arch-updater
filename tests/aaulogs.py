@@ -619,6 +619,10 @@ eq("local: checking is said, not a state", "… checking", m.ab_state(row_)[0])
 eq("local: the directory is in the details", True,
    "directory: /srv/mine" in [t for t, _ in m.ab_detail_doc(row_, None, "", 80, 0)])
 eq("local: a long directory keeps its end", "…g/mine", m.lp_short("/srv/very/long/mine", 7))
+git_ = [arow("a-git", "manual", ""), arow("b", "manual", "")]
+eq("-git: waits, then says what the source has; other rows stay", [("… checking", "✎ manual"), ("↑ commits", "✎ manual")],
+   [tuple(m.ab_state(r)[0] for r in sorted(m.vc_apply(git_, got), key=lambda r: r["name"]))
+    for got in (None, {"a-git": ("commits", "new")})])
 eq("local: before the answer u waits", [False], [m.ab_has_update(r) for r in m.lp_apply(rows_[:1], {"mine": "/srv/mine"}, {})])
 lines = [t for t, _, _ in m.status_items(m.status_parse("local\tmine\trebuild\tlibraries changed\nlocal\tok\tok\t\nend\n"), 1)
          if t.strip().startswith("! local")]

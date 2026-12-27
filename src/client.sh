@@ -36,6 +36,8 @@ aau --ab-status [pkg ...]   auto-build state: accepted commit, cooldown, pause a
 aau --local-add PKG [DIR]   build the local package PKG from the PKGBUILD in DIR (--local-remove PKG, --local-list)
 aau --local-status          local packages with a directory: rebuild needed, new commits, newer PKGBUILD
 aau --local-update PKG      show and pull new PKGBUILD changes, then build and install PKG with makepkg
+aau --aur-commits           AUR -git packages: has the source new commits since the installed build
+aau --aur-rebuild PKG       rebuild one AUR -git package with paru (AUR check and recipe review first)
 aau --held                  versions held after a rollback (aau --unhold PACKAGE...|all releases them)
 aau --ab-retry pkg ...      drop the 6 h pause after a failed or refused build (cooldown and checks stay)
 one run now:         systemctl start aau-run.service (as you; log: aau --log -s)
@@ -1105,6 +1107,67 @@ lp_update() { # name
   if [ -n "$heads" ]; then mkdir -p -- "${rec%/*}" && printf '%s\n' "$heads" > "$rec"; else rm -f -- "$rec"; fi
 }
 
+# -git packages from the AUR that you build yourself: is the source past the commit the installed version names?
+# Only .SRCINFO is read (nothing of the recipe runs), only https sources are asked.
+vc_bases() { # name... -> name TAB pkgbase, from the configured source
+  local n json
+  local -a args=()
+  for n in "$@"; do args+=(--data-urlencode "arg[]=$n"); done
+  json=$(curl -gfsS -m 30 -G "$(ab_url)/rpc" -d v=5 -d type=info "${args[@]}" 2>/dev/null) || return 1
+  jq -r '.results[] | [.Name, .PackageBase] | @tsv' <<<"$json"
+}
+
+vc_state() { # name pkgbase installed-version
+  local n=$1 repo info heads built=0
+  vc_say() { printf '%s\t%s\t%s\n' "$n" "$1" "$2"; }
+  [[ $2 =~ ^[A-Za-z0-9@_+][A-Za-z0-9@._+-]*$ ]] || { vc_say unknown "not found in $(ab_src)"; return; }
+  repo=$(state_dir)/aur-info/$2.git
+  [ -d "$repo" ] || { mkdir -p -- "${repo%/*}" && git init -q --bare "$repo"; } >/dev/null 2>&1
+  lp_git -C "$repo" fetch -q --depth 1 "$(ab_url)/$2.git" >/dev/null 2>&1 &&
+    info=$(git -C "$repo" show FETCH_HEAD:.SRCINFO 2>/dev/null) ||
+    { vc_say unknown "could not read the recipe from $(ab_src)"; return; }
+  if awk '$1 ~ /^source(_[a-z0-9_]+)?$/ { s = $3; sub(/^.*::/, "", s); if (s ~ /^git(\+|:)/ && s !~ /^git\+https:/) f = 1 }
+          END { exit !f }' <<<"$info"; then
+    vc_say unknown "a git source is not https: not asked"; return
+  fi
+  heads=$(lp_heads "$info") || { vc_say unknown "could not ask the source for new commits"; return; }
+  [ -n "$heads" ] || { vc_say ok "the source is pinned"; return; }
+  lp_built_from "$info" "$3" "$heads" || built=$?
+  case "$built" in
+    0) vc_say ok "" ;;
+    1) vc_say commits "new commits in the source" ;;
+    *) vc_say unknown "the version does not name one commit" ;;
+  esac
+}
+
+vc_status() {
+  local n rows b
+  local -a names=()
+  local -A base=()
+  [ "$(id -u)" != 0 ] || return 0
+  while read -r n; do
+    [[ $n == *-git ]] && [ -z "$(lp_dir "$n")" ] && names+=("$n")
+  done < <(pacman -Qmq 2>/dev/null)
+  [ "${#names[@]}" -gt 0 ] || return 0
+  rows=$(vc_bases "${names[@]}") || return 1
+  while IFS=$'\t' read -r n b; do [ -z "$n" ] || base[$n]=$b; done <<<"$rows"
+  for n in "${names[@]}"; do
+    vc_state "$n" "${base[$n]:--}" "$(pacman -Q -- "$n" 2>/dev/null | awk '{ print $2 }')" </dev/null
+  done
+}
+
+vc_rebuild() { # name: rebuild one -git package with paru, from the configured source
+  local n=${1:-}
+  [ "$(id -u)" != 0 ] || { echo "aau: run it as your user, not root" >&2; return 1; }
+  [[ $n == *-git ]] && grep -qxF -- "$n" < <(pacman -Qmq 2>/dev/null) ||
+    { echo "usage: aau --aur-rebuild PACKAGE (an installed -git package from the AUR)" >&2; return 1; }
+  command -v paru >/dev/null 2>&1 || { echo "aau: paru not installed" >&2; return 1; }
+  [ "${AAU_AURCK:-1}" = 0 ] || run_aurck "$n" || lp_yes "The AUR check reported a problem. Build $n anyway?" || return 1
+  paru_src_args
+  paru_fix_clones
+  paru "${PARU_SRC[@]}" -S --aur --rebuild --review -- "$n"
+}
+
 lp_write() { # name [directory]: replace or drop the line, as root
   local new
   new=$( { awk -v n="$1" '$1 != n' "$LP_CONF" 2>/dev/null; [ -z "${2:-}" ] || printf '%s %s\n' "$1" "$2"; } )
@@ -1836,6 +1899,8 @@ case "${1:-}" in
   --local-remove) shift; [ -n "${1:-}" ] || { echo "usage: aau --local-remove PACKAGE" >&2; exit 1; }
                  lp_write "$1"; exit $? ;;
   --local-list)  lp_list; exit 0 ;;
+  --aur-commits) load_catalog; load_config >/dev/null 2>&1; vc_status; exit $? ;;
+  --aur-rebuild) shift; load_catalog; load_config; vc_rebuild "$@"; exit $? ;;
   --unhold)      shift; [ "$#" -gt 0 ] || { echo "usage: aau --unhold PACKAGE...|all" >&2; exit 1; }
                  held_remove "$@"; exit $? ;;
   --aurck)       shift; load_catalog; load_config; run_aurck "$@"; exit $? ;;

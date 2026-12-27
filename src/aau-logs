@@ -1544,7 +1544,7 @@ def ab_parse(text):
 def ab_sort(rows):
     """auto-build rows by urgency, then the packages you update yourself"""
     order = {"lp-rebuild": 1, "lp-commits": 1, "lp-remote": 1, "lp-newer": 1, "lp-older": 1, "lp-unknown": 2, "lp-missing": 1, "lp-error": 1,
-             "lp-ok": 4, "lp-wait": 4, "taken": 0, "outside": 5, "off": 5, "own": 4, "refused": 0, "note": 1, "unknown": 2, "new": 2, "ok": 3, "local": 4, "manual": 5}
+             "lp-ok": 4, "vc-commits": 1, "vc-unknown": 2, "vc-ok": 3, "vc-wait": 3, "lp-wait": 4, "taken": 0, "outside": 5, "off": 5, "own": 4, "refused": 0, "note": 1, "unknown": 2, "new": 2, "ok": 3, "local": 4, "manual": 5}
     return sorted(rows, key=lambda r: (order.get(r["code"], 1), r["name"]))
 
 
@@ -1559,7 +1559,11 @@ LP_STATES = {"rebuild": ("↻ rebuild", "warn", "u builds it again"),
              "missing": ("! missing", "err", "s sets the directory"),
              "error": ("! error", "err", "see the reason (s sets the directory)"),
              "wait": ("… checking", "dim", "wait for the check")}
-AB_BY_HAND = ("manual", "new", "off", "own", "taken", "outside") + tuple("lp-" + s for s in LP_STATES)   # rows made here: the service has written nothing about them
+VC_STATES = {"commits": ("↑ commits", "warn", "u builds the new commits"),   # AUR -git packages you build
+             "ok": ("✓ current", "dim", "nothing new in the source (u rebuilds it)"),
+             "unknown": ("? commits", "dim", "u rebuilds it"),
+             "wait": ("… checking", "dim", "wait for the check")}
+AB_BY_HAND = ("manual", "new", "off", "own", "taken", "outside") + tuple("lp-" + s for s in LP_STATES) + tuple("vc-" + s for s in VC_STATES)   # rows made here: the service has written nothing about them
 AB_OTHER_VCS = ("-svn", "-hg", "-bzr", "-darcs", "-nightly")   # never built by the service (step_autobuild_run)
 
 
@@ -1670,17 +1674,17 @@ def lp_configured():
             if len(f) == 2 and AB_NAME.match(f[0])}
 
 
-def lp_ask(exe):
+def lp_ask(exe, what="--local-status", states=LP_STATES):
     """{name: (state, detail)} of "aau --local-status"; asks git, so it is called from a thread"""
     try:
-        p = subprocess.run([exe, "--local-status"], stdin=subprocess.DEVNULL, capture_output=True, text=True,
+        p = subprocess.run([exe, what], stdin=subprocess.DEVNULL, capture_output=True, text=True,
                            errors="replace", timeout=300)
     except (OSError, subprocess.SubprocessError):
         return {}
     out = {}
     for ln in p.stdout.split("\n"):
         f = [CTRL_RE.sub("", x) for x in ln.split("\t")]
-        if len(f) == 3 and f[1] in LP_STATES:
+        if len(f) == 3 and f[1] in states:
             out[f[0]] = (f[1], f[2])
     return out
 
@@ -1692,6 +1696,17 @@ def lp_apply(rows, names, states):
         if r["name"] in names:
             state, detail = states.get(r["name"], ("wait", ""))
             r = dict(r, code="lp-" + state, reason=detail, when="", dir=names[r["name"]])
+        out.append(r)
+    return ab_sort(out)
+
+
+def vc_apply(rows, states):
+    """-git packages you build yourself show what the source has; states None = not answered yet"""
+    out = []
+    for r in rows:
+        if r["code"] == "manual" and not r["reason"] and r["name"].endswith("-git"):
+            state, detail = ("wait", "") if states is None else states.get(r["name"], ("unknown", "no answer"))
+            r = dict(r, code="vc-" + state, reason=detail, when="")
         out.append(r)
     return ab_sort(out)
 
@@ -1779,6 +1794,8 @@ def ab_has_update(row):
         return False
     if row["code"].startswith("lp-"):
         return row["code"] not in ("lp-missing", "lp-error", "lp-wait")
+    if row["code"].startswith("vc-"):
+        return row["code"] != "vc-wait"
     if row["code"] in ("off", "own", "taken"):
         return False
     return ab_state(row)[0] not in ("✓ no action", "⌂ local", "↑ updated", "– removed")
@@ -1821,6 +1838,8 @@ def ab_state(row):
     code, why = row["code"], row["reason"]
     if code.startswith("lp-"):
         return LP_STATES[code[3:]]
+    if code.startswith("vc-"):
+        return VC_STATES[code[3:]]
     if code == "off":
         return "? outside", "dim", "AUR is off: not checked, aau does not update it"
     if code == "outside":
@@ -2213,6 +2232,14 @@ def aur_view(stdscr):
     seen, found, asking = ab_seen(), {}, []
     local, checking = {}, []   # states of the packages with a directory, the thread that asks for them
     base = []   # the rows as loaded
+    vcs, asking_vcs = [None], []   # answer about the -git packages, the thread that asks
+
+    def check_vcs():
+        if cfg and cfg["aur"] and vcs[0] is None and not asking_vcs and any(r["code"] == "vc-wait" for r in rows):
+            def work():
+                vcs[0] = lp_ask(exe, "--aur-commits", VC_STATES)
+            asking_vcs.append(threading.Thread(target=work, daemon=True))
+            asking_vcs[0].start()
 
     def check_local():
         if lp_configured() and not checking:
@@ -2224,7 +2251,8 @@ def aur_view(stdscr):
             checking[0].start()
 
     def view():
-        return lp_apply(ab_classify(base, seen, found), lp_configured(), local)
+        got = lp_apply(ab_classify(base, seen, found), lp_configured(), local)
+        return vc_apply(got, vcs[0]) if cfg and cfg["aur"] else got
 
     def select(new):   # the order follows the states: the selection stays on its package
         nonlocal rows, sel
@@ -2236,6 +2264,7 @@ def aur_view(stdscr):
         base[:] = rows if new is None else new
         select(view())
         check_local()
+        check_vcs()
         names = [r["name"] for r in ab_classify(base, seen, found)
                  if r.get("asked") == "manual" and r["name"] not in found]
         if names and cfg and cfg["aur"] and not asking:
@@ -2247,6 +2276,7 @@ def aur_view(stdscr):
         cfg = ab_settings()
         new, msg = ab_load(cfg)
         local.clear()
+        vcs[0] = None
         classify(new)
 
     def paint():
@@ -2321,6 +2351,10 @@ def aur_view(stdscr):
         if asking and not asking[0].is_alive():
             asking.clear()
             select(view())
+            check_vcs()
+        if asking_vcs and not asking_vcs[0].is_alive():
+            asking_vcs.clear()
+            select(view())
         if checking and not checking[0].is_alive():
             checking.clear()
             select(view())
@@ -2346,7 +2380,7 @@ def aur_view(stdscr):
                     return tab or "logs"
             continue
         cooling = any(r["until"] > time.time() for r in rows)
-        k = read_key(stdscr, 200 if asking or checking else REFRESH_MS if running else 60000 if cooling else -1)
+        k = read_key(stdscr, 200 if asking or checking or asking_vcs else REFRESH_MS if running else 60000 if cooling else -1)
         if k == -1:   # timeout: look at the service again, redraw the remaining times
             if running and not service_running():
                 running = False
@@ -2402,6 +2436,9 @@ def aur_view(stdscr):
             reload()
         elif k == ord("u") and row and row["code"].startswith("lp-") and ab_has_update(row):
             run_outside(stdscr, [exe, "--local-update", row["name"]])
+            reload()
+        elif k == ord("u") and row and row["code"].startswith("vc-") and ab_has_update(row):
+            run_outside(stdscr, [exe, "--aur-rebuild", row["name"]])
             reload()
         elif k == ord("u") and row and not ab_has_update(row):
             msg = "nothing to update for this package"
