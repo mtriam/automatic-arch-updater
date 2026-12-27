@@ -1,26 +1,35 @@
 #!/usr/bin/env bash
 # install.sh - build the aau package from the CURRENT working tree (uncommitted changes included) and install
 # it with pacman. This is the only way aau is installed: the programs live in /usr and belong to pacman.
-# install.sh runs ./build.sh if this exact source tree has not already passed; then pacman -U.
-#   ./install.sh              build (with tests) if needed + pacman -U
-#   ./install.sh --units      the same, then "aau --install" (reloads the systemd units and the polkit rule)
+# By default no tests and no ShellCheck run here (./build.sh does that); the syntax checks and guards of
+# build.sh always run.
+#   ./install.sh              build without tests + pacman -U
+#   ./install.sh --test       build with tests and ShellCheck (skipped if this tree already passed) + pacman -U
+#   ./install.sh --units      as ./install.sh, then "aau --install" (reloads the systemd units and the polkit rule)
 #   ./install.sh --uninstall  pacman -R aau: stops and removes the service and the programs;
 #                             the config (/etc/aau) and the state (/var/lib/aau, your logs) stay
 set -euo pipefail
 cd "$(dirname "$0")"
 [ "$(id -u)" != 0 ] || { echo "install.sh: run it as a normal user (makepkg refuses root)" >&2; exit 1; }
 
+usage() { echo "usage: install.sh [--test] [--units] | --uninstall" >&2; exit 1; }
+
 UNITS=0
-case "${1:-}" in
-  "")          ;;
-  --units)     UNITS=1 ;;
-  --uninstall)
-    pacman -Qq aau >/dev/null 2>&1 || { echo "install.sh: aau is not installed" >&2; exit 1; }
-    sudo pacman -R aau
-    echo "your own logs stay in ~/.local/state/aau"
-    exit 0 ;;
-  *) echo "usage: install.sh [--units|--uninstall]" >&2; exit 1 ;;
-esac
+MODE=quick
+if [ "${1:-}" = --uninstall ]; then
+  [ "$#" = 1 ] || usage
+  pacman -Qq aau >/dev/null 2>&1 || { echo "install.sh: aau is not installed" >&2; exit 1; }
+  sudo pacman -R aau
+  echo "your own logs stay in ~/.local/state/aau"
+  exit 0
+fi
+for arg in "$@"; do
+  case "$arg" in
+    --test)  MODE='test' ;;
+    --units) UNITS=1 ;;
+    *)       usage ;;
+  esac
+done
 
 # Leftovers of the old install into /usr/local (the former deploy.sh): /usr/local/bin comes first in PATH, so they
 # would shadow the package, and an unowned /etc/xdg/autostart/aau-tray.desktop would clash with the package file.
@@ -79,7 +88,7 @@ trap 'rm -rf "$work"' EXIT
 cp packaging/PKGBUILD packaging/aau.install "$work/"
 sed -i "s|^pkgrel=.*|pkgrel=$pkgrel.$stamp|" "$work/PKGBUILD"
 
-( cd "$work" && AAU_INSTALL_SHELLCHECK=1 makepkg -sf --skipchecksums --noprogressbar )
+( cd "$work" && AAU_INSTALL_MODE=$MODE makepkg -sf --skipchecksums --noprogressbar )
 
 pkgfile=$(find "$work" -maxdepth 1 -name '*.pkg.tar.*' ! -name '*.sig' | head -n 1)
 [ -n "$pkgfile" ] || { echo "install.sh: makepkg left no package" >&2; exit 1; }

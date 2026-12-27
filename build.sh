@@ -2,6 +2,7 @@
 # build.sh              assemble, check and test; optionally shellcheck in parallel; nothing is installed
 # build.sh package      assemble, check and test without shellcheck (for package builds)
 # build.sh install       build if needed; otherwise run only ShellCheck when available
+# build.sh quick         assemble and check, no tests and no ShellCheck (install.sh); writes no build/.ok
 # build.sh lint         shellcheck of the assembled files (builds first if needed); exit 1 on findings
 #
 # Installing is done by install.sh (package from this tree + pacman -U); package builds do not require shellcheck.
@@ -185,7 +186,7 @@ do_build() {
   fi
 
   # tests (pure functions, no root): a broken regex or catalog must not end up in a package
-  if [ -f tests/run.sh ]; then
+  if [ "$run_lint" != notests ] && [ -f tests/run.sh ]; then
     if [ -n "$test_summary" ]; then
       AAU_TEST_SUMMARY_FILE=$test_summary bash tests/run.sh || tests_rc=$?
     else
@@ -212,6 +213,12 @@ do_build() {
 
   [ "$tests_rc" = 0 ] || { echo "build: tests failed" >&2; exit 1; }
   [ "$lint_rc" = 0 ] || { echo "build: shellcheck reports problems" >&2; exit 1; }
+
+  # an untested build gets no success marker: a later "package" or "install" must run the tests
+  if [ "$run_lint" = notests ]; then
+    echo "built, tests skipped: build/ (nothing installed), version: $VER"
+    return 0
+  fi
 
   printf '%s\n%s\n%s\n%s\n' "$key" "$VER" "$lint_status" "$(outputs_key)" > build/.ok
   echo "built and tested: build/ (nothing installed), version: $VER"
@@ -298,8 +305,9 @@ do_install() {
 case "${1:-build}" in
   build)   do_build ;;
   package) ensure_built package ;;
+  quick)   ensure_built notests ;;
   install) do_install ;;
   lint)  do_lint ;;
-  *) echo "usage: build.sh [build|package|install|lint]" >&2; exit 1 ;;
+  *) echo "usage: build.sh [build|package|install|quick|lint]" >&2; exit 1 ;;
 esac
 exit 0

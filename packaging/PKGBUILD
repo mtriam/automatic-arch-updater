@@ -27,11 +27,11 @@ sha256sums=('SKIP')                 # after a release: updpkgsums
 
 build() {
   cd "$_srcdir"
-  if [[ "${AAU_INSTALL_SHELLCHECK:-0}" == 1 ]]; then
-    bash ./build.sh install        # install.sh: tests if needed, plus optional ShellCheck
-  else
-    bash ./build.sh package        # reuses a verified build when available; otherwise builds and tests
-  fi
+  case "${AAU_INSTALL_MODE:-}" in
+    quick) bash ./build.sh quick ;;    # install.sh: no tests, no ShellCheck
+    test)  bash ./build.sh install ;;  # install.sh --test: tests if needed, plus optional ShellCheck
+    *)     bash ./build.sh package ;;  # plain makepkg: reuses a verified build, otherwise builds and tests
+  esac
   # stamp the package version into the built files
   local -a files=(build/aau build/aau-root build/aau-config build/aau-logs build/aau-tray build/aau-terminal build/aau_warnings.py)
   # aau-hm is optional: without src/aau-hm there is no build/aau-hm

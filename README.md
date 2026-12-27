@@ -45,7 +45,7 @@ cd automatic-arch-updater
 ./install.sh
 ```
 
-The installer builds a package from the checked-out source and installs it with pacman. If `./build.sh` has already passed for the same source, the installer reuses that tested build; otherwise, it builds and tests it. It may ask for your sudo password. It does not enable scheduled updates automatically; configure AAU first.
+The installer builds a package from the checked-out source and installs it with pacman. It does not run the tests or ShellCheck (the syntax checks and code guards of the build still run); if `./build.sh` has already passed for the same source, that build is reused. When you work on the code, use `./install.sh --test` to run the tests and ShellCheck before installing, or run `./build.sh` to test without installing. It may ask for your sudo password. It does not enable scheduled updates automatically; configure AAU first.
 
 To also install and start the scheduled service immediately:
 
