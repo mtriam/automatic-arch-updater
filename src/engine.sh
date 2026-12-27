@@ -1814,6 +1814,8 @@ ab_hex_of() {
   # ".g<hash>" (git describe style) is unambiguous: a hash made only of digits (558209818) counts too.
   # Only a plain ".<digits>" could be a date and needs a letter a-f (unless "any").
   if [[ $v =~ \.g([0-9a-f]{7,40})$ ]]; then printf '%s' "${BASH_REMATCH[1]}"; return 0; fi
+  # ".r<count>.<hash>" (the usual -git pkgver) is a commit too, also when it has digits only
+  if [[ $v =~ \.r[0-9]+\.([0-9a-f]{7,40})$ ]]; then printf '%s' "${BASH_REMATCH[1]}"; return 0; fi
   [[ $v =~ [.g]([0-9a-f]{7,40})$ ]] || return 0
   [ "${2:-}" = any ] || [[ ${BASH_REMATCH[1]} == *[a-f]* ]] || return 0
   printf '%s' "${BASH_REMATCH[1]}"

@@ -165,6 +165,7 @@ eq "hex: digits only after .g is a git hash" "1234567" "$(ab_hex_of r100.g123456
 eq "hex: noctalia (9 digits)" "558209818" "$(ab_hex_of 1:5.8.0.r6669.g558209818-1)"
 eq "hex: digits only after a plain dot may be a date" "" "$(ab_hex_of 1.0.20240101-1)"
 eq "hex abcdef0"      "abcdef0"  "$(ab_hex_of 20240101.gabcdef0-1)"
+eq "hex: digits only after r<count>" "3156055" "$(ab_hex_of 1:1.1.0.r2093.3156055-1)"
 
 # ---------------------------------------------------------------- news_clean
 eq "news_clean control chars" "ab (Y/n)" "$(printf 'a\001b [Y/n]\n' | news_clean)"
