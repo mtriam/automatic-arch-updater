@@ -73,7 +73,9 @@ removed []' "$(cat "$TMPD/localpkg-result")"
   g init "$d/x-git.git"; printf 'pkgbase = x-git\n\tsource = git+https://t/src\n' > "$d/x-git.git/.SRCINFO"
   g -C "$d/x-git.git" add .SRCINFO; g -C "$d/x-git.git" commit -m one
   sha=$(git -C "$d/src" rev-parse HEAD)
-  ab_url() { echo https://t; }; ab_src() { echo AUR; }
+  ab_url() { echo https://t; }; ab_src() { echo AUR; }; ab_vaur() { true; }
+  git() { case " $* " in *" fetch "*--depth*) return 128 ;; esac; command git "$@"; }   # as dumb HTTP does
+  timeout() { shift; "$@"; }   # so that lp_git reaches the stub above
   s() { vc_state x-git x-git "$1" | cut -f2; }
   echo "head $(s "r1.g${sha:0:9}-1")"
   echo "old $(s r1.g0000000-1)"

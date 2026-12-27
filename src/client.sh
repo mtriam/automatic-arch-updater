@@ -1123,7 +1123,9 @@ vc_state() { # name pkgbase installed-version
   [[ $2 =~ ^[A-Za-z0-9@_+][A-Za-z0-9@._+-]*$ ]] || { vc_say unknown "not found in $(ab_src)"; return; }
   repo=$(state_dir)/aur-info/$2.git
   [ -d "$repo" ] || { mkdir -p -- "${repo%/*}" && git init -q --bare "$repo"; } >/dev/null 2>&1
-  lp_git -C "$repo" fetch -q --depth 1 "$(ab_url)/$2.git" >/dev/null 2>&1 &&
+  local -a depth=()
+  ab_vaur || depth=(--depth 1)   # VAUR serves git over dumb HTTP, which cannot fetch shallow
+  lp_git -C "$repo" fetch -q "${depth[@]}" "$(ab_url)/$2.git" >/dev/null 2>&1 &&
     info=$(git -C "$repo" show FETCH_HEAD:.SRCINFO 2>/dev/null) ||
     { vc_say unknown "could not read the recipe from $(ab_src)"; return; }
   if awk '$1 ~ /^source(_[a-z0-9_]+)?$/ { s = $3; sub(/^.*::/, "", s); if (s ~ /^git(\+|:)/ && s !~ /^git\+https:/) f = 1 }
