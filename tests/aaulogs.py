@@ -614,7 +614,7 @@ eq("local: a directory gives the row its state", [("mine", "lp-commits", True), 
    [(r["name"], r["code"], m.ab_has_update(r)) for r in m.lp_apply(rows_, {"mine": "/srv/mine"}, {"mine": ("commits", "new")})])
 eq("local: an older PKGBUILD is shown, u stays", [("! older", True)],
    [(m.ab_state(r)[0], m.ab_has_update(r)) for r in m.lp_apply(rows_[:1], {"mine": "/srv/mine"}, {"mine": ("older", "old")})])
-row_ = m.lp_apply(rows_[:1], {"mine": "/srv/mine"}, {})[0]
+row_ = m.lp_apply(rows_[:1], {"mine": "/srv/mine"}, None)[0]
 eq("local: checking is said, not a state", "… checking", m.ab_state(row_)[0])
 eq("local: the directory is in the details", True,
    "directory: /srv/mine" in [t for t, _ in m.ab_detail_doc(row_, None, "", 80, 0)])
@@ -623,7 +623,11 @@ git_ = [arow("a-git", "manual", ""), arow("b", "manual", "")]
 eq("-git: waits, then says what the source has; other rows stay", [("… checking", "✎ manual"), ("↑ commits", "✎ manual")],
    [tuple(m.ab_state(r)[0] for r in sorted(m.vc_apply(git_, got), key=lambda r: r["name"]))
     for got in (None, {"a-git": ("commits", "new")})])
-eq("local: before the answer u waits", [False], [m.ab_has_update(r) for r in m.lp_apply(rows_[:1], {"mine": "/srv/mine"}, {})])
+eq("local: before the answer u waits", [False], [m.ab_has_update(r) for r in m.lp_apply(rows_[:1], {"mine": "/srv/mine"}, None)])
+eq("local: no answer is not an endless check", [("? commits", True)],
+   [(m.ab_state(r)[0], m.ab_has_update(r)) for r in m.lp_apply(rows_[:1], {"mine": "/srv/mine"}, {})])
+eq("local: a directory has its row even when the list has not", [("gone", "lp-error")],
+   [(r["name"], r["code"]) for r in m.lp_apply([], {"gone": "/srv/gone"}, {"gone": ("error", "not installed")})])
 lines = [t for t, _, _ in m.status_items(m.status_parse("local\tmine\trebuild\tlibraries changed\nlocal\tok\tok\t\nend\n"), 1)
          if t.strip().startswith("! local")]
 eq("status: only local packages that need something", 1, len(lines))

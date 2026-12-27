@@ -15,6 +15,7 @@ eval "$(sed -n '/^# =* local packages/,/^# =* aau --plan/p' src/client.sh)"
       *) echo "build $1" >> "$d/built" ;;
     esac
   }
+  lp_install() { :; }   # installing has its own test below
   pacman() { echo "mine 1-1"; }
   vercmp() {
     if [ "$1" = "$2" ]; then echo 0
@@ -39,12 +40,17 @@ eval "$(sed -n '/^# =* local packages/,/^# =* aau --plan/p' src/client.sh)"
   g -C "$d/pkg" checkout PKGBUILD; rm "$d/built"; ver=1
   lp_update mine >/dev/null 2>&1; echo "built $(cat "$d/built") $(s)"
   g -C "$d/src" commit --allow-empty -m two; echo "after a commit $(s)"
-  g -C "$d/up" commit --allow-empty -m two; echo "repository $(s)"
+  echo '# two' >> "$d/up/PKGBUILD"; g -C "$d/up" commit -am two; echo "repository $(s)"
   before=$(git -C "$d/pkg" rev-parse HEAD); : > "$d/built"
   printf 'n\nn\n' | lp_update mine >/dev/null 2>&1
   echo "refused $? $([ "$(git -C "$d/pkg" rev-parse HEAD)" = "$before" ] && echo untouched) $(wc -l < "$d/built")"
   printf 'y\n' | lp_update mine >/dev/null 2>&1
   echo "pulled $? $([ "$(git -C "$d/pkg" rev-parse HEAD)" = "$before" ] || echo moved) $(s)"
+  mkdir "$d/up/sub"; git -C "$d/up" mv PKGBUILD sub/PKGBUILD >/dev/null; g -C "$d/up" commit -m sub
+  g clone "$d/up" "$d/mono"; printf 'mine %s\n' "$d/mono/sub" > "$LP_CONF"
+  g -C "$d/up" commit --allow-empty -m empty; echo x > "$d/up/README"; g -C "$d/up" add README; g -C "$d/up" commit -m readme
+  echo "elsewhere $(s)"
+  echo '# new' >> "$d/up/sub/PKGBUILD"; g -C "$d/up" commit -am recipe; echo "in the directory $(s)"
   lp_write mine; echo "removed [$(lp_names)]"
 ) > "$TMPD/localpkg-result" 2>&1
 eq "local packages: states, consent before pull, build" 'first unknown
@@ -56,13 +62,15 @@ another hash commits
 newer newer
 older older / older
 declined 1 nothing built
-confirmed 0 build -siCf
+confirmed 0 build -sCf
 with pkgver() ok
-built build -siCf ok
+built build -sCf ok
 after a commit commits
 repository remote
 refused 1 untouched 0
 pulled 0 moved ok
+elsewhere ok
+in the directory remote
 removed []' "$(cat "$TMPD/localpkg-result")"
 
 (
@@ -86,3 +94,29 @@ eq "AUR -git packages: new commits" 'head ok
 old commits
 plain unknown
 unlisted unknown' "$(cat "$TMPD/vc-result")"
+
+(
+  d=$TMPD/split; mkdir -p "$d"
+  # mine-data is needed by mine, mine-docs is new and needed by nothing, mine-extra is installed already
+  makepkg() { local p; for p in mine mine-data mine-docs mine-extra mine-debug; do echo "$d/$p"; done; }
+  : > "$d/mine"; : > "$d/mine-data"; : > "$d/mine-docs"; : > "$d/mine-extra"   # no debug package was built
+  bsdtar() { case "${2##*/}" in mine) echo 'depend = data-files>=1' ;; mine-data) echo 'provides = data-files=1' ;; esac; }
+  declined=0
+  pacman() {
+    case "$1" in
+      -Qp) echo "${3##*/} 1-1" ;;
+      -Qq) [ "$3" = mine ] || [ "$3" = mine-extra ] ;;
+      -T) return 127 ;;
+      -Qip) echo 'Build Date      : new' ;;
+      -Qi) if [ "$declined" = 1 ]; then echo 'Build Date      : old'; else echo 'Build Date      : new'; fi ;;
+    esac
+  }
+  sudo() { shift 3; printf '%s\n' "$@" | sed 's|.*/||' | sort | paste -sd ' ' > "$d/installed"; }
+  lp_install "$d" mine | sort
+  echo "rc ${PIPESTATUS[0]}: $(cat "$d/installed")"
+  declined=1; lp_install "$d" mine >/dev/null 2>&1; echo "declined $?"
+) > "$TMPD/split-result" 2>&1
+eq "local split package: only what you have and what it needs" 'aau: adding mine-data: mine needs data-files>=1
+aau: not installed, skipped: mine-docs
+rc 0: mine mine-data mine-extra
+declined 1' "$(cat "$TMPD/split-result")"

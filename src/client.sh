@@ -1040,12 +1040,12 @@ lp_state() { # name, names that need a rebuild -> one line: name TAB state TAB d
   lp_owned "$dir" || { lp_say error "the directory or PKGBUILD is not yours"; return; }
   info=$(lp_info "$dir") && lp_has "$info" "$n" || { lp_say error "the PKGBUILD does not build $n"; return; }
   have=$(pacman -Q -- "$n" 2>/dev/null | awk '{ print $2 }')
-  [ -n "$have" ] || { lp_say error "not installed"; return; }
+  [ -n "$have" ] || { lp_say error "not installed (aau --local-remove $n)"; return; }
   new=$(lp_version "$info")
   { ! lp_older "$dir" "$new" "$have" || lp_stamped "$new" "$have"; } && grep -qxF -- "$n" <<<"$2" && { lp_say rebuild "libraries changed"; return; }
   if lp_git -C "$dir" rev-parse -q --verify '@{u}' >/dev/null 2>&1; then
     lp_git -C "$dir" fetch -q >/dev/null 2>&1 || note="could not fetch the PKGBUILD repository"
-    behind=$(lp_git -C "$dir" rev-list --count 'HEAD..@{u}' 2>/dev/null)
+    behind=$(lp_git -C "$dir" rev-list --count 'HEAD..@{u}' -- . 2>/dev/null)
     [ "${behind:-0}" = 0 ] || { lp_say remote "PKGBUILD repository: $behind new commit(s)"; return; }
   fi
   [ "$(vercmp "$new" "$have")" -le 0 ] || { lp_say newer "PKGBUILD has $new"; return; }
@@ -1075,8 +1075,57 @@ lp_status() {
 
 lp_yes() { local a; read -rp "$1 [y/N] " a && [[ $a == [yY] ]]; }
 
+lp_built_on() { LC_ALL=C pacman "$@" 2>/dev/null | sed -n 's/^Build Date *: //p'; } # -Qi name | -Qip file
+
+# Install what was just built: of a split package only the parts you already have, the one asked for, and the parts
+# these need from the same build. The others are named and left alone.
+lp_install() { # directory, name
+  local dir=$1 list f p s dep need more=1
+  local -A file=() want=()
+  list=$(cd -- "$dir" && makepkg --packagelist) || return 1
+  while IFS= read -r f; do
+    [ -f "$f" ] || continue   # listed, but not built (no debug package, say)
+    p=$(LC_ALL=C pacman -Qp -- "$f" 2>/dev/null | awk '{ print $1 }')
+    [ -n "$p" ] || { echo "aau: cannot read $f" >&2; return 1; }
+    file[$p]=$f
+  done <<<"$list"
+  [ -n "${file[$2]:-}" ] || { echo "aau: the build left no package $2" >&2; return 1; }
+  want[$2]=1
+  for p in "${!file[@]}"; do
+    ! pacman -Qq -- "$p" >/dev/null 2>&1 || want[$p]=1
+  done
+  while [ "$more" = 1 ]; do
+    more=0
+    for p in "${!want[@]}"; do
+      while IFS= read -r dep; do
+        [ -n "$dep" ] || continue
+        ! pacman -T "$dep" >/dev/null 2>&1 || continue   # an installed package satisfies it
+        need=${dep%%[<>=]*}
+        for s in "${!file[@]}"; do
+          [ -z "${want[$s]:-}" ] || continue
+          [ "$s" = "$need" ] || grep -qxF -- "$need" < <(bsdtar -xOf "${file[$s]}" .PKGINFO 2>/dev/null |
+            sed -n 's/^provides = //p' | sed 's/[<>=].*//') || continue
+          want[$s]=1; more=1
+          echo "aau: adding $s: $p needs $dep"
+          break
+        done
+      done < <(bsdtar -xOf "${file[$p]}" .PKGINFO 2>/dev/null | sed -n 's/^depend = //p')
+    done
+  done
+  local -a files=()
+  for p in "${!file[@]}"; do
+    if [ -n "${want[$p]:-}" ]; then files+=("${file[$p]}"); else echo "aau: not installed, skipped: $p"; fi
+  done
+  sudo pacman -U -- "${files[@]}" || return 1
+  # pacman may end with success after a "no": see that the new build is what is installed
+  for p in "${!want[@]}"; do
+    [ "$(lp_built_on -Qi -- "$p")" = "$(lp_built_on -Qip -- "${file[$p]}")" ] ||
+      { echo "aau: $p was not installed" >&2; return 1; }
+  done
+}
+
 lp_update() { # name
-  local n=${1:-} dir info target heads rec have new
+  local n=${1:-} dir info target heads rec have new ask
   [ "$(id -u)" != 0 ] || { echo "aau: run it as your user, not root" >&2; return 1; }
   dir=$(lp_dir "$n")
   [ -n "$dir" ] || { echo "aau: no directory for $n (aau --local-add $n)" >&2; return 1; }
@@ -1084,9 +1133,11 @@ lp_update() { # name
   if git -C "$dir" rev-parse -q --verify '@{u}' >/dev/null 2>&1; then
     git -C "$dir" fetch || echo "aau: could not fetch, going on with the files you have" >&2
     target=$(git -C "$dir" rev-parse '@{u}') || return 1
-    if [ "$(git -C "$dir" rev-list --count "HEAD..$target")" != 0 ]; then
-      git -C "$dir" diff "HEAD...$target"
-      if lp_yes "Pull these changes into $dir?"; then
+    if [ "$(git -C "$dir" rev-list --count "HEAD..$target" -- .)" != 0 ]; then
+      git -C "$dir" diff "HEAD...$target" -- .
+      ask="Pull these changes into $dir?"
+      [ -z "$(git -C "$dir" rev-parse --show-prefix)" ] || ask="Pull these changes into $dir (the whole repository is updated)?"
+      if lp_yes "$ask"; then
         git -C "$dir" merge --ff-only "$target" || { echo "aau: not a fast-forward: nothing was built, sort it out by hand" >&2; return 1; }
       else
         lp_yes "Build the files you have now?" || return 1
@@ -1102,7 +1153,8 @@ lp_update() { # name
     lp_yes "Build and install the older version?" || return 1
   fi
   heads=$(lp_heads "$info") || heads=""   # read before the build: a commit that lands meanwhile shows up again
-  (cd -- "$dir" && makepkg -siCf) || return 1
+  (cd -- "$dir" && makepkg -sCf) || return 1
+  lp_install "$dir" "$n" || return 1
   rec=$(state_dir)/local/$n
   if [ -n "$heads" ]; then mkdir -p -- "${rec%/*}" && printf '%s\n' "$heads" > "$rec"; else rm -f -- "$rec"; fi
 }

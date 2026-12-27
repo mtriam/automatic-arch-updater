@@ -1690,11 +1690,18 @@ def lp_ask(exe, what="--local-status", states=LP_STATES):
 
 
 def lp_apply(rows, names, states):
-    """a package with a directory shows its state there, whatever else is known about its name"""
+    """a package with a directory shows its state there, whatever else is known about its name, and has a row
+    even when it is not in the list (not installed, or a repository has it now); states None = not answered yet"""
+    def of(name):
+        return ("wait", "") if states is None else states.get(name, ("unknown", "no answer"))
+
+    have = {r["name"] for r in rows}
+    rows = rows + [dict(name=n, base=n, when="", version="", until=0, code="manual", reason="")
+                   for n in names if n not in have]
     out = []
     for r in rows:
         if r["name"] in names:
-            state, detail = states.get(r["name"], ("wait", ""))
+            state, detail = of(r["name"])
             r = dict(r, code="lp-" + state, reason=detail, when="", dir=names[r["name"]])
         out.append(r)
     return ab_sort(out)
@@ -2230,28 +2237,30 @@ def aur_view(stdscr):
     loader.start()
     loader.join(0.05)
     seen, found, asking = ab_seen(), {}, []
-    local, checking = {}, []   # states of the packages with a directory, the thread that asks for them
+    local, checking = [None], []   # states of the packages with a directory, (thread, its answer) that asks
     base = []   # the rows as loaded
-    vcs, asking_vcs = [None], []   # answer about the -git packages, the thread that asks
+    vcs, asking_vcs = [None], []   # answer about the -git packages, (thread, its answer) that asks
 
     def check_vcs():
         if cfg and cfg["aur"] and vcs[0] is None and not asking_vcs and any(r["code"] == "vc-wait" for r in rows):
+            box = [{}]   # stays empty when asking fails
+
             def work():
-                vcs[0] = lp_ask(exe, "--aur-commits", VC_STATES)
-            asking_vcs.append(threading.Thread(target=work, daemon=True))
-            asking_vcs[0].start()
+                box[0] = lp_ask(exe, "--aur-commits", VC_STATES)
+            asking_vcs.append((threading.Thread(target=work, daemon=True), box))
+            asking_vcs[0][0].start()
 
     def check_local():
         if lp_configured() and not checking:
+            box = [{}]
+
             def work():
-                got = lp_ask(exe)
-                local.clear()
-                local.update(got)
-            checking.append(threading.Thread(target=work, daemon=True))
-            checking[0].start()
+                box[0] = lp_ask(exe)
+            checking.append((threading.Thread(target=work, daemon=True), box))
+            checking[0][0].start()
 
     def view():
-        got = lp_apply(ab_classify(base, seen, found), lp_configured(), local)
+        got = lp_apply(ab_classify(base, seen, found), lp_configured(), local[0])
         return vc_apply(got, vcs[0]) if cfg and cfg["aur"] else got
 
     def select(new):   # the order follows the states: the selection stays on its package
@@ -2275,8 +2284,9 @@ def aur_view(stdscr):
         nonlocal msg, cfg
         cfg = ab_settings()
         new, msg = ab_load(cfg)
-        local.clear()
-        vcs[0] = None
+        local[0] = vcs[0] = None
+        checking.clear()
+        asking_vcs.clear()
         classify(new)
 
     def paint():
@@ -2352,11 +2362,11 @@ def aur_view(stdscr):
             asking.clear()
             select(view())
             check_vcs()
-        if asking_vcs and not asking_vcs[0].is_alive():
-            asking_vcs.clear()
+        if asking_vcs and not asking_vcs[0][0].is_alive():
+            vcs[0] = asking_vcs.pop()[1][0]
             select(view())
-        if checking and not checking[0].is_alive():
-            checking.clear()
+        if checking and not checking[0][0].is_alive():
+            local[0] = checking.pop()[1][0]
             select(view())
         h, w, lines = paint()
         stdscr.refresh()
@@ -2441,7 +2451,8 @@ def aur_view(stdscr):
             run_outside(stdscr, [exe, "--aur-rebuild", row["name"]])
             reload()
         elif k == ord("u") and row and not ab_has_update(row):
-            msg = "nothing to update for this package"
+            msg = ("still checking, try again in a moment" if row["code"].endswith("-wait")
+                   else "nothing to update for this package")
         elif k == ord("d") and row:
             msg = ab_show_file(stdscr, ab_diff_name(row))
         elif k == ord("l") and row:
