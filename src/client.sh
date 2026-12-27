@@ -1713,6 +1713,7 @@ build_rules > "$RULES"
 ( umask 077; mkdir -p "$STATE_DIR" ) && chmod 700 "$STATE_DIR" || { echo "cannot create $STATE_DIR" >&2; exit 1; }
 LOG="$STATE_DIR/aau-$(date +%Y%m%d-%H%M%S)-$$.log"
 ( umask 077; if [ "${AAU_PART:-all}" = user ]; then echo "aau --agent-run: user part of a service round" > "$LOG"; else : > "$LOG"; fi ) || exit 1
+prev_log=$(readlink -- "$STATE_DIR/last.log" 2>/dev/null) || prev_log=""
 ln -sfn "$LOG" "$STATE_DIR/last.log"
 prune_logs "$STATE_DIR"
 # the agent's round reads run.status; a manual run (maybe at the same time) uses a file of its own
@@ -1742,5 +1743,11 @@ else
   expect -c "$EXPECT_SCRIPT"; rc=$?
 fi
 # 75 = the wait for the lock ran out: this run never started, so it must not appear in the history as "failed"
-if [ "$rc" = 75 ]; then rm -f -- "$LOG"; else record_history "$rc"; fi
+if [ "$rc" = 75 ]; then
+  # last.log goes back to the run before, unless another run has moved it meanwhile
+  if [ "$(readlink -- "$STATE_DIR/last.log")" = "$LOG" ]; then
+    if [ -f "$prev_log" ]; then ln -sfn "$prev_log" "$STATE_DIR/last.log"; else rm -f -- "$STATE_DIR/last.log"; fi
+  fi
+  rm -f -- "$LOG"
+else record_history "$rc"; fi
 exit "$rc"
