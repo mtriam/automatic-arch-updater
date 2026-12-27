@@ -274,3 +274,7 @@ msgstr "已请求更新…"
 #: src/aau-tray
 msgid "Cannot request an update: {detail}"
 msgstr "无法请求更新：{detail}"
+
+#: src/aau-tray
+msgid "Status"
+msgstr "状态"

@@ -179,7 +179,7 @@ Limits to know about:
 The AUR is unreviewed user-submitted build code that runs as you (build) and ends up
 as files owned by root (install). AAU therefore treats it much more cautiously than
 repository packages. Everything below can be turned off completely with
-**Use AUR at all** = no.
+**AUR / local package support** = no.
 
 ### Levels, from most to least cautious
 

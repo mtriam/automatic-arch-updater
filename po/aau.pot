@@ -279,3 +279,7 @@ msgstr ""
 #: src/aau-tray
 msgid "Cannot request an update: {detail}"
 msgstr ""
+
+#: src/aau-tray
+msgid "Status"
+msgstr ""

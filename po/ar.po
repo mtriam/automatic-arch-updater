@@ -274,3 +274,7 @@ msgstr "طُلب التحديث…"
 #: src/aau-tray
 msgid "Cannot request an update: {detail}"
 msgstr "تعذر طلب التحديث: {detail}"
+
+#: src/aau-tray
+msgid "Status"
+msgstr "الحالة"

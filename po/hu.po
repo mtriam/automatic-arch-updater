@@ -274,3 +274,7 @@ msgstr "Frissítés kérve…"
 #: src/aau-tray
 msgid "Cannot request an update: {detail}"
 msgstr "Nem kérhető frissítés: {detail}"
+
+#: src/aau-tray
+msgid "Status"
+msgstr "Állapot"

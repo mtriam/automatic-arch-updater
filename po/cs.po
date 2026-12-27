@@ -274,3 +274,7 @@ msgstr "Aktualizace vyžádána…"
 #: src/aau-tray
 msgid "Cannot request an update: {detail}"
 msgstr "Nelze vyžádat aktualizaci: {detail}"
+
+#: src/aau-tray
+msgid "Status"
+msgstr "Stav"

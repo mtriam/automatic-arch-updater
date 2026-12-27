@@ -274,3 +274,7 @@ msgstr "Pembaruan diminta…"
 #: src/aau-tray
 msgid "Cannot request an update: {detail}"
 msgstr "Tidak dapat meminta pembaruan: {detail}"
+
+#: src/aau-tray
+msgid "Status"
+msgstr "Status"

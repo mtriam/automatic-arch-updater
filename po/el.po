@@ -274,3 +274,7 @@ msgstr "Ζητήθηκε ενημέρωση…"
 #: src/aau-tray
 msgid "Cannot request an update: {detail}"
 msgstr "Αδύνατο το αίτημα ενημέρωσης: {detail}"
+
+#: src/aau-tray
+msgid "Status"
+msgstr "Κατάσταση"

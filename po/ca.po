@@ -274,3 +274,7 @@ msgstr "S'ha demanat l'actualització…"
 #: src/aau-tray
 msgid "Cannot request an update: {detail}"
 msgstr "No es pot demanar l'actualització: {detail}"
+
+#: src/aau-tray
+msgid "Status"
+msgstr "Estat"

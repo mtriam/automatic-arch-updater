@@ -274,3 +274,7 @@ msgstr "업데이트 요청됨…"
 #: src/aau-tray
 msgid "Cannot request an update: {detail}"
 msgstr "업데이트를 요청할 수 없습니다: {detail}"
+
+#: src/aau-tray
+msgid "Status"
+msgstr "상태"

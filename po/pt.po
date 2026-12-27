@@ -274,3 +274,7 @@ msgstr "Atualização solicitada…"
 #: src/aau-tray
 msgid "Cannot request an update: {detail}"
 msgstr "Não é possível solicitar a atualização: {detail}"
+
+#: src/aau-tray
+msgid "Status"
+msgstr "Estado"

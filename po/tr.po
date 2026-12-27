@@ -274,3 +274,7 @@ msgstr "Güncelleme istendi…"
 #: src/aau-tray
 msgid "Cannot request an update: {detail}"
 msgstr "Güncelleme istenemiyor: {detail}"
+
+#: src/aau-tray
+msgid "Status"
+msgstr "Durum"

@@ -107,11 +107,12 @@ ICON_FOR_STATE = {
     "disabled": "aau-tray-disabled",
     "unknown": "aau-tray-unknown",
 }
+STATUS_DESKTOP = "aau-tray-status.desktop"
 TRAY_ACTIONS = (
+    (N_("Status"), STATUS_DESKTOP),
     (N_("Logs"), "aau-tray-logs.desktop"),
     (N_("Config"), "aau-tray-config.desktop"),
 )
-STATUS_DESKTOP = "aau-tray-status.desktop"
 RUN_NOW_FILE = Path.home() / ".local/state/aau/run-now"   # same path as run_now_file() of "aau --agent"
 RUN_NOW_MAX_AGE = 120   # an older request was not picked up: let the user ask again
 SYSTEMCTL = "/usr/bin/systemctl"
@@ -125,6 +126,7 @@ CONTROL_ICONS = {
     "stop": ("aau-tray-disabled", "media-playback-stop"),
 }
 ACTION_ICONS = {
+    STATUS_DESKTOP: ("aau-logs",),
     "aau-tray-logs.desktop": ("aau-logs",),
     "aau-tray-config.desktop": ("aau-config",),
 }
@@ -827,7 +829,7 @@ class TrayApp:
 
     def _launch(self, _item, desktop_file):
         # "Status" is the name of the tab, not translated there either
-        names = dict((desktop, label) for label, desktop in TRAY_ACTIONS + (("Status", STATUS_DESKTOP),))
+        names = dict((desktop, label) for label, desktop in TRAY_ACTIONS)
         name = names.get(desktop_file, N_("application"))
         label = _(name)
         app = self.GioUnix.DesktopAppInfo.new(desktop_file)

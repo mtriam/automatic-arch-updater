@@ -69,6 +69,13 @@ stale|sshd.service|0
 auto-block|the last run stopped and needs you: a choice needs you: -> Select the news to read (e.g. 1) (u = run aau)
 news|2026-01-02|Manual step'
 eq "status data" "$want" "$(cat "$TMPD/status-result")"
+(
+  command() { return 1; }   # no checkrebuild
+  aur_master() { echo yes; }; status_rebuild
+  aur_master() { echo no; }; status_rebuild
+) | tr '\t' '|' > "$TMPD/status-rebuild"
+eq "status: rebuild-detector is not missed without AUR / local support" 'rebuild-state|missing
+rebuild-state|off' "$(cat "$TMPD/status-rebuild")"
 unset -f srow status_can_root status_auto status_news status_held status_ignored status_restart status_pacnew \
   status_rebuild status_libs status_orphans status_data
 

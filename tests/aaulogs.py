@@ -594,15 +594,24 @@ eq("AUR hint", ["", "auto-build is off: u updates by hand", "build lists are emp
 with tempfile.TemporaryDirectory() as d, patch.object(m, "SVC_STATE", d), \
      patch.object(m, "ab_settings", return_value=cfg), patch.object(m, "ab_foreign", return_value={"paru": "3-1"}):
     eq("AUR: a list before the first service run", (["paru"], ""), (lambda r: ([x["name"] for x in r[0]], r[1]))(m.ab_load()))
-with patch.object(m, "ab_settings", return_value=dict(cfg, aur=False)):
-    eq("AUR off", ([], "AUR is off (General: Use AUR at all)"), m.ab_load())
+with patch.object(m, "ab_settings", return_value=dict(cfg, aur=False, master=False)):
+    eq("AUR off", ([], "AUR / local package support is off (General)"), m.ab_load())
 with patch.object(m, "config_value", side_effect={"aur.master": "yes", "aur.enable": "no", "aur.enable@service": "yes",
                                                   "ab.enable": "yes", "ab.allow": "a b", "ab.vcs": ""}.get):
-    eq("AUR settings", {"aur": True, "auto": True, "allow": ["a", "b"], "vcs": []}, real_settings())
+    eq("AUR settings", {"master": True, "aur": True, "auto": True, "allow": ["a", "b"], "vcs": []}, real_settings())
 
 # ---- tab Status
-eq("status: five tabs fit 80 columns, short names on 50", ("Status", "Stat", 5),
-   (m.tab_names(80)[4], m.tab_names(50)[4], m.tab_hit(50, m.tab_spans(50)[4][0])))
+eq("tabs: order, short names on 50 columns", ("Status", "AUR/Local", "Log", "aur"),
+   (m.tab_names(80)[0], m.tab_names(80)[4], m.tab_names(50)[1], m.tab_hit(50, m.tab_spans(50)[4][0])))
+with patch.dict(m.AUR_TAB, on=False):
+    eq("tabs: no AUR/Local without the support", (4, "", "logs"),
+       (len(m.tab_names(80)), m.tab_key(ord("5")), m.tab_key(ord("2"))))
+with patch.object(m, "ab_settings", return_value={"master": True, "aur": False, "auto": False, "allow": [], "vcs": []}), \
+     patch.object(m, "ab_foreign", return_value={"mine": "1-1"}):
+    eq("AUR off in both modes: still listed, u does nothing", [("off", False)],
+       [(r["code"], m.ab_has_update(r)) for r in m.ab_load()[0]])
+off = "\n".join(t for t, _, _ in m.status_items(m.status_parse("rebuild-state\toff\nend\n"), 1))
+eq("status: a check that is off is not listed", (False, False), ("AUR rebuilds" in off, "not checked" in off))
 now = 1_000_000_000
 full = m.status_parse("auto\tpaused\t%d\nheld\tfoo\t2-1\t\t\t1-1\nstale\tsshd.service\t0\nkernel\t6.0\t1\n"
                       "pacnew\t/etc/a.pacnew\nrebuild\tbar\norphan\tlonely\t1-1\nignore\tIgnorePkg\tlinux\n"

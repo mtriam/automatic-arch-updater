@@ -274,3 +274,7 @@ msgstr "Đã yêu cầu cập nhật…"
 #: src/aau-tray
 msgid "Cannot request an update: {detail}"
 msgstr "Không thể yêu cầu cập nhật: {detail}"
+
+#: src/aau-tray
+msgid "Status"
+msgstr "Trạng thái"

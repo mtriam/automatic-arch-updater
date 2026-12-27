@@ -44,6 +44,7 @@ Other : aau-logs --dump [N]  print the N newest entries as plain text (no TUI)
         aau-logs --help
 """
 import copy
+import concurrent.futures
 import curses
 from collections import Counter
 import datetime as dt
@@ -1168,12 +1169,19 @@ def put_segs(win, y, x, segs, limit):
     return x
 
 
-TABS = ("Logs", "Notifications", "Warnings", "AUR", "Status")   # keys 1 to 5
-TABS_SHORT = ("Log", "Note", "Warn", "AUR", "Stat")   # where the full names do not fit
+TAB_IDS = ("status", "logs", "notices", "warnings", "aur")   # keys 1 to 5
+TABS = ("Status", "Logs", "Notifications", "Warnings", "AUR/Local")
+TABS_SHORT = ("Stat", "Log", "Note", "Warn", "AUR")   # where the full names do not fit
+AUR_TAB = {"on": True}   # the last tab is there only with "AUR / local package support" (aur.master)
+
+
+def tab_count():
+    return len(TAB_IDS) if AUR_TAB["on"] else len(TAB_IDS) - 1
 
 
 def tab_names(w):
-    return TABS if sum(len(n) + 5 for n in TABS) <= w else TABS_SHORT
+    full = TABS[:tab_count()]
+    return full if sum(len(n) + 5 for n in full) <= w else TABS_SHORT[:tab_count()]
 
 
 def tab_spans(w):
@@ -1187,13 +1195,13 @@ def tab_spans(w):
 
 
 def tab_hit(w, mx):
-    """the number (1-5) of the tab at column mx of line 0, or 0"""
-    return next((n for n, (a, b) in enumerate(tab_spans(w), 1) if a <= mx < b), 0)
+    """the name (TAB_IDS) of the tab at column mx of line 0, or "" """
+    return next((TAB_IDS[n] for n, (a, b) in enumerate(tab_spans(w)) if a <= mx < b), "")
 
 
 def tab_key(k):
-    """the number (1-5) of a tab key, or 0"""
-    return k - ord("0") if ord("1") <= k <= ord("5") else 0
+    """the name (TAB_IDS) of a tab key, or "" """
+    return TAB_IDS[k - ord("1")] if ord("1") <= k < ord("1") + tab_count() else ""
 
 
 def hover_target(mx, my):
@@ -1343,9 +1351,9 @@ def draw_tabs(win, w, active):
     if spans[0][0]:
         put(win, 0, 0, " AAU", S["title"], w - 1)
     for n, (name, (a, _)) in enumerate(zip(tab_names(w), spans), 1):
-        if n == active:   # cyan background
+        if TAB_IDS[n - 1] == active:   # cyan background
             segs = [(" %d %s " % (n, name), S["title"] | curses.A_REVERSE)]
-        elif MOUSE["hover"] == ("t", n):
+        elif MOUSE["hover"] == ("t", TAB_IDS[n - 1]):
             segs = [(" %d %s " % (n, name), curses.A_REVERSE | curses.A_BOLD)]
         else:
             segs = [(" %d" % n, S["key"]), (" %s " % name, S["dim"])]
@@ -1536,18 +1544,19 @@ def ab_sort(rows):
     return sorted(rows, key=lambda r: (order.get(r["code"], 1), r["name"]))
 
 
-AB_BY_HAND = ("manual", "new")   # rows made here: the service has written nothing about them
+AB_BY_HAND = ("manual", "new", "off")   # rows made here: the service has written nothing about them
 AB_OTHER_VCS = ("-svn", "-hg", "-bzr", "-darcs", "-nightly")   # never built by the service (step_autobuild_run)
 
 
 def ab_settings():
     """what the AUR tab needs from the config, None when it cannot be read"""
     keys = ("aur.master", "aur.enable", "aur.enable@service", "ab.enable", "ab.allow", "ab.vcs")
-    got = {k: config_value(k) for k in keys}
+    with concurrent.futures.ThreadPoolExecutor(len(keys)) as pool:   # one aau-config each: side by side
+        got = dict(zip(keys, pool.map(config_value, keys)))
     if not got["aur.master"]:
         return None
     master = got["aur.master"] == "yes"
-    return {"aur": master and "yes" in (got["aur.enable"], got["aur.enable@service"]),
+    return {"master": master, "aur": master and "yes" in (got["aur.enable"], got["aur.enable@service"]),
             "auto": master and got["aur.enable@service"] == "yes" and got["ab.enable"] == "yes",
             "allow": got["ab.allow"].split(), "vcs": got["ab.vcs"].split()}
 
@@ -1566,8 +1575,10 @@ def ab_listed(name, cfg):
 
 def ab_hint(cfg):
     """why the service builds nothing, "" when it has something to do or the config is unknown"""
-    if cfg is None or not cfg["aur"]:
+    if cfg is None:
         return ""
+    if not cfg["aur"]:
+        return "AUR is off: a list only"
     if not cfg["auto"]:
         return "auto-build is off: u updates by hand"
     return "" if cfg["allow"] or cfg["vcs"] else "build lists are empty: the service builds nothing"
@@ -1667,6 +1678,8 @@ def ab_has_update(row):
     """False when there is nothing that u (a full update by hand) would do for this package"""
     if AB_STALE in row["reason"] and "was" not in row:
         return False
+    if row["code"] == "off":
+        return False
     return ab_state(row)[0] not in ("✓ no action", "⌂ local", "↑ updated", "– removed")
 
 
@@ -1705,8 +1718,10 @@ def ab_log_name(row):
 def ab_state(row):
     """(label, style, next step)"""
     code, why = row["code"], row["reason"]
+    if code == "off":
+        return "✎ manual", "dim", "AUR is off: aau does not update it"
     if code == "manual":
-        return "✎ manual", "warn" if why else "dim", "update it yourself (u)" if not why else "fix the lists (aau --config)"
+        return "✎ manual", "warn" if why else "dim", "yours to update (u builds AUR packages only)" if not why else "fix the lists (aau --config)"
     if code == "new":
         return "… not run", "warn", "run the service (b)"
     if code == "local" and ("was" not in row or row["version"]):   # rebuilding your own package is no news
@@ -1756,10 +1771,17 @@ def ab_installed(names):
     return found
 
 
-def ab_load():
-    cfg = ab_settings()
-    if cfg is not None and not cfg["aur"]:
-        return [], "AUR is off (General: Use AUR at all)"
+def ab_load(cfg=False):
+    if cfg is False:
+        cfg = ab_settings()
+    if cfg is not None and not cfg.get("master", cfg["aur"]):
+        return [], "AUR / local package support is off (General)"
+    if cfg is not None and not cfg["aur"]:   # AUR off in both modes: the list alone, no report of the service
+        foreign = ab_foreign()
+        if foreign is None:
+            return [], "pacman cannot list the packages"
+        rows = [dict(name=n, base=n, when="", version=v, until=0, code="off", reason="") for n, v in foreign.items()]
+        return ab_sort(rows), "" if rows else "no packages from outside the repositories"
     foreign = None if cfg is None else ab_foreign()
     text, err = read_text(os.path.join(SVC_STATE, "ab-status.tsv"))
     if text is None and (foreign is None or err != "missing"):
@@ -2052,17 +2074,28 @@ def ab_ask_refresh(stdscr, back):
 
 def aur_view(stdscr):
     """Returns "quit", "logs", "notices", "warnings" or "status"."""
-    rows, msg = ab_load()
-    cfg = ab_settings()
+    rows, msg, cfg = [], "", None
     sel = top = 0
     exe = shutil.which("aau") or "/usr/bin/aau"
     running = service_running()
+    loaded = []
+
+    def fetch():   # pacman and aau-config take a moment: the tab is on the screen first
+        try:
+            found = ab_settings()
+            loaded.append((found,) + tuple(ab_load(found)))
+        except Exception as e:   # a thread must not leave the tab at "loading" for ever
+            loaded.append((None, [], "cannot load: %s" % e))
+
+    loader = threading.Thread(target=fetch, daemon=True)
+    loader.start()
+    loader.join(0.05)
 
     def reload():   # the order follows the states: the selection stays on its package
         nonlocal rows, msg, sel, cfg
         cfg = ab_settings()
         name = rows[sel]["name"] if 0 <= sel < len(rows) else ""
-        rows, msg = ab_load()
+        rows, msg = ab_load(cfg)
         sel = next((i for i, r in enumerate(rows) if r["name"] == name), sel)
 
     def paint():
@@ -2074,7 +2107,7 @@ def aur_view(stdscr):
         lines = []   # the row of each screen line of the list
         if h >= 10 and w >= 40:
             row = rows[sel] if rows else None
-            tab_bar(stdscr, w, 4)
+            tab_bar(stdscr, w, "aur")
             hint_line(stdscr, 1, w, [("q", "quit"), ("Enter", "details")] +
                       [("d", "diff")] * bool(row and ab_has_diff(row)) +
                       [("l", ab_log_name(row)[1] if row else "build log")] * (not row or row["code"] not in AB_BY_HAND))
@@ -2118,7 +2151,7 @@ def aur_view(stdscr):
                     seen = "" if row["code"] in AB_BY_HAND else "  (checked ?)"
                 put(stdscr, h - 3, 1, "%s %s%s" % (row["name"], row["version"], seen), 0, w - 2)
                 put(stdscr, h - 2, 1, "next: " + ab_state(row)[2], S["key"], w - 2)
-            note = msg or " · ".join(filter(None, ("%d package(s)" % len(rows), ab_hint(cfg))))
+            note = "loading..." if loader else msg or " · ".join(filter(None, ("%d package(s)" % len(rows), ab_hint(cfg))))
             if running:
                 note += " · service running (journalctl -fu %s)" % RUN_UNIT
             put(stdscr, h - 1, 1, note, S["warn"] if msg or running else S["dim"], w - 2)
@@ -2127,8 +2160,29 @@ def aur_view(stdscr):
         return h, w, lines
 
     while True:
+        if loader and loaded:
+            (cfg, rows, msg), loader = loaded[0], None
         h, w, lines = paint()
         stdscr.refresh()
+        if loader:   # only leaving works until the list is there
+            k = read_key(stdscr, 100)
+            if k == ord("q"):
+                return "quit"
+            if k == 27:
+                return "logs"
+            if k == 9:
+                return "status"
+            if tab_key(k) not in ("", "aur"):
+                return tab_key(k)
+            if k == curses.KEY_MOUSE:
+                try:
+                    _, mx, my, _, bs = get_mouse()
+                except curses.error:
+                    continue
+                tab = tab_hit(w, mx) if bs & BTN_LEFT and my == 0 else ""
+                if bs & BTN_RIGHT or tab not in ("", "aur"):
+                    return tab or "logs"
+            continue
         cooling = any(r["until"] > time.time() for r in rows)
         k = read_key(stdscr, REFRESH_MS if running else 60000 if cooling else -1)
         if k == -1:   # timeout: look at the service again, redraw the remaining times
@@ -2146,13 +2200,13 @@ def aur_view(stdscr):
             continue
         if k == ord("q"):
             return "quit"
-        if k == 27 or tab_key(k) == 1:
+        if k == 27 or tab_key(k) == "logs":
             return "logs"
-        if k == 9 or tab_key(k) == 5:
+        if k == 9 or tab_key(k) == "status":
             return "status"
-        if tab_key(k) == 2:
+        if tab_key(k) == "notices":
             return "notices"
-        if tab_key(k) == 3:
+        if tab_key(k) == "warnings":
             return "warnings"
         if k == curses.KEY_UP:
             sel -= 1
@@ -2210,14 +2264,14 @@ def aur_view(stdscr):
             if code is not None:
                 curses.ungetch(code)
                 continue
-            tab = tab_hit(w, mx) if bs & BTN_LEFT and my == 0 else 0
-            if bs & BTN_RIGHT or tab == 1:
+            tab = tab_hit(w, mx) if bs & BTN_LEFT and my == 0 else ""
+            if bs & BTN_RIGHT or tab == "logs":
                 return "logs"
-            if tab == 2:
+            if tab == "notices":
                 return "notices"
-            if tab == 3:
+            if tab == "warnings":
                 return "warnings"
-            if tab == 5:
+            if tab == "status":
                 return "status"
             if bs & BTN_LEFT and 4 <= my < 4 + len(lines):
                 if sel == lines[my - 4]:   # a second click opens the details
@@ -2303,7 +2357,7 @@ def notifications_view(stdscr, days, show_all=False):
         top = max(0, min(top, maxtop))
         _NOTIF_POS.update(all=show_all, top=top)
         if h >= 8 and w >= 40:
-            tab_bar(stdscr, w, 2)
+            tab_bar(stdscr, w, "notices")
             hint_line(stdscr, 1, w, [("↑ ↓", "scroll"), ("PgUp PgDn", "page"), ("Home End", "top/bottom")])
             hint_line(stdscr, 2, w, [("q", "quit"), ("Tab", "warnings"), ("a", "all / filtered"), ("r", "reload")])
             put(stdscr, 3, 0, "─" * (w - 1), S["dim"], w - 1)
@@ -2326,13 +2380,13 @@ def notifications_view(stdscr, days, show_all=False):
         stdscr.refresh()
         k = read_key(stdscr)
         msg = ""
-        if k == 9 or tab_key(k) == 3:
+        if k == 9 or tab_key(k) == "warnings":
             return "warnings"
-        if tab_key(k) == 4:
+        if tab_key(k) == "aur":
             return "aur"
-        if tab_key(k) == 5:
+        if tab_key(k) == "status":
             return "status"
-        if tab_key(k) == 1:
+        if tab_key(k) == "logs":
             return False
         if k == 27:
             return False
@@ -2368,14 +2422,14 @@ def notifications_view(stdscr, days, show_all=False):
             if code is not None:
                 curses.ungetch(code)
                 continue
-            tab = tab_hit(w, mx) if bs & BTN_LEFT and my == 0 else 0
-            if bs & BTN_RIGHT or tab == 1:
+            tab = tab_hit(w, mx) if bs & BTN_LEFT and my == 0 else ""
+            if bs & BTN_RIGHT or tab == "logs":
                 return False
-            if tab == 3:
+            if tab == "warnings":
                 return "warnings"
-            if tab == 4:
+            if tab == "aur":
                 return "aur"
-            if tab == 5:
+            if tab == "status":
                 return "status"
             top += -WHEEL if bs & BTN_UP else WHEEL if bs & BTN_DOWN else 0
 
@@ -2907,8 +2961,8 @@ def warnings_view(stdscr):
             _WARN_POS = ((rows[sel]["mode"], rows[sel]["text"]), top)
         shown = h >= 8 and w >= 40
         if shown:
-            tab_bar(stdscr, w, 3)
-            hint_line(stdscr, 1, w, [("↑ ↓", "select"), ("PgUp PgDn", "page"), ("Home End", "first/last"), ("Tab", "AUR")])
+            tab_bar(stdscr, w, "warnings")
+            hint_line(stdscr, 1, w, [("↑ ↓", "select"), ("PgUp PgDn", "page"), ("Home End", "first/last"), ("Tab", "AUR/Local" if AUR_TAB["on"] else "status")])
             hint_line(stdscr, 2, w, [("q", "quit"), ("Enter", "open in log"), ("i", "ignore"), ("I", "rules"), ("Esc", "back"), ("r", "reload")])
             put(stdscr, 3, 0, "─" * (w - 1), S["dim"], w - 1)
             for r, (t, sty) in enumerate(doc[top:top + page]):
@@ -2933,13 +2987,15 @@ def warnings_view(stdscr):
             unmarked = False
         k = read_key(stdscr)
         msg = ""
-        if k == 27 or tab_key(k) == 1:
+        if k == 27 or tab_key(k) == "logs":
             return "logs"
-        if tab_key(k) == 2:
+        if tab_key(k) == "notices":
             return "notices"
-        if k == 9 or tab_key(k) == 4:
+        if k == 9:
+            return "aur" if AUR_TAB["on"] else "status"
+        if tab_key(k) == "aur":
             return "aur"
-        if tab_key(k) == 5:
+        if tab_key(k) == "status":
             return "status"
         if k in (10, 13, curses.KEY_ENTER):
             return (rows[sel]["log"], rows[sel]["text"]) if shown and rows else "logs"
@@ -2973,14 +3029,14 @@ def warnings_view(stdscr):
             if code is not None:
                 curses.ungetch(code)
                 continue
-            tab = tab_hit(w, mx) if bs & BTN_LEFT and my == 0 else 0
-            if bs & BTN_RIGHT or tab == 1:
+            tab = tab_hit(w, mx) if bs & BTN_LEFT and my == 0 else ""
+            if bs & BTN_RIGHT or tab == "logs":
                 return "logs"
-            if tab == 2:
+            if tab == "notices":
                 return "notices"
-            if tab == 4:
+            if tab == "aur":
                 return "aur"
-            if tab == 5:
+            if tab == "status":
                 return "status"
             if bs & BTN_LEFT and shown and 4 <= my < 4 + page:
                 line = top + my - 4
@@ -3148,6 +3204,8 @@ def status_items(data, now, todo=(), found=None):
         if not done(section):
             return False
         for kind, why, *_ in get(state):
+            if kind == "off":   # not wanted: no result and no "not checked"
+                return True
             if kind in ("noroot", "partial") and record in found:
                 used.add(record)
                 seen.append((found[record][0], label))
@@ -3190,7 +3248,7 @@ def status_items(data, now, todo=(), found=None):
     if "overdue" in cached:
         add("✗ no successful update for too long: see the Logs tab", "err", ("goto", "logs"))
     for name, reason in (t[1:] for t in todo if t[0] == "aur"):
-        add("✗ AUR: %s refused: %s (Enter = AUR tab)" % (name, ab_why(reason)), "err", ("goto", "aur"))
+        add("✗ AUR: %s refused: %s (Enter = AUR/Local tab)" % (name, ab_why(reason)), "err", ("goto", "aur"))
     if "aur_pending" in cached:
         number, names = cached["aur_pending"]
         add("! %d AUR update(s) to review%s (u = run aau)" % (number, ": " + names if names else ""), "warn", ("run",))
@@ -3481,7 +3539,7 @@ def status_view(stdscr):
         if shown:
             action = items[sel][2] if items else None
             kind = action[0] if action else ""
-            tab_bar(stdscr, w, 5)
+            tab_bar(stdscr, w, "status")
             hint_line(stdscr, 1, w, [("↑ ↓", "select"), ("PgUp PgDn", "page"), ("r", "reload"), ("Tab", "logs")])
             keys = [("q", "quit")]
             keys += [("x", "release")] * (kind == "held") + [("d", "diff"), ("Enter", "pacdiff")] * (kind == "pacnew")
@@ -3525,13 +3583,13 @@ def status_view(stdscr):
         kind = action[0] if action else ""
         if k == ord("q"):
             return "quit"
-        if k in (27, 9) or tab_key(k) == 1:
+        if k in (27, 9) or tab_key(k) == "logs":
             return "logs"
-        if tab_key(k) == 2:
+        if tab_key(k) == "notices":
             return "notices"
-        if tab_key(k) == 3:
+        if tab_key(k) == "warnings":
             return "warnings"
-        if tab_key(k) == 4:
+        if tab_key(k) == "aur":
             return "aur"
         enter = k in (10, 13, curses.KEY_ENTER)
         if enter and kind == "goto":
@@ -3600,14 +3658,14 @@ def status_view(stdscr):
             if code is not None:
                 curses.ungetch(code)
                 continue
-            tab = tab_hit(w, mx) if bs & BTN_LEFT and my == 0 else 0
-            if bs & BTN_RIGHT or tab == 1:
+            tab = tab_hit(w, mx) if bs & BTN_LEFT and my == 0 else ""
+            if bs & BTN_RIGHT or tab == "logs":
                 return "logs"
-            if tab == 2:
+            if tab == "notices":
                 return "notices"
-            if tab == 3:
+            if tab == "warnings":
                 return "warnings"
-            if tab == 4:
+            if tab == "aur":
                 return "aur"
             if bs & BTN_LEFT and shown and 4 <= my < 4 + page:
                 line = top + my - 4
@@ -3619,11 +3677,12 @@ def status_view(stdscr):
             sel += -WHEEL if bs & BTN_UP else WHEEL if bs & BTN_DOWN else 0
 
 
-def tab_views(stdscr, warnings_first=False, show_all=False, aur_first=False, status_first=False):
-    """the views behind Tab: Notices, Warnings, AUR, Status. True = quit the program, False = back to the logs,
+def tab_views(stdscr, view="notices", show_all=False):
+    """the views behind Tab, starting with view. True = quit the program, False = back to the logs,
     (log name, text) = back to the logs at that warning."""
-    view = "status" if status_first else "aur" if aur_first else "warnings" if warnings_first else "notices"
     while True:
+        if view == "aur" and not AUR_TAB["on"]:
+            view = "status"
         if view == "notices":
             result = notifications_view(stdscr, DAYS, show_all)
         elif view == "warnings":
@@ -3640,6 +3699,7 @@ def tab_views(stdscr, warnings_first=False, show_all=False, aur_first=False, sta
 
 
 def ui(stdscr, filt, mouse=True, start_notifications=False):
+    AUR_TAB["on"] = config_value("aur.master") != "no"
     curses.curs_set(0)
     stdscr.keypad(True)
     init_styles()
@@ -3654,8 +3714,8 @@ def ui(stdscr, filt, mouse=True, start_notifications=False):
             pass
     jump = False   # (log name, text) picked in the warnings view
     if start_notifications:
-        jump = tab_views(stdscr, start_notifications == "warnings", show_all=True,
-                         status_first=start_notifications == "status")
+        jump = tab_views(stdscr, "notices" if start_notifications is True else start_notifications,
+                         show_all=True)
         if jump is True:
             return
     seen = run_files()   # before the load: a run that starts meanwhile is noticed at the next look
@@ -3754,7 +3814,7 @@ def ui(stdscr, filt, mouse=True, start_notifications=False):
 
         # header: same look as aau-config
         pct = 100 if maxtop == 0 else int(100 * st["top"] / maxtop)
-        tab_bar(stdscr, w, 1)
+        tab_bar(stdscr, w, "logs")
         for n, hints in enumerate(HINTS, 1):
             hint_line(stdscr, n, w, hints)
         if legend:
@@ -3831,8 +3891,8 @@ def ui(stdscr, filt, mouse=True, start_notifications=False):
             continue
         if k in (ord("q"), 27):
             return
-        elif k == 9 or tab_key(k) > 1:
-            jump = tab_views(stdscr, tab_key(k) == 3, aur_first=tab_key(k) == 4, status_first=tab_key(k) == 5)
+        elif k == 9 or tab_key(k) not in ("", "logs"):
+            jump = tab_views(stdscr, tab_key(k) or "notices")
             if jump is True:
                 return
         elif k == curses.KEY_UP:
@@ -3870,8 +3930,8 @@ def ui(stdscr, filt, mouse=True, start_notifications=False):
                 continue
             if bs & BTN_LEFT and my == 0:
                 tab = tab_hit(w, mx)
-                if tab > 1:
-                    jump = tab_views(stdscr, tab == 3, aur_first=tab == 4, status_first=tab == 5)
+                if tab not in ("", "logs"):
+                    jump = tab_views(stdscr, tab)
                     if jump is True:
                         return
             elif bs & BTN_LEFT and mx < lw and head <= my < head + rows and st["ltop"] + my - head < len(vis):

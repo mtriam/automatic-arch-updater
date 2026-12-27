@@ -60,7 +60,7 @@ AUR:     the service never builds AUR packages (paru needs your sudo and your re
          orphans / cache / pacnew); silence longer than AAU_AUTO_IDLE seconds (1200) stops it.
          Exception: with "Build AUR updates automatically" = yes the service builds the AUR updates of the allowlisted
          packages itself (user aau-build, no network while compiling, no review by you): see aau --config.
-AUR off: "Use AUR at all" = no (General tab of aau --config) switches AUR off completely, in the service and in manual runs: no paru, no auto-build, no AUR check, no "AUR updates waiting" notice, and every AUR entry leaves the menu.
+AUR off: "AUR / local package support" = no (General tab of aau --config) switches AUR off completely, in the service and in manual runs: no paru, no auto-build, no AUR check, no "AUR updates waiting" notice, and every AUR entry leaves the menu.
          "Include AUR packages" (Manual / Automatic tab) switches AUR off for one mode only. chaotic-aur packages are a
          separate source: they are still checked, see "Also check chaotic-aur packages").
 Notify:  The Alerts tab sets the notification level, routine-success reports, message groups,
@@ -921,7 +921,11 @@ status_pacnew() {
 # as the normal user: checkrebuild runs ldd over package files, no reason to do that as root
 status_rebuild() {
   local out name
-  command -v checkrebuild >/dev/null 2>&1 || { srow rebuild-state missing; return 0; }
+  if ! command -v checkrebuild >/dev/null 2>&1; then
+    # without "AUR / local package support" the tool is not missed
+    if [ "$(aur_master)" = no ]; then srow rebuild-state off; else srow rebuild-state missing; fi
+    return 0
+  fi
   out=$(as_user checkrebuild 2>/dev/null) || { srow rebuild-state error "checkrebuild failed"; return 0; }
   while read -r name; do
     [[ $name =~ $AB_NAME_RE ]] && srow rebuild "$name"

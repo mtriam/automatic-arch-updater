@@ -274,3 +274,7 @@ msgstr "Oppdatering forespurt…"
 #: src/aau-tray
 msgid "Cannot request an update: {detail}"
 msgstr "Kan ikke be om oppdatering: {detail}"
+
+#: src/aau-tray
+msgid "Status"
+msgstr "Status"

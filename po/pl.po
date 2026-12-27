@@ -274,3 +274,7 @@ msgstr "Zlecono aktualizację…"
 #: src/aau-tray
 msgid "Cannot request an update: {detail}"
 msgstr "Nie można zlecić aktualizacji: {detail}"
+
+#: src/aau-tray
+msgid "Status"
+msgstr "Stan"

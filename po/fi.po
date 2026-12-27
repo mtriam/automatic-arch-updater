@@ -274,3 +274,7 @@ msgstr "Päivitystä pyydetty…"
 #: src/aau-tray
 msgid "Cannot request an update: {detail}"
 msgstr "Päivitystä ei voi pyytää: {detail}"
+
+#: src/aau-tray
+msgid "Status"
+msgstr "Tila"
