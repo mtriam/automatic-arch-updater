@@ -611,10 +611,15 @@ eq("AUR origin: a later answer replaces an open one", ["own"],
 
 rows_ = [arow("mine", "own", ""), arow("other", "manual", "")]
 eq("local: a directory gives the row its state", [("mine", "lp-commits", True), ("other", "manual", True)],
-   [(r["name"], r["code"], m.ab_has_update(r)) for r in m.lp_apply(rows_, {"mine"}, {"mine": ("commits", "new")})])
+   [(r["name"], r["code"], m.ab_has_update(r)) for r in m.lp_apply(rows_, {"mine": "/srv/mine"}, {"mine": ("commits", "new")})])
 eq("local: an older PKGBUILD is shown, u stays", [("! older", True)],
-   [(m.ab_state(r)[0], m.ab_has_update(r)) for r in m.lp_apply(rows_[:1], {"mine"}, {"mine": ("older", "old")})])
-eq("local: before the answer u waits", [False], [m.ab_has_update(r) for r in m.lp_apply(rows_[:1], {"mine"}, {})])
+   [(m.ab_state(r)[0], m.ab_has_update(r)) for r in m.lp_apply(rows_[:1], {"mine": "/srv/mine"}, {"mine": ("older", "old")})])
+row_ = m.lp_apply(rows_[:1], {"mine": "/srv/mine"}, {})[0]
+eq("local: checking is said, not a state", "… checking", m.ab_state(row_)[0])
+eq("local: the directory is in the details", True,
+   "directory: /srv/mine" in [t for t, _ in m.ab_detail_doc(row_, None, "", 80, 0)])
+eq("local: a long directory keeps its end", "…g/mine", m.lp_short("/srv/very/long/mine", 7))
+eq("local: before the answer u waits", [False], [m.ab_has_update(r) for r in m.lp_apply(rows_[:1], {"mine": "/srv/mine"}, {})])
 lines = [t for t, _, _ in m.status_items(m.status_parse("local\tmine\trebuild\tlibraries changed\nlocal\tok\tok\t\nend\n"), 1)
          if t.strip().startswith("! local")]
 eq("status: only local packages that need something", 1, len(lines))

@@ -24,6 +24,7 @@ eval "$(sed -n '/^# =* local packages/,/^# =* aau --plan/p' src/client.sh)"
   s() { lp_state mine "${1:-}" | cut -f2; }
   echo "first $(s)"
   echo "rebuild $(s mine)"
+  pacman() { echo "mine 1-1.20261227172040"; }; echo "stamped $(s) / $(s mine)"; pacman() { echo "mine 1-1"; }
   echo 'pkgver() { :; }' >> "$d/pkg/PKGBUILD"
   sha=$(git -C "$d/src" rev-parse HEAD)
   pacman() { echo "mine r1.g${sha:0:7}-1"; }; echo "hash of the head $(s)"
@@ -48,6 +49,7 @@ eval "$(sed -n '/^# =* local packages/,/^# =* aau --plan/p' src/client.sh)"
 ) > "$TMPD/localpkg-result" 2>&1
 eq "local packages: states, consent before pull, build" 'first unknown
 rebuild rebuild
+stamped unknown / rebuild
 hash of the head ok
 hash without g ok
 another hash commits

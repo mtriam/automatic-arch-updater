@@ -1558,7 +1558,7 @@ LP_STATES = {"rebuild": ("↻ rebuild", "warn", "u builds it again"),
              "ok": ("⌂ current", "dim", "nothing to do (u builds it again)"),
              "missing": ("! missing", "err", "s sets the directory"),
              "error": ("! error", "err", "see the reason (s sets the directory)"),
-             "wait": ("⌂ local", "dim", "checking...")}
+             "wait": ("… checking", "dim", "wait for the check")}
 AB_BY_HAND = ("manual", "new", "off", "own", "taken", "outside") + tuple("lp-" + s for s in LP_STATES)   # rows made here: the service has written nothing about them
 AB_OTHER_VCS = ("-svn", "-hg", "-bzr", "-darcs", "-nightly")   # never built by the service (step_autobuild_run)
 
@@ -1665,8 +1665,8 @@ def ab_classify(rows, seen, found):
 
 
 def lp_configured():
-    """the names that have a directory"""
-    return {f[0] for f in (ln.split(None, 1) for ln in (read_text(LP_CONF)[0] or "").split("\n"))
+    """{name: directory} of the packages that have one"""
+    return {f[0]: f[1].strip() for f in (ln.split(None, 1) for ln in (read_text(LP_CONF)[0] or "").split("\n"))
             if len(f) == 2 and AB_NAME.match(f[0])}
 
 
@@ -1691,7 +1691,7 @@ def lp_apply(rows, names, states):
     for r in rows:
         if r["name"] in names:
             state, detail = states.get(r["name"], ("wait", ""))
-            r = dict(r, code="lp-" + state, reason=detail, when="")
+            r = dict(r, code="lp-" + state, reason=detail, when="", dir=names[r["name"]])
         out.append(r)
     return ab_sort(out)
 
@@ -2085,6 +2085,15 @@ def ab_show_file(stdscr, name):
 AB_ROW_LINES = 4   # lines of one reason in the list of the AUR tab
 
 
+def lp_short(path, width=0):
+    """the directory with ~ for the home; width > 1 cuts it from the left, the end says the most"""
+    home = os.path.expanduser("~")
+    if path == home or path.startswith(home + os.sep):
+        path = "~" + path[len(home):]
+    path = CTRL_RE.sub("", path)
+    return "…" + path[1 - width:] if width > 1 and len(path) > width else path
+
+
 def ab_detail_doc(row, text, err, width, now):
     """lines of the details window as (text, style): the row in full, then what the service wrote about it"""
     label, sty, step = ab_state(row)
@@ -2104,6 +2113,8 @@ def ab_detail_doc(row, text, err, width, now):
         body = [CTRL_RE.sub("", ANSI_RE.sub("", ln.expandtabs(4))) for ln in text.strip("\n").split("\n")]
         for ln in body:   # the config diff is indented by four spaces
             lines.append((ln, "add" if ln.startswith("    +") else "err" if ln.startswith("    -") else "norm"))
+    if row.get("dir"):
+        lines.insert(4, ("directory: " + lp_short(row["dir"]), "norm"))   # after "installed"
     return [(part, style) for ln, style in lines for part in wrapl(ln, max(width, 20))]
 
 
@@ -2265,6 +2276,8 @@ def aur_view(stdscr):
                 if len(part) > AB_ROW_LINES:   # the rest is in the details window
                     part = part[:AB_ROW_LINES]
                     part[-1] = part[-1][:max(0, w - col - 2)] + "…"
+                if r.get("dir"):
+                    part.append(lp_short(r["dir"], w - col - 1))
                 texts.append([""] * first + part)
             top = max(0, min(top, sel))
             while top < sel and sum(map(len, texts[top:sel + 1])) > page:
@@ -2281,7 +2294,8 @@ def aur_view(stdscr):
                     if not n:
                         put(stdscr, y, 1, "%-24.24s " % rows[i]["name"], on, w - 2)
                         put(stdscr, y, 27, "%-12s " % label, S.get(sty, 0) | on, w - 28)
-                    put(stdscr, y, col, text, on, w - col - 1)
+                    is_dir = rows[i].get("dir") and n == len(texts[i]) - 1
+                    put(stdscr, y, col, text, (S["dim"] if is_dir else 0) | on, w - col - 1)
                     lines.append(i)
             put(stdscr, h - 4, 0, "─" * (w - 1), S["dim"], w - 1)
             if rows:

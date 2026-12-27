@@ -1016,6 +1016,9 @@ lp_heads() { # srcinfo
   done < <(awk '$1 ~ /^source(_[a-z0-9_]+)?$/ { print $3 }' <<<"$1")
 }
 
+# the installed build is the PKGBUILD version with a number added to pkgrel (install.sh: 1.1-1.20261227172040)
+lp_stamped() { [[ $2 == "$1".* && ${2#"$1".} =~ ^[0-9]+$ ]]; } # PKGBUILD version, installed version
+
 # the installed version names the commit (1.2.r3.g1a2b3c4, r120.1a2b3c4) of the only git source and it is the head
 lp_built_from() { # srcinfo, installed version, heads
   local v=${2#*:} url ref sha
@@ -1037,14 +1040,14 @@ lp_state() { # name, names that need a rebuild -> one line: name TAB state TAB d
   have=$(pacman -Q -- "$n" 2>/dev/null | awk '{ print $2 }')
   [ -n "$have" ] || { lp_say error "not installed"; return; }
   new=$(lp_version "$info")
-  ! lp_older "$dir" "$new" "$have" && grep -qxF -- "$n" <<<"$2" && { lp_say rebuild "libraries changed"; return; }
+  { ! lp_older "$dir" "$new" "$have" || lp_stamped "$new" "$have"; } && grep -qxF -- "$n" <<<"$2" && { lp_say rebuild "libraries changed"; return; }
   if lp_git -C "$dir" rev-parse -q --verify '@{u}' >/dev/null 2>&1; then
     lp_git -C "$dir" fetch -q >/dev/null 2>&1 || note="could not fetch the PKGBUILD repository"
     behind=$(lp_git -C "$dir" rev-list --count 'HEAD..@{u}' 2>/dev/null)
     [ "${behind:-0}" = 0 ] || { lp_say remote "PKGBUILD repository: $behind new commit(s)"; return; }
   fi
   [ "$(vercmp "$new" "$have")" -le 0 ] || { lp_say newer "PKGBUILD has $new"; return; }
-  ! lp_older "$dir" "$new" "$have" || { lp_say older "PKGBUILD has $new, installed is $have"; return; }
+  ! lp_older "$dir" "$new" "$have" || lp_stamped "$new" "$have" || { lp_say older "PKGBUILD has $new, installed is $have"; return; }
   rec=$(state_dir)/local/$n
   heads=$(lp_heads "$info") || { lp_say unknown "could not ask the source for new commits"; return; }
   if [ -n "$heads" ]; then
