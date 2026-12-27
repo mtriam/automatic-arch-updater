@@ -12,6 +12,10 @@ AUTO=1
 if [ "${1:-}" != --ab-status ] && [ -z "${AAU_LOCKED:-}" ] && command -v flock >/dev/null 2>&1; then
   export AAU_LOCKED=1
   [ -e /run/aau.lock ] || ( umask 022; : > /run/aau.lock )
+  case "${1:-}" in   # typed by you: say why nothing happens yet
+    --accept-aur|--ab-retry)
+      flock -n /run/aau.lock true || echo "aau: another aau run is active, waiting for it (up to 30 min)" >&2 ;;
+  esac
   exec flock -o -w 1800 -E 75 /run/aau.lock "$0" "$@"
 fi
 case "${1:-}" in

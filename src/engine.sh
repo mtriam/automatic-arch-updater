@@ -3150,8 +3150,9 @@ libs_ask() {
 # pacman.conf with a newer version is named; that build is NOT checked. Testing repositories and chaotic-aur never.
 libs_hint() {
   local pkg=$1 have repo ver
-  local -a at=()
-  [ -z "${2:-}" ] || at=(--dbpath "$2")
+  local -a at=() run=()
+  # a database directory of the user is read as the user, not as root
+  [ -z "${2:-}" ] || { at=(--dbpath "$2"); run=(as_user); }
   have=$(pacman -Q -- "$pkg" 2>/dev/null | awk '{ print $2 }')
   while read -r repo ver; do
     case "$repo" in *testing*|chaotic-aur|'') continue ;; esac
@@ -3159,7 +3160,7 @@ libs_hint() {
       printf 'try: sudo pacman -Syu %s/%s (%s, not checked)' "$repo" "$pkg" "$ver"
       return 0
     fi
-  done < <(LC_ALL=C pacman -Si "${at[@]}" -- "$pkg" 2>/dev/null |
+  done < <(LC_ALL=C "${run[@]}" pacman -Si "${at[@]}" -- "$pkg" 2>/dev/null |
     awk -F' +: ' '$1 ~ /^Repository/ { r = $2 } $1 ~ /^Version/ { print r, $2 }')
   printf 'wait for a rebuild on your mirror'
 }
