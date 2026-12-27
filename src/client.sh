@@ -1016,8 +1016,19 @@ lp_heads() { # srcinfo
   done < <(awk '$1 ~ /^source(_[a-z0-9_]+)?$/ { print $3 }' <<<"$1")
 }
 
+# the installed version names the commit (1.2.r3.g1a2b3c4, r120.1a2b3c4) of the only git source and it is the head
+lp_built_from() { # srcinfo, installed version, heads
+  local v=${2#*:} url ref sha
+  [ "$(awk '$1 ~ /^source(_[a-z0-9_]+)?$/ && $3 ~ /(^|::)git(\+|:\/\/)/' <<<"$1" | wc -l)" = 1 ] || return 2
+  v=${v%-*}
+  [[ $v =~ (^|[._+])g([0-9a-f]{7,40})($|[._+]) || $v =~ (^|[._+])r[0-9]+[._]()([0-9a-f]{7,40})($|[._+]) ]] || return 2
+  v=${BASH_REMATCH[2]:-${BASH_REMATCH[3]}}
+  read -r url ref sha <<<"$3"
+  [[ $sha == "$v"* ]]
+}
+
 lp_state() { # name, names that need a rebuild -> one line: name TAB state TAB detail
-  local n=$1 dir info have new heads rec behind note=""
+  local n=$1 dir info have new heads rec behind built note=""
   dir=$(lp_dir "$n")
   lp_say() { printf '%s\t%s\t%s\n' "$n" "$1" "$2"; }
   [ -f "$dir/PKGBUILD" ] || { lp_say missing "no PKGBUILD in $dir"; return; }
@@ -1035,12 +1046,16 @@ lp_state() { # name, names that need a rebuild -> one line: name TAB state TAB d
   [ "$(vercmp "$new" "$have")" -le 0 ] || { lp_say newer "PKGBUILD has $new"; return; }
   ! lp_older "$dir" "$new" "$have" || { lp_say older "PKGBUILD has $new, installed is $have"; return; }
   rec=$(state_dir)/local/$n
-  if heads=$(lp_heads "$info"); then
-    if [ -n "$heads" ] && [ ! -f "$rec" ]; then note=${note:-"commits are watched after the first build with u"}
-    elif [ -n "$heads" ] && [ "$heads" != "$(cat -- "$rec")" ]; then lp_say commits "new commits in the source"; return
+  heads=$(lp_heads "$info") || { lp_say unknown "could not ask the source for new commits"; return; }
+  if [ -n "$heads" ]; then
+    built=0; lp_built_from "$info" "$have" "$heads" || built=$?   # 0 the head, 1 another commit, 2 not named
+    if [ "$built" != 0 ]; then
+      if [ -f "$rec" ]; then
+        [ "$heads" = "$(cat -- "$rec")" ] || { lp_say commits "new commits in the source"; return; }
+      elif [ "$built" = 1 ]; then lp_say commits "the source is at another commit than the installed build"; return
+      else lp_say unknown "commits unknown until the first build with u"; return
+      fi
     fi
-  else
-    note="could not ask the source for new commits"
   fi
   lp_say ok "$note"
 }

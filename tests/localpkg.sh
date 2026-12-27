@@ -24,6 +24,12 @@ eval "$(sed -n '/^# =* local packages/,/^# =* aau --plan/p' src/client.sh)"
   s() { lp_state mine "${1:-}" | cut -f2; }
   echo "first $(s)"
   echo "rebuild $(s mine)"
+  echo 'pkgver() { :; }' >> "$d/pkg/PKGBUILD"
+  sha=$(git -C "$d/src" rev-parse HEAD)
+  pacman() { echo "mine r1.g${sha:0:7}-1"; }; echo "hash of the head $(s)"
+  pacman() { echo "mine r1.${sha:0:7}-1"; }; echo "hash without g $(s)"
+  pacman() { echo "mine r1.g0000000-1"; }; echo "another hash $(s)"
+  pacman() { echo "mine 1-1"; }; g -C "$d/pkg" checkout PKGBUILD
   ver=2; echo "newer $(s)"; ver=1
   ver=0; echo "older $(s) / $(s mine)"
   printf 'n\n' | lp_update mine >/dev/null 2>&1; echo "declined $? $([ -f "$d/built" ] || echo nothing built)"
@@ -40,8 +46,11 @@ eval "$(sed -n '/^# =* local packages/,/^# =* aau --plan/p' src/client.sh)"
   echo "pulled $? $([ "$(git -C "$d/pkg" rev-parse HEAD)" = "$before" ] || echo moved) $(s)"
   lp_write mine; echo "removed [$(lp_names)]"
 ) > "$TMPD/localpkg-result" 2>&1
-eq "local packages: states, consent before pull, build" 'first ok
+eq "local packages: states, consent before pull, build" 'first unknown
 rebuild rebuild
+hash of the head ok
+hash without g ok
+another hash commits
 newer newer
 older older / older
 declined 1 nothing built
