@@ -43,7 +43,7 @@ unset AAU_NOTIFY_REPEAT
 ( PATH=/nonexistent; notify_send -- x y >/dev/null 2>&1 ); eq "notify_send: no notify-send = not delivered" 1 "$?"
 
 NT_ENABLED=yes; NT_LEVEL=alert; NT_UPDATED=yes; NT_WAITING=no; NT_REBOOT=no
-NT_RESTART=no; NT_AUR=no; NT_WARN=no; NT_NEEDS=yes; NT_FAILED=yes; NT_REFUSED=no
+NT_RESTART=no; NT_OUTDATED=no; NT_AUR=no; NT_WARN=no; NT_NEEDS=yes; NT_FAILED=yes; NT_REFUSED=no
 NT_SUCCESS=no; NT_WARNMAX=4; NT_REPEAT_SECONDS=86400; NT_ICONS=no; NT_BUTTONS=no
 STATE_DIR="$TMPD/notify-state"; mkdir -p "$STATE_DIR"
 AAU_STATUS="$TMPD/notify-status"
@@ -65,6 +65,13 @@ auto_notify 0
 grep -qF 'Restarted service(s): sshd.service' "$TMPD/notify-sent" &&
   ok || bad "restart notice remains when routine reports are disabled" "restart line" "$(cat "$TMPD/notify-sent" 2>/dev/null | tr '\n' ' ')"
 NT_RESTART=no
+
+# restarted and outdated services have a switch each
+printf 'repo_updated=1\nrestarted=sshd.service\nstale=dbus.service\n' > "$AAU_STATUS"
+: > "$TMPD/notify-sent"; NT_OUTDATED=yes; auto_notify 0
+eq "outdated services stay when restarted ones are off" "1 0" \
+  "$(grep -c 'still running old code: dbus.service' "$TMPD/notify-sent") $(grep -c 'Restarted service' "$TMPD/notify-sent")"
+NT_OUTDATED=no
 
 # a standing reminder is not repeated by every update when routine reports are off
 reminder_round() { : > "$TMPD/notify-sent"; printf "$1" > "$AAU_STATUS"; auto_notify 0 >/dev/null; grep -c pacnew "$TMPD/notify-sent"; }
@@ -321,7 +328,7 @@ else
 fi
 
 # ---- services on old code: a reminder to restart the computer, no restart button (aau --restart-services stays)
-NT_ENABLED=yes; NT_LEVEL=on; NT_RESTART=yes; NT_WAITING=yes; NT_LANGS=""; NT_REPEAT_SECONDS=86400
+NT_ENABLED=yes; NT_LEVEL=on; NT_RESTART=yes; NT_OUTDATED=yes; NT_WAITING=yes; NT_LANGS=""; NT_REPEAT_SECONDS=86400
 save_fn notify_wait_action
 notify_has_actions() { return 0; }
 notify_wait_action() { printf '%s\n' "$*" >> "$TMPD/notify-actions"; }

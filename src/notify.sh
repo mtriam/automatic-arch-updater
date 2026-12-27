@@ -27,6 +27,7 @@ notify_apply_config() {
   NT_WAITING=$(notify_value nt.waiting AAU_NOTIFY_WAITING); NT_WAITING=${NT_WAITING:-yes}
   NT_REBOOT=$(notify_value nt.reboot AAU_NOTIFY_REBOOT); NT_REBOOT=${NT_REBOOT:-yes}
   NT_RESTART=$(notify_value nt.restart AAU_NOTIFY_RESTART); NT_RESTART=${NT_RESTART:-yes}
+  NT_OUTDATED=$(notify_value nt.outdated AAU_NOTIFY_OUTDATED); NT_OUTDATED=${NT_OUTDATED:-yes}
   NT_AUR=$(notify_value nt.aur AAU_NOTIFY_AUR); NT_AUR=${NT_AUR:-yes}
   NT_WARN=$(notify_value nt.warn AAU_NOTIFY_WARN); NT_WARN=${NT_WARN:-yes}
   NT_NEEDS=$(notify_value nt.needs AAU_NOTIFY_NEEDS); NT_NEEDS=${NT_NEEDS:-yes}
@@ -171,6 +172,7 @@ notify_class_visible() { # class
     waiting) enabled=${NT_WAITING:-yes} ;;
     reboot) enabled=${NT_REBOOT:-yes} ;;
     restart) enabled=${NT_RESTART:-yes} ;;
+    outdated) enabled=${NT_OUTDATED:-yes} ;;
     aur) enabled=${NT_AUR:-yes} ;;
     warn) enabled=${NT_WARN:-yes} ;;
     needs) enabled=${NT_NEEDS:-yes} ;;
@@ -589,7 +591,7 @@ auto_notify() {
     # no button: restarting some of these services ends the session, a restart of the computer is the safe way
     w=$(T "Service(s) still running old code: %s" "$v")
     [ "$(st_get reboot)" = 1 ] || w+=$'\n'"$(T "Restart the computer when convenient.")"
-    notify_add restart "$w"
+    notify_add outdated "$w"
   fi
   v=$(st_get orphans);         [ -n "$v" ] && notify_add waiting "$(T "%s orphan package(s) left: run 'aau' to remove them" "$v")"
   v=$(st_get pacnew);          [ -n "$v" ] && notify_add waiting "$(T "%s .pacnew/.pacsave file(s) to review: run 'aau'" "$v")"

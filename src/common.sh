@@ -265,7 +265,8 @@ nt.success|notify|b|yes|opt|aau|aau setting|After a trouble-free update|yes repo
 nt.updated|notify|b|yes|opt|aau|aau setting|List updated packages|Includes the number and names of updated packages in service reports. Other notifications are controlled separately.
 nt.waiting|notify|b|yes|opt|aau|aau setting|Things waiting for you|Includes AUR updates to review, orphans, .pacnew files and packages to rebuild. The tray and the Status tab still list them.
 nt.reboot|notify|b|yes|opt|aau|aau setting|Reboot needed|Reports when a reboot is needed after a kernel update or recommended after system updates. Does not control automatic rebooting.
-nt.restart|notify|b|yes|opt|aau|aau setting|Restarted and outdated services|Lists services restarted and any still using old files.
+nt.restart|notify|b|yes|opt|aau|aau setting|Restarted services|Lists the services that aau restarted after an update.
+nt.outdated|notify|b|yes|opt|aau|aau setting|Services still running old code|Lists services that still use old files and were not restarted.
 nt.aur|notify|b|yes|opt|aau|aau setting|Notes on automatic AUR builds|Includes automatic-build skips and AUR check notes in service reports.
 nt.warn|notify|b|yes|opt|aau|aau setting|Warnings and held-back packages|Includes warnings, failed services and packages held back by the AUR check.
 nt.warnmax|notify|b|4|text|aau|aau setting|Most warnings per notification|Maximum warning lines per service notification (1-20). Extra warnings are summarized.
@@ -577,6 +578,8 @@ load_config() {
   # "AUR / local package support" is newer than the first configs: an existing config without it keeps AUR (yes);
   # only a new config gets the default (no)
   if [ -z "${cfg[aur.master]-}" ]; then i=$(idx_of aur.master); [ "$i" -ge 0 ] && V[i]=yes; fi
+  # "Services still running old code" used to be part of nt.restart: an older config that silenced both keeps both off
+  if [ -z "${cfg[nt.outdated]-}" ] && [ "${cfg[nt.restart]-}" = no ]; then i=$(idx_of nt.outdated); [ "$i" -ge 0 ] && V[i]=no; fi
   # "Delete unfinished downloads" (au.dl) used to be part of "Clean the package cache" (au.cache):
   # a config written before it existed takes over the value of au.cache (both modes)
   if [ -z "${cfg[au.dl]-}" ] && [ -n "${cfg[au.cache]-}" ]; then

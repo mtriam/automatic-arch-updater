@@ -63,6 +63,9 @@ import sys
 import tempfile
 import textwrap
 import threading
+import urllib.request
+import urllib.parse
+import json
 import time
 
 __version__ = "@VERSION@"   # stamped by build.sh
@@ -1540,11 +1543,11 @@ def ab_parse(text):
 
 def ab_sort(rows):
     """auto-build rows by urgency, then the packages you update yourself"""
-    order = {"refused": 0, "note": 1, "unknown": 2, "new": 2, "ok": 3, "local": 4, "manual": 5}
+    order = {"taken": 0, "outside": 5, "off": 5, "own": 4, "refused": 0, "note": 1, "unknown": 2, "new": 2, "ok": 3, "local": 4, "manual": 5}
     return sorted(rows, key=lambda r: (order.get(r["code"], 1), r["name"]))
 
 
-AB_BY_HAND = ("manual", "new", "off")   # rows made here: the service has written nothing about them
+AB_BY_HAND = ("manual", "new", "off", "own", "taken", "outside")   # rows made here: the service has written nothing about them
 AB_OTHER_VCS = ("-svn", "-hg", "-bzr", "-darcs", "-nightly")   # never built by the service (step_autobuild_run)
 
 
@@ -1595,6 +1598,58 @@ def ab_foreign():
         return None
     return {f[0]: f[1] for f in (ln.split(" ") for ln in p.stdout.split("\n"))
             if len(f) == 2 and AB_NAME.match(f[0])}
+
+
+AUR_SEEN_SHARED = os.environ.get("AAU_AUR_SEEN") or "/var/lib/aau-aur-seen"   # aurck.sh
+
+
+def ab_seen():
+    """{name: "aur" or "local"} as the checks of aau recorded it; the first line of a name counts"""
+    seen = {}
+    for path in (AUR_SEEN_SHARED, os.path.join(USER_STATE, "aur-seen")):
+        for ln in (read_text(path)[0] or "").split("\n"):
+            f = ln.split(" ")
+            if len(f) == 2 and f[0] in ("aur", "local"):
+                seen.setdefault(f[1], f[0])
+    return seen
+
+
+def ab_ask_aur(names):
+    """{name: True when the AUR has it}; a name without an answer is left out"""
+    base = (os.environ.get("AURCK_AUR_URL") or "https://aur.archlinux.org").rstrip("/")
+    found = {}
+    for i in range(0, len(names), 100):
+        part = names[i:i + 100]
+        query = urllib.parse.urlencode([("v", "5"), ("type", "info")] + [("arg[]", n) for n in part])
+        try:
+            with urllib.request.urlopen(base + "/rpc?" + query, timeout=10) as answer:
+                data = json.load(answer)
+            if data["type"] != "multiinfo":
+                break
+            have = {r["Name"] for r in data["results"]}
+        except (OSError, ValueError, KeyError, TypeError):
+            break
+        found.update((n, n in have) for n in part)
+    return found
+
+
+def ab_classify(rows, seen, found):
+    """rows made here get what is known about their origin: the AUR's answer first, then the history"""
+    out = []
+    for r in rows:
+        if r["code"] in ("manual", "off", "own", "taken", "outside"):
+            name, was, has = r["name"], seen.get(r["name"]), found.get(r["name"])
+            if has is True:
+                code = "taken" if was == "local" else "manual"
+            elif has is False and was != "aur" or has is None and was == "local":
+                code = "own"
+            elif r.get("asked", r["code"]) == "off":
+                code = "off"
+            else:
+                code = "manual" if was == "aur" or has is False else "outside"
+            r = dict(r, code=code, asked=r.get("asked", r["code"]))
+        out.append(r)
+    return ab_sort(out)
 
 
 def ab_merge(rows, foreign, cfg):
@@ -1678,7 +1733,7 @@ def ab_has_update(row):
     """False when there is nothing that u (a full update by hand) would do for this package"""
     if AB_STALE in row["reason"] and "was" not in row:
         return False
-    if row["code"] == "off":
+    if row["code"] in ("off", "own", "taken"):
         return False
     return ab_state(row)[0] not in ("✓ no action", "⌂ local", "↑ updated", "– removed")
 
@@ -1719,9 +1774,15 @@ def ab_state(row):
     """(label, style, next step)"""
     code, why = row["code"], row["reason"]
     if code == "off":
-        return "✎ manual", "dim", "AUR is off: aau does not update it"
+        return "? outside", "dim", "AUR is off: not checked, aau does not update it"
+    if code == "outside":
+        return "? outside", "dim", "not known whether the AUR has it (R = check again)"
+    if code == "own":
+        return "⌂ local", "dim", "nothing to do: not in the AUR, u leaves it alone"
+    if code == "taken":
+        return "! check", "err", "was local, now the AUR has this name: maybe not your package"
     if code == "manual":
-        return "✎ manual", "warn" if why else "dim", "yours to update (u builds AUR packages only)" if not why else "fix the lists (aau --config)"
+        return "✎ manual", "warn" if why else "dim", "update it yourself (u)" if not why else "fix the lists (aau --config)"
     if code == "new":
         return "… not run", "warn", "run the service (b)"
     if code == "local" and ("was" not in row or row["version"]):   # rebuilding your own package is no news
@@ -2090,13 +2151,27 @@ def aur_view(stdscr):
     loader = threading.Thread(target=fetch, daemon=True)
     loader.start()
     loader.join(0.05)
+    seen, found, asking = ab_seen(), {}, []
+
+    def select(new):   # the order follows the states: the selection stays on its package
+        nonlocal rows, sel
+        name = rows[sel]["name"] if 0 <= sel < len(rows) else ""
+        rows = new
+        sel = next((i for i, r in enumerate(rows) if r["name"] == name), sel)
+
+    def classify():   # from what is known now; the AUR is asked about the rest in the background
+        select(ab_classify(rows, seen, found))
+        names = [r["name"] for r in rows if r.get("asked") == "manual" and r["name"] not in found]
+        if names and cfg and cfg["aur"] and not asking:
+            asking.append(threading.Thread(target=lambda: found.update(ab_ask_aur(names)), daemon=True))
+            asking[0].start()
 
     def reload():   # the order follows the states: the selection stays on its package
-        nonlocal rows, msg, sel, cfg
+        nonlocal msg, cfg
         cfg = ab_settings()
-        name = rows[sel]["name"] if 0 <= sel < len(rows) else ""
-        rows, msg = ab_load(cfg)
-        sel = next((i for i, r in enumerate(rows) if r["name"] == name), sel)
+        new, msg = ab_load(cfg)
+        select(new)
+        classify()
 
     def paint():
         nonlocal sel, top
@@ -2162,6 +2237,10 @@ def aur_view(stdscr):
     while True:
         if loader and loaded:
             (cfg, rows, msg), loader = loaded[0], None
+            classify()
+        if asking and not asking[0].is_alive():
+            asking.clear()
+            select(ab_classify(rows, seen, found))
         h, w, lines = paint()
         stdscr.refresh()
         if loader:   # only leaving works until the list is there
@@ -2184,7 +2263,7 @@ def aur_view(stdscr):
                     return tab or "logs"
             continue
         cooling = any(r["until"] > time.time() for r in rows)
-        k = read_key(stdscr, REFRESH_MS if running else 60000 if cooling else -1)
+        k = read_key(stdscr, 200 if asking else REFRESH_MS if running else 60000 if cooling else -1)
         if k == -1:   # timeout: look at the service again, redraw the remaining times
             if running and not service_running():
                 running = False
@@ -2194,6 +2273,8 @@ def aur_view(stdscr):
             continue
         msg = ""
         row = rows[sel] if rows else None
+        if k == ord("R"):
+            found.clear()
         # these wait for the lock of a service run (up to 30 min) with nothing on the screen
         if k in (ord("a"), ord("r"), ord("u")) and service_running():
             running, msg = True, "wait until the service has finished"

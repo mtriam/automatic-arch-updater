@@ -600,6 +600,15 @@ with patch.object(m, "config_value", side_effect={"aur.master": "yes", "aur.enab
                                                   "ab.enable": "yes", "ab.allow": "a b", "ab.vcs": ""}.get):
     eq("AUR settings", {"master": True, "aur": True, "auto": True, "allow": ["a", "b"], "vcs": []}, real_settings())
 
+hand = [arow(n, "manual", "") for n in ("mine", "theirs", "grabbed", "unknown")]
+kinds = m.ab_classify(hand, {"grabbed": "local"}, {"mine": False, "theirs": True, "grabbed": True})
+eq("AUR origin: local, in the AUR, taken over, not known",
+   {"mine": "own", "theirs": "manual", "grabbed": "taken", "unknown": "outside"}, {r["name"]: r["code"] for r in kinds})
+eq("AUR origin: u only where it can help", [False, True, False, True],
+   [m.ab_has_update(r) for r in sorted(kinds, key=lambda r: ["mine", "theirs", "grabbed", "unknown"].index(r["name"]))])
+eq("AUR origin: a later answer replaces an open one", ["own"],
+   [r["code"] for r in m.ab_classify(m.ab_classify([arow("x", "manual", "")], {}, {}), {}, {"x": False})])
+
 # ---- tab Status
 eq("tabs: order, short names on 50 columns", ("Status", "AUR/Local", "Log", "aur"),
    (m.tab_names(80)[0], m.tab_names(80)[4], m.tab_names(50)[1], m.tab_hit(50, m.tab_spans(50)[4][0])))
