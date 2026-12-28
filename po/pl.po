@@ -273,4 +273,4 @@ msgstr "Nie można zlecić aktualizacji: {detail}"
 
 #: src/aau-tray
 msgid "Status"
-msgstr "Stan"
+msgstr "Status"
