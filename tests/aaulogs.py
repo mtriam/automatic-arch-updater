@@ -506,9 +506,10 @@ def row(code, reason, **more):
     return dict(name="p", base="p", when="1", version="1-1", code=code, reason=reason, until=0, **more)
 
 
-eq("AUR: accept only where it helps", ["a", "a", "a", "", "", ""],
+eq("AUR: accept only where it helps", ["a", "a", "a", "a", "", "", ""],
    [m.ab_can(row(*x)) for x in (("refused", "maintainer a -> b"), ("refused", "recipe function changed: build"),
-    ("note", "no baseline: update p once"), ("refused", "aur-scan did not pass (log: x)"),
+    ("note", "no baseline: update p once"), ("refused", "recipe files changed"),
+    ("refused", "aur-scan did not pass (log: x)"),
     ("refused", "changed config file(s): ./etc/a"), ("ok", ""))])
 eq("AUR: retry only after a failed build", ["t", "t", "t", "", ""],
    [m.ab_can(row("note", why)) for why in ("build failed (log ab-p.log)", "stopped by the build time limit of 2 h",

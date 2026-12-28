@@ -6,7 +6,11 @@ ab_run() { [ "${1:-}" = -n ] && shift; "$@"; }
 bsdtar() {
   case "$1" in
     -cf)  # "bsdtar -cf - --format=pax @pkg": the package as a pax stream (a prepared one when a test wants xattrs)
-          if [ -f "$PK/_caps.tar" ]; then cat -- "$PK/_caps.tar"; else tar -cf - --files-from /dev/null; fi ;;
+          if [ -f "$PK/_caps.tar" ]; then cat -- "$PK/_caps.tar"
+          else
+            (cd "$PK/files" && find . -mindepth 1 -printf '%P\0' |
+              tar --null --no-recursion --owner=0 --group=0 -cf - -T -)
+          fi ;;
     -tf)  if [ -f "$PK/_lst" ]; then cat -- "$PK/_lst"; else find "$2/files" -type f -printf '%P\n' 2>/dev/null | sort; fi ;;
     -tvf) find "$2/files" -type f -printf '%M 1 root root %s Jan 1 00:00 %P\n' 2>/dev/null ;;
     -xOf) cat -- "$2/files/$3" 2>/dev/null ;;
@@ -57,9 +61,14 @@ gate()   { writeq; AB_WHY=""; ab_pkg_gate "$PK" pkg >/dev/null 2>&1; GRC=$?; }
 accept() { gate; if [ "$GRC" = 0 ]; then ok; else bad "gate: $1" "rc=0" "rc=$GRC why=[$AB_WHY]"; fi; }
 refuse() { gate; if [ "$GRC" = 1 ] && [[ $AB_WHY == *"$2"* ]]; then ok; else bad "gate: $1" "rc=1, why contains [$2]" "rc=$GRC why=[$AB_WHY]"; fi; }
 
-_mt() { # path sum-in-package sum-installed
-  printf './%s time=1 size=1 sha256digest=%s\n' "$1" "$2" | gzip > "$PK/files/.MTREE"
-  printf './%s time=2 size=1 sha256digest=%s\n' "$1" "$3" | gzip > "$GDB/local/pkg-1.0-1/mtree"
+_mt() { # path [previous content] [mode]
+  local digest
+  digest=$(printf '%s' "${2:-data}" | sha256sum | cut -d' ' -f1)
+  {
+    printf '#mtree\n/set uid=0 gid=0 type=dir mode=755\n./%s\n' "${1%%/*}"
+    printf './%s type=file mode=%s sha256digest=%s\n' "$1" "${3:-644}" "$digest"
+  } | gzip > "$GDB/local/pkg-1.0-1/mtree"
+  cp "$GDB/local/pkg-1.0-1/mtree" "$PK/files/.MTREE"
 }
 
 # --- base
@@ -81,7 +90,7 @@ mkpkg; addf etc/evil.conf;                          refuse "new file in etc/" "s
 mkpkg; addf usr/share/libalpm/hooks/x.hook;         refuse "new libalpm hook" "sensitive"
 mkpkg; addf usr/lib/systemd/system/x.service;       refuse "new systemd unit" "sensitive"
 mkpkg; addf usr/lib/udev/rules.d/70-x.rules;        refuse "new udev rule" "sensitive"
-mkpkg; addf etc/evil.conf; oldf etc/evil.conf;      _mt etc/evil.conf aa aa; accept "file in etc/ was already in the package"
+mkpkg; addf etc/evil.conf; oldf etc/evil.conf;      _mt etc/evil.conf; accept "file in etc/ was already in the package"
 mkpkg; addf usr/share/doc/pkg/etc/readme;           accept "etc/ in the middle of a path does not count"
 mkpkg; addf usr/share/dbus-1/system.d/x.conf;       refuse "new dbus policy" "sensitive"
 mkpkg; addf usr/share/dbus-1/system-services/x.service; refuse "new dbus service" "sensitive"
@@ -158,9 +167,22 @@ mkpkg; addf usr/lib/pkg/x 755;                        accept "new file in usr/li
 mkpkg; addf usr/share/doc/pkg/new.md;                 accept "new file in usr/share/doc"
 mkpkg; addf usr/lib/foo/a; oldf usr/lib/foo/a; addf usr/lib/foo/b; accept "new file in a directory the package already had"
 
-# --- changes of config files (mtree)
-mkpkg; addf etc/c.conf; oldf etc/c.conf; _mt etc/c.conf aa bb; refuse "changed file in etc/" "changed config"
-mkpkg; addf etc/c.conf; oldf etc/c.conf; printf './etc/c.conf sha256digest=aa\n' | gzip > "$PK/files/.MTREE"
+# --- compare actual entries with the installed config manifest
+mkpkg; addf etc/c.conf; oldf etc/c.conf; _mt etc/c.conf
+accept "same configuration shipped in the archive"
+rm "$PK/files/.MTREE"
+refuse "configuration requires matching package metadata for the next upgrade" "package mtree"
+mkpkg; addf etc/c.conf 644 'new setting'; oldf etc/c.conf; _mt etc/c.conf
+refuse "different configuration bytes" "changed config"
+mkpkg; addf etc/c.conf 600; oldf etc/c.conf; _mt etc/c.conf
+refuse "different configuration permissions" "changed config"
+mkpkg; mkdir -p "$PK/files/etc"; ln -s existing.conf "$PK/files/etc/c.conf"; oldf etc/c.conf; _mt etc/c.conf
+refuse "a configuration file became a symlink" "changed config"
+mkpkg; addf boot/config 644 'new setting'; oldf boot/config; _mt boot/config
+refuse "different boot configuration bytes" "changed config"
+mkpkg; oldf etc/c.conf; _mt etc/c.conf
+refuse "removed configuration file" "changed config"
+mkpkg; addf etc/c.conf; oldf etc/c.conf
 refuse "no mtree for the installed package" "cannot compare"
 
 unset -f bsdtar pacman-conf pacman

@@ -1197,15 +1197,103 @@ AB_REBUILD=0   # 1 = the package in work is current but linked against changed l
 AB_RB_WARN=""  # allowlisted packages that wait for a rebuild in this run (named in the "do not restart" warnings)
 RB_PENDING=""  # packages that still need a rebuild at the end of the run (step_rebuild); step_reboot warns about them
 RB_ASK_PID="" # the notification with the button "Restart when done" (background job while the auto-build runs)
-# paths whose NEW appearance in a built package makes the auto-build refuse it (root-run hooks, units, rules, config...)
-# members of a pax archive (stdin) that carry a file capability, one name per line. Reads the stream only, extracts nothing.
-read -r -d '' AB_XATTR_PY <<'PYEOF2'
-import sys, tarfile
-with tarfile.open(fileobj=sys.stdin.buffer, mode="r|") as t:
-    for m in t:
-        if any(k.endswith("xattr.security.capability") for k in m.pax_headers):
-            print(m.name)
-PYEOF2
+# Inspect configuration entries and capabilities in a pax stream without extracting files.
+# Only the installed package uses its recorded mtree, so local edits do not affect the comparison.
+read -r -d '' AB_PACKAGE_PY <<'PYEOF'
+import gzip, hashlib, os, re, sys, tarfile
+
+def config_path(path):
+    return path.split("/", 1)[0] in ("etc", "boot")
+
+def record(records, path, kind, mode, uid, gid, digest="-", target=""):
+    if path in records or any(part in ("", ".", "..") for part in path.split("/")):
+        raise ValueError("duplicate or unsupported config path")
+    if any(ord(c) < 32 or ord(c) == 127 for c in path):
+        raise ValueError("control character in config path")
+    if kind == "link":
+        digest = hashlib.sha256(os.fsencode(target)).hexdigest()
+    if kind in ("file", "link") and not re.fullmatch(r"[0-9a-f]{64}", digest):
+        raise ValueError("missing config digest")
+    records[path] = f"./{path}\t{digest}\t{kind}\t{mode:04o}\t{uid}\t{gid}"
+
+def decode_mtree(value):
+    return os.fsdecode(re.sub(rb"\\([0-3][0-7]{2})", lambda m: bytes([int(m[1], 8)]), value))
+
+def read_mtree(file):
+    records = {}
+    with gzip.GzipFile(fileobj=file) as stream:
+        data = stream.read(33554433)
+    if len(data) > 33554432 or not data.startswith(b"#mtree"):
+        raise ValueError("missing or oversized mtree")
+    defaults = {}
+    for line in data.splitlines():
+        fields = line.split()
+        if not fields or fields[0].startswith(b"#"):
+            continue
+        name, *attributes = fields
+        if name == b"/set":
+            defaults.update(item.split(b"=", 1) for item in attributes)
+            continue
+        if name == b"/unset":
+            for key in attributes:
+                if key == b"all":
+                    defaults.clear()
+                else:
+                    defaults.pop(key, None)
+            continue
+        path = decode_mtree(name).removeprefix("./")
+        if not config_path(path):
+            continue
+        properties = defaults | dict(item.split(b"=", 1) for item in attributes)
+        kind = properties[b"type"].decode("ascii")
+        if kind not in ("file", "dir", "link"):
+            raise ValueError("unsupported mtree entry type")
+        record(records, path, kind, int(properties[b"mode"], 8), int(properties[b"uid"]), int(properties[b"gid"]),
+               properties.get(b"sha256digest", b"-").decode("ascii"),
+               decode_mtree(properties[b"link"]) if kind == "link" else "")
+    return records
+
+if sys.argv[1] == "installed":
+    records = read_mtree(sys.stdin.buffer)
+else:
+    records = {}
+    declared = None
+    with tarfile.open(fileobj=sys.stdin.buffer, mode="r|") as stream:
+        for entry in stream:
+            if entry.name == ".MTREE":
+                if declared is not None or not entry.isreg():
+                    sys.exit(1)
+                with stream.extractfile(entry) as file:
+                    declared = read_mtree(file)
+                continue
+            if any(key.endswith("xattr.security.capability") for key in entry.pax_headers):
+                if "\n" in entry.name or "\t" in entry.name:
+                    sys.exit(1)
+                print(f"capability\t{entry.name}")
+            normalized = os.path.normpath("/" + entry.name).lstrip("/")
+            if not config_path(normalized):
+                continue
+            path = entry.name.rstrip("/") if entry.isdir() else entry.name
+            if path != normalized:
+                sys.exit(1)
+            if entry.isreg():
+                with stream.extractfile(entry) as file:
+                    digest = hashlib.file_digest(file, "sha256").hexdigest()
+                record(records, path, "file", entry.mode, entry.uid, entry.gid, digest)
+            elif entry.issym():
+                record(records, path, "link", entry.mode, entry.uid, entry.gid, target=entry.linkname)
+            elif entry.isdir():
+                record(records, path, "dir", entry.mode, entry.uid, entry.gid)
+            else:
+                sys.exit(1)
+    # Pacman will keep this mtree for the next upgrade. It must describe the bytes and metadata we checked.
+    if records != (declared or {}):
+        print("inconsistent-mtree")
+
+for value in records.values():
+    print("config\t" + value)
+
+PYEOF
 
 # New files that must be refused (everything else of a package that is built automatically is judged by the allowlist
 # below). The last alternative: the root part looks up checkrebuild, msgunfmt and gettext by name (command -v) and runs
@@ -1454,12 +1542,26 @@ ab_local_mark() { # rows names-only-in-the-AUR complete(0 = the AUR was not aske
   return 0
 }
 
-# facts of the checked-out clone, from makepkg --printsrcinfo (the PKGBUILD itself, not the committed
-# .SRCINFO): h:<scheme://host> of every source, i:<file>:<sha256> of every install script
+# Strict-mode metadata is read as data, including before an approval is available.
+ab_srcinfo() { # base [online]
+  local d=$AB_DIR/src/$1
+  local -a network=(-n)
+  if [ "${AAU_AB_MODE:-normal}" = strict ]; then
+    ab_run -n git -C "$d" show HEAD:.SRCINFO </dev/null 2>/dev/null
+    return $?
+  fi
+  [ "${2:-}" != online ] || network=()
+  ab_run "${network[@]}" bash -c 'cd "$1" && makepkg --printsrcinfo' _ "$d" </dev/null 2>/dev/null
+}
+
+# Facts of the checked-out recipe: source hosts, unchecked sources, install scripts and the strict file manifest.
 ab_facts() {
-  local d=$AB_DIR/src/$1 info f nflag=-n
-  [ "${AB_FACTS_NET:-0}" = 1 ] && nflag=
-  info=$(ab_run $nflag bash -c 'cd "$1" && makepkg --printsrcinfo' _ "$d" </dev/null 2>/dev/null) || return 1
+  local d=$AB_DIR/src/$1 info f h access=-n manifest=""
+  [ "${AB_FACTS_NET:-0}" = 1 ] && access=online
+  if [ "${AAU_AB_MODE:-normal}" = strict ]; then
+    manifest=$(ab_recipe_facts "$1") || return 1
+  fi
+  info=$(ab_srcinfo "$1" "$access") || return 1
   [ -n "$info" ] || return 1
   info=$(printf '%s\n' "$info" | LC_ALL=C tr -cd '[:alnum:]:/._+@=~ \n-')
   printf '%s\n' "$info" | sed -nE 's/^[[:space:]]*source(_[A-Za-z0-9_]+)? = (.*::)?([A-Za-z+]+:\/\/[^\/ ]+).*$/h:\3/p' | sort -u
@@ -1490,145 +1592,108 @@ ab_facts() {
     }' | sort -u
   echo "v:3"
   for f in $(printf '%s\n' "$info" | sed -nE 's/^[[:space:]]*install = ([A-Za-z0-9._+-]+)$/\1/p' | sort -u); do
-    printf 'i:%s:%s\n' "$f" "$(ab_run cat -- "$d/$f" </dev/null 2>/dev/null | sha256sum | cut -d' ' -f1)"
+    if [ "${AAU_AB_MODE:-normal}" = strict ]; then
+      h=$(awk -F: -v name="$f" '$1 == "p" && $2 == name {print $3}' <<<"$manifest")
+      [[ $h =~ ^[0-9a-f]{64}$ ]] || return 1
+    else
+      h=$(ab_run cat -- "$d/$f" </dev/null 2>/dev/null | sha256sum | cut -d' ' -f1)
+    fi
+    printf 'i:%s:%s\n' "$f" "$h"
   done
-  # strict: the fingerprint of the recipe itself (a failure here fails the whole fact collection: fail closed)
-  if [ "${AAU_AB_MODE:-normal}" = strict ]; then ab_recipe_facts "$1" "$info"; fi
+  [ -z "$manifest" ] || printf '%s\n' "$manifest"
 }
 
-# ---- strict mode: a fingerprint of the build recipe. Run as the build user without network.
-# Output: r:<variable>:<sha256> and f:<function>:<sha256> (declare -p / declare -f of what the PKGBUILD defines, the
-# version replaced by %V), t:<sha256> (the commands the PKGBUILD runs at top level, xtrace without assignments).
-# Left out on purpose: pkgver pkgrel epoch pkgdesc url source* *sums* (see ab_recipe_facts / ab_gate_recipe).
-read -r -d '' RECIPE_SH <<'RECIPEEOF'
-__aau_fix() { local s=$1; if [ "${#pkgver}" -ge 3 ]; then s=${s//"$pkgver"/%V}; fi; printf '%s' "$(sed -E 's/[0-9a-f]{40,64}/%H/g' <<<"$s")"; }
-__aau_h=""
-cd "$1" || exit 1
-__aau_v=$(compgen -v | LC_ALL=C sort)
-__aau_f=$(compgen -A function | LC_ALL=C sort)
-source ./PKGBUILD >/dev/null 2>&1 </dev/null || exit 1
-__aau_nv=$(compgen -v | LC_ALL=C sort)
-__aau_nf=$(compgen -A function | LC_ALL=C sort)
-while IFS= read -r __aau_n; do
-  case "$__aau_n" in ''|_|__aau_*|BASH_*|FUNCNAME|PIPESTATUS|LINENO|RANDOM|SECONDS|pkgver|pkgrel|epoch|pkgdesc|url|source|source_*|*sums|*sums_*|CARCH) continue ;; esac
-  __aau_d=$(declare -p "$__aau_n" 2>/dev/null) || continue
-  __aau_h+=$(grep -aoE '[0-9a-f]{40,64}' <<<"$__aau_d")$'\n'
-  printf 'r:%s:%s\n' "$__aau_n" "$(__aau_fix "$__aau_d" | sha256sum | cut -d' ' -f1)"
-done < <(LC_ALL=C comm -13 <(printf '%s\n' "$__aau_v") <(printf '%s\n' "$__aau_nv"))
-while IFS= read -r __aau_n; do
-  case "$__aau_n" in ''|__aau_*) continue ;; esac
-  __aau_h+=$(declare -f "$__aau_n" | grep -aoE '[0-9a-f]{40,64}')$'\n'
-  printf 'f:%s:%s\n' "$__aau_n" "$(__aau_fix "$(declare -f "$__aau_n")" | sha256sum | cut -d' ' -f1)"
-done < <(LC_ALL=C comm -13 <(printf '%s\n' "$__aau_f") <(printf '%s\n' "$__aau_nf"))
-# top-level commands: xtrace of a second run. An assignment to a variable the PKGBUILD defines is covered by r: above;
-# an assignment to an EXISTING variable (PATH, IFS, ...) stays in the trace and counts as a command.
-__aau_names=$(LC_ALL=C comm -13 <(printf '%s\n' "$__aau_v") <(printf '%s\n' "$__aau_nv") | grep -aE '^[A-Za-z_][A-Za-z0-9_]*$' | paste -sd'|')
-__aau_t=$(bash --noprofile --norc -c 'cd "$1" || exit 1; set -x; source ./PKGBUILD' _ "$1" 2>&1 >/dev/null </dev/null | grep -a '^+' | grep -aEv "^\++ (${__aau_names})(\[[^]]*\])?\+?=")
-__aau_h+=$(grep -aoE '[0-9a-f]{40,64}' <<<"$__aau_t")$'\n'
-printf 't:%s\n' "$(__aau_fix "$__aau_t" | sha256sum | cut -d' ' -f1)"
-# commit hashes are normalized to %H above; their fingerprint is reported on its own (x:), so that the gate can allow
-# a changed hash only together with a new version
-__aau_h=$(printf '%s' "$__aau_h" | grep -a . | LC_ALL=C sort -u)
-if [ -n "$__aau_h" ]; then printf 'x:%s\n' "$(printf '%s\n' "$__aau_h" | sha256sum | cut -d' ' -f1)"; fi
-RECIPEEOF
+# Measure tracked working-tree files without sourcing the recipe or using file filters.
+# After prepare(), makepkg can rewrite the literal pkgver/pkgrel assignments of a VCS recipe.
+# Accept only that exact rewrite, using the original bytes from the previously checked commit.
+read -r -d '' AB_RECIPE_PY <<'PYEOF'
+import hashlib, os, re, stat, subprocess, sys
 
-# strict facts of package base $1; $2 = the (sanitized) srcinfo. Prints z:recipe, n:<epoch>:<pkgver>, u:<source>,
-# k:<source name>:<algorithm>:<checksum>, p:<local file>:<sha256> and the lines of RECIPE_SH. 1 = could not be built.
-ab_recipe_facts() {
-  local d=$AB_DIR/src/$1 info=$2 out l f h
-  out=$(printf '%s\n' "$info" | awk '
-    function hexfix(s,   out, n) {
-      out = ""
-      while (match(s, /[0-9a-f]+/)) {
-        n = RLENGTH
-        out = out substr(s, 1, RSTART - 1) (n >= 40 ? "%H" : substr(s, RSTART, n))
-        s = substr(s, RSTART + n)
-      }
-      return out s
-    }
-    function verfix(s,   p) {
-      if (length(ver) >= 3) while ((p = index(s, ver)) > 0) s = substr(s, 1, p - 1) "%V" substr(s, p + length(ver))
-      return hexfix(s)
-    }
-    function norm(s,   name, p) {
-      name = s
-      if ((p = index(s, "::")) > 0) name = substr(s, 1, p - 1)
-      else { sub(/[?#].*/, "", name); sub(/\/+$/, "", name); sub(/.*\//, "", name) }
-      return name
-    }
-    function islocal(s,   u, p) {
-      u = s
-      if ((p = index(s, "::")) > 0) u = substr(s, p + 2)
-      return (u !~ /^[A-Za-z+]+:\/\//)
-    }
-    { sub(/^[[:space:]]+/, "") }
-    $2 != "=" { next }
-    { key = $1; val = substr($0, index($0, " = ") + 3); sfx = "" }
-    key == "pkgver" { ver = val; next }
-    key == "epoch" { ep = val; next }
-    match(key, /_.*/) { sfx = substr(key, RSTART); key = substr(key, 1, RSTART - 1) }
-    key == "source" { src[sfx, ++n[sfx]] = val; next }
-    key ~ /^(md5|sha1|sha224|sha256|sha384|sha512|b2|ck)sums$/ { sum[sfx, key, ++c[sfx, key]] = val; next }
-    END {
-      print "n:" (ep == "" ? 0 : ep) ":" ver
-      for (k in src) {
-        split(k, a, SUBSEP)
-        print "u:" a[1] ":" verfix(src[k])
-        if (islocal(src[k])) { l = src[k]; if ((p = index(l, "::")) > 0) l = substr(l, p + 2); print "P:" l }
-      }
-      for (k in sum) {
-        split(k, a, SUBSEP)
-        s = src[a[1], a[3]]
-        if (s == "") continue
-        print "k:" verfix(norm(s)) ":" a[2] a[1] ":" sum[k]
-      }
-    }')
-  [ -n "$out" ] || return 1
-  printf 'z:recipe\n'
-  while IFS= read -r l; do
-    case "$l" in
-      P:*) f=${l#P:}
-           [[ $f =~ ^[A-Za-z0-9@_+][A-Za-z0-9@._+-]*$ ]] || return 1
-           h=$(ab_run sha256sum < /dev/null -- "$d/$f" 2>/dev/null) || return 1
-           h=${h%% *}
-           printf 'p:%s:%s\n' "$f" "$h" ;;
-      *) printf '%s\n' "$l" ;;
-    esac
-  done <<<"$out"
-  l=$(printf '%s\n' "$info" | grep -aE '^[[:space:]]*source' | grep -aoE '[0-9a-f]{40,64}' | LC_ALL=C sort -u)
-  if [ -n "$l" ]; then printf 'y:%s\n' "$(printf '%s\n' "$l" | sha256sum | cut -d' ' -f1)"; fi
-  out=$(ab_run -n timeout 60 bash --noprofile --norc -c "$RECIPE_SH" _ "$d" </dev/null 2>/dev/null) || return 1
-  if grep -avqE '^(([rf]:[A-Za-z0-9_.@+~%-]+:[0-9a-f]{64})|(t:[0-9a-f]{64})|(x:[0-9a-f]{64}))$' <<<"$out"; then return 1; fi
-  printf '%s\n' "$out"
+os.chdir(sys.argv[1])
+commit = sys.argv[2]
+
+def git(*args):
+    return subprocess.check_output(["git", "--no-optional-locks", *args])
+
+entries = {}
+for entry in git("ls-tree", "-rz", "--full-tree", "HEAD").split(b"\0")[:-1]:
+    metadata, name = entry.split(b"\t", 1)
+    mode, kind, oid = metadata.split()
+    if name in entries or kind != b"blob" or mode not in (b"100644", b"100755"):
+        sys.exit(1)
+    entries[name] = (mode, oid)
+if not {b"PKGBUILD", b".SRCINFO"} <= entries.keys():
+    sys.exit(1)
+if not commit and git("ls-files", "--others", "-z"):
+    sys.exit(1)
+
+object_format = git("rev-parse", "--show-object-format").decode().strip()
+print("z:recipe-static-v1")
+for name, (git_mode, oid) in sorted(entries.items()):
+    if not re.fullmatch(rb"[A-Za-z0-9@._+/-]+", name):
+        sys.exit(1)
+    if any(part in (b"", b".", b"..") for part in name.split(b"/")) or os.path.realpath(name) != os.path.abspath(name):
+        sys.exit(1)
+    with os.fdopen(os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as file:
+        info = os.fstat(file.fileno())
+        mode = info.st_mode
+        if not stat.S_ISREG(mode) or bool(mode & stat.S_IXUSR) != (git_mode == b"100755"):
+            sys.exit(1)
+        blob = hashlib.new(object_format)
+        digest = hashlib.sha256()
+        if name == b"PKGBUILD":
+            contents = file.read(262145)
+            if len(contents) > 262144 or b"\0" in contents:
+                sys.exit(1)
+            if commit and commit != "prepared":
+                original = git("show", commit + ":PKGBUILD")
+                if contents != original:
+                    version = re.findall(rb"(?m)^pkgver=([A-Za-z0-9._+~]+)$", contents)
+                    if len(version) != 1:
+                        sys.exit(1)
+                    expected, nv = re.subn(rb"(?m)^pkgver=[^ \n]*$", b"pkgver=" + version[0], original)
+                    expected, nr = re.subn(rb"(?m)^pkgrel=[^ \n]*$", b"pkgrel=1", expected)
+                    if not expected.endswith(b"\n"):
+                        expected += b"\n"
+                    if nv != 1 or nr != 1 or expected != contents:
+                        sys.exit(1)
+                contents = original
+            blob.update(f"blob {len(contents)}\0".encode())
+            blob.update(contents)
+            digest.update(contents)
+        else:
+            blob.update(f"blob {info.st_size}\0".encode())
+            for block in iter(lambda: file.read(65536), b""):
+                blob.update(block)
+                digest.update(block)
+    if blob.hexdigest().encode() != oid:
+        sys.exit(1)
+    path = name.decode("ascii")
+    print(f"p:{path}:{digest.hexdigest()}")
+    print(f"q:{path}:{stat.S_IMODE(mode):04o}")
+PYEOF
+
+ab_recipe_facts() { # base
+  local commit=""
+  if [ "${AB_FACTS_NET:-0}" = 1 ]; then
+    # Prepared builds contain downloaded/generated files. Only VCS builds may rewrite pkgver.
+    commit=prepared
+    if [ "${AB_ISVCS:-0}" = 1 ]; then
+      [[ ${AB_COMMIT:-} =~ ^[0-9a-f]{40,64}$ ]] || return 1
+      commit=$AB_COMMIT
+    fi
+  fi
+  ab_run -n timeout 60 python3 -I -c "$AB_RECIPE_PY" "$AB_DIR/src/$1" "$commit" </dev/null 2>/dev/null
 }
 
-# strict: is the recipe the accepted one? $1 = baseline text, $2 = new facts.
-# 0 = same (only version, pkgdesc, url and the checksums of a NEW version differ), 1 = changed (reason on stdout),
-# 2 = the baseline has no recipe record yet
+# Old dynamic records cannot authorize a build. Compare the complete approved file manifest.
 ab_gate_recipe() {
-  local pfx o n l m ov nv
-  grep -qxF -- 'z:recipe' <<<"$1" || return 2
-  grep -qxF -- 'z:recipe' <<<"$2" || { echo "the recipe could not be fingerprinted"; return 1; }
-  ov=$(sed -n 's/^n://p' <<<"$1" | head -n 1); nv=$(sed -n 's/^n://p' <<<"$2" | head -n 1)
-  for pfx in r f u p t k x y; do
-    case "$pfx" in k|x|y) if [ "$ov" != "$nv" ]; then continue; fi ;; esac
-    o=$(grep -a "^$pfx:" <<<"$1" | LC_ALL=C sort -u)
-    n=$(grep -a "^$pfx:" <<<"$2" | LC_ALL=C sort -u)
-    [ "$o" != "$n" ] || continue
-    l=$(LC_ALL=C comm -3 <(printf '%s\n' "$o") <(printf '%s\n' "$n") | sed 's/^[[:space:]]*//' | grep . | head -n 1)
-    case "$pfx" in
-      r) echo "recipe variable changed: $(cut -d: -f2 <<<"$l")" ;;
-      f) echo "recipe function changed: $(cut -d: -f2 <<<"$l")" ;;
-      u) m=${l#u:}; echo "source list changed: ${m#:}" ;;
-      p) echo "local source file (patch) changed: $(cut -d: -f2 <<<"$l")" ;;
-      t) echo "top-level commands of the PKGBUILD changed" ;;
-      k) echo "checksum changed without a version change: $(cut -d: -f2 <<<"$l")" ;;
-      x) echo "commit hash in the recipe (variable, function or command) changed without a version change" ;;
-      y) echo "commit hash in a source changed without a version change" ;;
-    esac
-    return 1
-  done
-  return 0
+  local old new
+  grep -qxF -- 'z:recipe-static-v1' <<<"$1" || return 2
+  grep -qxF -- 'z:recipe-static-v1' <<<"$2" || { echo "the recipe could not be fingerprinted"; return 1; }
+  old=$(grep -E '^[pq]:' <<<"$1" | LC_ALL=C sort)
+  new=$(grep -E '^[pq]:' <<<"$2" | LC_ALL=C sort)
+  [ -n "$old" ] && [ "$old" = "$new" ] || { echo "recipe files changed"; return 1; }
 }
 
 ab_rec_get() { [ -f "$AB_STATE/$1" ] && [ ! -L "$AB_STATE/$1" ] && cat -- "$AB_STATE/$1"; }
@@ -1647,7 +1712,7 @@ ab_gate() { # base maintainer facts
   [ "$rm" = "$2" ] || { echo "maintainer $rm -> $2"; return 1; }
   while IFS= read -r l; do
     [ -n "$l" ] || continue
-    case "$l" in v:*|z:*|r:*|f:*|u:*|p:*|k:*|n:*|t:*) continue ;; esac
+    case "$l" in v:*|z:*|p:*|q:*) continue ;; esac
     grep -qxF -- "$l" <<<"$rec" && continue
     case "$l" in
       h:*) echo "new source host ${l#h:}" ;;
@@ -1676,12 +1741,11 @@ ab_base_of() {
   printf '%s' "$b"
 }
 
-# "git ls-tree -r HEAD" on stdin -> one hash of the recipe files. Contents, not commit ids, so that a mirror (VAUR)
-# with the same files matches; .SRCINFO is derived from the PKGBUILD and left out.
+# Fingerprint the committed tree, including the metadata strict mode reads.
 ab_tree_fp() {
-  local l
-  l=$(grep -av $'\t\\.SRCINFO$') && [ -n "$l" ] || return 1
-  printf '%s\n' "$l" | sha256sum | cut -d' ' -f1
+  local tree
+  tree=$(cat) && [ -n "$tree" ] || return 1
+  printf 'recipe-static-v1\n%s\n' "$tree" | sha256sum | cut -d' ' -f1
 }
 
 # manual run (normal user): the recipe paru has checked out, i.e. the one you were asked to review and that was built
@@ -1743,38 +1807,39 @@ ab_reviewed_drop() { [[ ${1:-} =~ $AB_NAME_RE ]] && rm -f -- "$AB_STATE/.reviewe
 # $3 (strict, optional) = the package name: a valid "reviewed" marker of it lets the state you installed by hand
 # replace the baseline (no gates: you reviewed it).
 ab_refresh() { # base maintainer [pkgname]
-  local rec="" c f why need=0 rv=0
-  # relaxed: baselines are neither compared nor updated (back in normal they still describe the last reviewed state)
+  local rec="" recorded c f why rv=0
+  # Relaxed leaves records as they were. Strict requires an explicit review, even on the first run.
   [ "${AAU_AB_MODE:-normal}" != relaxed ] || return 0
   rec=$(ab_rec_get "$1") || rec=""
-  # strict: you installed this version yourself with a manual aau run (reviewed in paru): that state may replace the baseline
-  if [ -n "$rec" ] && [ "${AAU_AB_MODE:-normal}" = strict ] && [ -n "${3:-}" ] && ab_reviewed_ok "$3"; then rv=1; fi
-  # strict: a baseline without a recipe record is completed from the installed state (once; otherwise only a reviewed state replaces it)
-  if [ -n "$rec" ] && [ "${AAU_AB_MODE:-normal}" = strict ] && ! grep -qxF -- 'z:recipe' <<<"$rec"; then need=1; fi
-  if [ -n "$rec" ]; then
+  if [ "${AAU_AB_MODE:-normal}" = strict ]; then
+    [ -n "${3:-}" ] && ab_reviewed_ok "$3" || return 0
+    rv=1
+  fi
+  recorded=$(sed -n 's/^c://p' <<<"$rec" | head -1)
+  if [ "$rv" = 1 ] && ! grep -qxF -- 'z:recipe-static-v1' <<<"$rec"; then
+    recorded=""
+  fi
+  if [ -n "$recorded" ]; then
     c=$(ab_run timeout 60 git ls-remote "$(ab_url)/$1.git" HEAD </dev/null 2>/dev/null | awk '$2 == "HEAD" { print $1; exit }')
-    if [ "$need" = 0 ] && [ -n "$c" ] && [ "$(sed -n 's/^c://p' <<<"$rec" | head -1)" = "$c" ]; then
+    if [ "$recorded" = "$c" ]; then
       if [ "$rv" = 1 ]; then cinfo "-> AUR auto-build: $3: the current AUR commit is already recorded as accepted (strict)"; fi
       if [ -n "${3:-}" ]; then ab_reviewed_drop "$3"; fi
       return 0
     fi
   fi
   c=$(ab_sync "$1") && [[ $c =~ ^[0-9a-f]{40,64}$ ]] || return 0
-  if [ -n "$rec" ] && [ "$need" = 0 ] && [ "$(sed -n 's/^c://p' <<<"$rec" | head -1)" = "$c" ]; then
+  if [ "$recorded" = "$c" ]; then
     if [ "$rv" = 1 ]; then cinfo "-> AUR auto-build: $3: the current AUR commit is already recorded as accepted (strict)"; fi
     if [ -n "${3:-}" ]; then ab_reviewed_drop "$3"; fi
     return 0
   fi
   if [ "$rv" = 1 ] && ! ab_reviewed_same "$3" "$1"; then
-    cinfo "-> AUR auto-build: $3: the recipe differs from the one you installed by hand: it is checked like any other change (strict)"
-    ab_reviewed_drop "$3"; rv=0
+    cinfo "-> AUR auto-build: $3: the recipe differs from the one you installed by hand (review with: aau --accept-aur $3)"
+    ab_reviewed_drop "$3"; return 0
   fi
   f=$(ab_facts "$1") || return 0
   if [ -n "$rec" ] && [ "$rv" = 0 ]; then
     why=$(ab_gate "$1" "$2" "$f") || { ab_recipe_diff_save "${3:-$1}" "$1" "$c" "$2"; ab_refuse "$1" "$why - the baseline was NOT refreshed, so updates of it will be refused (after reviewing: aau --accept-aur ${3:-$1}; aau-logs: AUR tab, a)"; return 0; }
-    if [ "${AAU_AB_MODE:-normal}" = strict ] && [ "$need" = 0 ]; then
-      why=$(ab_gate_recipe "$rec" "$f") || { ab_recipe_diff_save "${3:-$1}" "$1" "$c" "$2"; ab_refuse "$1" "$why - the baseline was NOT refreshed, so updates of it will be refused (after reviewing: aau --accept-aur ${3:-$1}; aau-logs: AUR tab, a)"; return 0; }
-    fi
   fi
   ab_rec_put "$1" "$c" "$2" <<<"$f" || return 0
   if [ -n "${3:-}" ]; then ab_reviewed_drop "$3"; fi
@@ -1835,10 +1900,10 @@ ab_hex_of() {
 # return 0 = outdated (AB_UPHEAD = upstream HEAD, empty when the source is pinned), 1 = current,
 # 2 = cannot tell. AB_WHY explains both 1 and 2. Uses git clone and git ls-remote as aau-build.
 ab_vcs_state() {
-  local d=$AB_DIR/src/$1 info
+  local info
   AB_UPHEAD=""; AB_UPREF=""; AB_UPURL=""; AB_WHY=""
   ab_sync "$1" >/dev/null || { AB_WHY="could not fetch the repository"; return 2; }
-  info=$(ab_run -n bash -c 'cd "$1" && makepkg --printsrcinfo' _ "$d" </dev/null 2>/dev/null)
+  info=$(ab_srcinfo "$1") || { AB_WHY="could not read the recipe metadata"; return 2; }
   ab_vcs_compare "$2" "$3" "$info"
 }
 
@@ -2118,6 +2183,14 @@ ab_build() { # base -> 0 = built; AB_TIMED_OUT=1: stopped by the time limit
   local d=$AB_DIR/src/$1 o=$AB_DIR/out/$1 lg=$STATE_DIR/ab-$1.log hb rc=0 f2 t0 src
   local limit=$(( ${AAU_AB_TIMEOUT_H:-2} * 3600 ))
   AB_TIMED_OUT=0
+  if [ "${AAU_AB_MODE:-normal}" = strict ]; then
+    f2=$(ab_recipe_facts "$1") || f2=""
+    if ! ab_gate_recipe "$AB_FACTS" "$f2" >/dev/null; then
+      ab_refuse "$1" "tracked recipe files changed before the build"
+      AB_REFUSED=1
+      return 1
+    fi
+  fi
   ab_run rm -rf -- "$o" </dev/null >/dev/null 2>&1
   ab_run mkdir -m 700 -p -- "$o" </dev/null >/dev/null 2>&1 || return 1
   cinfo "-> AUR auto-build: $1: downloading sources and preparing (full log: $lg)"
@@ -2171,34 +2244,15 @@ ab_field() {
     tr -s ' ' '\n' | sed -E 's/[<>=].*//' | grep . | sort -u
 }
 
-# "path<TAB>sha256 (or link target)" of the etc/ and boot/ entries of a gzip-compressed mtree (stdin), sorted
-# unpack the .MTREE (stdin) inside the sandbox, at most 32 MB (more = no output = refused)
-AB_MTREE_SH='t=$(mktemp) || exit 1
-gzip -dc 2>/dev/null | head -c 33554433 >"$t"
-[ "$(wc -c <"$t")" -le 33554432 ] && cat -- "$t"
-rc=$?; rm -f -- "$t"; exit $rc'
-ab_mtree_cfg() { gzip -dc 2>/dev/null | ab_mtree_filter; }
-ab_mtree_filter() {
-  awk '
-    $1 ~ /^\.\/(etc|boot)\// {
-      d = "-"; skip = 0
-      for (i = 2; i <= NF; i++) {
-        if ($i == "type=dir") skip = 1
-        else if ($i ~ /^sha256digest=/) d = substr($i, 14)
-        else if ($i ~ /^link=/ && d == "-") d = $i
-      }
-      if (!skip) print $1 "\t" d
-    }' | LC_ALL=C sort
-}
-
 # Changed etc/ and boot/ files, old -> new. The old text is the installed file, shown only while it still is what
 # the package shipped: your own edits (which may hold secrets) never reach the log.
-ab_confdiff() { # package-file name old-mtree new-mtree
-  local f=$1 nm=$2 p digest old have out=""
-  while IFS=$'\t' read -r p digest; do
+ab_confdiff() { # package-file name old-records new-records
+  local f=$1 nm=$2 p kind old have out=""
+  while IFS=$'\t' read -r p _ kind _; do
+    [ "$kind" = file ] || continue
     p=${p#./}
     [ -n "$p" ] && [[ $p != *\\* ]] || continue
-    old=$(P="./$p" awk -F'\t' '$1 == ENVIRON["P"] { print $2; exit }' <<<"$3")
+    old=$(P="./$p" awk -F'\t' '$1 == ENVIRON["P"] && $3 == "file" { print $2; exit }' <<<"$3")
     if [ -z "$old" ]; then have=/dev/null
     elif [ -f "/$p" ] && [ ! -L "/$p" ] && [ "$(sha256sum < "/$p" | cut -d' ' -f1)" = "$old" ]; then have="/$p"
     else out+="/$p: changed, but your copy differs from the packaged one: no diff shown"$'\n'; continue; fi
@@ -2214,14 +2268,16 @@ ab_confdiff() { # package-file name old-mtree new-mtree
 # what the built package does that the installed one did not: the review the service cannot do by eye.
 # 0 = ok, 1 = refused (AB_WHY). Runs on the package as built by aau-build; compares with what root has installed.
 ab_pkg_gate() { # package-file name
-  local f=$1 nm=$2 lst old p cur new fld a b t qo qn re='^[A-Za-z0-9@._+ -]+$' ni iv oi newf odirs ivv co cn xa
+  local f=$1 nm=$2 lst old old_paths p cur new fld a b t qo qn re='^[A-Za-z0-9@._+ -]+$' ni iv oi newf odirs co cn archive db
   local -a arr=()
   lst=$(ab_run bsdtar -tf "$f" </dev/null 2>/dev/null | grep -vE '^\.(PKGINFO|BUILDINFO|MTREE|INSTALL|CHANGELOG)$' | grep -v '/$')
   [ -n "$lst" ] || { AB_WHY="cannot list the package files"; return 1; }
   # makepkg never writes an absolute path, a "./" prefix or a ".." component. The checks below match on the path as
   # spelled, so a package that spells it differently is refused instead of being matched against the wrong string.
   if grep -qE '(^|/)\.\.?(/|$)|^/' <<<"$lst"; then AB_WHY="unusual path in the package (absolute, ./ or ..)"; return 1; fi
-  old=$(pacman -Ql -- "$nm" 2>/dev/null | sed 's/^[^ ]* \///' | grep -v '/$')
+  old_paths=$(pacman -Ql -- "$nm" 2>/dev/null) || { AB_WHY="cannot list the installed package"; return 1; }
+  old_paths=$(sed 's/^[^ ]* \///' <<<"$old_paths")
+  old=$(grep -v '/$' <<<"$old_paths")
   # setuid / setgid files must already be setuid / setgid on the system
   while IFS= read -r p; do
     [ -n "$p" ] || continue
@@ -2231,14 +2287,17 @@ ab_pkg_gate() { # package-file name
   # file capabilities (xattr security.capability) are what setuid is for, one level down: a new binary that carries one
   # gives its power to every local user. bsdtar -tv does not show xattrs, pacman applies them. Like setuid, a
   # capability is accepted only on a file that already has one on this system. A package that cannot be inspected is refused.
-  if ! xa=$( set -o pipefail; ab_run bsdtar -cf - --format=pax "@$f" </dev/null 2>/dev/null | ab_run python3 -I -c "$AB_XATTR_PY" 2>/dev/null ); then
-    AB_WHY="cannot inspect the extended attributes of the package"; return 1
+  if ! archive=$(set -o pipefail
+    ab_run -n bsdtar -cf - --format=pax "@$f" </dev/null 2>/dev/null |
+      ab_run -n python3 -I -c "$AB_PACKAGE_PY" archive 2>/dev/null
+  ); then
+    AB_WHY="cannot inspect the configuration files or extended attributes of the package"; return 1
   fi
   while IFS= read -r p; do
     [ -n "$p" ] || continue
     if [ -e "/$p" ] && command -v getcap >/dev/null 2>&1 && [ -n "$(getcap -- "/$p" 2>/dev/null)" ]; then continue; fi
     AB_WHY="new file capability on $p"; return 1
-  done <<<"$xa"
+  done < <(sed -n $'s/^capability\t//p' <<<"$archive")
   # new files in places that root executes or reads on its own
   t=$(comm -13 <(sort <<<"$old") <(sort <<<"$lst") | grep -E "$AB_SENS_RE" | head -3 | paste -sd' ' -)
   [ -z "$t" ] || { AB_WHY="new file(s) in sensitive locations: $t"; return 1; }
@@ -2263,16 +2322,34 @@ ab_pkg_gate() { # package-file name
     new=$(ab_run bsdtar -xOf "$f" "$p" </dev/null 2>/dev/null | sha256sum | cut -d' ' -f1)
     [ "$cur" = "$new" ] || { AB_WHY="changed hook/unit/rule: $p"; return 1; }
   done < <(grep -E "$AB_HASH_RE" <<<"$lst")
-  # config files (etc/, boot/) that the installed package already ships must be what the package shipped before:
-  # compared through the package's own mtree, so your own edits do not count as a change
-  if grep -qE '^(etc|boot)/' < <(LC_ALL=C comm -12 <(LC_ALL=C sort <<<"$old") <(LC_ALL=C sort <<<"$lst")); then
-    ivv=$(pacman -Q -- "$nm" 2>/dev/null | awk '{print $2}')
-    co=$(ab_mtree_cfg 2>/dev/null < "$(pacman-conf DBPath 2>/dev/null)local/$nm-$ivv/mtree")
-    cn=$(ab_run bsdtar -xOf "$f" .MTREE </dev/null 2>/dev/null | ab_run sh -c "$AB_MTREE_SH" 2>/dev/null | ab_mtree_filter)
-    [ -n "$co" ] && [ -n "$cn" ] || { AB_WHY="cannot compare the config files (etc/, boot/) with the installed package"; return 1; }
-    t=$(LC_ALL=C comm -13 <(printf '%s\n' "$co") <(printf '%s\n' "$cn") | cut -f1 | head -3 | paste -sd' ' -)
-    [ -z "$t" ] || { AB_WHY="changed config file(s): $t"; ab_confdiff "$f" "$nm" "$co" "$cn"; return 1; }
+  # Compare actual archive bytes and entry metadata with the installed package's manifest.
+  cn=$(sed -n $'s/^config\t//p' <<<"$archive" | LC_ALL=C sort)
+  if [ -n "$cn" ] || grep -qE '^(etc|boot)(/|$)' <<<"$old_paths"; then
+    iv=$(pacman -Q -- "$nm" 2>/dev/null | awk '{print $2}')
+    db=$(pacman-conf DBPath 2>/dev/null)
+    if [ -z "$iv" ] || [ -z "$db" ] || ! co=$(
+      ab_run -n python3 -I -c "$AB_PACKAGE_PY" installed 2>/dev/null < "${db%/}/local/$nm-$iv/mtree"
+    ); then
+      AB_WHY="cannot compare the config files (etc/, boot/) with the installed package"; return 1
+    fi
+    co=$(sed -n $'s/^config\t//p' <<<"$co" | LC_ALL=C sort)
+    if [ -n "$(LC_ALL=C comm -23 \
+      <(grep -E '^(etc|boot)(/|$)' <<<"$old_paths" | sed -e 's:/$::' -e 's:^:./:' | LC_ALL=C sort -u) \
+      <(cut -f1 <<<"$co" | LC_ALL=C sort -u))" ]; then
+      AB_WHY="cannot compare the config files (installed manifest is incomplete)"; return 1
+    fi
+    if [ "$co" != "$cn" ]; then
+      t=$(LC_ALL=C comm -3 <(printf '%s\n' "$co") <(printf '%s\n' "$cn") |
+        sed $'s/^\t//' | cut -f1 | grep . | LC_ALL=C sort -u | head -3 | paste -sd' ' -)
+      AB_WHY="changed config file(s): $t"
+      ab_confdiff "$f" "$nm" "$co" "$cn"
+      return 1
+    fi
     [ -z "${STATE_DIR:-}" ] || rm -f -- "$STATE_DIR/ab-$nm.confdiff"
+  fi
+  if grep -qxF 'inconsistent-mtree' <<<"$archive"; then
+    AB_WHY="the package mtree does not match its config entries"
+    return 1
   fi
   # .INSTALL runs as root in pacman -U: it must be identical to the one of the installed package
   if grep -qx '\.INSTALL' < <(ab_run bsdtar -tf "$f" </dev/null 2>/dev/null); then
@@ -2365,11 +2442,11 @@ ab_showlog() { # base rc
 # repository packages the build needs (depends, makedepends, checkdepends of the PKGBUILD, for this CPU) that are
 # not satisfied: one entry per line. Return 1 = the PKGBUILD could not be read.
 ab_missing_deps() { # base
-  local d=$AB_DIR/src/$1 info l dep sfx
+  local info l dep sfx
   local -a arr=()
   local re='^[[:space:]]*(make|check)?depends(_[A-Za-z0-9_]+)?[[:space:]]*=[[:space:]]*([^[:space:]]+)[[:space:]]*$'
   local dre='^[A-Za-z0-9@_+][A-Za-z0-9@._+-]*(([<>]=?|=)[A-Za-z0-9._+:~-]+)?$'
-  info=$(ab_run -n bash -c 'cd "$1" && makepkg --printsrcinfo' _ "$d" </dev/null 2>/dev/null) || return 1
+  info=$(ab_srcinfo "$1") || return 1
   [ -n "$info" ] || return 1
   while IFS= read -r l; do
     [[ $l =~ $re ]] || continue
@@ -3363,7 +3440,7 @@ ab_show_files() { # base
   AB_SEEN=()
   list=$(ab_run git -C "$d" ls-files -s </dev/null 2>/dev/null) || return 1
   while IFS=$' \t' read -r -u 4 mode _ _ f; do
-    case "$f" in PKGBUILD|.SRCINFO|'') continue ;; esac
+    case "$f" in PKGBUILD|'') continue ;; esac
     ab_head "--- $1/$(ab_clean "$f") ---"
     if [ "$mode" = 120000 ]; then echo "(symbolic link: not shown)"; continue; fi
     size=$(ab_run stat -c %s -- "$d/$f" </dev/null 2>/dev/null) || return 1
@@ -3397,7 +3474,7 @@ ab_facts_shown() { # facts
 ab_already_accepted() { # base maintainer commit
   local rec f
   rec=$(ab_rec_get "$1") || return 1
-  grep -qxF -- 'z:recipe' <<<"$rec" && [ "$(sed -n 's/^c://p' <<<"$rec" | head -n 1)" = "$3" ] || return 1
+  grep -qxF -- 'z:recipe-static-v1' <<<"$rec" && [ "$(sed -n 's/^c://p' <<<"$rec" | head -n 1)" = "$3" ] || return 1
   f=$(ab_facts "$1") || return 1
   ab_gate "$1" "$2" "$f" >/dev/null && ab_gate_recipe "$rec" "$f" >/dev/null
 }
@@ -3566,8 +3643,9 @@ ab_review() { # base commit recipe maintainer
   {
     printf '%s\n' "$who"
     ab_head "--- $base/PKGBUILD ($c) ---"
-    printf '%s\n' "$3" | ab_text | ab_paint PKGBUILD
-    ab_show_files "$base"
+    printf '%s' "$3" | ab_text | ab_paint PKGBUILD
+    ab_show_files "$base" || return 3
+    AB_SEEN[PKGBUILD]=$(printf '%s' "$3" | sha256sum | cut -d' ' -f1)
   } >"$full" || return 3   # no pipe: AB_SEEN must stay in this shell
   ab_show_changes "$base" "$c" >"$diff"
   if [ -s "$diff" ] && [ "$AB_DIFF_FULL" = 1 ] && ! ab_binary_changed "$base" "$c"; then brief=1; fi
@@ -3598,7 +3676,7 @@ ab_review() { # base commit recipe maintainer
 ab_accept_aur() {
   if [ "${1:-}" = --no-color ]; then shift; local NO_COLOR=1; fi
   local AAU_AB_MODE=strict pending="" foreign n inst base aver maint rows batch c f vs info recipe answer
-  local offset rc=0 accepted=0 review_ended=0 bad skipped=0 verdict
+  local offset rc=0 accepted=0 review_ended=0 bad skipped=0 verdict before
   local -A AB_SEEN=()
   local -a candidates=()
   local -A installed=() selected=() found=() shown=()
@@ -3670,13 +3748,21 @@ ab_accept_aur() {
       shown[$base]=1; skipped=$((skipped + 1))
       continue
     fi
-    if ! recipe=$(ab_run sh -c '[ -f "$1" ] && [ ! -L "$1" ] && cat -- "$1"' _ "$AB_DIR/src/$base/PKGBUILD" </dev/null 2>/dev/null); then
+    if ! before=$(ab_facts "$base"); then
+      cerr "$base: could not inspect the tracked recipe files"
+      rc=1
+      continue
+    fi
+    if ! recipe=$(
+      ab_run sh -c '[ -f "$1" ] && [ ! -L "$1" ] && cat -- "$1"' _ "$AB_DIR/src/$base/PKGBUILD" </dev/null 2>/dev/null &&
+        printf x
+    ); then
       cerr "$base: could not read the PKGBUILD"
       rc=1
       continue
     fi
     shown[$base]=1
-    ab_review "$base" "$c" "$recipe" "$maint"; verdict=$?
+    ab_review "$base" "$c" "${recipe%x}" "$maint"; verdict=$?
     case "$verdict" in
       0) ;;
       1) cinfo "Skipped AUR recipe: $base"; continue ;;
@@ -3692,7 +3778,10 @@ ab_accept_aur() {
         continue ;;
     esac
     f=$(ab_facts "$base") || f=""
-    if [ -n "$f" ] && ! bad=$(ab_facts_shown "$f"); then
+    if [ "$f" != "$before" ]; then
+      cerr "$base: tracked recipe files changed during review"
+      rc=1
+    elif [ -n "$f" ] && ! bad=$(ab_facts_shown "$f"); then
       cerr "$base: not recorded, not shown as they are now: $(ab_clean "$bad")"
       rc=1
     elif [ -n "$f" ] && ab_rec_put "$base" "$c" "$maint" <<<"$f"; then

@@ -54,6 +54,9 @@ ab_run -n bash -c 'cd "$1" && export BUILDDIR="$1" SRCDEST="$1" PKGDEST="$2" && 
 check "build and package (fakeroot)" 0 "$?"
 AB_LOW=0
 pkg=$(ls "$o"/aausmoke-*.pkg.tar.* 2>/dev/null | head -n 1)
-check "config file seen in .MTREE" ./etc/aausmoke.conf "$(ab_run bsdtar -xOf "$pkg" .MTREE </dev/null | ab_run sh -c "$AB_MTREE_SH" | ab_mtree_filter | cut -f1)"
+check "config file read directly from package" ./etc/aausmoke.conf "$(
+  ab_run -n bsdtar -cf - --format=pax "@$pkg" </dev/null |
+    ab_run -n python3 -I -c "$AB_PACKAGE_PY" archive | cut -f2 | grep '^./etc/aausmoke.conf$'
+)"
 [ "$bad" = 0 ] || tail -n 20 "$AB_DIR/.log"
 exit "$bad"

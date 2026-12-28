@@ -20,5 +20,7 @@ eq "sandbox: a remote resolver without nss-resolve" "IPAddressAllow=192.168.1.1 
 for p in ProtectHome=yes ProtectSystem=strict NoNewPrivileges=yes CapabilityBoundingSet= --expand-environment=no; do
   eq "sandbox: $p" 1 "$(has "$u" "$p")"
 done
-eq "mtree: unpacked" ./etc/x "$(printf './etc/x\n' | gzip | sh -c "$AB_MTREE_SH")"
-eq "mtree: more than 32 MB gives nothing" 0 "$(head -c 40000000 /dev/zero | gzip | sh -c "$AB_MTREE_SH" | wc -c)"
+eq "mtree: installed directory permissions" $'config\t./etc\t-\tdir\t0755\t0\t0' \
+   "$(printf '#mtree\n/set type=dir mode=755 uid=0 gid=0\n./etc\n' | gzip | python3 -I -c "$AB_PACKAGE_PY" installed)"
+eq "mtree: more than 32 MB gives nothing" 0 \
+   "$(head -c 40000000 /dev/zero | gzip | python3 -I -c "$AB_PACKAGE_PY" installed | wc -c)"

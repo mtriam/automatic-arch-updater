@@ -275,10 +275,12 @@ Pipeline for each package, stopping at the first "no":
    `vendor_conf.d` snippet, and a new `usr/bin/checkrebuild`, `msgunfmt` or `gettext`: the root part
    runs those by name when they exist); new files only in harmless locations or in directories the package
    already used; hooks, units and rules that already exist must be byte-identical;
-   config files compared through the package's own mtree (your own edits do not
-   count as a change); a `.INSTALL` scriptlet must be **identical** to the installed
-   one; no new `Provides`, `Conflicts With`, `Replaces`; new dependencies must
-   already be installed.
+   entries in `etc/` and `boot/` are read directly from the new archive. Content,
+   type, ownership, mode and link targets must match the installed package's
+   recorded mtree. The new mtree must match the archive for future upgrades.
+   Local edits do not count as changes. A `.INSTALL` scriptlet must be
+   **identical** to the installed one. No new `Provides`, `Conflicts With` or
+   `Replaces` entries are allowed, and new dependencies must already be installed.
    The contents of other files (programs, libraries, helpers) are not compared: an
    update changes them. An unchanged `.INSTALL`, hook or unit that runs such a file
    runs the new version as root.
@@ -314,16 +316,14 @@ not run, still skips all AUR updates.
   (if enabled), cooldown, version/integrity checks and the build isolation stay.
   Baselines are not updated in this mode, so after going back to normal a package
   can be refused until you have reviewed it.
-- **strict**: everything in normal, **plus** the recipe itself must be the one you
-  accepted. It fingerprints the functions (`prepare`, `build`, `check`, `package`,
-  helpers), all variables (`depends`, `options`, ...), the commands the PKGBUILD runs
-  at top level, the list of sources and local patch files. Only `pkgver`, `pkgrel`,
-  `pkgdesc`, `url`, and the checksums and pinned commit hashes that come with a new
-  version may change. A changed recipe is **never accepted by the service itself**:
-  you review it and install that update with a manual `aau` run (paru shows you the
-  build files) or accept it with `aau --accept-aur`. The service then takes that
-  reviewed state over in its next round (the marker is valid for 2 days and is used
-  once) and builds on its own again.
+- **strict**: everything in normal, plus an exact comparison of the reviewed
+  recipe files, including `.SRCINFO`. The service reads the files as data and
+  checks them before starting the build and again after preparation. Any recipe
+  edit, including a version bump, needs a new review. For VCS packages, makepkg
+  can still update its generated package version during preparation. Use
+  `aau --accept-aur PACKAGE` to review a recipe, or review and install it manually
+  with `aau`. The manual review marker is valid for two days and used once. Strict
+  records from earlier versions require a fresh review.
 
 ### Refusals
 
@@ -344,8 +344,7 @@ reported as notes and are not security refusals.
 - Code that runs when you start the new program. The gates restrict what the
   package may install into root-run places; they do not make an unreviewed program
   safe to execute.
-- **Host, `SKIP` and `.install` gates against a deliberate bypass (normal and
-  strict).** The source hosts, the unchecksummed sources and the names of the
+- **Host, `SKIP` and `.install` gates against a deliberate bypass (normal).** The source hosts, the unchecksummed sources and the names of the
   `.install` scripts come from `makepkg --printsrcinfo`, which is bash that first
   **sources the PKGBUILD**. Code in the PKGBUILD can redefine `printf` or the helper
   functions of makepkg and so leave a new host, a source without a checksum or an
