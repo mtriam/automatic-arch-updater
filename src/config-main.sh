@@ -13,7 +13,8 @@ aau-config --check [--catalog]  self-test of the rule order (--catalog checks th
 aau-config --help      this text
 
 The config is /etc/aau/aau.conf (root-owned; saving it asks for sudo, the previous file stays as aau.conf.bak).
-Menu: w saves and stays, x saves and quits, q / Esc quits. f or / finds an option, i shows the full text, d the changes, ? folds the panel.
+Menu: W saves and stays, X saves and quits, Q / Esc quits. F or / finds an option, I shows the full text, D sets the
+default of an option, Z all defaults, C compares with the values from the opening, ? folds the panel. No key needs Shift.
 Desktop launchers in General are applied when saved; the tray is the only item configured to autostart.
 One menu window per session: a new aau-config takes over, with the unsaved changes (AAU_ONE_WINDOW=0 = off).
 The General tab controls the mouse in config and logs. AAU_CONFIG_MOUSE=0 disables it for this run.
