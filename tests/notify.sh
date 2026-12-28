@@ -268,7 +268,7 @@ fi
 
 # ---- aur_note_text: the prefix and the fixed reasons are translated, anything else stays as it is
 eq "aur_note_text: English without a language" \
-   "AUR auto-build: foo: cooling down; bar: build failed (log ab-bar.log)" \
+   "AUR auto-build: foo: cooling down; bar: build failed (log ab-bar.log)"$'\n-> aau-logs: AUR, Enter' \
    "$(NT_LANGS="" aur_note_text "AUR auto-build: foo: cooling down; bar: build failed (log ab-bar.log)")"
 eq "aur_note_text: another prefix is left alone" "AUR auto-build skipped: something else" \
    "$(NT_LANGS=pl aur_note_text "AUR auto-build skipped: something else")"
@@ -277,7 +277,7 @@ if command -v msgfmt >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1; then
   msgfmt -o "$TMPD/ntloc2/pl/LC_MESSAGES/aau-notify.mo" po/notify/pl.po
   old_locale_dir=$LOCALE_DIR; LOCALE_DIR="$TMPD/ntloc2"
   eq "aur_note_text: Polish, unknown reasons stay English" \
-     "Automatyczna budowa AUR: noctalia-git: commit upstream jest zbyt świeży (trwa okres oczekiwania); x: other" \
+     "Automatyczna budowa AUR: noctalia-git: commit upstream jest zbyt świeży (trwa okres oczekiwania); x: other"$'\n-> aau-logs: AUR, Enter' \
      "$(NT_LANGS=pl aur_note_text "AUR auto-build: noctalia-git: upstream commit is too new (cooling down); x: other")"
   LOCALE_DIR=$old_locale_dir
 else

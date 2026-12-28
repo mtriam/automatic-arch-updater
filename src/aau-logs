@@ -1841,6 +1841,19 @@ def ab_log_name(row):
     return "ab-%s.log" % row["base"], "build log"
 
 
+def ab_copy(row):
+    """the reason and the whole log of this package to the clipboard -> message for the status line"""
+    text = "%s\ninstalled: %s\nreason: %s\n" % (row["name"], row["version"] or "-", row["reason"] or "-")
+    log = None
+    if row["code"] not in AB_BY_HAND:
+        log = read_text(os.path.join(SVC_STATE, ab_log_name(row)[0]))[0]
+    if log:
+        text += "\n" + log
+    if not copy_text(plain(text).rstrip("\n") + "\n"):
+        return "not copied: needs wl-clipboard (Wayland) or xclip / xsel (X11)"
+    return "copied: reason and log" if log else "copied: reason (there is no log)"
+
+
 def ab_state(row):
     """(label, style, next step)"""
     code, why = row["code"], row["reason"]
@@ -2410,7 +2423,8 @@ def aur_view(stdscr):
             tab_bar(stdscr, w, "aur")
             hint_line(stdscr, 1, w, [("q", "quit"), ("Enter", "details")] +
                       [("d", "diff")] * bool(row and ab_has_diff(row)) +
-                      [("l", ab_log_name(row)[1] if row else "build log")] * (not row or row["code"] not in AB_BY_HAND))
+                      [("l", ab_log_name(row)[1] if row else "build log")] * (not row or row["code"] not in AB_BY_HAND) +
+                      [("c", "copy")] * bool(row))
             can = ab_can(row) if row else ""
             hint_line(stdscr, 2, w, [(key, label) for key, label in (("a", "accept recipe"), ("r", "retry")) if key in can]
                       + [("b", "run service")] * (not ab_hint(cfg))
@@ -2578,6 +2592,8 @@ def aur_view(stdscr):
             msg = ab_show_file(stdscr, ab_diff_name(row))
         elif k == ord("l") and row:
             msg = ab_show_file(stdscr, ab_log_name(row)[0])
+        elif k == ord("c") and row:
+            msg = ab_copy(row)
         elif k in (ord("a"), ord("r")) and row:
             run_outside(stdscr, [exe, "--accept-aur" if k == ord("a") else "--ab-retry", row["name"]])
             reload()

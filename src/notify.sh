@@ -518,6 +518,8 @@ aur_note_text() {
     out+="$sep$item"; sep="; "
   done
   T "AUR auto-build: %s" "$out"
+  # the next step; program, tab and key names are the same in every language
+  printf '\n-> aau-logs: AUR, Enter'
 }
 
 # reasons of a postponed AUR auto-build (engine.sh, preflight): the two known ones are translated
