@@ -702,7 +702,7 @@ item_texts() {
 }
 
 # regex for one item. A yes/no question must start the line (or follow "::") and END with its
-# [Y/n]-style bracket, so a longer, different question that contains or ends with the text does not match.
+# [Y/n]-style bracket (paru writes a colon after it), so a longer, different question that contains or ends with the text does not match.
 item_regex() {
   local i=$1 t re
   local -a parts=()
@@ -713,7 +713,7 @@ item_regex() {
   if [ "${#parts[@]}" -eq 0 ]; then printf '\\x01never\\x01'; return; fi
   re=$(IFS='|'; echo "${parts[*]}")
   if [ "${T[i]}" = list ]; then printf '(?:%s)[^\\r\\n]*:' "$re"
-  else printf '(?:^|::)\\s*(?:%s)\\s*\\[[A-Za-z]/[A-Za-z]\\]\\s*$' "$re"; fi
+  else printf '(?:^|::)\\s*(?:%s)\\s*\\[[A-Za-z]/[A-Za-z]\\](?::|：)?\\s*$' "$re"; fi
 }
 
 # ---- list helpers

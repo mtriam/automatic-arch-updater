@@ -2,7 +2,7 @@
 # what counts as a question for the expect part, and who reads the sync database of the user in libs_hint
 pt_src=$(awk '/EXPECT_SCRIPT <<.EOF./ { f = 1; next } f && $0 == "EOF" { exit } f' src/engine.sh)
 pt_dir=$(mktemp -d)
-printf 'yes\tyn\t(?:Proceed with installation\\?)\\s*\\[[A-Za-z]/[A-Za-z]\\]\\s*$\n' > "$pt_dir/rules"
+printf 'yes\tyn\t(?:Proceed with installation\\?)\\s*\\[[A-Za-z]/[A-Za-z]\\](?::|：)?\\s*$\n' > "$pt_dir/rules"
 pt_run() { # AAU_AUTO, what to type at "): " ("" = nothing); the program is the script on stdin
   { echo '#!/usr/bin/env bash'; cat; } > "$pt_dir/prog"
   chmod +x "$pt_dir/prog"
@@ -48,6 +48,37 @@ echo "answered [$a]"
 P
 )
 pt_has "expect: pacman switches the cursor on after the question" "answered [y]" "$pt_out"
+
+# paru: "[Y/n]:" in bold, and the full-width colon of its Chinese translation
+for pt_colon in ':' '：'; do
+  pt_out=$(pt_run 1 "" <<P
+printf '\033[1;34m::\033[0m \033[1mProceed with installation?\033[0m \033[1m[Y/n]$pt_colon\033[0m '
+read -r -t 10 a
+echo "answered [\$a]"
+P
+)
+  pt_has "expect: paru's question with '$pt_colon' is answered" "answered [y]" "$pt_out"
+done
+
+# the keyboard held over the review goes back at paru's next question, which is then answered
+printf 'hold\tyn\t(?:Proceed to review\\?)\\s*\\[[A-Za-z]/[A-Za-z]\\](?::|：)?\\s*$\n' >> "$pt_dir/rules"
+pt_out=$(S=$pt_src AAU_BIN="$pt_dir/prog" AAU_LOG="$pt_dir/log" AAU_RULES="$pt_dir/rules" AAU_SQUEEZE=0 AAU_AUTO=0 \
+  AAU_AUTO_IDLE=60 AAU_NEWS_LAST="$pt_dir/news" AAU_SUMMARY=0 AAU_STATE_DIR="$pt_dir" AAU_STATUS="$pt_dir/status" \
+  AAU_TRACE="$pt_dir/trace" bash -c 'cat > "$AAU_BIN" <<\P
+#!/usr/bin/env bash
+printf ":: Proceed to review? [Y/n]: "
+read -r -t 10 a
+printf ":: Proceed with installation? [Y/n]: "
+read -r -t 10 b
+echo "review [$a] install [$b]"
+P
+  expect -c "set timeout 8
+    spawn -noecho sh -c {expect -c \"\$S\"}
+    expect -re {\\]: [\\r\\n]+[^\\r\\n]+[\\r\\n]} {} timeout { puts {NOT HELD}; exit 1 }
+    after 500
+    send -- \"r\\r\"
+    expect eof"' 2>&1)
+pt_has "expect: paru's review holds the keyboard until its next question" "review [r] install [y]" "$pt_out"
 
 pt_out=$(pt_run 1 "" <<'P'
 echo ':: Proceed with installation? [Y/n] '

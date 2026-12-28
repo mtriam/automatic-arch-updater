@@ -59,7 +59,7 @@ paru_regex() { # msgid
   IFS=$SEP read -ra alts <<<"${LOC["paru|$1"]-}"
   for t in "$1" "${alts[@]}"; do [ -z "$t" ] || parts+=("$(to_re "$t")"); done
   re=$(IFS='|'; echo "${parts[*]}")
-  printf '(?:^|::)\\s*(?:%s)\\s*\\[[A-Za-z]/[A-Za-z]\\]\\s*$' "$re"
+  printf '(?:^|::)\\s*(?:%s)\\s*\\[[A-Za-z]/[A-Za-z]\\](?::|：)?\\s*$' "$re"
 }
 
 # action<TAB>kind<TAB>regex, one rule per line
@@ -4157,7 +4157,10 @@ if {[llength $list_pats]} {
 # cursor back on (ESC[?25h) after "[Y/n] ", just before it reads the answer.
 set tail_re {[ \t\r]|\x1b\[[0-9;?]*[A-Za-z]|\x1b[()][A-Za-z0-9]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)}
 set multi_re "\\\[\[A-Za-z\](?:/\[A-Za-z\]){2,}\\\](?:$tail_re)*\$"
-set yn_re "\\\[\[A-Za-z\]/\[A-Za-z\]\\\](?:$tail_re)*\$"
+# paru writes "[Y/n]:", its Chinese translation a full-width colon. That one is spelled both as the character and as
+# its UTF-8 bytes (what arrives under LC_ALL=C), in ASCII, so the encoding Tcl reads this script in does not matter.
+set colon_re {(?::|\uff1a|\u00ef\u00bc\u009a)}
+set yn_re "\\\[\[A-Za-z\]/\[A-Za-z\]\\\]$colon_re?(?:$tail_re)*\$"
 
 # manual run: a question without [x/y] that aau does not know, e.g. "Enter a selection (default=all): "
 if {$auto} {
@@ -4414,7 +4417,7 @@ proc proxy {mode} {
                     set pending_enter 1
                     set hold_line ""
                     set done 1
-                } elseif {[regexp {\[[A-Za-z]/[A-Za-z]\]\s*$} $line]} {
+                } elseif {[regexp -- $::yn_re $line]} {
                     set hold_line $line
                     set next_kind yn
                     tlog "$mode: exit by prompt: [string range $line 0 70]"
@@ -4645,7 +4648,7 @@ expect {
             show $buf
             set l [lastline $buf]
             set committing [file exists "$env(AAU_STATE_DIR)/commit.flag"]
-            if {!$committing && [regexp {(?:\?|:|\[[A-Za-z]/[A-Za-z]\])\s*$} $l]} {
+            if {!$committing && ([regexp {(?:\?|:)\s*$} $l] || [regexp -- $yn_re $l])} {
                 abort_auto "waiting for something aau does not know: $l"
             }
             # a gap far longer than the timeout = the computer was suspended: that is not silence

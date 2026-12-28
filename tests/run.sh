@@ -365,6 +365,11 @@ if grep -qP x <<<x 2>/dev/null; then
   i=$(idx_of pr.noreview); V[i]=yes
   eq "build_rules: without review paru's translated install question follows pm.install" 1 "$(build_rules | grep -c $'^yes\tyn\t.*Kontynuowac instalacje')"
   V[i]=no; unset 'LOC[paru|Proceed with installation?]'
+  pre=$(paru_regex "Proceed with installation?")
+  for s in '[Y/n]' '[Y/n]:' '[Y/n]：'; do
+    grep -qP -- "$pre" <<<":: Proceed with installation? $s "; eq "paru_regex: $s" 0 $?
+    tcl_match "paru_regex: $s" "$pre" ":: Proceed with installation? $s " 0
+  done
   eq "build_rules: has the soft warning rule" 1 "$(build_rules | grep -c $'^soft\tsoftwarn\t')"
   eq "build_rules: nt.pacwarn=no (AAU_SOFTWARN=0) removes it" 0 "$(AAU_SOFTWARN=0 build_rules | grep -c $'^soft\tsoftwarn\t')"
 else
