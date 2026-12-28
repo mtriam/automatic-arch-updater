@@ -1,0 +1,91 @@
+#compdef aau
+# zsh completion for aau
+
+# names to complete; nothing here asks for sudo or changes anything
+_aau_names() {
+  local -a names
+  case $1 in
+    foreign) names=(${(f)"$(pacman -Qmq 2>/dev/null)"}) ;;
+    vcs)     names=(${(M)${(f)"$(pacman -Qmq 2>/dev/null)"}:#*-(git|svn|hg|bzr)}) ;;
+    local)   names=(${(f)"$(aau --local-list 2>/dev/null | awk '$1 !~ /^#/ && NF > 1 { print $1 }')"}) ;;
+    held)    names=(${(f)"$(aau --held 2>/dev/null | awk 'NF == 2 { print $1 }')"} all) ;;
+    keys)    names=(${(f)"$(awk -F'\t' '!/^#/ && NF > 1 { print $NF }' ${AAU_CONF:-/etc/aau/aau.conf} 2>/dev/null)"}) ;;
+  esac
+  compadd "${@:2}" -a names
+}
+
+_aau() {
+  local group=${words[2]} verb=${words[3]} key="" first=4 n
+  local -a list
+  if (( CURRENT == 2 )); then
+    if [[ $PREFIX == -* ]]; then
+      compadd -- --ab-retry --ab-status --accept-aur --aur-commits --aur-rebuild --aurck --check --config --defaults \
+        --diff --doctor --get --held --help --history --install --list --local-add --local-list --local-remove \
+        --local-status --local-update --log --notifications --notify-test --plan --refused --remove \
+        --restart-services --rollback --set --status --undescribed --unhold --version --warnings
+      return
+    fi
+    list=('aur:AUR packages and the automatic build' 'local:packages built from your own PKGBUILD'
+          'config:settings' 'log:run logs, history, warnings' 'notify:notifications' 'service:the background service'
+          'restart:restart services running old code' 'plan:what a run would do' 'rollback:undo a transaction'
+          'held:versions held after a rollback' 'unhold:release held versions' 'doctor:check the installation'
+          'version:installed versions' 'help:all commands')
+    _describe command list
+    return
+  fi
+  case $group in
+    -*)
+      first=3
+      case $group in
+        --ab-status) key="aur status" ;; --accept-aur) key="aur accept" ;; --ab-retry) key="aur retry" ;;
+        --aurck) key="aur check" ;; --aur-rebuild) key="aur rebuild" ;;
+        --local-add) key="local add" ;; --local-update) key="local update" ;; --local-remove) key="local remove" ;;
+        --log) key="log show" ;; --history) key="log history" ;; --warnings) key="log warnings" ;;
+        --get) key="config get" ;; --set) key="config set" ;; --install) key="service install" ;;
+        --plan|--rollback|--unhold) key=${group#--} ;;
+      esac ;;
+    plan|rollback|unhold) key=$group; first=3 ;;
+    aur|local|config|log|notify|service)
+      if [[ $group == log && $verb == [-0-9]* ]] && (( CURRENT > 3 )); then
+        key="log show"; first=3
+      elif (( CURRENT == 3 )); then
+        case $group in
+          aur) list=('status:auto-build state' 'accept:review and accept recipes' 'retry:try a failed build again'
+                     'refused:refused builds' 'check:AUR check by hand' 'commits:new commits of -git packages'
+                     'rebuild:rebuild a -git package') ;;
+          local) list=('list:packages with a directory' 'status:what needs a rebuild' 'add:build from a directory'
+                       'update:pull and build' 'remove:forget the directory') ;;
+          config) list=('list:every setting' 'get:print one value' 'set:change values' 'diff:differences from recommended'
+                        'defaults:write the recommended values' 'check:self-test of the rule order'
+                        'undescribed:questions without a description') ;;
+          log) list=('show:open a run log' 'history:one line per run' 'warnings:last warnings and errors')
+               [[ $PREFIX != -* ]] || { compadd -- -s -m -k -f; return } ;;
+          notify) list=('list:last notifications' 'test:send a test notification') ;;
+          service) list=('install:install and start' 'remove:stop and remove') ;;
+        esac
+        _describe command list
+        return
+      else
+        key="$group $verb"
+      fi ;;
+  esac
+  n=$(( CURRENT - first ))
+  case $key in
+    "aur status"|"aur accept"|"aur retry") _aau_names foreign ;;
+    "aur check") if [[ $PREFIX == -* ]]; then compadd -- -v --vaur; else _aau_names foreign; fi ;;
+    "aur rebuild") (( n > 0 )) || _aau_names vcs ;;
+    "local update"|"local remove") (( n > 0 )) || _aau_names local ;;
+    "local add") if (( n == 0 )); then _aau_names foreign; elif (( n == 1 )); then _files -/; fi ;;
+    "config get") (( n > 0 )) || _aau_names keys ;;
+    "config set") _aau_names keys -S = ;;
+    "log show") compadd -- -s -m -k -f ;;
+    "log history") compadd -- -q ;;
+    "log warnings") compadd -- -a --no-mark ;;
+    "service install") (( n > 0 )) || compadd 30m 1h 2h 6h 1d ;;
+    plan) compadd -- --manual ;;
+    rollback) compadd -- -n ;;
+    unhold) _aau_names held ;;
+  esac
+}
+
+_aau "$@"

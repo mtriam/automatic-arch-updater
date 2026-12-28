@@ -207,3 +207,15 @@ while read -r _ group verb rest; do
   case $group in aur|local|config|log|notify|service) ;; *) verb="" ;; esac
   got=$(w2o "$group" ${verb:+"$verb"}); eq "words: --help line $group $verb" "$opt" "$got"
 done < <(usage | grep -E '^aau [a-z]')
+
+# ---------------------------------------------------------------- Tab completion offers what --help lists
+eval "$(cat data/completions/aau.bash)"
+comp() { local COMP_WORDS=(aau "$@") COMP_CWORD=$# COMPREPLY=(); _aau; printf '%s\n' ${COMPREPLY[@]+"${COMPREPLY[@]}"} | sort | j; }
+for g in aur local config log notify service; do
+  want=$(usage | awk -v g="$g" '$1 == "aau" && $2 == g && $3 ~ /^[a-z[]/ { gsub(/[][]/, "", $3); print $3 }' | sort | j)
+  eq "completion: actions of $g" "$want" "$(comp "$g" "")"
+done
+want=$(usage | awk '$1 == "aau" && $2 ~ /^[a-z]/ && / --[a-z]/ { print $2 }' | sort -u | j)
+eq "completion: the first word" "$want" "$(comp "")"
+for o in $(comp --); do eq "completion: $o is in --help or the dispatcher" 1 "$(grep -qE -- "(^|[ |])$o([ |)]|$)" src/client.sh && echo 1)"; done
+for f in _aau aau.bash aau.fish; do eq "completion: PKGBUILD installs $f" 1 "$(grep -c "data/completions/$f " packaging/PKGBUILD)"; done

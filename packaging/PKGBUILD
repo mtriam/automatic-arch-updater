@@ -20,7 +20,8 @@ optdepends=('paru: AUR updates'
             'aur-scanner: security scan of AUR packages'
             'rebuild-detector: list AUR packages to rebuild'
             'pax-utils: library check before updates (scanelf)'
-            'wl-clipboard: copy a log in aau logs (c)')
+            'wl-clipboard: copy a log in aau logs (c)'
+            'bash-completion: Tab completion of aau in bash')
 install=aau.install
 source=("$pkgname-$pkgver.tar.gz::$url/archive/v$pkgver.tar.gz")
 sha256sums=('SKIP')                 # after a release: updpkgsums
@@ -62,6 +63,9 @@ package() {
   install -Dm644 data/icons/aau-config.svg data/icons/aau-logs.svg data/icons/aau-tray-*.svg \
     -t "$pkgdir/usr/share/icons/hicolor/scalable/apps"
   install -Dm644 data/examples/notify-hook-ntfy data/examples/notify-hook-msmtp -t "$pkgdir/usr/share/aau/examples"
+  install -Dm644 data/completions/aau.bash "$pkgdir/usr/share/bash-completion/completions/aau"
+  install -Dm644 data/completions/_aau     "$pkgdir/usr/share/zsh/site-functions/_aau"
+  install -Dm644 data/completions/aau.fish "$pkgdir/usr/share/fish/vendor_completions.d/aau.fish"
   install -Dm644 LICENSE -t "$pkgdir/usr/share/licenses/$pkgname"
   local mo lang
   for mo in build/locale/*/LC_MESSAGES/*.mo; do
