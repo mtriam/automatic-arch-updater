@@ -144,20 +144,21 @@ No hook can report a machine that is down or a service that does not run.
 aau --doctor          # check installation and service status
 aau --restart-services  # restart services still running old code
 aau --history         # recent update runs
-aau --log             # open the latest detailed log
+aau --log             # AAU Logs (aau-logs); in a pipe or redirected: the newest run log as text
+aau --log 1           # the newest run log in a pager (2 = the one before; -f follows it)
 aau --warnings        # recent warnings, errors, and stops (● = unread; --no-mark keeps them unread)
 aau --refused         # AUR auto-build refusals and reasons
 aau --accept-aur      # review and accept pending AUR recipes without building
 aau --ab-status       # why a package is (not) built automatically
-aau --log, key 5      # AUR/Local tab: every package from outside the repositories, auto-built or manual (Enter: details window), diff, log, retry, accept
+aau-logs, key 5       # AUR/Local tab: every package from outside the repositories, auto-built or manual (Enter: details window), diff, log, retry, accept
 aau --ab-retry PKG    # drop the 6 h pause after a failed or refused build
-aau --log, key 5      # Status tab: automatic updates, held and ignored packages, restarts, .pacnew (`D` diff, Enter pacdiff), rebuilds, orphans; `B` runs the service
+aau-logs --status     # Status tab: automatic updates, held and ignored packages, restarts, .pacnew (`D` diff, Enter pacdiff), rebuilds, orphans; `B` runs the service
 aau --rollback -n     # preview a rollback
 aau --held            # versions held after a rollback (release: aau --unhold PKG|all)
 aau --help            # all commands
 ```
 
-The same commands are also grouped by topic, for example `aau aur status`, `aau local list`, `aau config get pm.install`, `aau log history` or `aau service install 30m`. A group alone, such as `aau aur`, lists its commands (`aau config` and `aau log` open the menu and the latest log). The `--options` keep working.
+The same commands are also grouped by topic, for example `aau aur status`, `aau local list`, `aau config get pm.install`, `aau log history` or `aau service install 30m`. A group alone, such as `aau aur`, lists its commands (`aau config` and `aau log` open AAU Config and AAU Logs, like `aau --config` and `aau --log`; `aau log show` prints the newest run log). The `--options` keep working.
 
 The package installs Tab completion for bash (needs `bash-completion`), zsh and fish: commands, options, package names and config keys.
 

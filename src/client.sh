@@ -17,6 +17,7 @@ aau --defaults       write the recommended defaults, no menu
 aau --list           show every question with its current setting
 aau --get KEY / --set KEY=VALUE / --diff   read, change or compare the config without the menu (see: aau-config --help)
 aau --undescribed    list questions that still have no description (should be none)
+aau --log                on a terminal: AAU Logs (aau-logs); otherwise the newest run log as text
 aau --log [-s|-m] [-k] [-f] [N]  open the N-th newest run log (default 1) in a pager;
                      -s service, -m manual runs, -k kept logs (runs with problems), -f follow live
 aau --history [-q] [N]   one line per run (last 30); -q hides runs where nothing happened
@@ -508,6 +509,12 @@ page_log() { # command
       exit "$rc"
     fi
   }
+}
+
+# a bare "aau --log" on a terminal is aau-logs; with arguments, or in a pipe, the run log as text
+log_cmd() {
+  if [ "$#" -eq 0 ] && [ -t 0 ] && [ -t 1 ] && [ -x "$LOGS_BIN" ]; then exec "$LOGS_BIN"; fi
+  view_log "$@"
 }
 
 # aau --log [-s|-m] [-k] [-f] [N]
@@ -1972,7 +1979,8 @@ words_to_options() {
     log)
       case $verb in
         ""|-*|[0-9]*) opt=--log ;;
-        show) opt=--log; used=2 ;;
+        show) opt=--log; used=2
+              [ $# -gt 2 ] || set -- "$@" 1 ;;   # a bare --log opens aau-logs, "show" stays text
         history|warnings) opt=--$verb; used=2 ;;
       esac ;;
     *)
@@ -2029,7 +2037,7 @@ case "${1:-}" in
   -c|--config|--defaults|-l|--list|--check|--undescribed|--get|--set|--diff)
                  [ -x "$CONFIG_BIN" ] || { echo "aau: $CONFIG_BIN is missing (reinstall: ./install.sh)" >&2; exit 1; }
                  exec "$CONFIG_BIN" "$@" ;;
-  --log)         shift; view_log "$@"; exit $? ;;
+  --log)         shift; log_cmd "$@"; exit $? ;;
   --history)     shift; show_history "$@"; exit $? ;;
   --warnings)    shift; show_warnings "$@"; exit $? ;;
   --refused)     shift; show_refused "$@"; exit $? ;;

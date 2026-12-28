@@ -193,6 +193,18 @@ eq "words: local remove"    "--local-remove foo"     "$(w2o local remove foo)"
 eq "words: config set"      "--set a=1 b=2"          "$(w2o config set a=1 b=2)"
 eq "words: config alone"    "--config"               "$(w2o config)"
 eq "words: log with a number and a switch" "--log -s 3" "$(w2o log -s 3)"
+eq "words: log alone"         "--log"                  "$(w2o log)"
+eq "words: log show is text"  "--log 1"                "$(w2o log show)"
+eq "words: log show -f"       "--log -f"               "$(w2o log show -f)"
+eval "$(sed -n '/^log_cmd() {/,/^}/p' src/client.sh)"
+printf '#!/bin/sh\necho logs\n' >"$TMPD/logs-bin"; chmod +x "$TMPD/logs-bin"
+export LOGS_BIN=$TMPD/logs-bin
+view_log() { echo "text $*"; }
+export -f log_cmd view_log
+eq "log: bare on a terminal opens aau-logs" "logs" "$(SHELL=/bin/bash script -qec 'bash -c log_cmd' /dev/null </dev/null | tr -d '\r')"
+eq "log: with an argument it is text" "text 1" "$(SHELL=/bin/bash script -qec 'bash -c "log_cmd 1"' /dev/null </dev/null | tr -d '\r')"
+eq "log: without a terminal it is text" "text " "$(log_cmd </dev/null)"
+unset -f log_cmd view_log; unset LOGS_BIN
 eq "words: log history"     "--history -q"           "$(w2o log history -q)"
 eq "words: restart"         "--restart-services"     "$(w2o restart)"
 eq "words: an option is left alone" "--ab-status x"  "$(w2o --ab-status x)"

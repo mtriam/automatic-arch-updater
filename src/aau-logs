@@ -11,7 +11,7 @@ Left  : one entry per pacman transaction (or per aau run that changed nothing in
         gray = normal update, dark = no change
 Right : packages of the transaction, pacman warnings, then the log of the aau run(s) that did it
 
-Keys  : 1 2 3 4 5 the tabs Logs, Notifications, Warnings, AUR, Status (or click them),
+Keys  : 1 2 3 4 5 the tabs Status, Logs, Notifications, Warnings, AUR (or click them),
         Letter keys work in either case, none needs Shift.
         Up/Down change the entry, Shift+Up/Down (or K/J, upper case only) jump 10 entries,
         Left/Right scroll the right pane, Shift+Left/Right (or H/L, upper case only) scroll it 10 lines,

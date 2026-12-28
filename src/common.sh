@@ -122,6 +122,7 @@ paused_until() { # [now]; 0 = paused now, PAUSE_UNTIL = end
 BIN=$(readlink -f -- "$0")
 INSTALL_BIN=/usr/bin/aau
 CONFIG_BIN=/usr/bin/aau-config
+LOGS_BIN=/usr/bin/aau-logs
 UNIT=/etc/systemd/system/aau.service            # the old single unit (removed by --install)
 RUN_UNIT=/etc/systemd/system/aau-run.service    # root part, oneshot, started by the agent
 AGENT_UNIT=/etc/systemd/system/aau-agent.service  # user part, long running
