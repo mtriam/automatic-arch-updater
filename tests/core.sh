@@ -184,3 +184,26 @@ eval "$(sed -n '/^conf_bootdelay() {/,/^}/p;/^boot_wait() {/,/^}/p' src/client.s
   printf '%s|%s|%s|%s|%s' "$(bw 60 '')" "$(bw 300 '')" "$(bw 60 '0\tsvc.bootdelay\n')" "$(bw 400 '10m\tsvc.bootdelay\n')" "$(bw 60 'bad\tsvc.bootdelay\n')"
 ) > "$TMPD/boot.out"
 eq "boot delay: default, elapsed, off, custom, invalid" "wait 240|go|go|wait 200|wait 240" "$(cat "$TMPD/boot.out")"
+
+# ---------------------------------------------------------------- command groups (aau aur status = aau --ab-status)
+eval "$(sed -n '/^usage() {/,/^}/p;/^group_usage() /p;/^words_to_options() {/,/^}/p' src/client.sh)"
+w2o() { words_to_options "$@" >/dev/null 2>&1 || { echo "rc=$?"; return; }; printf '%s ' "${WORDS[@]}" | sed 's/ $//'; }
+eq "words: aur status"      "--ab-status foo"        "$(w2o aur status foo)"
+eq "words: local remove"    "--local-remove foo"     "$(w2o local remove foo)"
+eq "words: config set"      "--set a=1 b=2"          "$(w2o config set a=1 b=2)"
+eq "words: config alone"    "--config"               "$(w2o config)"
+eq "words: log with a number and a switch" "--log -s 3" "$(w2o log -s 3)"
+eq "words: log history"     "--history -q"           "$(w2o log history -q)"
+eq "words: restart"         "--restart-services"     "$(w2o restart)"
+eq "words: an option is left alone" "--ab-status x"  "$(w2o --ab-status x)"
+eq "words: an unknown word is left to the usage error" "bogus" "$(w2o bogus)"
+eq "words: a group alone only lists" "rc=3"          "$(w2o aur)"
+eq "words: help never runs the command" "rc=3"       "$(w2o service remove --help)"
+eq "words: unknown verb"    "rc=1"                   "$(w2o aur bogus)"
+# every command line of --help translates to the option named beside it
+while read -r _ group verb rest; do
+  opt=$(grep -oE -- '--[a-z-]+( \(the menu\))? *$' <<<"$verb $rest" | cut -d' ' -f1)
+  case $verb in --*|\[*) verb="" ;; esac
+  case $group in aur|local|config|log|notify|service) ;; *) verb="" ;; esac
+  got=$(w2o "$group" ${verb:+"$verb"}); eq "words: --help line $group $verb" "$opt" "$got"
+done < <(usage | grep -E '^aau [a-z]')

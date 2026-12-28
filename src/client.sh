@@ -45,6 +45,43 @@ one run now:         systemctl start aau-run.service (as you; log: aau --log -s)
 aau --version        versions of the installed AAU programs (differences = partial install)
 aau --help           this text
 
+The same commands by group; the options above keep working.
+aau aur status [PKG...]              --ab-status
+aau aur accept [PKG...]              --accept-aur
+aau aur retry PKG...                 --ab-retry
+aau aur refused [N]                  --refused
+aau aur check [-v] [--vaur] [PKG]    --aurck
+aau aur commits                      --aur-commits
+aau aur rebuild PKG                  --aur-rebuild
+aau local list                       --local-list
+aau local status                     --local-status
+aau local add PKG [DIR]              --local-add
+aau local update PKG                 --local-update
+aau local remove PKG                 --local-remove
+aau config                           --config (the menu)
+aau config list                      --list
+aau config get KEY                   --get
+aau config set KEY=VALUE...          --set
+aau config diff                      --diff
+aau config defaults                  --defaults
+aau config check                     --check
+aau config undescribed               --undescribed
+aau log [show] [-s|-m] [-k] [-f] [N] --log
+aau log history [-q] [N]             --history
+aau log warnings [-a] [--no-mark] [N]  --warnings
+aau notify list [N]                  --notifications
+aau notify test                      --notify-test
+aau service install [30m]            --install
+aau service remove                   --remove
+aau restart                          --restart-services
+aau plan [--manual]                  --plan
+aau rollback [-n] [N|TIMESTAMP]      --rollback
+aau held                             --held
+aau unhold PKG...|all                --unhold
+aau doctor                           --doctor
+aau version                          --version
+aau help                             --help
+
 How the two fit together: there is ONE config (/etc/aau/aau.conf, root-owned; saving it asks for sudo).
          The service installs what the config allows (yes/no/skip/all). The moment it meets
          "ask", a warning/error, or new Arch news it STOPS (exit 3) and notifies you. Then you
@@ -1910,7 +1947,64 @@ agent_loop() {
   done
 }
 
+# ===================================================================== command groups
+# the lines of --help that start with "aau WORD"
+group_usage() { usage | grep -E "^aau $1( |\$)"; }
+
+# "aau aur status" -> WORDS=(--ab-status); options pass through unchanged. 3 = help was asked for and printed,
+# 1 = not a command of that group. Asking a command for help never runs it.
+words_to_options() {
+  local group=${1:-} verb=${2:-} opt="" used=1 a
+  WORDS=("$@")
+  case $group in ""|-*) return 0 ;; esac
+  group_usage "$group" >/dev/null 2>&1 || return 0   # not a known word: the usual usage error
+  for a in "${@:2}"; do
+    case $a in -h|--help) group_usage "$group"; return 3 ;; esac
+  done
+  case $group in
+    plan|rollback|held|unhold|doctor|version|help) opt=--$group ;;
+    restart) opt=--restart-services ;;
+    config)
+      case $verb in
+        "") opt=--config ;;
+        list|get|set|diff|defaults|check|undescribed) opt=--$verb; used=2 ;;
+      esac ;;
+    log)
+      case $verb in
+        ""|-*|[0-9]*) opt=--log ;;
+        show) opt=--log; used=2 ;;
+        history|warnings) opt=--$verb; used=2 ;;
+      esac ;;
+    *)
+      used=2
+      case "$group $verb" in
+        "aur status") opt=--ab-status ;;
+        "aur accept") opt=--accept-aur ;;
+        "aur retry") opt=--ab-retry ;;
+        "aur refused") opt=--refused ;;
+        "aur check") opt=--aurck ;;
+        "aur commits") opt=--aur-commits ;;
+        "aur rebuild") opt=--aur-rebuild ;;
+        "local list"|"local status"|"local add"|"local update"|"local remove") opt=--local-$verb ;;
+        "notify list") opt=--notifications ;;
+        "notify test") opt=--notify-test ;;
+        "service install") opt=--install ;;
+        "service remove") opt=--remove ;;
+      esac
+      [ -n "$verb" ] || { group_usage "$group"; return 3; } ;;
+  esac
+  [ -n "$opt" ] || { echo "aau: unknown command: $group $verb" >&2; group_usage "$group" >&2; return 1; }
+  WORDS=("$opt" "${@:used+1}")
+}
+
 # ===================================================================== main
+
+words_to_options "$@"
+case $? in
+  0) set -- ${WORDS[@]+"${WORDS[@]}"} ;;
+  3) exit 0 ;;
+  *) exit 1 ;;
+esac
 
 EVERY=""
 case "${1:-}" in

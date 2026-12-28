@@ -157,6 +157,8 @@ aau --held            # versions held after a rollback (release: aau --unhold PK
 aau --help            # all commands
 ```
 
+The same commands are also grouped by topic, for example `aau aur status`, `aau local list`, `aau config get pm.install`, `aau log history` or `aau service install 30m`. A group alone, such as `aau aur`, lists its commands (`aau config` and `aau log` open the menu and the latest log). The `--options` keep working.
+
 The desktop applications **AAU Config** and **AAU Logs** are also available from your application menu. The tray icon provides quick access to status, pause/stop, configuration, and **Update now**.
 
 `aau --accept-aur` shows what changed since the recorded recipe (in `less`, in color) and asks for confirmation before saving the recipe for strict mode. `p` shows the whole recipe (PKGBUILD and the other files, highlighted when `bat` is installed), `d` shows the diff again, `y` accepts and Enter skips. The whole recipe is shown unasked when there is nothing to compare with, the diff is cut or empty, or a binary file changed. The recorded recipe may come from the service, so it is not necessarily one you have read. The maintainer is shown at the top, and a change since the record is repeated next to the question. It covers pending regular and development updates, including allowlisted `-git` updates detected by AAU. Use `aau --accept-aur PACKAGE ...` to review specific installed AUR packages, including ones that are already up to date. The command uses sudo to save AAU's baselines without building or installing packages. The service still uses its configured allowlists, cooldown and build checks.
