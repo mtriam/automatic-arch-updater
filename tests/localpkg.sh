@@ -52,6 +52,7 @@ eval "$(sed -n '/^# =* local packages/,/^# =* aau --plan/p' src/client.sh)"
   echo "elsewhere $(s)"
   echo '# new' >> "$d/up/sub/PKGBUILD"; g -C "$d/up" commit -am recipe; echo "in the directory $(s)"
   pacman() { return 1; }; echo "uninstalled $(s)"
+  pacman() { echo "mine-git 1-1"; }; echo "only provided $(s)"
   [ "$(lp_check mine "$d/mono/sub" 2>&1)" = "$d/mono/sub" ] && echo "check ok"
   lp_check mine "$d/nowhere" >/dev/null 2>&1; echo "check $? [$(lp_dir mine)]" | sed "s|$d|D|"
   lp_write mine; echo "removed [$(lp_names)]"
@@ -75,6 +76,7 @@ pulled 0 moved ok
 elsewhere ok
 in the directory remote
 uninstalled gone
+only provided gone
 check ok
 check 1 [D/mono/sub]
 removed []' "$(cat "$TMPD/localpkg-result")"
@@ -95,11 +97,16 @@ removed []' "$(cat "$TMPD/localpkg-result")"
   echo "old $(s r1.g0000000-1)"
   echo "plain $(s 1.0-1)"
   echo "unlisted $(vc_state x-git - 1-1 | cut -f2)"
+  printf 'pkgbase = x-git\n\tsource = x::git+ssh://h/r::git+https://t/src\n' > "$d/x-git.git/.SRCINFO"
+  g -C "$d/x-git.git" commit -am two
+  lp_heads() { echo asked >> "$d/asked"; }
+  echo "two names $(vc_state x-git x-git 1-1 | cut -f3)$([ ! -f "$d/asked" ] || echo ', asked')"
 ) > "$TMPD/vc-result" 2>&1
 eq "AUR -git packages: new commits" 'head ok
 old commits
 plain unknown
-unlisted unknown' "$(cat "$TMPD/vc-result")"
+unlisted unknown
+two names a git source is not https: not asked' "$(cat "$TMPD/vc-result")"
 
 (
   d=$TMPD/split; mkdir -p "$d"
@@ -111,7 +118,8 @@ unlisted unknown' "$(cat "$TMPD/vc-result")"
   pacman() {
     case "$1" in
       -Qp) echo "${3##*/} 1-1" ;;
-      -Qq) [ "$3" = mine ] || [ "$3" = mine-extra ] ;;
+      # mine-docs is not installed, but another package provides it
+      -Q) case "$3" in mine | mine-extra) echo "$3 1-1" ;; mine-docs) echo "other 1-1" ;; *) return 1 ;; esac ;;
       -T) return 127 ;;
       -Qip) echo 'Build Date      : new' ;;
       -Qi) if [ "$declined" = 1 ]; then echo 'Build Date      : old'; else echo 'Build Date      : new'; fi ;;

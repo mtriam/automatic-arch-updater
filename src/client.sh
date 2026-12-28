@@ -1040,6 +1040,8 @@ lp_git() { GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND='ssh -oBatchMode=yes' timeout 3
 lp_info() { (cd -- "$1" && makepkg --printsrcinfo) 2>/dev/null; }
 lp_has() { awk -v n="$2" '$1 == "pkgname" && $3 == n { f = 1 } END { exit !f }' <<<"$1"; }
 lp_version() { awk '$1 == "pkgver" { v = $3 } $1 == "pkgrel" { r = $3 } $1 == "epoch" { e = $3 ":" } END { print e v "-" r }' <<<"$1"; }
+# the installed version of exactly this name: "pacman -Q NAME" also answers with a package that only provides it
+lp_installed() { pacman -Q -- "$1" 2>/dev/null | awk -v n="$1" '$1 == n { print $2 }'; }
 lp_owned() { [ -O "$1" ] && [ -f "$1/PKGBUILD" ] && [ -O "$1/PKGBUILD" ]; }
 # the PKGBUILD version is below the installed one. Not judged with pkgver(): the file holds an old value until a build
 lp_older() { # directory, PKGBUILD version, installed version
@@ -1081,7 +1083,7 @@ lp_state() { # name, names that need a rebuild -> one line: name TAB state TAB d
   local n=$1 dir info have new heads rec behind built note=""
   dir=$(lp_dir "$n")
   lp_say() { printf '%s\t%s\t%s\n' "$n" "$1" "$2"; }
-  have=$(pacman -Q -- "$n" 2>/dev/null | awk '{ print $2 }')
+  have=$(lp_installed "$n")
   [ -n "$have" ] || { lp_say gone "not installed"; return; }   # removed: not a problem, the directory is kept
   [ -f "$dir/PKGBUILD" ] || { lp_say missing "no PKGBUILD in $dir"; return; }
   lp_owned "$dir" || { lp_say error "the directory or PKGBUILD is not yours"; return; }
@@ -1137,7 +1139,7 @@ lp_install() { # directory, name
   [ -n "${file[$2]:-}" ] || { echo "aau: the build left no package $2" >&2; return 1; }
   want[$2]=1
   for p in "${!file[@]}"; do
-    ! pacman -Qq -- "$p" >/dev/null 2>&1 || want[$p]=1
+    [ -z "$(lp_installed "$p")" ] || want[$p]=1
   done
   while [ "$more" = 1 ]; do
     more=0
@@ -1190,7 +1192,7 @@ lp_update() { # name
     fi
   fi
   info=$(lp_info "$dir") && lp_has "$info" "$n" || { echo "aau: the PKGBUILD in $dir does not build $n" >&2; return 1; }
-  have=$(pacman -Q -- "$n" 2>/dev/null | awk '{ print $2 }')
+  have=$(lp_installed "$n")
   new=$(lp_version "$info")
   if [ -n "$have" ] && lp_older "$dir" "$new" "$have"; then
     echo "aau: the PKGBUILD in $dir has $n $new, OLDER than the installed $have."
@@ -1225,7 +1227,8 @@ vc_state() { # name pkgbase installed-version
   lp_git -C "$repo" fetch -q "${depth[@]}" "$(ab_url)/$2.git" >/dev/null 2>&1 &&
     info=$(git -C "$repo" show FETCH_HEAD:.SRCINFO 2>/dev/null) ||
     { vc_say unknown "could not read the recipe from $(ab_src)"; return; }
-  if awk '$1 ~ /^source(_[a-z0-9_]+)?$/ { s = $3; sub(/^.*::/, "", s); if (s ~ /^git(\+|:)/ && s !~ /^git\+https:/) f = 1 }
+  # the name before "::" is cut off as lp_heads cuts it: the URL checked here is the URL that is asked
+  if awk '$1 ~ /^source(_[a-z0-9_]+)?$/ { s = $3; if (i = index(s, "::")) s = substr(s, i + 2); if (s ~ /^git(\+|:)/ && s !~ /^git\+https:/) f = 1 }
           END { exit !f }' <<<"$info"; then
     vc_say unknown "a git source is not https: not asked"; return
   fi

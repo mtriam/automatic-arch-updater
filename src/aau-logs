@@ -2653,6 +2653,7 @@ def aur_view(stdscr):
                 continue
             code = hint_hit(mx, my) if bs & BTN_LEFT else None
             if code is not None:
+                forget = asked_forget   # a click on a key hint is that key: it must not drop the question of x
                 curses.ungetch(code)
                 continue
             tab = tab_hit(w, mx) if bs & BTN_LEFT and my == 0 else ""

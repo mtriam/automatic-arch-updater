@@ -611,6 +611,23 @@ with patch.object(m, "ab_load", return_value=([arow("old", "ok", "")], "")), \
     m.aur_view(screen)
 eq("AUR: no log, no l", (False, [], True),
    (any(k == "l" for k, _ in hints), opened, "no log for this package" in shown))
+# x on a removed local package by mouse: the second click on the hint answers the question of the first
+def click_x():
+    row_y, col = next((y, a) for y, areas in m.HITS.items() for a, _, code in areas if code == ord("x"))
+    return 0, col, row_y, 0, m.curses.BUTTON1_PRESSED
+
+
+keys, ran = [m.curses.KEY_MOUSE, ord("x"), m.curses.KEY_MOUSE, ord("x"), ord("q")], []
+with patch.object(m, "ab_load", return_value=([dict(arow("mine", "lp-gone", ""), dir="/d")], "")), \
+     patch.object(m, "lp_configured", return_value={}), patch.object(m, "lp_apply", side_effect=lambda rows, *_: rows), \
+     patch.object(m, "service_running", return_value=False), patch.object(m, "SVC_STATE", logs.name), \
+     patch.object(m, "read_key", side_effect=lambda *_: keys.pop(0)), patch.object(m, "get_mouse", side_effect=click_x), \
+     patch.object(m.curses, "ungetch"), patch.object(m, "run_outside", side_effect=lambda _, cmd: ran.append(cmd[1:])), \
+     patch.object(m, "tab_bar"), patch.object(m, "put"), patch.object(m, "S", __import__("collections").defaultdict(int)):
+    screen = Mock()
+    screen.getmaxyx.return_value = (24, 80)
+    m.aur_view(screen)
+eq("AUR: two clicks on x forget the directory", [["--local-remove", "mine"]], ran)
 eq("AUR details: without the file", True,
    "next service run" in m.ab_detail_doc(rows[0], None, "missing", 80, 0)[-1][0])
 
