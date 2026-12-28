@@ -1223,6 +1223,10 @@ AB_HASH_RE='^usr/(share/libalpm/|lib/systemd/(system|system-generators|system-sl
 # directories that the installed package already uses): nothing in these places runs as root on its own
 AB_NEW_OK_RE='^usr/(bin/|include/|share/(doc|man|licenses|icons|applications|locale|pixmaps|metainfo|info|bash-completion|zsh|fish)/|lib/(pkgconfig|cmake|perl5|node_modules|python3[0-9.]*/site-packages)/)|^usr/lib/[^/]+\.(so|a)(\.[0-9]+)*$'
 
+ab_resolv_conf() { cat /etc/resolv.conf 2>/dev/null; }
+ab_nss_resolve() {
+  [ -S /run/systemd/resolve/io.systemd.Resolve ] && grep -qE '^[[:space:]]*hosts:[^#]*[[:space:]]resolve([[:space:]]|$)' /etc/nsswitch.conf 2>/dev/null
+}
 # run a command as the build user: clean environment, own session (no tty), -n = no network
 # (AAU_AB_NET=1 in the unit allows the network for the compile phase too)
 # the sandbox of the build user: a transient systemd unit. $1 = 1: with network (but not localhost / LAN)
@@ -1240,10 +1244,15 @@ ab_sandbox() {
   [[ $r != /run/* ]] || props+=("BindReadOnlyPaths=-${r%/*}")
   if [ "$1" = 1 ]; then
     props+=("IPAddressDeny=127.0.0.0/8 ::1/128 169.254.0.0/16 fe80::/64 224.0.0.0/4 ff00::/8 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 fc00::/7")
-    while read -r p ns _; do
-      ns=${ns%\%*}
-      [ "$p" = nameserver ] && [[ $ns =~ ^[0-9A-Fa-f.:]+$ ]] && props+=("IPAddressAllow=$ns")
-    done < /etc/resolv.conf
+    # IPAddressAllow opens EVERY port of an address. With nss-resolve the names are resolved over the socket in
+    # /run/systemd/resolve, so no address is needed; without it only a resolver outside this host is allowed.
+    if ! ab_nss_resolve; then
+      while read -r p ns _; do
+        ns=${ns%\%*}
+        [ "$p" = nameserver ] && [[ $ns =~ ^[0-9A-Fa-f.:]+$ ]] || continue
+        [[ $ns =~ ^(127\.|0\.|::ffff:127\.|::1?$) ]] || props+=("IPAddressAllow=$ns")
+      done < <(ab_resolv_conf)
+    fi
   else
     props+=(PrivateNetwork=yes)
   fi
