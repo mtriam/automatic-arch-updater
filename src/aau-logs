@@ -389,7 +389,7 @@ def db_local_dir():
     return os.path.join(base or "/var/lib/pacman", "local")
 
 
-def rollback_handle():
+def alpm_handle():
     try:
         import pyalpm
     except ImportError:
@@ -710,7 +710,7 @@ class Data:
         try:
             self.rollback_states = rollback_package_states(self.rollback_txs)
             if self.rollback_states:
-                alpm = rollback_handle()
+                alpm = alpm_handle()
                 for tx, states in self.rollback_states.items():
                     checked = rollback_check(tx, states)
                     if checked and checked[0]:
@@ -1953,6 +1953,30 @@ def ab_installed(names):
     return found
 
 
+def ab_build_metadata(names):
+    """Installed version and build timestamp by package name."""
+    alpm = alpm_handle() if names else None
+    if alpm is None:
+        return {}
+    pyalpm, handle = alpm
+    try:
+        db = handle.get_localdb()
+        packages = (db.get_pkg(name) for name in names)
+        return {pkg.name: (pkg.version, pkg.builddate) for pkg in packages if pkg and pkg.builddate > 0}
+    except (OSError, pyalpm.error):
+        return {}
+
+
+def ab_age(built, now):
+    if not built or built > now:
+        return "—"
+    elapsed = int(now - built)
+    for unit, seconds in (("y", 365 * 86400), ("d", 86400), ("h", 3600)):
+        if elapsed >= seconds:
+            return f"{elapsed // seconds}{unit}"
+    return "<1h"
+
+
 def ab_load(cfg=False):
     if cfg is False:
         cfg = ab_settings()
@@ -2174,9 +2198,16 @@ def ab_detail_doc(row, text, err, width, now):
         seen = time.strftime("%d.%m %H:%M", time.localtime(int(row["when"])))
     except (ValueError, OverflowError, OSError):
         seen = "?"
+    built = "—"
+    if row.get("builddate"):
+        try:
+            built = time.strftime("%Y-%m-%d %H:%M:%S %Z", time.localtime(row["builddate"]))
+        except (ValueError, OverflowError, OSError):
+            pass
     lines = [("state:     " + label, sty), ("reason:    " + (row["reason"] if row["reason"] and "was" not in row
                               and not ab_state(row)[0].endswith("cooldown") else ab_reason(row, now) or "-"), "norm"),
              ("next:      " + step, "key"), ("installed: " + (row["version"] or "-"), "norm"),
+             ("Built:     " + built, "dim"),
              ("checked:   " + seen, "dim"), ("", "norm")]
     if row["code"] in AB_BY_HAND:
         lines = lines[:-2] + [("", "norm")]   # never checked by the service
@@ -2375,19 +2406,24 @@ def ab_ask_refresh(stdscr, back):
 
 def aur_view(stdscr):
     """Returns "quit", "logs", "notices", "warnings" or "status"."""
-    rows, msg, cfg = [], "", None
+    rows, msg, cfg, builds = [], "", None, {}
     sel = top = 0
     forget = ""   # the package x was pressed on once
     exe = shutil.which("aau") or "/usr/bin/aau"
     running = service_running()
     loaded = []
 
+    def load():
+        config = ab_settings()
+        new, note = ab_load(config)
+        metadata = ab_build_metadata({r["name"] for r in new} | lp_configured().keys())
+        return config, new, note, metadata
+
     def fetch():   # pacman and aau-config take a moment: the tab is on the screen first
         try:
-            found = ab_settings()
-            loaded.append((found,) + tuple(ab_load(found)))
+            loaded.append(load())
         except Exception as e:   # a thread must not leave the tab at "loading" for ever
-            loaded.append((None, [], "cannot load: %s" % e))
+            loaded.append((None, [], "cannot load: %s" % e, {}))
 
     loader = threading.Thread(target=fetch, daemon=True)
     loader.start()
@@ -2417,6 +2453,12 @@ def aur_view(stdscr):
 
     def view():
         got = lp_apply(ab_classify(base, seen, found), lp_configured(), local[0])
+        for i, r in enumerate(got):
+            version, built = builds.get(r["name"], ("", 0))
+            if not built or r["code"] == "lp-gone":
+                continue
+            if r["version"] == version or (not r["version"] and r.get("dir") and "was" not in r):
+                got[i] = dict(r, version=version, builddate=built)
         return vc_apply(got, vcs[0]) if cfg and cfg["aur"] else got
 
     def select(new):   # the order follows the states: the selection stays on its package
@@ -2437,9 +2479,8 @@ def aur_view(stdscr):
             asking[0].start()
 
     def reload():   # the order follows the states: the selection stays on its package
-        nonlocal msg, cfg
-        cfg = ab_settings()
-        new, msg = ab_load(cfg)
+        nonlocal msg, cfg, builds
+        cfg, new, msg, builds = load()
         local[0] = vcs[0] = None
         checking.clear()
         asking_vcs.clear()
@@ -2468,10 +2509,14 @@ def aur_view(stdscr):
                       + [("r", "reload")])
             put(stdscr, 3, 0, "─" * (w - 1), S["dim"], w - 1)
             below = w - 42 < 30   # narrow terminal: the reason goes under the name
-            col, first = (4, 1) if below else (41, 0)
+            show_age = w >= 80
+            if show_age:
+                put(stdscr, 3, 41, " Age ", S["dim"], 5)
+            col, first = (4, 1) if below else (48 if show_age else 41, 0)
+            now = time.time()
             texts = []
             for r in rows:
-                part = wrapl(ab_reason(r, time.time()), max(1, w - col - 1))
+                part = wrapl(ab_reason(r, now), max(1, w - col - 1))
                 if len(part) > AB_ROW_LINES:   # the rest is in the details window
                     part = part[:AB_ROW_LINES]
                     part[-1] = part[-1][:max(0, w - col - 2)] + "…"
@@ -2494,6 +2539,8 @@ def aur_view(stdscr):
                     if not n:
                         put(stdscr, y, 1, "%-24.24s " % rows[i]["name"], grey | on, w - 2)
                         put(stdscr, y, 27, "%-12s " % label, S.get(sty, 0) | on, w - 28)
+                        if show_age:
+                            put(stdscr, y, 41, f'{ab_age(rows[i].get("builddate"), now):>5}', S["dim"] | on, 5)
                     is_dir = rows[i].get("dir") and n == len(texts[i]) - 1
                     put(stdscr, y, col, text, (S["dim"] if is_dir else 0) | on, w - col - 1)
                     lines.append(i)
@@ -2504,7 +2551,11 @@ def aur_view(stdscr):
                     seen = "  (checked %s)" % time.strftime("%d.%m %H:%M", time.localtime(int(row["when"])))
                 except (ValueError, OverflowError, OSError):
                     seen = "" if row["code"] in AB_BY_HAND else "  (checked ?)"
-                put(stdscr, h - 3, 1, "%s %s%s" % (row["name"], row["version"], seen), 0, w - 2)
+                age = "" if show_age else "Age " + ab_age(row.get("builddate"), now)
+                put(stdscr, h - 3, 1, "%s %s%s" % (row["name"], row["version"], seen), 0,
+                    w - 2 - (len(age) + 2 if age else 0))
+                if age:
+                    put(stdscr, h - 3, w - 1 - len(age), age, S["dim"], len(age))
                 put(stdscr, h - 2, 1, "next: " + ab_state(row)[2], S["key"], w - 2)
             if rows and msg == "no packages from outside the repositories":
                 msg = ""   # a removed package still has its row
@@ -2518,7 +2569,7 @@ def aur_view(stdscr):
 
     while True:
         if loader and loaded:
-            (cfg, rows, msg), loader = loaded[0], None
+            (cfg, rows, msg, builds), loader = loaded[0], None
             classify()
         if asking and not asking[0].is_alive():
             asking.clear()
@@ -2551,8 +2602,9 @@ def aur_view(stdscr):
                 if bs & BTN_RIGHT or tab not in ("", "aur"):
                     return tab or "logs"
             continue
-        cooling = any(r["until"] > time.time() for r in rows)
-        k = fold(read_key(stdscr, 200 if asking or checking or asking_vcs else REFRESH_MS if running else 60000 if cooling else -1))
+        now = time.time()
+        ticking = any(r["until"] > now or r.get("builddate") for r in rows)
+        k = fold(read_key(stdscr, 200 if asking or checking or asking_vcs else REFRESH_MS if running else 60000 if ticking else -1))
         if k == -1:   # timeout: look at the service again, redraw the remaining times
             if running and not service_running():
                 running = False
@@ -4478,7 +4530,7 @@ def main():
         count = int(args[1])
         if count > len(args) - 2:
             return 2
-        status, reasons = check_rollback_dependencies(rollback_handle(), args[2:2 + count], args[2 + count:])
+        status, reasons = check_rollback_dependencies(alpm_handle(), args[2:2 + count], args[2 + count:])
         for reason in reasons:
             print(reason, file=sys.stderr)
         return status

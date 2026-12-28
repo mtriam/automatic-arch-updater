@@ -367,7 +367,7 @@ with tempfile.TemporaryDirectory() as d:
             f.write("%%NAME%%\n%s\n\n%%VERSION%%\n%s\n\n%s" % (pkg, ver, section))
         open(os.path.join(path, "files"), "w").close()
     with patch.dict(os.environ, {"AAU_LOGS_DBPATH": d}):
-        alpm = m.rollback_handle()
+        alpm = m.alpm_handle()
         if alpm is not None:
             for provided, expected in (("1-64", 0), ("0-64", 1)):
                 archive = os.path.join(d, "example-lib-1-1-any.pkg.tar")
@@ -578,6 +578,43 @@ with patch.object(m, "Box"), patch.object(m, "draw_buttons"), \
        (m.ab_ask_refresh(screen, lambda: None), m.ab_details(screen, row("ok", ""), lambda: None)))
 def arow(name, code, why):
     return {"name": name, "base": name, "when": "0", "version": "1-1", "code": code, "reason": why, "until": 0}
+
+
+age_now = 2_000_000_000
+eq("AUR age: compact elapsed time and missing dates", ["—", "—", "<1h", "3h", "12d", "1y"],
+   [m.ab_age(built, age_now) for built in
+    (None, age_now + 1, age_now, age_now - 10800, age_now - 12 * 86400, age_now - 365 * 86400)])
+db = Mock()
+db.get_pkg.side_effect = {"old": NS(name="old", version="1-1", builddate=age_now - 10800),
+                          "gone": None, "unknown": NS(name="unknown", version="1-1", builddate=0)}.get
+with patch.object(m, "alpm_handle", return_value=(NS(error=ValueError), NS(get_localdb=lambda: db))) as handle:
+    eq("AUR age: read installed builds and skip unavailable dates", {"old": ("1-1", age_now - 10800)},
+       m.ab_build_metadata({"old", "gone", "unknown"}))
+    eq("AUR age: use one local database handle", 1, handle.call_count)
+with patch.object(m, "alpm_handle", return_value=None):
+    eq("AUR age: no libalpm metadata", {}, m.ab_build_metadata({"old"}))
+with patch.object(m.time, "strftime", return_value="2033-05-18 00:33:20 UTC"):
+    doc = m.ab_detail_doc(dict(arow("old", "manual", ""), builddate=age_now), None, "", 80, age_now)
+    eq("AUR details: show the exact build date for a manual package", True,
+       ("Built:     2033-05-18 00:33:20 UTC", "dim") in doc)
+
+for width, heading, value in ((80, True, "3h"), (70, False, "Age 3h")):
+    drawn = []
+    screen = Mock()
+    screen.getmaxyx.return_value = (24, width)
+    with patch.object(m, "ab_load", return_value=([arow("old", "ok", "")], "")), \
+         patch.object(m, "ab_build_metadata", side_effect=[{"old": ("1-1", age_now - 10800)},
+                                                          {"old": ("2-1", age_now - 18000)}]), \
+         patch.object(m, "lp_configured", return_value={}), patch.object(m, "service_running", return_value=False), \
+         patch.object(m.time, "time", return_value=age_now), \
+         patch.object(m, "read_key", side_effect=[ord("r"), ord("q")]), \
+         patch.object(m, "tab_bar"), patch.object(m, "hint_line"), \
+         patch.object(m, "put", side_effect=lambda *args: drawn.append(args[3].strip())), \
+         patch.object(m, "S", __import__("collections").defaultdict(int)):
+        m.aur_view(screen)
+    eq("AUR age: the heading fits only a wide terminal", heading, "Age" in drawn)
+    eq("AUR age: the installed version has an age", True, value in drawn)
+    eq("AUR age: reload hides the age of a different version", True, ("—" if heading else "Age —") in drawn)
 
 
 states = [[arow("x", "refused", "aur-scan did not pass"), arow("y", "refused", "maintainer a -> b")],
