@@ -260,8 +260,10 @@ Pipeline for each package, stopping at the first "no":
    own transient systemd unit: read-only system, no `/home`, no `/var/lib/aau`, an
    empty `/run` (no D-Bus) apart from the resolver files, no capabilities, limits
    for memory (80 %), tasks and file size. With network, localhost and private
-   IPv4 / ULA IPv6 ranges are blocked, except the name servers of
-   `/etc/resolv.conf` (all ports of those). Not covered: the total disk use, hosts
+   IPv4 / ULA IPv6 ranges are blocked. With nss-resolve no name server is
+   excepted; without it only non-loopback name servers of `/etc/resolv.conf`
+   are (all ports of those), so a local resolver does not work there.
+   Not covered: the total disk use, hosts
    of your LAN with public IPv6 addresses, and the world-readable rest of the system.
 6. **Check of the built package** (normal and strict), by comparing it with what is
    installed: no new setuid/setgid file and no new file capability (`security.capability`
@@ -277,6 +279,9 @@ Pipeline for each package, stopping at the first "no":
    count as a change); a `.INSTALL` scriptlet must be **identical** to the installed
    one; no new `Provides`, `Conflicts With`, `Replaces`; new dependencies must
    already be installed.
+   The contents of other files (programs, libraries, helpers) are not compared: an
+   update changes them. An unchanged `.INSTALL`, hook or unit that runs such a file
+   runs the new version as root.
 7. **Integrity and identity.** The file is hashed before the checks, after them and
    after copying into the root-owned `/var/lib/aau/pkgs`; any difference refuses it.
    Only a package that is foreign (AUR) and on an allowlist is accepted, and its
