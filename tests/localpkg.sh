@@ -83,7 +83,9 @@ removed []' "$(cat "$TMPD/localpkg-result")"
 
 (
   d=$TMPD/vc; mkdir -p "$d"; export AAU_STATE_DIR=$d/state LP_CONF=$d/list
-  export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="url.file://$d/.insteadOf" GIT_CONFIG_VALUE_0=https://t/
+  export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0="url.file://$d/.insteadOf" GIT_CONFIG_VALUE_0=https://t/
+  # the cached recipe is a bare repository: it must work when git does not discover those
+  export GIT_CONFIG_KEY_1=safe.bareRepository GIT_CONFIG_VALUE_1=explicit
   g() { git -c user.name=t -c user.email=t@t "$@" >/dev/null 2>&1; }
   g init "$d/src"; g -C "$d/src" commit --allow-empty -m one
   g init "$d/x-git.git"; printf 'pkgbase = x-git\n\tsource = git+https://t/src\n' > "$d/x-git.git/.SRCINFO"

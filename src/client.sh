@@ -1224,8 +1224,8 @@ vc_state() { # name pkgbase installed-version
   [ -d "$repo" ] || { mkdir -p -- "${repo%/*}" && git init -q --bare "$repo"; } >/dev/null 2>&1
   local -a depth=()
   ab_vaur || depth=(--depth 1)   # VAUR serves git over dumb HTTP, which cannot fetch shallow
-  lp_git -C "$repo" fetch -q "${depth[@]}" "$(ab_url)/$2.git" >/dev/null 2>&1 &&
-    info=$(git -C "$repo" show FETCH_HEAD:.SRCINFO 2>/dev/null) ||
+  lp_git --git-dir="$repo" fetch -q "${depth[@]}" "$(ab_url)/$2.git" >/dev/null 2>&1 &&
+    info=$(git --git-dir="$repo" show FETCH_HEAD:.SRCINFO 2>/dev/null) ||
     { vc_say unknown "could not read the recipe from $(ab_src)"; return; }
   # the name before "::" is cut off as lp_heads cuts it: the URL checked here is the URL that is asked
   if awk '$1 ~ /^source(_[a-z0-9_]+)?$/ { s = $3; if (i = index(s, "::")) s = substr(s, i + 2); if (s ~ /^git(\+|:)/ && s !~ /^git\+https:/) f = 1 }

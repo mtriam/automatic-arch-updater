@@ -1883,7 +1883,7 @@ ab_vcs_age() { # base [pkgname]
   # history without files (--filter=tree:0): needed to ask what contains what
   ab_run timeout 300 git clone -q --bare --single-branch --filter=tree:0 "${br[@]}" "$AB_UPURL" "$d" \
     </dev/null >/dev/null 2>&1 || { AB_WHY="could not read the upstream repository"; return 1; }
-  head=$(ab_run git -C "$d" rev-parse HEAD </dev/null 2>/dev/null)
+  head=$(ab_run git --git-dir="$d" rev-parse HEAD </dev/null 2>/dev/null)
   [[ $head =~ ^[0-9a-f]{40,64}$ ]] || { AB_WHY="unreadable upstream commit"; return 1; }
   now=$(date +%s); cut=$((now - days * 86400))
   [ -f "$f" ] && [ ! -L "$f" ] && hist=$(cat -- "$f")
@@ -1893,8 +1893,8 @@ ab_vcs_age() { # base [pkgname]
   grep -q -- "^$head " <<<"$hist" || hist+="${hist:+$'\n'}$head $now"
   while read -r h t; do
     [ "$t" -le "$cut" ] && [ "$t" -ge "$ptime" ] || continue
-    ab_run git -C "$d" merge-base --is-ancestor "$h" "$head" </dev/null >/dev/null 2>&1 || continue
-    ct=$(ab_run git -C "$d" log -1 --format=%ct "$h" </dev/null 2>/dev/null)
+    ab_run git --git-dir="$d" merge-base --is-ancestor "$h" "$head" </dev/null >/dev/null 2>&1 || continue
+    ct=$(ab_run git --git-dir="$d" log -1 --format=%ct "$h" </dev/null 2>/dev/null)
     [[ $ct =~ ^[0-9]+$ ]] && [ "$ct" -le "$cut" ] || continue
     pick=$h; ptime=$t
   done <<<"$hist"
@@ -1909,8 +1909,8 @@ ab_vcs_age() { # base [pkgname]
   # never go back: does the installed commit already contain the chosen one?
   [ -z "${2:-}" ] || inst=$(pacman -Q -- "$2" 2>/dev/null | awk '{print $2}')
   [ -z "$inst" ] || hex=$(ab_hex_of "$inst")
-  [ -z "$hex" ] || full=$(ab_run git -C "$d" rev-parse --verify -q "$hex^{commit}" </dev/null 2>/dev/null)
-  if [ -n "$full" ] && ab_run git -C "$d" merge-base --is-ancestor "$pick" "$full" </dev/null >/dev/null 2>&1; then
+  [ -z "$hex" ] || full=$(ab_run git --git-dir="$d" rev-parse --verify -q "$hex^{commit}" </dev/null 2>/dev/null)
+  if [ -n "$full" ] && ab_run git --git-dir="$d" merge-base --is-ancestor "$pick" "$full" </dev/null >/dev/null 2>&1; then
     # a rebuild against changed libraries uses the installed commit again
     [ "${AB_REBUILD:-0}" = 1 ] || { AB_WHY="the installed commit already includes the newest one that is $days day(s) old"; return 1; }
     pick=$full
@@ -1935,8 +1935,8 @@ ab_pin_source() { # build-dir
   ab_run rm -rf -- "$m" </dev/null >/dev/null 2>&1
   ab_run timeout 900 git clone -q --origin=origin --mirror "$AB_UPURL" "$m" </dev/null || return 1
   ref=$AB_UPREF
-  [ "$ref" != HEAD ] || ref=$(ab_run git -C "$m" symbolic-ref HEAD </dev/null) || return 1
-  ab_run git -C "$m" update-ref "$ref" "$AB_PIN" </dev/null
+  [ "$ref" != HEAD ] || ref=$(ab_run git --git-dir="$m" symbolic-ref HEAD </dev/null) || return 1
+  ab_run git --git-dir="$m" update-ref "$ref" "$AB_PIN" </dev/null
 }
 
 # a VCS build is accepted only if it is newer than what is installed and was built from the HEAD we checked

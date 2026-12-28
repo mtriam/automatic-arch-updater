@@ -145,6 +145,8 @@ unset AAU_AB_DAYS AAU_AB_SCAN AB_ISVCS MOCK_SCAN_RC MOCK_SCAN_OUT
 (
   G="$TMPD/pin"; rm -rf "$G"; mkdir -p "$G/state" "$G/dir/src"
   export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t GIT_CONFIG_GLOBAL=/dev/null
+  # the upstream copy and the source mirror are bare: they must work when git does not discover bare repositories
+  export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository GIT_CONFIG_VALUE_0=explicit
   git init -q -b main "$G/up"
   mk() { GIT_COMMITTER_DATE="@$(( $(date +%s) - $2 )) +0000" git -C "$G/up" commit -q --allow-empty -m "$1"; git -C "$G/up" rev-parse HEAD; }
   old=$(mk a 900000); mid=$(mk b 500000); new=$(mk c 10)
