@@ -2507,12 +2507,15 @@ def aur_view(stdscr):
                       + [("x", "forget directory")] * bool(row and row["code"] == "lp-gone")
                       + [("s", "set directory")] * bool(row and (row["code"] == "own" or row["code"].startswith("lp-")))
                       + [("r", "reload")])
-            put(stdscr, 3, 0, "─" * (w - 1), S["dim"], w - 1)
+            package_col, status_col, age_col, age_width = 1, 27, 41, 5
             below = w - 42 < 30   # narrow terminal: the reason goes under the name
             show_age = w >= 80
+            col, first = (4, 1) if below else (age_col + age_width + 2 if show_age else age_col, 0)
+            put(stdscr, 3, package_col, "Package", S["dim"], status_col - package_col)
+            put(stdscr, 3, status_col, "Status", S["dim"], age_col - status_col)
             if show_age:
-                put(stdscr, 3, 41, " Age ", S["dim"], 5)
-            col, first = (4, 1) if below else (48 if show_age else 41, 0)
+                put(stdscr, 3, age_col, "Age".rjust(age_width), S["dim"], age_width)
+                put(stdscr, 3, col, "Details", S["dim"], w - col - 1)
             now = time.time()
             texts = []
             for r in rows:
@@ -2537,10 +2540,11 @@ def aur_view(stdscr):
                         break
                     y = 4 + len(lines)
                     if not n:
-                        put(stdscr, y, 1, "%-24.24s " % rows[i]["name"], grey | on, w - 2)
-                        put(stdscr, y, 27, "%-12s " % label, S.get(sty, 0) | on, w - 28)
+                        put(stdscr, y, package_col, "%-24.24s " % rows[i]["name"], grey | on, w - package_col - 1)
+                        put(stdscr, y, status_col, "%-12s " % label, S.get(sty, 0) | on, w - status_col - 1)
                         if show_age:
-                            put(stdscr, y, 41, f'{ab_age(rows[i].get("builddate"), now):>5}', S["dim"] | on, 5)
+                            age = ab_age(rows[i].get("builddate"), now)
+                            put(stdscr, y, age_col, age.rjust(age_width), S["dim"] | on, age_width)
                     is_dir = rows[i].get("dir") and n == len(texts[i]) - 1
                     put(stdscr, y, col, text, (S["dim"] if is_dir else 0) | on, w - col - 1)
                     lines.append(i)

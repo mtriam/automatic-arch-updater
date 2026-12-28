@@ -609,12 +609,17 @@ for width, heading, value in ((80, True, "3h"), (70, False, "Age 3h")):
          patch.object(m.time, "time", return_value=age_now), \
          patch.object(m, "read_key", side_effect=[ord("r"), ord("q")]), \
          patch.object(m, "tab_bar"), patch.object(m, "hint_line"), \
-         patch.object(m, "put", side_effect=lambda *args: drawn.append(args[3].strip())), \
+         patch.object(m, "put", side_effect=lambda *args: drawn.append(args[1:4])), \
          patch.object(m, "S", __import__("collections").defaultdict(int)):
         m.aur_view(screen)
-    eq("AUR age: the heading fits only a wide terminal", heading, "Age" in drawn)
-    eq("AUR age: the installed version has an age", True, value in drawn)
-    eq("AUR age: reload hides the age of a different version", True, ("—" if heading else "Age —") in drawn)
+    headers = {x: label for y, x, label in drawn if y == 3}
+    expected = {1: "Package", 27: "Status"}
+    if heading:
+        expected.update({41: "  Age", 48: "Details"})
+    eq(f"AUR: column headings at width {width}", expected, headers)
+    labels = [label.strip() for _, _, label in drawn]
+    eq("AUR age: the installed version has an age", True, value in labels)
+    eq("AUR age: reload hides the age of a different version", True, ("—" if heading else "Age —") in labels)
 
 
 states = [[arow("x", "refused", "aur-scan did not pass"), arow("y", "refused", "maintainer a -> b")],
