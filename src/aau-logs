@@ -1783,14 +1783,15 @@ def ab_press(row):
     if "a" in can:
         return "press A to review, then B"
     if "t" in can:
-        return "press L for the log, T to retry"
+        return "press L for the log, T to retry" if ab_log_file(row) else "press T to retry"
     if why.startswith(AB_MARKED):
         return "press B"
     if row["code"] != "refused" or "local package" in why:
         return ""
     if "config file" in why:
         return "press U to update by hand"
-    return "press L for the scan log" if why.startswith("aur-scan did not pass") else "press Enter for details"
+    scan = why.startswith("aur-scan did not pass") and ab_log_file(row)
+    return "press L for the scan log" if scan else "press Enter for details"
 
 
 # reasons that an accepted recipe removes (ab_gate, ab_gate_recipe and ab_prepare in the engine)
@@ -1857,7 +1858,7 @@ def ab_log_name(row):
 
 
 def ab_log_file(row):
-    """the log c would copy, "" = none"""
+    """the log l opens and c copies, "" = none"""
     if row["code"] in AB_BY_HAND:
         return ""
     path = os.path.join(SVC_STATE, ab_log_name(row)[0])
@@ -1919,7 +1920,7 @@ def ab_state(row):
             if AB_STALE in why:
                 return "✗ refused", "err", "review the recipe (A), then run the service (B)"
             return "✗ refused", "err", "review the recipe (A) or update yourself (U)"
-        if why.startswith("aur-scan did not pass"):
+        if why.startswith("aur-scan did not pass") and ab_log_file(row):
             return "✗ refused", "err", "read the scan log (L), or update yourself (U)"
         return "✗ refused", "err", "see the details (Enter), or update yourself (U)"
     if code == "ok":
@@ -1933,7 +1934,8 @@ def ab_state(row):
     if why.startswith("no baseline") or why.startswith("strict: the baseline has no recipe"):
         return "… waiting", "warn", "review the recipe (A) or update it once yourself (U)"
     if "failed" in why or "build time limit" in why or "no matching package" in why:
-        return "⏸ failed", "warn", "read the build log (L), then retry (T) and run the service (B)"
+        read = "read the build log (L), then " if ab_log_file(row) else ""
+        return "⏸ failed", "warn", read + "retry (T) and run the service (B)"
     if code == "note":
         return "… waiting", "warn", "details: Enter"
     return "? unchecked", "dim", "run the service (B)"
@@ -2298,7 +2300,7 @@ def ab_details(stdscr, row, back):
     text, err = (None, "") if by_hand else read_text(os.path.join(SVC_STATE, "ab-%s.status" % row["name"]))
     scroll, hover = 0, None
     can = ab_can(row)
-    actions = [] if by_hand or row["code"] == "local" else [("d", "diff")] * ab_has_diff(row) + [("l", ab_log_name(row)[1])]
+    actions = [] if by_hand or row["code"] == "local" else [("d", "diff")] * ab_has_diff(row) + [("l", ab_log_name(row)[1])] * bool(ab_log_file(row))
     actions += [(key, label) for key, label in (("a", "accept"), ("t", "retry")) if key in can]
     if row["code"] == "lp-gone":
         actions += [("u", "install"), ("x", "forget directory")]
@@ -2455,7 +2457,7 @@ def aur_view(stdscr):
             tab_bar(stdscr, w, "aur")
             hint_line(stdscr, 1, w, [("q", "quit"), ("Enter", "details")] +
                       [("d", "diff")] * bool(row and ab_has_diff(row)) +
-                      [("l", ab_log_name(row)[1] if row else "build log")] * (not row or row["code"] not in AB_BY_HAND) +
+                      [("l", ab_log_name(row)[1] if row else "")] * bool(row and ab_log_file(row)) +
                       [("c", "copy")] * bool(row and ab_has_copy(row)))
             can = ab_can(row) if row else ""
             hint_line(stdscr, 2, w, [(key, label) for key, label in (("a", "accept recipe"), ("t", "retry")) if key in can]
@@ -2598,6 +2600,8 @@ def aur_view(stdscr):
             msg = "no failed build to retry for this package"
         elif k == ord("l") and row and row["code"] in AB_BY_HAND:
             msg = "no log: the service has not built this package"
+        elif k == ord("l") and row and not ab_log_file(row):
+            msg = "no log for this package"
         elif k == ord("b") and ab_hint(cfg):
             msg = ab_hint(cfg)
         elif k == ord("d") and row and not ab_has_diff(row):

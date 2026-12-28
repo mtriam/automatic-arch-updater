@@ -538,16 +538,37 @@ for key, answer in (("\n", True), ("\x1b", False)):
         screen = Mock()
         screen.getmaxyx.return_value = (24, 80)
         eq("AUR: refresh window, key %r" % key, answer, m.ab_ask_refresh(screen, lambda: None))
+with tempfile.TemporaryDirectory() as d, patch.object(m, "SVC_STATE", d):
+    failed = row("note", "build failed (log ab-p.log)")
+    found = row("refused", "aur-scan did not pass (log: /var/lib/aau/ab-scan-p.log)")
+    eq("AUR: no log, no L", ["press T to retry: build failed", "press Enter for details: aur-scan did not pass",
+                             "retry (T) and run the service (B)", "see the details (Enter), or update yourself (U)", ""],
+       [m.ab_reason(failed, 0), m.ab_reason(found, 0), m.ab_state(failed)[2], m.ab_state(found)[2],
+        m.ab_log_file(row("ok", ""))])
+    for name in ("ab-p.log", "ab-scan-p.log"):
+        open(os.path.join(d, name), "w").close()
+    logs = tempfile.TemporaryDirectory()
+for name in ("ab-p.log", "ab-scan-p.log", "ab-scan-x.log"):
+    open(os.path.join(logs.name, name), "w").close()
+with patch.object(m, "SVC_STATE", os.path.join(logs.name, "none")):
+    eq("AUR: no log, no L in the texts",
+       ["press T to retry: build failed", "press Enter for details: aur-scan did not pass",
+        "retry (T) and run the service (B)", "see the details (Enter), or update yourself (U)"],
+       [m.ab_reason(row("note", "build failed (log ab-p.log)"), 0), m.ab_reason(row("refused", "aur-scan did not pass"), 0),
+        m.ab_state(row("note", "build failed"))[2], m.ab_state(row("refused", "aur-scan did not pass"))[2]])
+with_logs = patch.object(m, "SVC_STATE", logs.name)
+with_logs.start()
 eq("AUR: the list names the keys, not commands",
-   ["press A to review, then B: recipe variable changed: x", "press A to review, then B: no accepted recipe yet",
-    "press A to review, then B: recipe function changed: f", "press L for the log, T to retry: build failed",
-    "press L for the scan log: aur-scan did not pass", "cooling down"],
-   [m.ab_reason(row(*x), 0) for x in (
-       ("refused", "recipe variable changed: x (after reviewing, update with aau or use aau --accept-aur ne)"),
-       ("note", "no baseline: update p once by hand with aau, or use aau --accept-aur p"),
-       ("refused", "recipe function changed: f - the baseline was NOT refreshed, so upda"),
-       ("note", "build failed (log ab-p.log)"), ("refused", "aur-scan did not pass (log: /var/lib/aau/ab-scan-p.log)"),
-       ("note", "cooling down"))])
+       ["press A to review, then B: recipe variable changed: x", "press A to review, then B: no accepted recipe yet",
+        "press A to review, then B: recipe function changed: f", "press L for the log, T to retry: build failed",
+        "press L for the scan log: aur-scan did not pass", "cooling down"],
+       [m.ab_reason(row(*x), 0) for x in (
+           ("refused", "recipe variable changed: x (after reviewing, update with aau or use aau --accept-aur ne)"),
+           ("note", "no baseline: update p once by hand with aau, or use aau --accept-aur p"),
+           ("refused", "recipe function changed: f - the baseline was NOT refreshed, so upda"),
+           ("note", "build failed (log ab-p.log)"), ("refused", "aur-scan did not pass (log: /var/lib/aau/ab-scan-p.log)"),
+           ("note", "cooling down"))])
+with_logs.stop()
 with patch.object(m, "Box"), patch.object(m, "draw_buttons"), \
      patch.object(m, "box_input", return_value=(None, ("outside",), None)):
     screen = Mock()
@@ -562,7 +583,9 @@ states = [[arow("x", "refused", "aur-scan did not pass"), arow("y", "refused", "
           [arow("y", "refused", "maintainer a -> b"), arow("x", "note", "cooling down")]]
 keys, opened, hints = [ord("R"), ord("l"), ord("q")], [], []
 with patch.object(m, "ab_load", side_effect=[(r, "") for r in states]), \
+     patch.object(m, "ab_log_file", return_value="x"), \
      patch.object(m, "service_running", return_value=False), \
+     patch.object(m, "SVC_STATE", logs.name), \
      patch.object(m, "read_key", side_effect=lambda *_: keys.pop(0)), \
      patch.object(m, "ab_show_file", side_effect=lambda _, name: opened.append(name) or ""), \
      patch.object(m, "tab_bar"), patch.object(m, "put"), patch.object(m, "S", __import__("collections").defaultdict(int)), \
@@ -572,6 +595,22 @@ with patch.object(m, "ab_load", side_effect=[(r, "") for r in states]), \
     m.aur_view(screen)
 eq("AUR: a reload keeps the selected package", ["ab-x.log"], opened)
 eq("AUR: l is named after the log it opens", True, ("l", "scan log") in hints)
+
+# a package built before aau has no log: no L on the bar, and the key says so
+keys, opened, hints, shown = [ord("l"), ord("q")], [], [], []
+with patch.object(m, "ab_load", return_value=([arow("old", "ok", "")], "")), \
+     patch.object(m, "service_running", return_value=False), \
+     patch.object(m, "SVC_STATE", logs.name), \
+     patch.object(m, "read_key", side_effect=lambda *_: keys.pop(0)), \
+     patch.object(m, "ab_show_file", side_effect=lambda _, name: opened.append(name) or ""), \
+     patch.object(m, "tab_bar"), patch.object(m, "put", side_effect=lambda *a: shown.append(a[3])), \
+     patch.object(m, "S", __import__("collections").defaultdict(int)), \
+     patch.object(m, "hint_line", side_effect=lambda *a: hints.extend(a[3])):
+    screen = Mock()
+    screen.getmaxyx.return_value = (24, 80)
+    m.aur_view(screen)
+eq("AUR: no log, no l", (False, [], True),
+   (any(k == "l" for k, _ in hints), opened, "no log for this package" in shown))
 eq("AUR details: without the file", True,
    "next service run" in m.ab_detail_doc(rows[0], None, "missing", 80, 0)[-1][0])
 
