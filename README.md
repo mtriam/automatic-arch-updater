@@ -61,7 +61,7 @@ Open the configuration menu:
 aau --config
 ```
 
-In **General**, set **Automatic updates** to `yes` if you want the background service. Save with `w`. Saving this setting installs and starts the service; it runs on the configured interval, one hour by default.
+In **General**, set **Automatic updates** to `yes` if you want the background service. Save with `W`. Saving this setting installs and starts the service; it runs on the configured interval, one hour by default.
 
 To install or change the service interval directly, use:
 
@@ -92,6 +92,8 @@ aau --config
 ```
 
 The menu separates **General**, **Automatic**, **Alerts**, **Manual**, and **Rare** settings. It lets you configure update behavior, package-manager answers, AUR, Flatpak and AppImage, mirror checks, service restarts, cleanup, notifications, and desktop shortcuts. Values can differ between manual and automatic runs where that distinction matters. Saving asks for sudo because the service uses this configuration.
+
+Keys in **AAU Config** and **AAU Logs** are shown in upper case and work in either case; none needs Shift. (`K`, `J`, `H` and `L` in the log view are the one exception: in upper case they stand in for Shift+arrows.) In AAU Config, `D` sets the default of an option, `Z` all defaults and `C` compares with the values from the opening of the menu; the values `all`, `notify` and `warn` are on `L`, `T` and `V`. In AAU Logs, `F` opens the warning rules, and on the AUR/Local tab `T` retries and `R` reloads.
 
 You can also configure AAU without the menu:
 
@@ -149,7 +151,7 @@ aau --accept-aur      # review and accept pending AUR recipes without building
 aau --ab-status       # why a package is (not) built automatically
 aau --log, key 5      # AUR/Local tab: every package from outside the repositories, auto-built or manual (Enter: details window), diff, log, retry, accept
 aau --ab-retry PKG    # drop the 6 h pause after a failed or refused build
-aau --log, key 5      # Status tab: automatic updates, held and ignored packages, restarts, .pacnew (d diff, Enter pacdiff), rebuilds, orphans; b runs the service
+aau --log, key 5      # Status tab: automatic updates, held and ignored packages, restarts, .pacnew (`D` diff, Enter pacdiff), rebuilds, orphans; `B` runs the service
 aau --rollback -n     # preview a rollback
 aau --held            # versions held after a rollback (release: aau --unhold PKG|all)
 aau --help            # all commands

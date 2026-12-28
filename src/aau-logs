@@ -12,19 +12,20 @@ Left  : one entry per pacman transaction (or per aau run that changed nothing in
 Right : packages of the transaction, pacman warnings, then the log of the aau run(s) that did it
 
 Keys  : 1 2 3 4 5 the tabs Logs, Notifications, Warnings, AUR, Status (or click them),
-        Up/Down change the entry, Shift+Up/Down (or K/J) jump 10 entries,
-        Left/Right scroll the right pane, Shift+Left/Right (or H/L) scroll it 10 lines,
+        Letter keys work in either case, none needs Shift.
+        Up/Down change the entry, Shift+Up/Down (or K/J, upper case only) jump 10 entries,
+        Left/Right scroll the right pane, Shift+Left/Right (or H/L, upper case only) scroll it 10 lines,
         PgUp/PgDn/Home/End scroll the right pane faster, the mouse wheel scrolls
         (over the list it moves the entry),
-        [ ] previous/next warning (wraps around, the whole current line is highlighted), f filter (all / changes / problems),
-        m source (all / srv / aau), e expand / collapse repeated entries (xN),
-        d (or click the "changes:" line) files changed between the snapper snapshots of a transaction,
-        v versions, s scriptlets, / search (package, pacman notes, log text; Esc clears it, a second Esc quits),
-        u undo the selected transaction (runs "aau --rollback" with its start timestamp); a ↺ in the list marks the transactions
+        [ ] previous/next warning (wraps around, the whole current line is highlighted), F filter (all / changes / problems),
+        M source (all / srv / aau), E expand / collapse repeated entries (xN),
+        D (or click the "changes:" line) files changed between the snapper snapshots of a transaction,
+        V versions, S scriptlets, / search (package, pacman notes, log text; Esc clears it, a second Esc quits),
+        U undo the selected transaction (runs "aau --rollback" with its start timestamp); a ↺ in the list marks the transactions
         that can be undone. Green = the package dependency check passed; yellow = the check is incomplete.
-        Tab notifications (what the service sent; a = show / hide filtered entries; Tab or Esc = back),
-        r reload (keeps the selected entry), c copy the log of the entry to the clipboard, ? show / hide the legend
-        (shown at start on terminals of 30+ rows and 80+ columns), q quit
+        Tab notifications (what the service sent; A = show / hide filtered entries; Tab or Esc = back),
+        R reload (keeps the selected entry), C copy the log of the entry to the clipboard, ? show / hide the legend
+        (shown at start on terminals of 30+ rows and 80+ columns), Q quit
         While an aau run is still going the data is reloaded every 5 seconds.
 Other : aau-logs --dump [N]  print the N newest entries as plain text (no TUI)
         aau-logs --days N    only the last N days (default 90)
@@ -33,8 +34,8 @@ Other : aau-logs --dump [N]  print the N newest entries as plain text (no TUI)
         aau-logs --warnings  open the warnings view (Tab: logs -> notices -> warnings); looking marks them read
         (Up/Down select a warning, Enter open it in the log of its run, Esc goes back)
         tab Status: state of the automatic updates, unread Arch news that stop them, versions held after a
-        rollback (x releases), IgnorePkg / IgnoreGroup, restart needs (s restarts services), .pacnew / .pacsave
-        files (d: $DIFFPROG, else diff in $VIEWER / $PAGER; Enter: pacdiff, which goes through all of them), foreign packages to rebuild, broken repository packages, orphans. u runs aau, p checks with sudo, r reloads.
+        rollback (X releases), IgnorePkg / IgnoreGroup, restart needs (S restarts services), .pacnew / .pacsave
+        files (D: $DIFFPROG, else diff in $VIEWER / $PAGER; Enter: pacdiff, which goes through all of them), foreign packages to rebuild, broken repository packages, orphans. U runs aau, P checks with sudo, R reloads.
         aau-logs --status  open the tab Status
         aau-logs --no-color  --dump without colors
         aau-logs --no-mouse  do not grab the mouse (the terminal keeps its text selection)
@@ -985,11 +986,11 @@ def build_doc(it, width, data, ver=True, script=False):
                 out.snaps[i] = (conf, first, last)
         if tx.rb is not None:
             if tx.rb[0] and tx.rbk == "partial":
-                add("undo: possible, dependency check incomplete (press u for the plan)", "warn")
+                add("undo: possible, dependency check incomplete (press U for the plan)", "warn")
                 for why in tx.rbwhy[:8]:
                     add("  · " + why, "warn")
             elif tx.rb[0]:
-                add("undo: possible, press u. Package dependencies passed the check.", "add")
+                add("undo: possible, press U. Package dependencies passed the check.", "add")
             else:
                 add("cannot be undone: " + ", ".join(tx.rb[1][:6])
                     + (" …" if len(tx.rb[1]) > 6 else ""), "dim")
@@ -1011,7 +1012,7 @@ def build_doc(it, width, data, ver=True, script=False):
             n = sum(1 for ln in tx.script if classify(ln) in ("warn", "err"))
             if n:
                 out.append(("", "norm"))
-                add("(%d warning/error line(s) in scriptlets: press s)" % n, "warn")
+                add("(%d warning/error line(s) in scriptlets: press S)" % n, "warn")
     if not it.txs:
         names = "+".join(dict.fromkeys(mode_name(x.mode) for x in it.runs))
         add("%s   run: %s" % (it.ts.strftime("%Y-%m-%d %H:%M:%S"), names), "head")
@@ -1019,7 +1020,7 @@ def build_doc(it, width, data, ver=True, script=False):
             add("no matching transaction in pacman.log (older than the log, or rotated?)", "dim")
         if getattr(it, "count", 1) > 1:
             times = [x.ts.strftime(DATE_FMT) for x in [it] + list(it.older)]
-            add("repeated ×%d with the same result (e = show every entry):" % it.count, "warn")
+            add("repeated ×%d with the same result (E = show every entry):" % it.count, "warn")
             more = " … (+%d more)" % (len(times) - 12) if len(times) > 12 else ""
             add(", ".join(times[:12]) + more, "dim")
 
@@ -1161,6 +1162,20 @@ HINTS = [
     [("← →", "scroll"), ("S-← S-→", "scroll 10"), ("PgUp PgDn", "page"), ("Home End", "top/bottom"), ("c", "copy log")],
     [("q", "quit"), ("[ ]", "warnings"), ("v", "versions"), ("s", "scriptlets"), ("u", "undo"), ("r", "reload"), ("Tab", "notices")],
 ]
+
+
+def fold(k, keep=""):
+    """a command key: an upper case ASCII letter does what the lower case one does, except the ones in keep"""
+    if isinstance(k, str):
+        return k.lower() if len(k) == 1 and "A" <= k <= "Z" and k not in keep else k
+    if k is not None and ord("A") <= k <= ord("Z") and chr(k) not in keep:
+        return k + 32
+    return k
+
+
+def cap(key):
+    """how a key is shown: letters in upper case"""
+    return key.upper() if len(key) == 1 else key
 
 
 def put_segs(win, y, x, segs, limit):
@@ -1405,7 +1420,7 @@ def hint_line(win, y, w, hints):
         on = curses.A_REVERSE if MOUSE["hover"] == ("k", y, x) else 0
         SPANS[y].append((x, x + len(k) + 1 + len(d)))
         x += len(k) + 1 + len(d) + gap
-        segs += [(k, S["key"] | on), (" " + d, S["dim"] | on), (" " * gap, S["dim"])]
+        segs += [(" ".join(map(cap, k.split(" "))), S["key"] | on), (" " + d, S["dim"] | on), (" " * gap, S["dim"])]
     put_segs(win, y, 0, segs, w - 1)
 
 
@@ -1419,7 +1434,7 @@ def legend_line(win, y, w):
 
 
 def legend_line2(win, y, w):
-    put_segs(win, y, 0, [(" ", 0), (UNDO, S["ok"]), (" undo possible (u)  ", S["dim"]),
+    put_segs(win, y, 0, [(" ", 0), (UNDO, S["ok"]), (" undo possible (U)  ", S["dim"]),
                          (UNDO, S["warn"]), (" dependency check incomplete", S["dim"])], w - 1)
 
 
@@ -1489,7 +1504,7 @@ def choose(stdscr, title, labels, action):
         k, click, hover = box_input(stdscr, box, hover)
         if click and click[0] == "tx":
             return click[1]
-        if click == ("outside",) or k in ("\x1b", "q", curses.KEY_RESIZE):
+        if click == ("outside",) or fold(k) in ("\x1b", "q", curses.KEY_RESIZE):
             return None
         if k in ("\n", "\r", curses.KEY_ENTER):
             return sel
@@ -1728,7 +1743,7 @@ def ab_merge(rows, foreign, cfg):
         if name not in have:
             auto, why = ab_listed(name, cfg)
             out.append(dict(name=name, base=name, when="", version=version, until=0, code="new" if auto else "manual",
-                            reason="waits for the first service run (b)" if auto else why))
+                            reason="waits for the first service run (B)" if auto else why))
     return ab_sort(out)
 
 
@@ -1766,16 +1781,16 @@ def ab_press(row):
     """the keys of this tab that deal with the reason, "" when there is nothing to press"""
     can, why = ab_can(row), row["reason"]
     if "a" in can:
-        return "press a to review, then b"
-    if "r" in can:
-        return "press l for the log, r to retry"
+        return "press A to review, then B"
+    if "t" in can:
+        return "press L for the log, T to retry"
     if why.startswith(AB_MARKED):
-        return "press b"
+        return "press B"
     if row["code"] != "refused" or "local package" in why:
         return ""
     if "config file" in why:
-        return "press u to update by hand"
-    return "press l for the scan log" if why.startswith("aur-scan did not pass") else "press Enter for details"
+        return "press U to update by hand"
+    return "press L for the scan log" if why.startswith("aur-scan did not pass") else "press Enter for details"
 
 
 # reasons that an accepted recipe removes (ab_gate, ab_gate_recipe and ab_prepare in the engine)
@@ -1788,12 +1803,12 @@ AB_MARKED = ("recipe accepted", "retry allowed")   # written by --accept-aur and
 
 
 def ab_can(row):
-    """the actions that can change something for this package: "a" accept, "r" retry"""
+    """the actions that can change something for this package: "a" accept, "t" retry"""
     if row["code"] in ("local",) + AB_BY_HAND or "was" in row:
         return ""
     if row["code"] in ("refused", "note") and row["reason"].startswith(AB_ACCEPTABLE):
         return "a"
-    return "r" if ab_state(row)[0] == "⏸ failed" else ""
+    return "t" if ab_state(row)[0] == "⏸ failed" else ""
 
 
 def ab_has_update(row):
@@ -1886,42 +1901,42 @@ def ab_state(row):
     if code == "taken":
         return "! check", "err", "was local, now the AUR has this name: maybe not your package"
     if code == "manual":
-        return "✎ manual", "warn" if why else "dim", "update it yourself (u)" if not why else "fix the lists (aau --config)"
+        return "✎ manual", "warn" if why else "dim", "update it yourself (U)" if not why else "fix the lists (aau --config)"
     if code == "new":
-        return "… not run", "warn", "run the service (b)"
+        return "… not run", "warn", "run the service (B)"
     if code == "local" and ("was" not in row or row["version"]):   # rebuilding your own package is no news
         return "⌂ local", "dim", "nothing to do: your own package, the service leaves it alone"
     if "was" in row:   # updated or removed by hand: what the service said is about the old version
         if not row["version"]:
-            return "– removed", "dim", "run the service (b) to refresh the list"
-        return "↑ updated", "add", "changed since the last check: run the service (b)"
+            return "– removed", "dim", "run the service (B) to refresh the list"
+        return "↑ updated", "add", "changed since the last check: run the service (B)"
     if code == "refused":
         if "local package" in why:
             return "✗ refused", "err", "not your package: take it off the auto-build lists (aau --config)"
         if "config file" in why:
-            return "✗ refused", "err", "look at the diff (d), then install it yourself (u)"
+            return "✗ refused", "err", "look at the diff (D), then install it yourself (U)"
         if why.startswith(AB_ACCEPTABLE):
             if AB_STALE in why:
-                return "✗ refused", "err", "review the recipe (a), then run the service (b)"
-            return "✗ refused", "err", "review the recipe (a) or update yourself (u)"
+                return "✗ refused", "err", "review the recipe (A), then run the service (B)"
+            return "✗ refused", "err", "review the recipe (A) or update yourself (U)"
         if why.startswith("aur-scan did not pass"):
-            return "✗ refused", "err", "read the scan log (l), or update yourself (u)"
-        return "✗ refused", "err", "see the details (Enter), or update yourself (u)"
+            return "✗ refused", "err", "read the scan log (L), or update yourself (U)"
+        return "✗ refused", "err", "see the details (Enter), or update yourself (U)"
     if code == "ok":
         return "✓ no action", "add", "nothing to do"
     if "cooling" in why or "old yet" in why:
         left = row.get("until", 0) - time.time()
-        wait = "wait %s" % ab_left(left) if left > 0 else "run the service (b)" if row.get("until") else "wait"
-        return "◷ cooldown", "warn", wait + ", or update yourself (u)"
+        wait = "wait %s" % ab_left(left) if left > 0 else "run the service (B)" if row.get("until") else "wait"
+        return "◷ cooldown", "warn", wait + ", or update yourself (U)"
     if why.startswith(AB_MARKED):
-        return "→ pending", "warn", "run the service (b)"
+        return "→ pending", "warn", "run the service (B)"
     if why.startswith("no baseline") or why.startswith("strict: the baseline has no recipe"):
-        return "… waiting", "warn", "review the recipe (a) or update it once yourself (u)"
+        return "… waiting", "warn", "review the recipe (A) or update it once yourself (U)"
     if "failed" in why or "build time limit" in why or "no matching package" in why:
-        return "⏸ failed", "warn", "read the build log (l), then retry (r) and run the service (b)"
+        return "⏸ failed", "warn", "read the build log (L), then retry (T) and run the service (B)"
     if code == "note":
         return "… waiting", "warn", "details: Enter"
-    return "? unchecked", "dim", "run the service (b)"
+    return "? unchecked", "dim", "run the service (B)"
 
 
 def ab_installed(names):
@@ -1952,7 +1967,7 @@ def ab_load(cfg=False):
     if text is None and (foreign is None or err != "missing"):
         if err != "missing":
             return [], err
-        return [], "no data yet: b runs the service"
+        return [], "no data yet: B runs the service"
     rows = ab_parse(text or "")
     for r in rows:   # the run after a config refusal only says "failed less than 6 h ago": keep the real reason
         if r["reason"].startswith("the last build failed") and \
@@ -2008,7 +2023,7 @@ def request_service_run():
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, "w", encoding="ascii") as f:
                 f.write("status\n")
-            return "service run requested (r = reload)"
+            return "service run requested (R = reload)"
     except (OSError, subprocess.SubprocessError):
         pass
     return service_start()[1]
@@ -2164,7 +2179,7 @@ def ab_detail_doc(row, text, err, width, now):
     if row["code"] in AB_BY_HAND:
         lines = lines[:-2] + [("", "norm")]   # never checked by the service
     elif text is None:
-        lines.append(("more details appear after the next service run (b)" if err == "missing" else err, "dim"))
+        lines.append(("more details appear after the next service run (B)" if err == "missing" else err, "dim"))
     else:
         body = [CTRL_RE.sub("", ANSI_RE.sub("", ln.expandtabs(4))) for ln in text.strip("\n").split("\n")]
         for ln in body:   # the config diff is indented by four spaces
@@ -2284,7 +2299,7 @@ def ab_details(stdscr, row, back):
     scroll, hover = 0, None
     can = ab_can(row)
     actions = [] if by_hand or row["code"] == "local" else [("d", "diff")] * ab_has_diff(row) + [("l", ab_log_name(row)[1])]
-    actions += [(key, label) for key, label in (("a", "accept"), ("r", "retry")) if key in can]
+    actions += [(key, label) for key, label in (("a", "accept"), ("t", "retry")) if key in can]
     if row["code"] == "lp-gone":
         actions += [("u", "install"), ("x", "forget directory")]
     if row["code"] == "own" or row["code"].startswith("lp-"):
@@ -2313,6 +2328,7 @@ def ab_details(stdscr, row, back):
         if click and click[0] == "wheel":
             scroll += -WHEEL if k == curses.KEY_PPAGE else WHEEL
             continue
+        k = fold(k)
         if click == ("outside",) or k in ("\x1b", "q", "\n", "\r", curses.KEY_ENTER):
             return ""
         if any(k == key for key, _ in actions):
@@ -2351,7 +2367,7 @@ def ab_ask_refresh(stdscr, back):
         k, click, hover = box_input(stdscr, box, hover)
         if k in ("\n", "\r", curses.KEY_ENTER):
             return True
-        if click == ("outside",) or k in ("\x1b", "q"):
+        if click == ("outside",) or fold(k) in ("\x1b", "q"):
             return False
 
 
@@ -2442,12 +2458,12 @@ def aur_view(stdscr):
                       [("l", ab_log_name(row)[1] if row else "build log")] * (not row or row["code"] not in AB_BY_HAND) +
                       [("c", "copy")] * bool(row and ab_has_copy(row)))
             can = ab_can(row) if row else ""
-            hint_line(stdscr, 2, w, [(key, label) for key, label in (("a", "accept recipe"), ("r", "retry")) if key in can]
+            hint_line(stdscr, 2, w, [(key, label) for key, label in (("a", "accept recipe"), ("t", "retry")) if key in can]
                       + [("b", "run service")] * (not ab_hint(cfg))
                       + [("u", "install" if row and row["code"] == "lp-gone" else "update")] * (not row or ab_has_update(row))
                       + [("x", "forget directory")] * bool(row and row["code"] == "lp-gone")
                       + [("s", "set directory")] * bool(row and (row["code"] == "own" or row["code"].startswith("lp-")))
-                      + [("R", "reload")])
+                      + [("r", "reload")])
             put(stdscr, 3, 0, "─" * (w - 1), S["dim"], w - 1)
             below = w - 42 < 30   # narrow terminal: the reason goes under the name
             col, first = (4, 1) if below else (41, 0)
@@ -2495,7 +2511,7 @@ def aur_view(stdscr):
                 note += " · service running (journalctl -fu %s)" % RUN_UNIT
             put(stdscr, h - 1, 1, note, S["warn"] if msg or running else S["dim"], w - 2)
         else:
-            put(stdscr, 0, 0, "terminal too small, Esc = back, q = quit", 0, w - 1)
+            put(stdscr, 0, 0, "terminal too small, Esc = back, Q = quit", 0, w - 1)
         return h, w, lines
 
     while True:
@@ -2515,7 +2531,7 @@ def aur_view(stdscr):
         h, w, lines = paint()
         stdscr.refresh()
         if loader:   # only leaving works until the list is there
-            k = read_key(stdscr, 100)
+            k = fold(read_key(stdscr, 100))
             if k == ord("q"):
                 return "quit"
             if k == 27:
@@ -2534,7 +2550,7 @@ def aur_view(stdscr):
                     return tab or "logs"
             continue
         cooling = any(r["until"] > time.time() for r in rows)
-        k = read_key(stdscr, 200 if asking or checking or asking_vcs else REFRESH_MS if running else 60000 if cooling else -1)
+        k = fold(read_key(stdscr, 200 if asking or checking or asking_vcs else REFRESH_MS if running else 60000 if cooling else -1))
         if k == -1:   # timeout: look at the service again, redraw the remaining times
             if running and not service_running():
                 running = False
@@ -2545,10 +2561,10 @@ def aur_view(stdscr):
         msg = ""
         row = rows[sel] if rows else None
         asked_forget, forget = forget, ""
-        if k == ord("R"):
+        if k == ord("r"):
             found.clear()
         # these wait for the lock of a service run (up to 30 min) with nothing on the screen
-        if k in (ord("a"), ord("r"), ord("u")) and service_running():
+        if k in (ord("a"), ord("t"), ord("u")) and service_running():
             running, msg = True, "wait until the service has finished"
             continue
         if k == ord("q"):
@@ -2569,7 +2585,7 @@ def aur_view(stdscr):
             sel = 0
         elif k == curses.KEY_END:
             sel = len(rows) - 1
-        elif k == ord("R"):
+        elif k == ord("r"):
             reload()
             running = service_running()
         elif k in (10, 13, curses.KEY_ENTER) and row:
@@ -2578,7 +2594,7 @@ def aur_view(stdscr):
                 curses.ungetch(ord(chosen))
         elif k == ord("a") and row and "a" not in ab_can(row):
             msg = "accept cannot change anything for this package"
-        elif k == ord("r") and row and "r" not in ab_can(row):
+        elif k == ord("t") and row and "t" not in ab_can(row):
             msg = "no failed build to retry for this package"
         elif k == ord("l") and row and row["code"] in AB_BY_HAND:
             msg = "no log: the service has not built this package"
@@ -2610,11 +2626,11 @@ def aur_view(stdscr):
             msg = ab_show_file(stdscr, ab_log_name(row)[0])
         elif k == ord("c") and row:
             msg = ab_copy(row)
-        elif k in (ord("a"), ord("r")) and row:
+        elif k in (ord("a"), ord("t")) and row:
             run_outside(stdscr, [exe, "--accept-aur" if k == ord("a") else "--ab-retry", row["name"]])
             reload()
             if any(r["name"] == row["name"] and r["reason"].startswith(AB_MARKED) for r in rows):
-                msg = "done: b runs the service"
+                msg = "done: B runs the service"
         elif k == ord("b"):
             if service_running():
                 running, msg = True, "the service is already running"
@@ -2693,7 +2709,7 @@ def notif_doc(items, width, show_all=False):
     if not items:
         empty = "No notification activity in this period."
         if not show_all:
-            empty += " Press a to include entries hidden by notification settings."
+            empty += " Press A to include entries hidden by notification settings."
         for ln in wrapl(empty, width):
             out.append((ln, "dim"))
         return out
@@ -2747,9 +2763,9 @@ def notifications_view(stdscr, days, show_all=False):
                 segs.append(("  " + msg, S["warn"]))
             put_segs(stdscr, h - 1, 0, segs, w - 1)
         else:
-            put(stdscr, 0, 0, "terminal too small, Tab = back, q = quit", 0, w - 1)
+            put(stdscr, 0, 0, "terminal too small, Tab = back, Q = quit", 0, w - 1)
         stdscr.refresh()
-        k = read_key(stdscr)
+        k = fold(read_key(stdscr))
         msg = ""
         if k == 9 or tab_key(k) == "warnings":
             return "warnings"
@@ -2964,9 +2980,9 @@ def button_rows(buttons, width):
 def draw_buttons(box, row, rows, hover):
     for r, line in enumerate(rows):
         for col, key, label, action in line:
-            box.area(row + r, col, len(key) + 1 + len(label), action, hover, key + " " + label, S["dim"])
+            box.area(row + r, col, len(key) + 1 + len(label), action, hover, cap(key) + " " + label, S["dim"])
             if hover != action:
-                box.text(row + r, col, key, S["key"], len(key))
+                box.text(row + r, col, cap(key), S["key"], len(key))
 
 
 def set_cursor(level):
@@ -3245,7 +3261,7 @@ def rules_view(stdscr, rows, back=None):
             attr = curses.A_REVERSE if top + y == sel else curses.A_BOLD if hover == ("row", top + y) else 0
             box.area(1 + y, 0, iw, ("row", top + y), None, line.ljust(iw), attr)
         if not rules:
-            box.text(1, 0, "No rules yet: press a here, or i on a warning.", S["dim"])
+            box.text(1, 0, "No rules yet: press A here, or I on a warning.", S["dim"])
         row = 1 + page
         box.text(row, 0, "─" * iw, S["title"])
         for r, t in enumerate(detail):
@@ -3268,7 +3284,8 @@ def rules_view(stdscr, rows, back=None):
             continue
         msg = ""
         confirmed, delete = delete, None
-        if k in ("\x1b", "q", "I"):
+        k = fold(k)
+        if k in ("\x1b", "q", "f"):
             return
         if k == curses.KEY_UP:
             sel -= 1
@@ -3293,7 +3310,7 @@ def rules_view(stdscr, rows, back=None):
             if confirmed == rules[sel]:
                 msg = store_rules(stdscr, rules, rules[:sel] + rules[sel + 1:])
             else:
-                delete, msg = rules[sel], "press d again to delete this rule"
+                delete, msg = rules[sel], "press D again to delete this rule"
         elif rules and k in ("\n", "\r", curses.KEY_ENTER):
             p, a, b = rules[sel]
             service = p if p.startswith("==> WARNING:") else "==> WARNING: "
@@ -3334,7 +3351,7 @@ def warnings_view(stdscr):
         if shown:
             tab_bar(stdscr, w, "warnings")
             hint_line(stdscr, 1, w, [("↑ ↓", "select"), ("PgUp PgDn", "page"), ("Home End", "first/last"), ("Tab", "AUR/Local" if AUR_TAB["on"] else "status")])
-            hint_line(stdscr, 2, w, [("q", "quit"), ("Enter", "open in log"), ("i", "ignore"), ("I", "rules"), ("Esc", "back"), ("r", "reload")])
+            hint_line(stdscr, 2, w, [("q", "quit"), ("Enter", "open in log"), ("i", "ignore"), ("f", "rules"), ("Esc", "back"), ("r", "reload")])
             put(stdscr, 3, 0, "─" * (w - 1), S["dim"], w - 1)
             for r, (t, sty) in enumerate(doc[top:top + page]):
                 attr = S.get(sty, 0)
@@ -3347,7 +3364,7 @@ def warnings_view(stdscr):
                 segs.append(("  " + msg, S["warn"]))
             put_segs(stdscr, h - 1, 0, segs, w - 1)
         else:
-            put(stdscr, 0, 0, "terminal too small, Esc = back, q = quit", 0, w - 1)
+            put(stdscr, 0, 0, "terminal too small, Esc = back, Q = quit", 0, w - 1)
         return h, w, spans, page, shown, first
 
     while True:
@@ -3356,7 +3373,7 @@ def warnings_view(stdscr):
         if shown and unmarked:   # only what was really on the screen counts as seen
             aau_warnings.write_mark(USER_STATE, latest)
             unmarked = False
-        k = read_key(stdscr)
+        k = fold(read_key(stdscr))
         msg = ""
         if k == 27 or tab_key(k) == "logs":
             return "logs"
@@ -3374,7 +3391,7 @@ def warnings_view(stdscr):
             return "quit"
         if k == ord("i") and shown and rows:
             msg = add_rule(stdscr, rows, rows[sel]["text"], paint)
-        elif k == ord("I"):
+        elif k == ord("f"):
             rules_view(stdscr, rows, paint)
         elif k == curses.KEY_UP:
             sel -= 1
@@ -3583,9 +3600,9 @@ def status_items(data, now, todo=(), found=None):
                 seen.append((found[record][0], label))
                 return False
             if kind == "noroot":
-                unchecked.append(("%s: needs root (p = check with sudo)" % label, ("sudo",)))
+                unchecked.append(("%s: needs root (P = check with sudo)" % label, ("sudo",)))
             elif kind == "partial":
-                unchecked.append(("%s: closed directories not seen (p = check with sudo)" % label, ("sudo",)))
+                unchecked.append(("%s: closed directories not seen (P = check with sudo)" % label, ("sudo",)))
             else:
                 unchecked.append(("%s: %s" % (label, missing if kind == "missing" else why), None))
             return False
@@ -3602,14 +3619,14 @@ def status_items(data, now, todo=(), found=None):
     # a stop because of the news is said by the news lines alone
     by_news = bool(news) and not would and any("Select the news to read" in why for why in stop_why)
     if ("stop" in cached or stop_why) and not by_news:
-        add("✗ the update stopped: libraries would break (u = run aau)" if would else
-            "✗ " + (stop_why[0] if stop_why else "the update stopped and needs you (u = run aau)"), "stop", ("run",))
+        add("✗ the update stopped: libraries would break (U = run aau)" if would else
+            "✗ " + (stop_why[0] if stop_why else "the update stopped and needs you (U = run aau)"), "stop", ("run",))
         for entry in would:
             add("  would break: " + entry, "warn")
     if len(news) == 1:
-        add("✗ unread Arch news stops the update: %s (u = read it in aau)" % news[0], "stop", ("run",))
+        add("✗ unread Arch news stops the update: %s (U = read it in aau)" % news[0], "stop", ("run",))
     elif news:
-        add("✗ unread Arch news stop the update (u = read them in aau):", "stop", ("run",))
+        add("✗ unread Arch news stop the update (U = read them in aau):", "stop", ("run",))
         for line in news:
             add("  " + line, "warn", ("run",))
     for kind, why, *_ in get("news-state"):
@@ -3623,7 +3640,7 @@ def status_items(data, now, todo=(), found=None):
         add("✗ AUR: %s refused: %s (Enter = AUR/Local tab)" % (name, ab_why(reason)), "err", ("goto", "aur"))
     if "aur_pending" in cached:
         number, names = cached["aur_pending"]
-        add("! %d AUR update(s) to review%s (u = run aau)" % (number, ": " + names if names else ""), "warn", ("run",))
+        add("! %d AUR update(s) to review%s (U = run aau)" % (number, ": " + names if names else ""), "warn", ("run",))
 
     if check("pacnew", "pacnew-state", "pacnew", ".pacnew files", "pacdiff is missing (package pacman-contrib)"):
         cached.pop("pacnew", None)
@@ -3639,9 +3656,9 @@ def status_items(data, now, todo=(), found=None):
             add("! %d .pacnew/.pacsave file(s) in closed directories, as of %s (Enter = pacdiff)"
                 % (hidden, status_when(at, now)), "warn", ("pacnew", ""))
     for path in paths:
-        add("! %s (d = diff, Enter = pacdiff)" % path, "warn", ("pacnew", path))
+        add("! %s (D = diff, Enter = pacdiff)" % path, "warn", ("pacnew", path))
     if "pacnew" in cached and not get("pacnew"):
-        add("! %d .pacnew/.pacsave file(s) at the last run (u = run aau)" % cached["pacnew"][0], "warn", ("run",))
+        add("! %d .pacnew/.pacsave file(s) at the last run (U = run aau)" % cached["pacnew"][0], "warn", ("run",))
 
     for release, needed, *_ in get("kernel"):
         if needed != "1":
@@ -3657,7 +3674,7 @@ def status_items(data, now, todo=(), found=None):
     if check("rebuild", "rebuild-state", "rebuild", "AUR rebuilds", "needs rebuild-detector"):
         cached.pop("rebuild", None)
     for name in [r[0] for r in get("rebuild")] or cached.get("rebuild", [[]])[0]:
-        add("! rebuild %s (missing libraries; u = run aau)" % name, "warn", ("run",))
+        add("! rebuild %s (missing libraries; U = run aau)" % name, "warn", ("run",))
 
     for name, lpstate, detail, *_ in get("local"):
         if lpstate in LP_STATES and lpstate not in ("ok", "wait", "unknown", "gone"):
@@ -3687,7 +3704,7 @@ def status_items(data, now, todo=(), found=None):
         add("! orphans: %s (Enter = remove)" % ", ".join("%s %s" % (r[0], r[1]) for r in get("orphan")), "warn",
             ("orphans", [r[0] for r in get("orphan")]))
     elif "orphans" in cached and not (done("orphans") and not get("orphan-state")):
-        add("! %d orphan package(s) at the last run (u = run aau)" % cached["orphans"][0], "warn", ("run",))
+        add("! %d orphan package(s) at the last run (U = run aau)" % cached["orphans"][0], "warn", ("run",))
     for unit in cached.get("failed_units", [[]])[0]:
         add("! %s failed during the update (Enter = Logs tab)" % unit, "warn", ("goto", "logs"))
     for unit in cached.get("after_boot", [[]])[0]:
@@ -3703,7 +3720,7 @@ def status_items(data, now, todo=(), found=None):
     checking = not all(done(section) for section in STATUS_SECTIONS)
     if failed:
         if len(items) == mark:
-            add("? not checked (r = reload)", "warn")
+            add("? not checked (R = reload)", "warn")
     elif checking:
         add("checking...", "dim")
     elif len(items) == mark:
@@ -3746,7 +3763,7 @@ def status_items(data, now, todo=(), found=None):
     head("Info")
     for name, ver, at, why, cur, *_ in get("held"):
         since = "since " + status_when(at, now) if at else "date and reason not recorded (older hold)"
-        add("held: %s %s · installed: %s · %s%s (x = release)"
+        add("held: %s %s · installed: %s · %s%s (X = release)"
             % (name, ver, cur or "-", since, " · " + why if why else ""), "warn", ("held", name, ver))
     for key, value, *_ in get("ignore"):
         add("ignored (pacman.conf): %s = %s" % (key, value))
@@ -3765,7 +3782,7 @@ def status_items(data, now, todo=(), found=None):
         if clean:
             add("✓ nothing found: " + ", ".join(clean), "dim")
         if seen:
-            add("checked as of %s: %s (p = refresh with sudo)" % (
+            add("checked as of %s: %s (P = refresh with sudo)" % (
                 status_when(min(t for t, _ in seen), now), ", ".join(label for _, label in seen)),
                 "dim", ("sudo",))
         for text, action in unchecked:
@@ -3816,7 +3833,7 @@ def status_show_diff(stdscr, path):
     if not os.path.isabs(path) or current == path:
         return "not a .pacnew / .pacsave file: " + path
     if not os.path.lexists(path) and os.access(os.path.dirname(path), os.X_OK):
-        return "no longer there (r = reload)"
+        return "no longer there (R = reload)"
     argv = ["diff", "-u", "-N", "--", current, path]   # -N: a removed package leaves only the .pacsave
     mouse_track(False)
     curses.def_prog_mode()
@@ -3874,6 +3891,7 @@ def status_confirm_release(stdscr, back, name, ver):
         stdscr.refresh()
         stdscr.timeout(-1)
         k, click, hover = box_input(stdscr, box, hover)
+        k = fold(k)
         if k == "y":
             return True
         if click == ("outside",) or k in ("\x1b", "q", "n", curses.KEY_RESIZE):
@@ -3935,10 +3953,10 @@ def status_view(stdscr):
                 put(stdscr, 4 + r, 1, t, attr, w - 2)
             put(stdscr, h - 2, 0, "─" * (w - 1), S["dim"], w - 1)
             note = msg or ("checking..." if loading is not None else
-                           _STATUS.get("error") or ("" if data else "no data (r = reload)"))
+                           _STATUS.get("error") or ("" if data else "no data (R = reload)"))
             put(stdscr, h - 1, 1, note, S["warn"], w - 2)
         else:
-            put(stdscr, 0, 0, "terminal too small, Esc = back, q = quit", 0, w - 1)
+            put(stdscr, 0, 0, "terminal too small, Esc = back, Q = quit", 0, w - 1)
         return h, w, spans, page, shown
 
     while True:
@@ -3952,7 +3970,7 @@ def status_view(stdscr):
                 loading, msg = None, err or msg
         h, w, spans, page, shown = paint()
         stdscr.refresh()
-        k = read_key(stdscr, 150 if loading is not None else -1)
+        k = fold(read_key(stdscr, 150 if loading is not None else -1))
         if k == -1:
             continue
         msg = ""
@@ -4147,8 +4165,8 @@ def ui(stdscr, filt, mouse=True, start_notifications=False):
         h, w = stdscr.getmaxyx()
         stdscr.erase()
         if h < 12 or w < 60:
-            put(stdscr, 0, 0, "terminal too small (need 60x12), q = quit", 0, w - 1)
-            k = read_key(stdscr)
+            put(stdscr, 0, 0, "terminal too small (need 60x12), Q = quit", 0, w - 1)
+            k = fold(read_key(stdscr))
             if k in (ord("q"), 27):
                 return
             continue
@@ -4171,7 +4189,7 @@ def ui(stdscr, filt, mouse=True, start_notifications=False):
             if cur:
                 doc = build_doc(cur, rw - 1, data, st["ver"], st["script"])
             else:
-                doc = [("No entries for this filter (f = filter, m = source, Esc = clear the search)."
+                doc = [("No entries for this filter (F = filter, M = source, Esc = clear the search)."
                         + ("  " + "; ".join(data.errs) if data.errs else ""), "dim")]
             if dkey is None or dkey[0] != key[0]:
                 st["top"] = 0
@@ -4248,7 +4266,7 @@ def ui(stdscr, filt, mouse=True, start_notifications=False):
 
         running = any(getattr(r, "running", False) for it_ in data.items for r in it_.runs)
         pending = not data.rollback_applied
-        k = read_key(stdscr, 150 if pending else REFRESH_MS)
+        k = fold(read_key(stdscr, 150 if pending else REFRESH_MS), keep="KJHL")
         if k == -1:                      # timeout: an aau run is going, or one has started since the last look
             if not pending:
                 now = run_files()

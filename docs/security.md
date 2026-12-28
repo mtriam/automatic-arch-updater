@@ -136,7 +136,7 @@ aau --rollback 3         # the 3rd newest
 aau --rollback 2026-01-01T10:00:01+0100   # by the start timestamp from pacman.log
 ```
 
-In **aau-logs** press `u` on an entry. A `↺` in the list marks transactions that can
+In **aau-logs** press `U` on an entry. A `↺` in the list marks transactions that can
 be undone: **green** means libalpm accepted the rollback as a read-only transaction
 (dependencies are consistent), **yellow** means that check was incomplete.
 

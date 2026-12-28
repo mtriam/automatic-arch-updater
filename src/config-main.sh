@@ -24,7 +24,7 @@ case "${1:-}" in
   -h|--help) usage; exit 0 ;;
   -V|--version) echo "aau-config $AAU_VERSION"; exit 0 ;;
   ""|-c|--config)
-    conf_exists || echo "No configuration yet - w = save, the defaults are recommended."
+    conf_exists || echo "No configuration yet - W = save, the defaults are recommended."
     load_catalog; collect_extras
     conf_stamp; CONF_STAMP=$CONF_NOW   # saving checks that nobody else wrote the file meanwhile
     load_config

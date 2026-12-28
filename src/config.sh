@@ -43,7 +43,7 @@ key_hit() {
       fi
       case $hit in
         '↑') HITKEY=$'\e[A' ;; '↓') HITKEY=$'\e[B' ;; '→') HITKEY=$'\e[C' ;; '←') HITKEY=$'\e[D' ;;
-        Enter) HITKEY="" ;; q/Esc) HITKEY=q ;; *) HITKEY=$hit ;;
+        Enter) HITKEY="" ;; Q/Esc) HITKEY=q ;; *) HITKEY=$hit ;;
       esac
       HITN=$n
       return 0
@@ -1229,17 +1229,17 @@ pane_lines() { # idx cols
   PHINT=${#PANE[@]}   # first line of the key hints (the "i" popup shows them in full too)
   case "${K[i]}" in au.keep|au.allow) PANE[-1]="${DIM}  Service names, wildcards: docker*  user@*  ssh?  (\".service\" is optional)${R}" ;; esac
   if [[ ${K[i]} == hm.* ]]; then
-    PANE+=("  ${GRN}${B}go${R} (g) continue   ${YEL}${B}warn${R} (W) continue + warning")
+    PANE+=("  ${GRN}${B}go${R} (G) continue   ${YEL}${B}warn${R} (V) continue + warning")
     if on_service "$i"; then
       PANE+=("  ${RED}${B}stop${R} (S) pause + notify (any hm report, not per repo)")
     else
-      PANE+=("  ${YEL}${B}ask${R} (a) decide   ${RED}${B}stop${R} (S) do not start (any hm report, not per repo)")
+      PANE+=("  ${YEL}${B}ask${R} (A) decide   ${RED}${B}stop${R} (S) do not start (any hm report, not per repo)")
     fi
   elif [ "${K[i]}" = au.newsfail ]; then
-    PANE+=("  ${YEL}${B}warn${R} (W) continue + warning")
+    PANE+=("  ${YEL}${B}warn${R} (V) continue + warning")
     PANE+=("  ${RED}${B}stop${R} (S) pause before the update + notify")
   elif [ "${K[i]}" = au.libs ]; then
-    PANE+=("  ${RED}${B}no${R} (n) off   ${YEL}${B}warn${R} (W) report, go on")
+    PANE+=("  ${RED}${B}no${R} (N) off   ${YEL}${B}warn${R} (V) report, go on")
     PANE+=("  ${RED}${B}stop${R} (S) hold the update (service: notify, manual: ask)")
   elif [ "${K[i]}" = nt.hook ]; then
     PANE+=("  ${GRN}${B}fallback${R} desktop, else the hook   ${CYN}${B}both${R} desktop and hook")
@@ -1254,9 +1254,9 @@ pane_lines() { # idx cols
     list_summary "$i"; PANE+=("  Current: $LS")
   elif [ "${T[i]}" = list ]; then
     if on_service "$i"; then PANE+=("  ${YEL}${B}stop${R} the service stops and notifies you   ${BLU}${B}skip${R} the service presses Enter (nothing chosen)"); else PANE+=("  ${YEL}${B}ask${R} you choose   ${BLU}${B}skip${R} aau presses Enter (you choose nothing)"); fi
-    if [ "${K[i]}" = au.services ]; then PANE+=("  ${RED}${B}all${R} restart every service (also display manager, network)   ${CYN}${B}smart${R} (m) uses the lists in General"); else PANE+=(""); fi
+    if [ "${K[i]}" = au.services ]; then PANE+=("  ${RED}${B}all${R} restart every service (also display manager, network)   ${CYN}${B}smart${R} (M) uses the lists in General"); else PANE+=(""); fi
   else
-    if [ "${K[i]}" = au.update ]; then PANE+=("  ${GRN}${B}yes${R} goes on at once   ${YEL}${B}ask${R} you confirm (manual runs only; the service always goes on)"); elif [ "${K[i]}" = au.reboot ] && on_service "$i"; then PANE+=("  ${YEL}${B}warn${R} (W) the service only notifies you   ${RED}${B}yes${R} restarts by itself: buttons Restart now / Postpone / Cancel, then 60 s"); elif [ "${K[i]}" = pm.install ] && on_service "$i"; then PANE+=("  ${GRN}${B}yes${R} installs without asking   ${YEL}${B}stop${R} the service stops before the install and notifies you (you answer in aau)"); elif [ "${K[i]}" = au.pacnew ] && on_service "$i"; then PANE+=("  ${YEL}${B}stop${R} the service stops and notifies you (pacdiff needs you)   ${CYN}${B}notify${R} (N) skips them, you are only reminded   ${RED}${B}no${R} skips them silently"); elif [ "${K[i]}" = au.orphans ] && on_service "$i"; then PANE+=("  ${GRN}${B}yes${R} removes them   ${CYN}${B}notify${R} (N) leaves them, you are reminded   ${RED}${B}no${R} leaves them silently"); elif on_service "$i"; then PANE+=("  ${GRN}${B}yes${R} answers yes   ${RED}${B}no${R} answers no   ${YEL}${B}stop${R} the service stops and notifies you (you answer in aau)"); else PANE+=("  ${GRN}${B}yes${R} answers yes   ${RED}${B}no${R} answers no   ${YEL}${B}ask${R} you type the answer"); fi
+    if [ "${K[i]}" = au.update ]; then PANE+=("  ${GRN}${B}yes${R} goes on at once   ${YEL}${B}ask${R} you confirm (manual runs only; the service always goes on)"); elif [ "${K[i]}" = au.reboot ] && on_service "$i"; then PANE+=("  ${YEL}${B}warn${R} (V) the service only notifies you   ${RED}${B}yes${R} restarts by itself: buttons Restart now / Postpone / Cancel, then 60 s"); elif [ "${K[i]}" = pm.install ] && on_service "$i"; then PANE+=("  ${GRN}${B}yes${R} installs without asking   ${YEL}${B}stop${R} the service stops before the install and notifies you (you answer in aau)"); elif [ "${K[i]}" = au.pacnew ] && on_service "$i"; then PANE+=("  ${YEL}${B}stop${R} the service stops and notifies you (pacdiff needs you)   ${CYN}${B}notify${R} (T) skips them, you are only reminded   ${RED}${B}no${R} skips them silently"); elif [ "${K[i]}" = au.orphans ] && on_service "$i"; then PANE+=("  ${GRN}${B}yes${R} removes them   ${CYN}${B}notify${R} (T) leaves them, you are reminded   ${RED}${B}no${R} leaves them silently"); elif on_service "$i"; then PANE+=("  ${GRN}${B}yes${R} answers yes   ${RED}${B}no${R} answers no   ${YEL}${B}stop${R} the service stops and notifies you (you answer in aau)"); else PANE+=("  ${GRN}${B}yes${R} answers yes   ${RED}${B}no${R} answers no   ${YEL}${B}ask${R} you type the answer"); fi
     PANE+=("")
   fi
   if [ "${K[i]}" = au.pacnew ] && [ "$COL" != 1 ]; then PANE[6]="  ${YEL}${B}ask${R} you type the answer (y + Enter), then you keep the keyboard"; PANE[7]="  ${RED}${B}no${R} answers no: the files stay for later"; PANE[8]="  Ctrl-] = back to automatic mode"; fi
@@ -1266,32 +1266,32 @@ declare -A KLC=()
 # line 1 depends on the row: only the keys that work for it, with full names. Line 2 is fixed.
 build_keylines() { # [idx]
   local i=${1:-} key o k out=""
-  [ -n "$KL2" ] || KL2=" $(ky 'f /') ${DIM}find${R}    $(ky '. ,') ${DIM}match${R}      $(ky i) ${DIM}full text${R}    $(ky '?') ${DIM}panel${R}     $(ky '!') ${DIM}risks only${R}"
-  [ -n "$KL3" ] || KL3=" $(ky 'q/Esc') ${DIM}quit${R}    $(ky w) ${DIM}save${R}    $(ky x) ${DIM}save & quit${R}    $(ky d) ${DIM}diff${R}    $(ky u) ${DIM}undo${R}    $(ky R) ${DIM}reset all${R}"
+  [ -n "$KL2" ] || KL2=" $(ky 'F /') ${DIM}find${R}    $(ky '. ,') ${DIM}match${R}      $(ky I) ${DIM}full text${R}    $(ky '?') ${DIM}panel${R}     $(ky '!') ${DIM}risks only${R}"
+  [ -n "$KL3" ] || KL3=" $(ky 'Q/Esc') ${DIM}quit${R}    $(ky W) ${DIM}save${R}    $(ky X) ${DIM}save & quit${R}    $(ky C) ${DIM}compare${R}    $(ky U) ${DIM}undo${R}    $(ky Z) ${DIM}all defaults${R}"
   key="$i|${COL:-0}"
   if [ -n "${KLC[$key]+x}" ]; then KL1=${KLC[$key]}; return 0; fi
   if [ -z "$i" ]; then
-    KL1=" $(ky '↑ ↓') ${DIM}move${R}    $(ky '← →') ${DIM}change${R}    $(ky r) ${DIM}recommended${R}"
+    KL1=" $(ky '↑ ↓') ${DIM}move${R}    $(ky '← →') ${DIM}change${R}    $(ky D) ${DIM}default${R}"
   elif [ "${T[i]}" = text ]; then
     if [ "${K[i]}" = svc.every ]; then
-      KL1=" $(ky '↑ ↓') ${DIM}move${R}    $(ky '← →') ${DIM}common values${R}    $(ky Enter) ${DIM}type any${R}    $(ky r) ${DIM}recommended${R}"
+      KL1=" $(ky '↑ ↓') ${DIM}move${R}    $(ky '← →') ${DIM}common values${R}    $(ky Enter) ${DIM}type any${R}    $(ky D) ${DIM}default${R}"
     elif stepped_key "${K[i]}"; then
-      KL1=" $(ky '↑ ↓') ${DIM}move${R}    $(ky '← →') ${DIM}change${R}    $(ky Enter) ${DIM}type${R}    $(ky r) ${DIM}recommended${R}"
+      KL1=" $(ky '↑ ↓') ${DIM}move${R}    $(ky '← →') ${DIM}change${R}    $(ky Enter) ${DIM}type${R}    $(ky D) ${DIM}default${R}"
     else
-      KL1=" $(ky '↑ ↓') ${DIM}move${R}    $(ky Enter) ${DIM}edit${R}    $(ky r) ${DIM}reset${R}"
+      KL1=" $(ky '↑ ↓') ${DIM}move${R}    $(ky Enter) ${DIM}edit${R}    $(ky D) ${DIM}default${R}"
     fi
   else
     opts_arr "$i"
     for o in "${OPT[@]}"; do
       case "$o" in
-        yes) k=y ;; no) k=n ;; ask) k=a ;; skip) k=e ;; all) k=A ;;
-        go) k=g ;; warn) k=W ;; smart) k=m ;; stop) k=S ;; notify) k=N ;; *) continue ;;
+        yes) k=Y ;; no) k=N ;; ask) k=A ;; skip) k=E ;; all) k=L ;;
+        go) k=G ;; warn) k=V ;; smart) k=M ;; stop) k=S ;; notify) k=T ;; *) continue ;;
       esac
       out+="${out:+    }$(ky "$k") ${DIM}$o${R}"
     done
-    KL1=" $(ky '↑ ↓') ${DIM}move${R}    $(ky '← →') ${DIM}change${R}     ${DIM}set:${R}  $out    $(ky r) ${DIM}recommended${R}"
+    KL1=" $(ky '↑ ↓') ${DIM}move${R}    $(ky '← →') ${DIM}change${R}     ${DIM}set:${R}  $out    $(ky D) ${DIM}default${R}"
   fi
-  if [ -n "$i" ]; then   # what "r" sets, right after its name
+  if [ -n "$i" ]; then   # what "D" sets, right after its name
     recv "$i"
     case "${K[i]}" in au.keep) RV="built-in list" ;; esac
     KL1+="  ${DIM}(${RV:-empty})${R}"
@@ -1331,7 +1331,7 @@ render() {
 
   maxw=$((COLS - 1))
   if [ "$ROWS" -lt 24 ] || [ "$COLS" -lt 50 ]; then
-    printf '\e[H\e[J%s' "Terminal too small (need at least 50x24, now ${COLS}x${ROWS}). Enlarge it, or press q."
+    printf '\e[H\e[J%s' "Terminal too small (need at least 50x24, now ${COLS}x${ROWS}). Enlarge it, or press Q."
     return
   fi
   if [ "$RULEW" != "$maxw" ]; then printf -v RULE '%*s' "$maxw" ''; RULE=${RULE// /─}; RULEW=$maxw; fi
@@ -1417,8 +1417,8 @@ render() {
   if [ "$cut" != 0 ]; then
     plain "$line  $ELL "; clen "$PLAIN"; IFIRST=$((CLEN + 1)); ILAST=$((IFIRST + 10))
     l=${out//[!$'\n']/}; IROW=$((${#l} + 1))
-    if [ "${HOVER-}" = i ]; then line+="  $ELL ${REV}${B}i full text${R}"
-    else line+="  $ELL $(ky i) ${DIM}full text${R}"; fi
+    if [ "${HOVER-}" = i ]; then line+="  $ELL ${REV}${B}I full text${R}"
+    else line+="  $ELL $(ky I) ${DIM}full text${R}"; fi
   fi
   [ "$DIRTY" = 1 ] && line+="  ${YEL}${B}[modified: ${NMOD}]${R}"
   [ -n "$SEARCH_Q" ] && line+="  ${CYN}${B}[find: ${SEARCH_Q}, ${#FOUND[@]}]${R}"
@@ -1488,6 +1488,8 @@ read_key() {
     if hover_update "$x" "$y" || [ "${SKIP:-0}" -gt 0 ]; then KEY=__hover; return 0; fi
   done
 }
+# a command key: an upper case letter does what the lower case one does (never called where text is typed)
+fold_key() { [[ $KEY != [[:upper:]] ]] || KEY=${KEY,,}; }
 read_raw() {
   local k r r2 rc cur idle=0 c
   KEY=""
@@ -1798,8 +1800,8 @@ tui_save() {
   save_config; rc=$?
   if [ "$rc" = 3 ]; then
     if conf_merge; then
-      SAVE_ERROR="file changed elsewhere: merged, check (d) and save again"
-      [ "$HAND_CLASH" = 0 ] || SAVE_ERROR="file changed elsewhere: $HAND_CLASH of yours replace newer values, check (d)"
+      SAVE_ERROR="file changed elsewhere: merged, check (C) and save again"
+      [ "$HAND_CLASH" = 0 ] || SAVE_ERROR="file changed elsewhere: $HAND_CLASH of yours replace newer values, check (C)"
       CHG=1; oflags=   # dynamic scope: tui() rebuilds its rows
     else
       SAVE_ERROR="$CONF changed elsewhere and cannot be read safely: not saved"
@@ -1847,7 +1849,7 @@ text_check() {
     up.hours)    valid_hwin "$v" || TERR="invalid: from-to in full hours, e.g. 2-6 or 22-6 (0 = any time)" ;;
     ab.retry)    valid_retry "$v" || TERR="invalid: minutes (1-999)" ;;
     ab.timeout)  valid_hours "$v" || TERR="invalid: hours (1-24)" ;;
-    au.keep)     [ -n "$v" ] || TERR="the list cannot be empty (r = built-in)" ;;
+    au.keep)     [ -n "$v" ] || TERR="the list cannot be empty (D = built-in)" ;;
   esac
   return 0
 }
@@ -2208,8 +2210,8 @@ tui_skip() {
 
     [ "$redraw" = 0 ] || { INBOX=0; render; redraw=0; }
     INBOX=1
-    foot="Space: toggle · a: row · +: add · Enter: save · Esc: cancel"
-    FKEYS=("Space: toggle|space" "a: row|rowall" "+: add|add" "Enter: save|enter" "Esc: cancel|esc")
+    foot="Space: toggle · A: row · +: add · Enter: save · Esc: cancel"
+    FKEYS=("Space: toggle|space" "A: row|rowall" "+: add|add" "Enter: save|enter" "Esc: cancel|esc")
     if [ -n "$hidden" ]; then
       s="Kept for a check that is off:$hidden"
       [ "${#s}" -le $((iw - 2)) ] || s="${s:0:iw - 3}…"
@@ -2257,9 +2259,10 @@ tui_skip() {
         if [ "$cx" -ge 0 ] && [ $((cx / 7)) -lt "$ncol" ]; then col=$((cx / 7)); KEY=" "; fi
       fi
     fi
+    fold_key
     case "$KEY" in
       "") skip_value
-          if [ "$SKV" != "$orig" ]; then V[i]=$SKV; DIRTY=1; CHG=1; MSG="${GRN}changed (w = write to $CONF)${R}"; fi
+          if [ "$SKV" != "$orig" ]; then V[i]=$SKV; DIRTY=1; CHG=1; MSG="${GRN}changed (W = write to $CONF)${R}"; fi
           break ;;
       $'\e'|q) MSG="${DIM}cancelled${R}"; break ;;
       $'\e[A'|$'\e[<64;'*) cur=$((cur - 1)) ;;
@@ -2347,7 +2350,7 @@ tui_edit_text() {
         text_check "$i" "$new"
         if [ -n "$TERR" ]; then err=$TERR; continue; fi
         if [ "$new" != "${V[i]}" ]; then
-          V[i]=$new; DIRTY=1; CHG=1; MSG="${GRN}changed (w = write to $CONF)${R}"
+          V[i]=$new; DIRTY=1; CHG=1; MSG="${GRN}changed (W = write to $CONF)${R}"
         fi
         break ;;
       $'\e') MSG="${DIM}cancelled${R}"; break ;;
@@ -2436,17 +2439,17 @@ tui() {
   if [ -n "$CK_DROPPED" ]; then
     MSG="${YEL}invalid in 'Packages not to check' (a save removes them): $CK_DROPPED${R}"
   elif [ "${#CONF_NEW[@]}" -gt 0 ]; then
-    MSG="${YEL}${#CONF_NEW[@]} new option(s) since this file was written (defaults shown, w saves them)${R}"
+    MSG="${YEL}${#CONF_NEW[@]} new option(s) since this file was written (defaults shown, W saves them)${R}"
   fi
   if [ "${#CONF_UNKNOWN[@]}" -gt 0 ]; then
     MSG="${YEL}${#CONF_UNKNOWN[@]} key(s) this aau does not know are dropped on save (kept in aau.conf.bak): ${CONF_UNKNOWN[*]}${R}"
   fi
   if [ -n "$DETECTED" ]; then
-    MSG="${CYN}detected here and switched on: $DETECTED (w = save)${R}"
+    MSG="${CYN}detected here and switched on: $DETECTED (W = save)${R}"
   fi
   if [ "$taken" = 1 ] && [ "$DIRTY" = 1 ]; then
-    MSG="${CYN}moved here with $NMOD unsaved change(s) (d = show, w = save)${R}"
-    [ "$HAND_CLASH" = 0 ] || MSG="${YEL}moved here: $HAND_CLASH change(s) replace newer values in the file (d = show)${R}"
+    MSG="${CYN}moved here with $NMOD unsaved change(s) (C = show, W = save)${R}"
+    [ "$HAND_CLASH" = 0 ] || MSG="${YEL}moved here: $HAND_CLASH change(s) replace newer values in the file (C = show)${R}"
   fi
   trap 'tui_restore; exit 130' INT TERM
   trap 'WINCHED=1' WINCH
@@ -2470,6 +2473,7 @@ tui() {
     oi_=${KIDX[au.orphans]:--1}; prev_orph=; [ "$oi_" -ge 0 ] && prev_orph="${V[oi_]}|${VS[oi_]}"
     oflags=$F_AM$F_AURM$F_AURS$F_SVC$F_CHA$F_AB$F_HM$F_SM$F_NT
     key_click "$KEY"
+    fold_key
     case "$KEY" in
       $'\e[A') CUR=$((CUR - 1)) ;;
       $'\e[B') CUR=$((CUR + 1)) ;;
@@ -2496,14 +2500,14 @@ tui() {
       n) set_val "$idx" no ;;
       a) set_val "$idx" ask ;;
       e) set_val "$idx" skip ;;
-      A) set_val "$idx" all ;;
+      l) set_val "$idx" all ;;
       g) set_val "$idx" go ;;
-      W) set_val "$idx" warn ;;
+      v) set_val "$idx" warn ;;
       m) set_val "$idx" smart ;;
-      S) set_val "$idx" stop ;;
-      N) set_val "$idx" notify ;;
+      s) set_val "$idx" stop ;;
+      t) set_val "$idx" notify ;;
       i) tui_info "$idx" ;;
-      d) tui_diff ;;
+      c) tui_diff ;;
       '?') COMPACT=$((1 - COMPACT))
            if [ "$ROWS" -lt 28 ]; then MSG="${DIM}small terminal: the panel stays compact${R}"; fi ;;
       f|/) tui_find_ask "$idx" ;;
@@ -2517,7 +2521,7 @@ tui() {
          else
            MSG="${DIM}unchanged since the menu opened${R}"
          fi ;;
-      r) if on_service "$idx"; then
+      d) if on_service "$idx"; then
            rv=${SD[idx]:-${D[idx]}}
            if [ "${VS[idx]}" != "$rv" ]; then VS[idx]=$rv; DIRTY=1; CHG=1; MSG="${GRN}reset to recommended: $rv${R}"; else MSG="${DIM}already the recommended value ($rv)${R}"; fi
          elif [ "${V[idx]}" != "${D[idx]}" ]; then
@@ -2525,7 +2529,7 @@ tui() {
          else
            MSG="${DIM}already the recommended value (${D[idx]})${R}"
          fi ;;
-      R) for ((n = 0; n < ${#K[@]}; n++)); do
+      z) for ((n = 0; n < ${#K[@]}; n++)); do
            [ "${K[n]}" = svc.enable ] && continue
            V[n]=${D[n]}; VS[n]=""
            is_split "$n" && VS[n]=${SD[n]:-${D[n]}}
@@ -2825,8 +2829,9 @@ tui_popup() {
     HOVERABLE=1; read_key || break
     HOVERABLE=0
     foot_click "$KEY"   # a hint of the footer; a click anywhere else still closes
+    fold_key
     case "$KEY" in
-      ""|$'\e'|q|i|d|$'\e[<0;'*M|$'\e[<2;'*M) break ;;
+      ""|$'\e'|q|i|c|$'\e[<0;'*M|$'\e[<2;'*M) break ;;
       $'\e[A') top=$((top - 1)) ;;
       $'\e[B') top=$((top + 1)) ;;
       $'\e[<64;'*) top=$((top - 3)) ;;

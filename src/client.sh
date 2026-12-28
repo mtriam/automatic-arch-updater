@@ -2004,7 +2004,7 @@ load_catalog
 if conf_exists; then
   load_config
 else
-  echo "No configuration yet - opening the setup menu (w = save, the defaults are recommended)."
+  echo "No configuration yet - opening the setup menu (W = save, the defaults are recommended)."
   sleep 1
   [ -x "$CONFIG_BIN" ] || { echo "aau: $CONFIG_BIN is missing (reinstall: ./install.sh)" >&2; exit 1; }
   { "$CONFIG_BIN" && conf_exists; } || { echo "No configuration saved. Run 'aau --config' when you are ready." >&2; exit 1; }

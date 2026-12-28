@@ -45,8 +45,8 @@ kc() { # column, line -> the resulting key
 }
 got=$(kc 2 2; kc 4 2; kc 3 3; kc 7 3)
 plain "$KL3"; p=" $PLAIN"   # ASCII only
-for word in "save & quit" diff "reset all"; do pre=${p%%"$word"*}; got+=$(kc "${#pre}" 4); done
-want=$(printf '%q ' $'\e[A' $'\e[B' / / x d R)
+for word in "save & quit" compare "all defaults"; do pre=${p%%"$word"*}; got+=$(kc "${#pre}" 4); done
+want=$(printf '%q ' $'\e[A' $'\e[B' / / X C Z)
 eq "mouse: key hints in config" "$want" "$got"
 unset -f kc
 # and in aau-logs

@@ -127,11 +127,11 @@ case "$(printf '%s\n' "${PANE[@]}")" in *'Question: "Proceed with installation?"
 plain_pane() { printf '%s\n' "${PANE[@]}" | sed -E $'s/\033\\[[0-9;]*m//g'; }
 for key in hm.partial hm.none hm.api; do
   i=$(idx_of "$key"); COL=0; pane_lines "$i" 80; pane_text=$(plain_pane)
-  [[ $pane_text == *"go (g) continue"* && $pane_text == *"warn (W) continue + warning"* &&
-     $pane_text == *"ask (a) decide"* && $pane_text == *"stop (S) do not start (any hm report, not per repo)"* ]] ||
+  [[ $pane_text == *"go (G) continue"* && $pane_text == *"warn (V) continue + warning"* &&
+     $pane_text == *"ask (A) decide"* && $pane_text == *"stop (S) do not start (any hm report, not per repo)"* ]] ||
     bad "description pane: full manual mirror outcomes ($key)" "go/warn/ask/stop and shortcuts" "$pane_text"
   COL=1; pane_lines "$i" 80; pane_text=$(plain_pane)
-  [[ $pane_text == *"go (g) continue"* && $pane_text == *"warn (W) continue + warning"* &&
+  [[ $pane_text == *"go (G) continue"* && $pane_text == *"warn (V) continue + warning"* &&
      $pane_text == *"stop (S) pause + notify (any hm report, not per repo)"* ]] ||
     bad "description pane: full automatic mirror outcomes ($key)" "go/warn/stop and shortcuts" "$pane_text"
 done

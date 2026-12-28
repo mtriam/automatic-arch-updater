@@ -510,14 +510,14 @@ eq("AUR: accept only where it helps", ["a", "a", "a", "", "", ""],
    [m.ab_can(row(*x)) for x in (("refused", "maintainer a -> b"), ("refused", "recipe function changed: build"),
     ("note", "no baseline: update p once"), ("refused", "aur-scan did not pass (log: x)"),
     ("refused", "changed config file(s): ./etc/a"), ("ok", ""))])
-eq("AUR: retry only after a failed build", ["r", "r", "r", "", ""],
+eq("AUR: retry only after a failed build", ["t", "t", "t", "", ""],
    [m.ab_can(row("note", why)) for why in ("build failed (log ab-p.log)", "stopped by the build time limit of 2 h",
     "the last build failed less than 6 h ago", "cooling down", "retry allowed: waits for the service")])
 eq("AUR: nothing to do on a row updated by hand", "", m.ab_can(row("refused", "maintainer a -> b", was="0-1")))
 eq("AUR: scan finding opens the scan log", "ab-scan-p.log", m.ab_log_name(row("refused", "aur-scan did not pass"))[0])
 eq("AUR: u only when something can be updated", [False, False, True, True],
    [m.ab_has_update(row(*x)) for x in (("ok", ""), ("local", ""), ("note", "cooling down"), ("refused", "maintainer a -> b"))])
-eq("AUR: a config refusal says manual update first", "press u to update by hand: changed config file(s): ./etc/a",
+eq("AUR: a config refusal says manual update first", "press U to update by hand: changed config file(s): ./etc/a",
    m.ab_reason(row("refused", "changed config file(s): ./etc/a"), 0))
 with tempfile.TemporaryDirectory() as d, patch.object(m, "SVC_STATE", d), \
      patch.object(m.subprocess, "run", side_effect=FileNotFoundError):
@@ -531,7 +531,7 @@ with tempfile.TemporaryDirectory() as d, patch.object(m, "SVC_STATE", d), \
     loaded = m.ab_load()[0][0]
     eq("AUR: the pause keeps the config refusal", ("✗ refused", ""), (m.ab_state(loaded)[0], m.ab_can(loaded)))
 stale = row("refused", "recipe variable changed: x - the baseline was NOT refreshed, so updates of it will be refused")
-eq("AUR: a current package with an old baseline offers accept, not u", ("a", False, "review the recipe (a), then run the service (b)"),
+eq("AUR: a current package with an old baseline offers accept, not u", ("a", False, "review the recipe (A), then run the service (B)"),
    (m.ab_can(stale), m.ab_has_update(stale), m.ab_state(stale)[2]))
 for key, answer in (("\n", True), ("\x1b", False)):
     with patch.object(m, "Box"), patch.object(m, "draw_buttons"), patch.object(m, "box_input", return_value=(key, None, None)):
@@ -539,9 +539,9 @@ for key, answer in (("\n", True), ("\x1b", False)):
         screen.getmaxyx.return_value = (24, 80)
         eq("AUR: refresh window, key %r" % key, answer, m.ab_ask_refresh(screen, lambda: None))
 eq("AUR: the list names the keys, not commands",
-   ["press a to review, then b: recipe variable changed: x", "press a to review, then b: no accepted recipe yet",
-    "press a to review, then b: recipe function changed: f", "press l for the log, r to retry: build failed",
-    "press l for the scan log: aur-scan did not pass", "cooling down"],
+   ["press A to review, then B: recipe variable changed: x", "press A to review, then B: no accepted recipe yet",
+    "press A to review, then B: recipe function changed: f", "press L for the log, T to retry: build failed",
+    "press L for the scan log: aur-scan did not pass", "cooling down"],
    [m.ab_reason(row(*x), 0) for x in (
        ("refused", "recipe variable changed: x (after reviewing, update with aau or use aau --accept-aur ne)"),
        ("note", "no baseline: update p once by hand with aau, or use aau --accept-aur p"),
@@ -895,7 +895,14 @@ eq("status: failed first check still lists the last run", (True, False, True),
    (any("AUR: foo" in x for x in shown), any("checking" in x for x in shown), "  not checked" in shown))
 shown = [x[0] for x in m.status_items({"partial": [[]], "load-failed": [[]]}, 0)]
 eq("status: failed check is not 'nothing to do'", (True, False),
-   ("  ? not checked (r = reload)" in shown, any("Nothing to do" in x for x in shown)))
+   ("  ? not checked (R = reload)" in shown, any("Nothing to do" in x for x in shown)))
+
+# ---- letter keys: either case, only K J H L keep a meaning of their own in the log view
+eq("keys: upper case folds", [ord("q"), ord("r"), ord("?"), 9, m.curses.KEY_UP],
+   [m.fold(k) for k in (ord("Q"), ord("R"), ord("?"), 9, m.curses.KEY_UP)])
+eq("keys: K J H L stay in the log view", [ord(c) for c in "KJHLa"], [m.fold(ord(c), keep="KJHL") for c in "KJHLA"])
+eq("keys: the dialogs get text keys", ["y", "\n", None], [m.fold(k) for k in ("Y", "\n", None)])
+eq("keys: shown in upper case", ["Q", "Esc", "?", "S-↑"], [m.cap(k) for k in ("q", "Esc", "?", "S-↑")])
 
 # ---- Ctrl-C quits without a traceback
 with patch.dict(os.environ, {"AAU_CONFIG_MOUSE": "0", "AAU_ONE_WINDOW": "0"}), \
