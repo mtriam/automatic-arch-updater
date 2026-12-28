@@ -613,10 +613,10 @@ for width, heading, value in ((80, True, "3h"), (70, False, "Age 3h")):
          patch.object(m, "S", __import__("collections").defaultdict(int)):
         m.aur_view(screen)
     headers = {x: label for y, x, label in drawn if y == 3}
-    expected = {1: "Package", 27: "Status"}
+    expected = {0: "─" * (width - 1), 1: "Package", 27: "Status"}
     if heading:
-        expected.update({41: "  Age", 48: "Details"})
-    eq(f"AUR: column headings at width {width}", expected, headers)
+        expected.update({43: "Age", 48: "Details"})
+    eq(f"AUR: column headings in the separator at width {width}", expected, headers)
     labels = [label.strip() for _, _, label in drawn]
     eq("AUR age: the installed version has an age", True, value in labels)
     eq("AUR age: reload hides the age of a different version", True, ("—" if heading else "Age —") in labels)

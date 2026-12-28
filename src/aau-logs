@@ -2511,10 +2511,11 @@ def aur_view(stdscr):
             below = w - 42 < 30   # narrow terminal: the reason goes under the name
             show_age = w >= 80
             col, first = (4, 1) if below else (age_col + age_width + 2 if show_age else age_col, 0)
+            put(stdscr, 3, 0, "─" * (w - 1), S["dim"], w - 1)
             put(stdscr, 3, package_col, "Package", S["dim"], status_col - package_col)
             put(stdscr, 3, status_col, "Status", S["dim"], age_col - status_col)
             if show_age:
-                put(stdscr, 3, age_col, "Age".rjust(age_width), S["dim"], age_width)
+                put(stdscr, 3, age_col + age_width - len("Age"), "Age", S["dim"], len("Age"))
                 put(stdscr, 3, col, "Details", S["dim"], w - col - 1)
             now = time.time()
             texts = []
