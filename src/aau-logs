@@ -1841,17 +1841,33 @@ def ab_log_name(row):
     return "ab-%s.log" % row["base"], "build log"
 
 
+def ab_log_file(row):
+    """the log c would copy, "" = none"""
+    if row["code"] in AB_BY_HAND:
+        return ""
+    path = os.path.join(SVC_STATE, ab_log_name(row)[0])
+    return path if os.path.isfile(path) else ""
+
+
+def ab_has_copy(row):
+    """a name and a version alone are not worth the clipboard"""
+    return bool(row["reason"] or ab_log_file(row))
+
+
 def ab_copy(row):
     """the reason and the whole log of this package to the clipboard -> message for the status line"""
-    text = "%s\ninstalled: %s\nreason: %s\n" % (row["name"], row["version"] or "-", row["reason"] or "-")
-    log = None
-    if row["code"] not in AB_BY_HAND:
-        log = read_text(os.path.join(SVC_STATE, ab_log_name(row)[0]))[0]
+    path = ab_log_file(row)
+    log = read_text(path)[0] if path else None
+    if not (row["reason"] or log):
+        return "nothing to copy: no reason and no log"
+    text = "%s\ninstalled: %s\n" % (row["name"], row["version"] or "-")
+    if row["reason"]:
+        text += "reason: %s\n" % row["reason"]
     if log:
         text += "\n" + log
     if not copy_text(plain(text).rstrip("\n") + "\n"):
         return "not copied: needs wl-clipboard (Wayland) or xclip / xsel (X11)"
-    return "copied: reason and log" if log else "copied: reason (there is no log)"
+    return "copied: " + " and ".join(["reason"] * bool(row["reason"]) + ["log"] * bool(log))
 
 
 def ab_state(row):
@@ -2424,7 +2440,7 @@ def aur_view(stdscr):
             hint_line(stdscr, 1, w, [("q", "quit"), ("Enter", "details")] +
                       [("d", "diff")] * bool(row and ab_has_diff(row)) +
                       [("l", ab_log_name(row)[1] if row else "build log")] * (not row or row["code"] not in AB_BY_HAND) +
-                      [("c", "copy")] * bool(row))
+                      [("c", "copy")] * bool(row and ab_has_copy(row)))
             can = ab_can(row) if row else ""
             hint_line(stdscr, 2, w, [(key, label) for key, label in (("a", "accept recipe"), ("r", "retry")) if key in can]
                       + [("b", "run service")] * (not ab_hint(cfg))
