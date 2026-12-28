@@ -32,10 +32,6 @@ msgstr "3 roj"
 msgid "7 days"
 msgstr "7 roj"
 
-#: src/aau-tray:101
-msgid "Logs"
-msgstr "Tomar"
-
 #: src/aau-tray:103
 msgid "Config"
 msgstr "Mîheng"

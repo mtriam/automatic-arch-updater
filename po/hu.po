@@ -32,10 +32,6 @@ msgstr "3 nap"
 msgid "7 days"
 msgstr "7 nap"
 
-#: src/aau-tray:101
-msgid "Logs"
-msgstr "Naplók"
-
 #: src/aau-tray:103
 msgid "Config"
 msgstr "Beállítások"

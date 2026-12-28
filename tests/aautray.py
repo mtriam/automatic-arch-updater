@@ -22,7 +22,6 @@ class TrayStateTests(unittest.TestCase):
             labels,
             {
                 "aau-tray-status.desktop": "Status",
-                "aau-tray-logs.desktop": "Logs",
                 "aau-tray-config.desktop": "Config",
             },
         )

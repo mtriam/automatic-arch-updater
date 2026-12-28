@@ -32,10 +32,6 @@ msgstr "3 ημέρες"
 msgid "7 days"
 msgstr "7 ημέρες"
 
-#: src/aau-tray:101
-msgid "Logs"
-msgstr "Αρχεία καταγραφής"
-
 #: src/aau-tray:103
 msgid "Config"
 msgstr "Ρυθμίσεις"

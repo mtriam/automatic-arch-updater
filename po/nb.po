@@ -32,10 +32,6 @@ msgstr "3 dager"
 msgid "7 days"
 msgstr "7 dager"
 
-#: src/aau-tray:101
-msgid "Logs"
-msgstr "Logger"
-
 #: src/aau-tray:103
 msgid "Config"
 msgstr "Innstillinger"

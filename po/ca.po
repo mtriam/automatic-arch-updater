@@ -32,10 +32,6 @@ msgstr "3 dies"
 msgid "7 days"
 msgstr "7 dies"
 
-#: src/aau-tray:101
-msgid "Logs"
-msgstr "Registres"
-
 #: src/aau-tray:103
 msgid "Config"
 msgstr "Configuració"

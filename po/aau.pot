@@ -37,10 +37,6 @@ msgstr ""
 msgid "7 days"
 msgstr ""
 
-#: src/aau-tray:101
-msgid "Logs"
-msgstr ""
-
 #: src/aau-tray:103
 msgid "Config"
 msgstr ""

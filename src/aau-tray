@@ -110,7 +110,6 @@ ICON_FOR_STATE = {
 STATUS_DESKTOP = "aau-tray-status.desktop"
 TRAY_ACTIONS = (
     (N_("Status"), STATUS_DESKTOP),
-    (N_("Logs"), "aau-tray-logs.desktop"),
     (N_("Config"), "aau-tray-config.desktop"),
 )
 RUN_NOW_FILE = Path.home() / ".local/state/aau/run-now"   # same path as run_now_file() of "aau --agent"
@@ -127,7 +126,6 @@ CONTROL_ICONS = {
 }
 ACTION_ICONS = {
     STATUS_DESKTOP: ("aau-logs",),
-    "aau-tray-logs.desktop": ("aau-logs",),
     "aau-tray-config.desktop": ("aau-config",),
 }
 _LAST_UPDATE_CACHE: Dict[
