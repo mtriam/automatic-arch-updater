@@ -66,7 +66,10 @@ _aau() {
         elif ((n == 1)); then compopt -o filenames 2>/dev/null; mapfile -t COMPREPLY < <(compgen -d -- "$cur"); return; fi ;;
       "config get") ((n > 0)) || words=$(_aau_names keys) ;;
       "config set")
-        words=$(_aau_names keys | sed 's/$/=/'); compopt -o nospace 2>/dev/null ;;
+        # bash splits KEY=VALUE at "=": what follows it is the value, not another key
+        if [[ $cur != "=" && ( -z $cur || ${COMP_WORDS[COMP_CWORD - 1]} != "=" ) ]]; then
+          words=$(_aau_names keys | sed 's/$/=/'); compopt -o nospace 2>/dev/null
+        fi ;;
       "log show") words="-s -m -k -f" ;;
       "log history") words="-q" ;;
       "log warnings") words="-a --no-mark" ;;

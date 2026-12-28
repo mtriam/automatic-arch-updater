@@ -230,4 +230,7 @@ done
 want=$(usage | awk '$1 == "aau" && $2 ~ /^[a-z]/ && / --[a-z]/ { print $2 }' | sort -u | j)
 eq "completion: the first word" "$want" "$(comp "")"
 for o in $(comp --); do eq "completion: $o is in --help or the dispatcher" 1 "$(grep -qE -- "(^|[ |])$o([ |)]|$)" src/client.sh && echo 1)"; done
+eq "completion: no keys right after =" "" "$(comp config set pm.install =)"
+eq "completion: no keys as the value"  "" "$(comp config set pm.install = n)"
+eq "completion: no keys as the value of --set" "" "$(comp --set pm.install = n)"
 for f in _aau aau.bash aau.fish; do eq "completion: PKGBUILD installs $f" 1 "$(grep -c "data/completions/$f " packaging/PKGBUILD)"; done

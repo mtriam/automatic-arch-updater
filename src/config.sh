@@ -2454,13 +2454,14 @@ tui() {
   trap 'tui_restore; exit 130' INT TERM
   trap 'WINCHED=1' WINCH
 
-  local idx n vp result=1 oldidx rk crow_ rv oi_ prev_orph oflags
+  local idx n vp result=1 oldidx rk crow_ rv oi_ prev_orph oflags zask=0 asked
   while :; do
     # more keys waiting: do not draw this frame (at most 8 in a row)
     if [ "$SKIP" -lt 8 ] && key_pending; then SKIP=$((SKIP + 1)); else SKIP=0; render; fi
     HOVERABLE=1; TAKE_OK=1; read_key || break
     HOVERABLE=0; TAKE_OK=0
     [ "$KEY" != __hover ] || continue
+    [[ $KEY != $'\e[<'*m ]] || continue   # a button release: the message of the click stays
     if [ "$KEY" = __take ]; then
       if one_handoff; then moved=1; break; fi
       MSG="${YEL}the other window did not take over: still here${R}"; SKIP=0
@@ -2474,6 +2475,7 @@ tui() {
     oflags=$F_AM$F_AURM$F_AURS$F_SVC$F_CHA$F_AB$F_HM$F_SM$F_NT
     key_click "$KEY"
     fold_key
+    asked=$zask; zask=0   # z twice in a row: any other key takes the question back
     case "$KEY" in
       $'\e[A') CUR=$((CUR - 1)) ;;
       $'\e[B') CUR=$((CUR + 1)) ;;
@@ -2523,18 +2525,22 @@ tui() {
          fi ;;
       d) if on_service "$idx"; then
            rv=${SD[idx]:-${D[idx]}}
-           if [ "${VS[idx]}" != "$rv" ]; then VS[idx]=$rv; DIRTY=1; CHG=1; MSG="${GRN}reset to recommended: $rv${R}"; else MSG="${DIM}already the recommended value ($rv)${R}"; fi
+           if [ "${VS[idx]}" != "$rv" ]; then VS[idx]=$rv; DIRTY=1; CHG=1; MSG="${GRN}reset to default: $rv${R}"; else MSG="${DIM}already the default ($rv)${R}"; fi
          elif [ "${V[idx]}" != "${D[idx]}" ]; then
-           V[idx]=${D[idx]}; DIRTY=1; CHG=1; MSG="${GRN}reset to recommended: ${D[idx]}${R}"
+           V[idx]=${D[idx]}; DIRTY=1; CHG=1; MSG="${GRN}reset to default: ${D[idx]}${R}"
          else
-           MSG="${DIM}already the recommended value (${D[idx]})${R}"
+           MSG="${DIM}already the default (${D[idx]})${R}"
          fi ;;
-      z) for ((n = 0; n < ${#K[@]}; n++)); do
-           [ "${K[n]}" = svc.enable ] && continue
-           V[n]=${D[n]}; VS[n]=""
-           is_split "$n" && VS[n]=${SD[n]:-${D[n]}}
-         done
-         DIRTY=1; CHG=1; MSG="${YEL}all reset to recommended${R}" ;;
+      z) if [ "$asked" != 1 ]; then
+           zask=1; MSG="${YEL}press Z again to set ALL options to default${R}"
+         else
+           for ((n = 0; n < ${#K[@]}; n++)); do
+             [ "${K[n]}" = svc.enable ] && continue
+             V[n]=${D[n]}; VS[n]=""
+             is_split "$n" && VS[n]=${SD[n]:-${D[n]}}
+           done
+           DIRTY=1; CHG=1; MSG="${YEL}all options set to default${R}"
+         fi ;;
       '!')
         oldidx=$rk
         [ "$RONLY" = 1 ] && RONLY=0 || RONLY=1
