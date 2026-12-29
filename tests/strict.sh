@@ -121,7 +121,7 @@ eq "ab_retry: drops the pause" no "$([ -e "$AB_STATE/.fail-pkg" ] && echo yes ||
 rc_is "ab_retry: needs a name" 1 ab_retry
 rc_is "ab_retry: refuses a path" 1 ab_retry ../x
 
-AAU_AB=1; AAU_AB_ALLOW=pkg; AAU_AB_VCS=""; MOCK_INST=2.0-1
+AAU_AB=1; AAU_AB_PKGS=pkg:strict; MOCK_INST=2.0-1
 ab_mark_reviewed $'pkg 1.0-1 -> 2.0-1\nother 1-1 -> 2-1' >/dev/null 2>&1
 eq "ab_mark_reviewed: an updated package of the allowlist is marked" "2.0-1 no" \
    "$(cut -d' ' -f1 "$AB_STATE/.reviewed-pkg") $([ -e "$AB_STATE/.reviewed-other" ] && echo yes || echo no)"
@@ -131,7 +131,7 @@ eq "ab_mark_reviewed: built without review is not marked" no "$([ -e "$AB_STATE/
 MOCK_INST=1.0-1
 ab_mark_reviewed 'pkg 1.0-1 -> 2.0-1' >/dev/null 2>&1
 eq "ab_mark_reviewed: a package that was not updated is not marked" no "$([ -e "$AB_STATE/.reviewed-pkg" ] && echo yes || echo no)"
-AAU_AB_VCS="pkg-git"; MOCK_INST=r5.abc1234-1
+AAU_AB_PKGS="pkg-git:strict"; MOCK_INST=r5.abc1234-1
 ab_mark_reviewed 'pkg-git r4.1111111-1 -> latest-commit' >/dev/null 2>&1
 eq "ab_mark_reviewed: a -git package (latest-commit) is marked" "r5.abc1234-1" "$(cut -d' ' -f1 "$AB_STATE/.reviewed-pkg-git" 2>/dev/null)"
 rm -f "$AB_STATE/.reviewed-pkg-git"
@@ -172,7 +172,7 @@ vercmp() { printf '%s\n' -1; }
 ab_facts() {
   printf 'z:recipe-static-v1\np:PKGBUILD:%s\n' "$(printf '%s\n' '# Reviewed recipe' 'pkgver=2' | sha256sum | cut -d' ' -f1)"
 }
-AAU_AB_VCS="*-git"; MOCK_HEAD=$RH2; MOCK_FACT=3
+AAU_AB_PKGS="current-git:strict pkg-git:strict"; MOCK_HEAD=$RH2; MOCK_FACT=3
 out=$(ab_accept_aur <<< $'y\ny'); rc=$?
 eq "accept-aur: pending and independently detected updates succeed" 0 "$rc"
 shas "accept-aur: displays the PKGBUILD before the prompt" "$out" $'# Reviewed recipe\npkgver=2\n\nAccept the AUR recipe'
@@ -182,13 +182,13 @@ out=$(ab_accept_aur current-git <<< ""); rc=$?
 eq "accept-aur: empty answer skips the recipe" 0 "$rc"
 shas "accept-aur: reports skipped recipes" "$out" "All displayed recipes were skipped."
 eq "accept-aur: reports no review when tracked Git packages are current" "No pending AUR updates to review" \
-   "$(AAU_AB_VCS=current-git MOCK_AUR_CURRENT=1 ab_accept_aur </dev/null)"
+   "$(AAU_AB_PKGS=current-git MOCK_AUR_CURRENT=1 ab_accept_aur </dev/null)"
 rc_is "accept-aur: EOF ends the review" 1 ab_accept_aur current-git </dev/null
 eq "accept-aur: an unconfirmed recipe leaves no baseline" no "$([ -e "$AB_STATE/current-git" ] && echo yes || echo no)"
 rc_is "accept-aur: explicit current package is accepted with confirmation" 0 ab_accept_aur current-git <<< "yes"
 eq "accept-aur: records the selected AUR commit and fingerprint" "$RH2 1" \
    "$(sed -n 's/^c://p' "$AB_STATE/current-git") $(grep -cx 'z:recipe-static-v1' "$AB_STATE/current-git")"
-out=$(AAU_AB_VCS=pkg-git MOCK_AUR_CURRENT=1 ab_accept_aur </dev/null); rc=$?
+out=$(AAU_AB_PKGS=pkg-git MOCK_AUR_CURRENT=1 ab_accept_aur </dev/null); rc=$?
 eq "accept-aur: without names an accepted commit is not asked again" 0 "$rc"
 shas "accept-aur: says it is already accepted" "$out" "already accepted"
 rc_is "accept-aur: refuses an unknown installed package name" 1 ab_accept_aur missing
@@ -198,7 +198,7 @@ unset -f getent vercmp
 restore_fn ab_rpc_info; restore_fn ab_home_reset; restore_fn have_user; restore_fn aur_update_list
 
 unset -f pacman
-unset AAU_AB AAU_AB_ALLOW AAU_AB_VCS AAU_AB_MODE MOCK_INST MOCK_HEAD MOCK_FACT MOCK_REFUSED RH1 RH2
+unset AAU_AB AAU_AB_PKGS AAU_AB_MODE MOCK_INST MOCK_HEAD MOCK_FACT MOCK_REFUSED RH1 RH2
 restore_fn ab_sync; restore_fn ab_facts; restore_fn ab_refuse; restore_fn as_root; restore_fn ab_paru_fp; restore_fn ab_base_of
 unset TREE FP
 AB_STATE="$TMPD/state"

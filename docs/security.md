@@ -188,9 +188,9 @@ repository packages. Everything below can be turned off completely with
 | 0 | `aur.master = no` | No paru, no AUR check, no auto-build, no AUR notices. |
 | 1 | default for AUR | The service never builds AUR packages. It only reports "N AUR updates waiting". You run `aau`; paru shows you the build files and you accept them. With **Build AUR updates without review** (`pr.noreview = yes`, off by default) your manual runs build them unread; AAU then does not count them as reviewed for strict mode. |
 | 2 | + package check (`ck.scan`, `ck.atoll`, `ck.chaotic`) | Before an update, installed AUR and chaotic-aur packages are checked; problems hold packages back. Applies to manual and service runs. |
-| 3 | `ab.enable = yes`, `ab.mode = strict` | The service builds allowlisted updates itself, and the recipe must be the one you last accepted. |
-| 4 | `ab.enable = yes`, `ab.mode = normal` | The same, with all gates, but a changed recipe is not refused as such. |
-| 5 | `ab.enable = yes`, `ab.mode = relaxed` | Baseline comparison and the check of the built package are skipped. Shown in the menu as **high** risk with builds from the AUR, **medium** with builds from VAUR. |
+| 3 | `ab.enable = yes`, package in `strict` mode | The service builds allowlisted updates itself, and the recipe must be the one you last accepted. |
+| 4 | `ab.enable = yes`, package in `normal` mode | The same, with all gates, but a changed recipe is not refused as such. |
+| 5 | `ab.enable = yes`, package in `relaxed` mode | Baseline comparison and the check of the built package are skipped. Shown in the menu as **high** risk with builds from the AUR, **medium** with builds from VAUR. |
 
 Auto-build is **off by default**. The package checks are off in a new config unless
 `aau --config` / `aau-config --defaults` finds the tools (paru, aur-scan, curl+jq+git,
@@ -224,10 +224,11 @@ network error of the scanner is reported as "not scanned", not as a finding.
 
 ### Auto-build (levels 3-5)
 
-Scope: only **installed** packages that are on an allowlist can be updated; new
-packages are never installed. `ab.allow` takes normal packages, `ab.vcs` takes
-`-git` packages (https git sources only; their upstream code is never reviewed, so
-list trusted projects only). `-svn`, `-hg` and similar are never auto-built.
+Scope: only **installed** packages that are checked in **Packages to build**
+(`ab.pkgs`, exact names, each with its own mode) can be updated; new packages are
+never installed. For `-git` packages only https git sources are accepted and their
+upstream code is never reviewed, so check trusted projects only. `-svn`, `-hg` and
+similar are never auto-built.
 AUR *dependencies* are never installed; repository dependencies only with
 `ab.deps = yes`, and only when the system is fully upgraded.
 
@@ -309,7 +310,10 @@ If the AUR check objects to some packages in a manual run, only those (and pendi
 tied to them by a dependency) are held back. An aur-scanner finding, or a check that could
 not run, still skips all AUR updates.
 
-### Modes (`ab.mode`)
+### Modes (per package)
+
+In `ab.pkgs`: `foo bar:strict baz-git:relaxed` (no suffix = normal). Packages of one
+pkgbase are built together and use the strictest of their modes.
 
 - **normal** (default): every gate above.
 - **relaxed**: no baseline comparison and no check of the built package. aur-scanner
@@ -374,5 +378,5 @@ reported as notes and are not security refusals.
 2. Switch on the package check (`ck.scan`, `ck.atoll`) if you use AUR or chaotic-aur.
 3. If you use auto-build, use **strict**, list only packages and projects you trust,
    keep the cooldown at 3 days or more, keep the scanner on, and read `aau --refused`.
-4. Avoid `relaxed`, `ab.deps = yes` and wildcard allowlists unless you accept the risk
+4. Avoid `relaxed`, `ab.deps = yes` and relaxed packages unless you accept the risk
    the menu shows for them.

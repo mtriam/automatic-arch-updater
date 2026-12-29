@@ -14,6 +14,7 @@ post_upgrade() {
   fi
   # the package overwrites the .desktop files: apply the desk.* choices from the config again
   /usr/bin/aau-config --apply-desktop >/dev/null 2>&1 || true
+  /usr/bin/aau-config --migrate || true
   if systemctl is-active --quiet aau-agent.service 2>/dev/null; then
     if systemctl is-active --quiet aau-run.service 2>/dev/null; then
       echo "aau: an update run is in progress; restart the agent later: systemctl restart aau-agent.service"

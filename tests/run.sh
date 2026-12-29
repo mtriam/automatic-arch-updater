@@ -587,7 +587,7 @@ source tests/notify.sh
 
 # ---------------------------------------------------------------- report of the auto-build (AUR tab)
 fg=$(mktemp -d)
-forget() { : > "$fg/ab-status.tsv"; : > "$fg/ab-p.status"; (STATE_DIR=$fg AAU_PART=$1 AAU_AB=$2 AAU_AUR_ON=1 AAU_AB_ALLOW=$3 AAU_AB_VCS=""; ab_forget); ls "$fg" | wc -l; }
+forget() { : > "$fg/ab-status.tsv"; : > "$fg/ab-p.status"; (STATE_DIR=$fg AAU_PART=$1 AAU_AB=$2 AAU_AUR_ON=1 AAU_AB_PKGS=$3; ab_forget); ls "$fg" | wc -l; }
 eq "ab_forget: kept while the lists hold something" 2 "$(forget root 1 foo)"
 eq "ab_forget: empty lists" 0 "$(forget root 1 "")"
 eq "ab_forget: auto-build off" 0 "$(forget root 0 foo)"

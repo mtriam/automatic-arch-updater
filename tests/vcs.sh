@@ -50,7 +50,7 @@ case "$AB_WHY" in *"aau --accept-aur nobase-pkg-git"*) ok ;; *) bad "ab_prepare:
 AB_STATE="$TMPD/state"
 
 # ---- ab_handles: what the service's auto-build takes care of (so it is not "waiting for a manual run")
-AAU_AB=1; AAU_AB_ALLOW="foo bar-*"; AAU_AB_VCS="baz-git"
+AAU_AB=1; AAU_AB_PKGS="foo bar-x baz-git"
 rc_is "ab_handles: allowlisted package" 0 ab_handles foo
 rc_is "ab_handles: allowlisted by glob" 0 ab_handles bar-x
 rc_is "ab_handles: not on a list" 1 ab_handles other
@@ -59,7 +59,7 @@ rc_is "ab_handles: -git only on the normal list is not handled" 1 ab_handles bar
 rc_is "ab_handles: -svn is never handled" 1 ab_handles foo-svn
 AAU_AB=0
 rc_is "ab_handles: auto-build off" 1 ab_handles foo
-unset AAU_AB AAU_AB_ALLOW AAU_AB_VCS
+unset AAU_AB AAU_AB_PKGS
 
 # ---- ab_prepare: a timeout or network error of aur-scan is "not now"; only a real finding is a security refusal
 save_fn ab_sync; save_fn ab_run; save_fn ab_facts; save_fn ab_gate; save_fn ab_missing_deps
@@ -202,7 +202,7 @@ unset M
   for n in "${AB_CAND[@]}"; do v=${AB_ST[$n]-}; printf '%s=%s ' "$n" "${v%%|*}"; done > "$TMPD/loc.kinds"
   printf '%s' "${!AB_TAKEN[@]}" > "$TMPD/loc.taken"
   aur_seen_read | grep -E ' (mine|known|other)$' | sort | j > "$TMPD/loc.hist"
-  AAU_AB=1; AAU_AB_ALLOW='*'
+  AAU_AB=1; AAU_AB_PKGS='mine known'
   { ab_handles mine; echo -n "$? "; ab_handles known; echo -n "$?"; } > "$TMPD/loc.handles"
   AB_ST=(); ab_local_mark "" "" 0 mine; printf '%s' "${AB_ST[mine]-none}" > "$TMPD/loc.noaur"
   pacman() { printf '%s 1.0-1\n' "${@: -1}"; }
@@ -233,3 +233,12 @@ eq "mark: old details are dropped" "no yes" \
 
 eq "snapshot: a cooldown keeps its end time" $'cooling down\t123' "$(cat "$TMPD/snap2.out")"
 eq "snapshot: this round wins, an unchecked package keeps its line" $'a-git\tok\t\nb-git\tok\t' "$(cat "$TMPD/snap.out")"
+
+# ---- the mode of a build: the strictest of the listed packages of one pkgbase
+(
+  pacman() { printf '%s 1.0-1\n' "${@: -1}"; }
+  ab_base_of() { case "$1" in sp-a|sp-b) echo sp ;; *) echo "$1" ;; esac; }
+  AAU_AB_PKGS="sp-a:relaxed sp-b:strict solo:relaxed plain"
+  for n in sp-a sp-b solo plain; do ab_mode_set "$n"; printf '%s ' "$AAU_AB_MODE"; done > "$TMPD/modes"
+)
+eq "mode per package and per pkgbase" "strict strict relaxed normal " "$(cat "$TMPD/modes")"

@@ -21,28 +21,18 @@ list_match_count au.keep 'sshd docker* user@* no-such-service'
 eq "list count: active services match exact names and globs" 3 "$LM_COUNT"
 list_match_count au.allow 'not-active'
 eq "list count: unmatched service name is zero" 0 "$LM_COUNT"
-list_match_count ab.allow '*'
-eq "list count: normal allowlist excludes VCS package names" 1 "$LM_COUNT"
-list_match_count ab.allow foo-git
-eq "list count: a -git package is not covered by the normal list" 0 "$LM_COUNT"
-list_match_count ab.vcs 'foo*'
-eq "list count: VCS list matches installed -git packages by glob" 1 "$LM_COUNT"
-list_match_count ab.vcs typo-git
-eq "list count: invalid -git name matches no installed foreign package" 0 "$LM_COUNT"
-list_match_count ab.vcs '*'
-eq "list count: wildcard VCS list counts all installed -git packages" 2 "$LM_COUNT"
+list_match_count ab.pkgs 'foo-git:strict regular-pkg build-svn gone'
+eq "list count: checked, installed, buildable packages" "2 regular-pkg foo-git:strict" "$LM_COUNT $LM_NAMES"
 setv au.allow 'sshd docker*'
 i=$(idx_of au.allow); rowpill "$i"
 eq "rowpill: service list shows matched/entry count" '[ 2/2    ]' "$PV"
 list_summary "$i"
 eq "list summary: service list reports active matches" '2/2 active services match: sshd docker*' "$LS"
-i=$(idx_of ab.vcs); setv ab.vcs 'foo* typo-git'
-list_match_count ab.vcs "${V[i]}"
-eq "list matches: AUR list exposes names of matching installed packages" foo-git "$LM_NAMES"
+i=$(idx_of ab.pkgs); setv ab.pkgs 'foo-git typo-git'
 rowpill "$i"
 eq "rowpill: AUR list shows matched/entry count" '‹ 1/2    ›' "$PV"
-i=$(idx_of ab.vcs); setv ab.vcs typo-git; list_summary "$i"
-eq "list summary: unmatched AUR pattern reports zero actual packages" '0/1 installed foreign packages match: typo-git' "$LS"
+list_summary "$i"
+eq "list summary: a name that is not installed is not counted" '1/2 installed foreign packages match: foo-git typo-git' "$LS"
 fresh
 setv au.keep "$SERVICES_KEEP_DEFAULT"; i=$(idx_of au.keep); list_summary "$i"
 default_keep_count=$(awk '{print NF}' <<<"$SERVICES_KEEP_DEFAULT")
@@ -61,10 +51,6 @@ preview_update au.keep 'sshd docker* typo'
 eq "preview: matched services of all" "2 of 3" "$PV_COUNT of $PV_TOTAL"
 eq "preview: names" "sshd.service docker.service" "${PV_NAMES[*]}"
 eq "preview: entry without a match" "typo" "$PV_NOHIT"
-preview_update ab.vcs '*'
-eq "preview: wildcard over -git packages" "2 of 2: foo-git bar-git" "$PV_COUNT of $PV_TOTAL: ${PV_NAMES[*]}"
-preview_update ab.allow ''
-eq "preview: empty list" "0 of 1" "$PV_COUNT of $PV_TOTAL"
 preview_update au.allow '*'; preview_lines au.allow 20 4 0
 if [ "${#PVL[@]}" -le 4 ]; then ok; else bad "preview: never taller than the height" "<= 4" "${#PVL[@]}"; fi
 preview_update au.keep 'sshd typo*'; preview_lines au.keep 60 10 0
@@ -152,9 +138,9 @@ fresh
 rc_is "menu: AUR items are hidden while AUR support is off" 1 item_shown "$(idx_of pr.noreview)"
 setv aur.master yes; set_flags
 rc_is "menu: AUR items are shown once AUR support is on" 0 item_shown "$(idx_of pr.noreview)"
-rc_is "menu: auto-build lists are hidden while auto-build is off" 1 item_shown "$(idx_of ab.allow)"
+rc_is "menu: auto-build lists are hidden while auto-build is off" 1 item_shown "$(idx_of ab.pkgs)"
 setv ab.enable yes; set_flags
-rc_is "menu: auto-build lists are shown with auto-build on" 0 item_shown "$(idx_of ab.allow)"
+rc_is "menu: auto-build lists are shown with auto-build on" 0 item_shown "$(idx_of ab.pkgs)"
 rc_is "menu: notification master switch is shown for service" 0 item_shown "$(idx_of nt.enable)"
 rc_is "menu: notification settings are shown by default" 0 item_shown "$(idx_of nt.level)"
 rc_is "menu: notification settings are nested under their master switch" 0 item_nested "$(idx_of nt.level)"
@@ -162,7 +148,7 @@ rc_is "menu: notification master switch is not nested" 1 item_nested "$(idx_of n
 setv nt.enable no; set_flags
 rc_is "menu: notification details hide while notifications are off" 1 item_shown "$(idx_of nt.level)"
 setv nt.enable yes; set_flags
-rc_is "menu: auto-build options are nested under auto-build" 0 item_nested "$(idx_of ab.allow)"
+rc_is "menu: auto-build options are nested under auto-build" 0 item_nested "$(idx_of ab.pkgs)"
 rc_is "menu: manual AUR options are nested under AUR updates" 0 item_nested "$(idx_of pr.noreview)"
 rc_is "menu: advanced AUR questions are not nested without their switch" 1 item_nested "$(idx_of pr.cacheall)"
 i=$(idx_of nt.enable); risk_of "$i" no; eq "risk: silencing all service notifications is medium" 2 "$RISK"
@@ -237,12 +223,9 @@ if [[ $RHDR == *"manual: HIGH"* ]]; then ok; else bad "risk header: manual note"
 fresh; item_warn "$(idx_of ck.scan)"
 eq "item_warn: nothing to say on a default config" "" "$IW"
 fresh; setv aur.master yes; setv ab.enable yes; set_flags
-warn_has "empty allowlists" ab.enable "allowlists are empty"
-setv ab.allow "foo-git"; warn_has "-git on the normal allowlist" ab.allow "is a -git package"
-setv ab.allow ""; setv ab.vcs "foo"; warn_has "non -git on the VCS list" ab.vcs "is not a -git package"
-setv ab.vcs "foo-*"; item_warn "$(idx_of ab.vcs)"
-case "$IW" in *"not a -git"*) bad "item_warn: globs are not judged" "no list warning" "$IW" ;; *) ok ;; esac
-fresh; setv aur.master yes; setv ab.enable yes; setv ab.allow foo; VS[$(idx_of aur.enable)]=no; set_flags
+warn_has "nothing checked" ab.enable "no package is checked"
+setv ab.pkgs "foo-svn"; warn_has "unsupported VCS package" ab.pkgs "only -git VCS"
+fresh; setv aur.master yes; setv ab.enable yes; setv ab.pkgs foo; VS[$(idx_of aur.enable)]=no; set_flags
 warn_has "auto-build with AUR off in the service" aur.enable "AUR is off in the service"
 fresh; setv aur.master yes; set_flags
 warn_has "both checks off" ck.scan "does nothing"
@@ -277,7 +260,7 @@ rc_is "cli_valid: stale alert can be disabled" 0 cli_valid "$(idx_of nt.stale)" 
 rc_is "cli_valid: notification repeat interval" 0 cli_valid "$(idx_of nt.repeat)" 0 6h
 rc_is "cli_valid: notification repeat too short" 1 cli_valid "$(idx_of nt.repeat)" 0 5s
 rc_is "cli_valid: svc.enable is not a config value" 1 cli_valid "$(idx_of svc.enable)" 0 yes
-rc_is "cli_valid: unsafe list" 1 cli_valid "$(idx_of ab.allow)" 0 'a;b'
+rc_is "cli_valid: unsafe list" 1 cli_valid "$(idx_of ab.pkgs)" 0 'a;b'
 eq "cli_get: a value" "yes" "$(cli_get pm.install)"
 rc_is "cli_get: unknown key" 1 cli_get no.such.key
 
@@ -404,20 +387,17 @@ reset_catalog; set_flags; TABID=general
 
 # ---- risk follows the safeguards that are active
 rk() { risk_of "$(idx_of "$1")" "${2-$(getv "$1" | cut -d'|' -f1)}"; }
-fresh; setv aur.master yes; setv ab.enable yes; setv ck.scan yes; setv ab.source aur; setv ab.vcs foo-git; set_flags
-rk ab.vcs; eq "risk: -git with scan and cooldown is medium" 2 "$RISK"
-setv ab.cooldown 0
-rk ab.vcs; eq "risk: -git without a cooldown is high" 3 "$RISK"
+fresh; setv aur.master yes; setv ab.enable yes; setv ck.scan yes; setv ab.source aur; setv ab.pkgs foo-git; set_flags
+rk ab.pkgs; eq "risk: -git with scan and cooldown is medium" 2 "$RISK"
+setv ab.pkgs foo-git:relaxed; rk ab.pkgs; eq "risk: relaxed -git is high" 3 "$RISK"
+setv ab.pkgs foo-git; setv ab.cooldown 0
+rk ab.pkgs; eq "risk: -git without a cooldown is high" 3 "$RISK"
 rk ab.cooldown; eq "risk: cooldown 0 is medium" 2 "$RISK"
 setv ab.cooldown 3; setv ck.ignore "foo-*"
-rk ab.vcs; eq "risk: -git excluded from the scan is high" 3 "$RISK"
+rk ab.pkgs; eq "risk: -git excluded from the scan is high" 3 "$RISK"
 rk ab.enable; eq "risk: the auto-build switch follows its worst package" 3 "$RISK"
-setv ck.ignore ""; setv ab.vcs "*"
-rk ab.vcs; eq "risk: every -git package is high" 3 "$RISK"
-setv ab.vcs foo-git; setv ck.scan no
-rk ab.vcs; eq "risk: -git without the scan is high" 3 "$RISK"
-setv ab.allow "*"
-rk ab.allow; eq "risk: every package on the allowlist is high" 3 "$RISK"
+setv ck.ignore ""; setv ck.scan no
+rk ab.pkgs; eq "risk: -git without the scan is high" 3 "$RISK"
 fresh; init_svc_item; COL=1; VS[$(idx_of au.news)]=stop
 rk pm.install yes; eq "risk: unattended install with news on stop is low" 1 "$RISK"
 VS[$(idx_of au.news)]=skip
@@ -426,35 +406,28 @@ COL=0; unset -f rk
 reset_catalog; set_flags; TABID=general
 
 # ---- the auto-build counts once in the header
-fresh; setv aur.master yes; setv ab.enable yes; setv ck.scan yes; setv ab.source aur; setv ab.allow bar; setv ab.vcs "*"; set_flags
-risk_totals; eq "risk totals: a high -git list counts once" 1 "${RT[3]}"
-setv ab.vcs ""; risk_totals; eq "risk totals: no high left without -git" 0 "${RT[3]}"
-setv ck.scan no; risk_of "$(idx_of ab.allow)" bar; eq "risk: allowlist without the scan is high" 3 "$RISK"
+fresh; setv aur.master yes; setv ab.enable yes; setv ck.scan yes; setv ab.source aur; setv ab.pkgs "bar foo-git:relaxed"; set_flags
+risk_totals; eq "risk totals: a high list counts once" 1 "${RT[3]}"
+setv ab.pkgs bar; risk_totals; eq "risk totals: no high left without it" 0 "${RT[3]}"
 reset_catalog; set_flags; TABID=general
 
-# ---- ab.mode (Automatic AUR build mode)
+# ---- ab.pkgs (Packages to build, a mode per package)
 fresh; setv aur.master yes; setv ab.enable yes; set_flags
-i=$(idx_of ab.mode)
-eq "ab.mode: default is normal" "normal|" "$(getv ab.mode)"
-eq "ab.mode: allowed values" "relaxed normal strict" "$(opts_of "$i")"
-risk_of "$i" normal;  eq "risk: ab.mode normal is safe" 0 "$RISK"
-risk_of "$i" relaxed; eq "risk: ab.mode relaxed with VAUR is medium" 2 "$RISK"
-setv ab.source aur; risk_of "$i" relaxed; eq "risk: ab.mode relaxed with the AUR is high" 3 "$RISK"; setv ab.source vaur
-risk_of "$i" strict;  eq "risk: ab.mode strict is safe" 0 "$RISK"
-rc_is "menu: ab.mode is shown with auto-build on" 0 item_shown "$i"
-rc_is "menu: ab.mode is nested under auto-build" 0 item_nested "$i"
-rc_is "cli_valid: ab.mode relaxed" 0 cli_valid "$i" 0 relaxed
-rc_is "cli_valid: ab.mode strict" 0 cli_valid "$i" 0 strict
-rc_is "cli_valid: ab.mode junk" 1 cli_valid "$i" 0 bogus
-setv ab.mode relaxed; rowpill "$i"
-eq "rowpill: relaxed keeps the pill width" "‹ relaxed›" "$PV"
-setv ab.mode normal; rowpill "$i"
-eq "rowpill: normal" "‹ normal ›" "$PV"
-setv ab.mode strict; rowpill "$i"
-eq "rowpill: strict" "‹ strict ›" "$PV"
+i=$(idx_of ab.pkgs)
+rc_is "menu: ab.pkgs is shown with auto-build on" 0 item_shown "$i"
+rc_is "menu: ab.pkgs is nested under auto-build" 0 item_nested "$i"
+rc_is "cli_valid: ab.pkgs modes" 0 cli_valid "$i" 0 "a b:strict c-git:relaxed"
+rc_is "cli_valid: ab.pkgs unknown mode" 1 cli_valid "$i" 0 "a:bogus"
+rc_is "cli_valid: ab.pkgs pattern" 1 cli_valid "$i" 0 "foo-*"
+eq "ab.pkgs: modes and a double entry" "strict normal relaxed -" \
+  "$(for n in a b c d; do ab_mode_in "$n" "a:relaxed a:strict b c:relaxed" || AM=-; printf '%s ' "$AM"; done | sed 's/ $//')"
+pacman() { [ "$*" = "-Qmq" ] || return 2; printf '%s\n' foo-a foo-git bar old-svn; }
+eq "migration: patterns become installed packages with the old mode" "foo-a:strict gone:strict foo-git:strict" \
+  "$(ab_migrate 'foo-* gone old-svn x-git' 'foo* bar' strict)"
+eq "migration: normal has no suffix" "bar" "$(ab_migrate bar '' normal)"
+unset -f pacman
 setv ab.enable no; set_flags
-rc_is "menu: ab.mode is hidden while auto-build is off" 1 item_shown "$i"
-risk_of "$i" relaxed; eq "risk: ab.mode is irrelevant while auto-build is off" 0 "$RISK"
+rc_is "menu: ab.pkgs is hidden while auto-build is off" 1 item_shown "$i"
 reset_catalog; set_flags; TABID=general
 
 # ---- "when to build": memory and CPU gates of the auto-build
@@ -565,23 +538,22 @@ has_chaotic_pkgs() { return 1; }
 pacman() { [ "$*" = "-Qmq" ] || return 2; printf '%s\n' foo-bin bar baz-git; }
 abfresh() { list_match_cache_reset; fresh; setv aur.master yes; setv ab.enable yes; setv ck.scan yes; set_flags; }
 lv() { risk_of "$(idx_of "$1")"; printf '%s' "$RISK"; }
-abfresh; setv ab.allow bar
-eq "risk: VAUR build is low" 1 "$(lv ab.allow)"
+abfresh; setv ab.pkgs bar
+eq "risk: VAUR build is low" 1 "$(lv ab.pkgs)"
 eq "risk: the switch follows a low list" 1 "$(lv ab.enable)"
-setv ck.scan no; eq "risk: VAUR build without the scan is low" 1 "$(lv ab.allow)"
-setv ab.source aur; eq "risk: AUR build without the scan is high" 3 "$(lv ab.allow)"
-setv ck.scan yes; eq "risk: AUR build with the scan is medium" 2 "$(lv ab.allow)"
-abfresh; setv ab.allow 'fo*'; setv ck.ignore '*-bin'; setv ab.source aur
-eq "risk: an installed package that is ignored is not scanned" 3 "$(lv ab.allow)"
-setv ab.source vaur; setv ab.allow '*'; eq "risk: every package from VAUR is medium" 2 "$(lv ab.allow)"
-abfresh; setv ab.vcs baz-git; setv ck.scan no; eq "risk: -git from VAUR with cooldown is medium" 2 "$(lv ab.vcs)"
-setv ab.cooldown 0; eq "risk: -git from VAUR without cooldown is high" 3 "$(lv ab.vcs)"
+setv ck.scan no; eq "risk: VAUR build without the scan is low" 1 "$(lv ab.pkgs)"
+setv ab.source aur; eq "risk: AUR build without the scan is high" 3 "$(lv ab.pkgs)"
+setv ck.scan yes; eq "risk: AUR build with the scan is medium" 2 "$(lv ab.pkgs)"
+abfresh; setv ab.pkgs foo-bin; setv ck.ignore '*-bin'; setv ab.source aur
+eq "risk: an installed package that is ignored is not scanned" 3 "$(lv ab.pkgs)"
+abfresh; setv ab.pkgs baz-git; setv ck.scan no; eq "risk: -git from VAUR with cooldown is medium" 2 "$(lv ab.pkgs)"
+setv ab.cooldown 0; eq "risk: -git from VAUR without cooldown is high" 3 "$(lv ab.pkgs)"
 eq "risk: cooldown 0 with VAUR is low" 1 "$(lv ab.cooldown)"
 setv ab.deps yes; eq "risk: ab.deps with VAUR is low" 1 "$(lv ab.deps)"
-abfresh; setv ab.allow 'foo-bin bar'; setv ab.vcs baz-git; setv ck.scan no
+abfresh; setv ab.pkgs 'foo-bin bar baz-git'; setv ck.scan no
 eq "risk: ck.scan=no is low when all is built from VAUR" 1 "$(lv ck.scan)"
 eq "risk: ck.vaur=no is low when all is built from VAUR" 1 "$(lv ck.vaur)"
-setv ab.allow bar
+setv ab.pkgs 'bar baz-git'
 eq "risk: ck.scan=no is medium with a package outside VAUR builds" 2 "$(lv ck.scan)"
 eq "risk: ck.vaur=no is medium with a package outside VAUR builds" 2 "$(lv ck.vaur)"
 setv ck.vaur yes; eq "risk: ck.scan=no is low with the VAUR check" 1 "$(lv ck.scan)"
@@ -592,7 +564,7 @@ list_match_cache_reset; reset_catalog; set_flags; TABID=general
 
 # ---- "Packages not to check": entries with ":checks"
 eq "skip list: the suffix is kept for ck.ignore only" "a:scan b:vaur,atoll c|c" \
-  "$(clean_list 'a:scan b:vaur,atoll c d:scna e: :scan' ck.ignore)|$(clean_list 'a:scan c' ab.allow)"
+  "$(clean_list 'a:scan b:vaur,atoll c d:scna e: :scan' ck.ignore)|$(clean_list 'a:scan c' au.allow)"
 rc_is "skip list: preview matches the name before the colon" 0 list_matches_name foo-git 'foo-*:scan,vaur'
 eval "$(sed -n '/^ab_scan_ignored()/,/^}/p' src/engine.sh)"
 AAU_CK_IGNORE='a:scan b:vaur c d:atoll,scan'

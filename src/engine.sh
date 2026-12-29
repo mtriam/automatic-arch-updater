@@ -127,10 +127,8 @@ apply_opts() {
       aur.enable)  mode_val "$i"; if [ "$MV" = yes ] && [ "$(aur_master)" = yes ]; then AAU_AUR_ON=1; else AAU_AUR_ON=0; fi; export AAU_AUR_ON ;;
       pr.noreview) if [ "${V[i]}" = yes ]; then AAU_NOREVIEW=1; else AAU_NOREVIEW=0; fi; export AAU_NOREVIEW ;;
       ab.enable)   if [ "${V[i]}" = yes ]; then AAU_AB=1; else AAU_AB=0; fi; export AAU_AB ;;
-      ab.mode)     AAU_AB_MODE=${V[i]}; export AAU_AB_MODE ;;
       ab.source)   AAU_AB_SOURCE=${V[i]}; export AAU_AB_SOURCE ;;
-      ab.allow)    AAU_AB_ALLOW=${V[i]}; export AAU_AB_ALLOW ;;
-      ab.vcs)      AAU_AB_VCS=${V[i]}; export AAU_AB_VCS ;;
+      ab.pkgs)     AAU_AB_PKGS=${V[i]}; export AAU_AB_PKGS ;;
       ab.cooldown) AAU_AB_DAYS=$((10#${V[i]})); export AAU_AB_DAYS ;;
       ab.deps)     if [ "${V[i]}" = yes ]; then AAU_AB_DEPS=1; else AAU_AB_DEPS=0; fi; export AAU_AB_DEPS ;;
       ab.minmem)   AAU_AB_MEM_GB=${V[i]}; export AAU_AB_MEM_GB ;;
@@ -1437,7 +1435,7 @@ ab_snapshot() {
 # the service round: auto-build off or nothing on the lists = drop the report of an earlier round (AUR tab)
 ab_forget() {
   [ "${AAU_PART:-all}" = root ] && [ -n "${STATE_DIR:-}" ] && [ -d "$STATE_DIR" ] || return 0
-  if [ "${AAU_AB:-0}" != 1 ] || [ "${AAU_AUR_ON:-1}" != 1 ] || [ -z "${AAU_AB_ALLOW:-}${AAU_AB_VCS:-}" ]; then
+  if [ "${AAU_AB:-0}" != 1 ] || [ "${AAU_AUR_ON:-1}" != 1 ] || [ -z "${AAU_AB_PKGS:-}" ]; then
     rm -f -- "$STATE_DIR/ab-status.tsv" "$STATE_DIR"/ab-*.status
   fi
   return 0
@@ -1468,11 +1466,22 @@ ab_refuse() { # name reason
 # text that comes from a built (untrusted) package -> one printable line without anything that looks like a prompt
 ab_clean() { printf '%s' "$1" | LC_ALL=C tr '\n\t' '  ' | news_clean | cut -c1-200; }
 
-ab_allowed() {
-  local p; local -a pats=()
-  read -ra pats <<<"${AAU_AB_ALLOW:-}"
-  for p in "${pats[@]}"; do [[ $1 == $p ]] && return 0; done
-  return 1
+ab_listed() { ab_mode_in "$1" "${AAU_AB_PKGS:-}"; }
+
+# The mode of a build: the strictest of the listed packages of the pkgbase of $1 (they are built together)
+# -> AAU_AB_MODE (callers keep it local)
+ab_mode_set() { # name
+  local t n base r=0 k
+  local -a a=()
+  base=$(ab_base_of "$1")
+  read -ra a <<<"${AAU_AB_PKGS:-}"
+  for t in ${a[@]+"${a[@]}"}; do
+    n=${t%%:*}
+    [ "$n" = "$1" ] || { pacman -Q -- "$n" >/dev/null 2>&1 && [ "$(ab_base_of "$n")" = "$base" ]; } || continue
+    case "$t" in *:strict) k=3 ;; *:relaxed) k=1 ;; *) k=2 ;; esac
+    [ "$k" -le "$r" ] || r=$k
+  done
+  case $r in 1) AAU_AB_MODE=relaxed ;; 3) AAU_AB_MODE=strict ;; *) AAU_AB_MODE=normal ;; esac
 }
 
 # The built packages also go into pacman's cache: pacman -U of a local file does not put them there and ab_cleanup
@@ -1796,12 +1805,13 @@ ab_reviewed_same() { # name base
 }
 
 ab_mark_reviewed() { # the "name old -> new" lines of the AUR updates
-  local nm ov nv iv fp
+  local nm ov nv iv fp AAU_AB_MODE
   [ "${AAU_NOREVIEW:-0}" != 1 ] || return 0   # built without review: nothing was reviewed by you
-  [ "${AAU_AB:-0}" = 1 ] && [ "${AAU_AB_MODE:-normal}" = strict ] || return 0
+  [ "${AAU_AB:-0}" = 1 ] || return 0
   while read -r nm ov _ nv; do
     [[ $nm =~ $AB_NAME_RE && $ov =~ $AB_VER_RE && $nv =~ $AB_VER_RE ]] || continue
     ab_handles "$nm" || continue
+    ab_mode_set "$nm"; [ "$AAU_AB_MODE" = strict ] || continue
     iv=$(pacman -Q -- "$nm" 2>/dev/null | awk '{print $2}')
     [ -n "$iv" ] && [ "$iv" != "$ov" ] || continue
     [ "$iv" = "$nv" ] || [ "$nv" = latest-commit ] || [[ $nm == *-git ]] || continue
@@ -1876,23 +1886,13 @@ ab_refresh() { # base maintainer [pkgname]
   return 0
 }
 
-ab_allowed_vcs() {
-  local p; local -a pats=()
-  read -ra pats <<<"${AAU_AB_VCS:-}"
-  for p in "${pats[@]}"; do [[ $1 == $p ]] && return 0; done
-  return 1
-}
-
 # does the service's auto-build take care of package $1 (allowlisted)? Then it is not "waiting for a manual run":
 # the root part builds it itself, after the cooldown. Same classification as in step_autobuild.
 ab_handles() {
   [ "${AAU_AB:-0}" = 1 ] || return 1
   ! ab_known_local "$1" || return 1   # never built by the service: it must not be waited for
-  case "$1" in
-    *-git) ab_allowed_vcs "$1" ;;
-    *-svn|*-hg|*-bzr|*-darcs|*-nightly) return 1 ;;
-    *) ab_allowed "$1" ;;
-  esac
+  case "$1" in *-svn|*-hg|*-bzr|*-darcs|*-nightly) return 1 ;; esac
+  ab_listed "$1"
 }
 
 # does "Packages not to check" (ck.ignore) skip aur-scan for this package? An entry without ":checks" skips
@@ -2534,7 +2534,7 @@ ab_accept_build() {
     for n in "${ok[@]}"; do
       base=$(ab_held_meta "$n" base); up=$(ab_held_meta "$n" up)
       if [[ $base =~ $AB_NAME_RE ]]; then
-        [ "${AAU_AB_MODE:-normal}" = relaxed ] || [ ! -s "$AB_HELD/$n/facts" ] ||
+        [ ! -s "$AB_HELD/$n/facts" ] ||
           ab_rec_put "$base" "$(ab_held_meta "$n" commit)" "$(ab_held_meta "$n" maint)" < "$AB_HELD/$n/facts"
         rm -f -- "$AB_STATE/.fail-$base"
         [ -z "$up" ] || vcs_log_add "$base $up"
@@ -2586,8 +2586,8 @@ ab_collect() { # base version
     if ! grep -qxF -- "$nm" < <(pacman -Qmq 2>/dev/null); then
       ab_refuse "$nm" "the build produced a package that is not a foreign (AUR) one"; AB_REFUSED=1; continue
     fi
-    if ! ab_allowed "$nm" && ! ab_allowed_vcs "$nm"; then
-      cinfo "-> AUR auto-build: $nm (built together with $1) is not on an allowlist, skipped"; continue
+    if ! ab_listed "$nm"; then
+      cinfo "-> AUR auto-build: $nm (built together with $1) is not on the list of packages to build, skipped"; continue
     fi
     if [ "$AB_ISVCS" = 1 ]; then
       ab_vcs_verok "$nm" "$ver" || { ab_skip "$nm" "$AB_WHY"; continue; }
@@ -2791,9 +2791,10 @@ step_autobuild_run() {
   local bok t n base aver maint inst rows rc=0 b before newer vs lbl pf aurck_done=0 AURCK_BAD=""
   local -a cand=() okb=()
   local -A seen=() NB_COMMIT=() NB_MAINT=() NB_FACTS=() NB_UP=() ISVCS=() NEEDRB=()
+  local AAU_AB_MODE=normal
   AB_NOTE=""; AB_FILES=(); AB_NAMES=()
 
-  [ -n "${AAU_AB_ALLOW:-}${AAU_AB_VCS:-}" ] || { cinfo "-> AUR auto-build is on but the allowlists are empty"; return 0; }
+  [ -n "${AAU_AB_PKGS:-}" ] || { cinfo "-> AUR auto-build is on but no package is checked to be built"; return 0; }
   for t in git curl jq makepkg fakeroot systemd-run runuser timeout vercmp pkill pgrep nice ionice chrt; do
     command -v "$t" >/dev/null 2>&1 || { cinfo "-> AUR auto-build skipped: '$t' is missing"; st aur_note "AUR auto-build skipped: '$t' is missing"; return 0; }
   done
@@ -2810,41 +2811,19 @@ step_autobuild_run() {
 
   while read -r n _; do
     [[ $n =~ $AB_NAME_RE ]] || continue
+    ab_listed "$n" || continue
     case "$n" in
-      *-git) ab_allowed_vcs "$n" || {
-               if ab_allowed "$n"; then
-                 cinfo "-> AUR auto-build: $n is a -git package but is on the normal allowlist: move it to the VCS list"
-                 ab_note "$n: -git package on the normal allowlist (ab.allow), move it to ab.vcs"
-               fi
-               continue
-             }
-             ISVCS[$n]=1 ;;
+      *-git) ISVCS[$n]=1 ;;
       *-svn|*-hg|*-bzr|*-darcs|*-nightly)
-             if ab_allowed "$n" || ab_allowed_vcs "$n"; then
-               cinfo "-> AUR auto-build: $n is not a -git package: only -git VCS packages are built by the service"
-               ab_note "$n: only -git VCS packages are auto-built, update it with aau"
-             fi
+             cinfo "-> AUR auto-build: $n is not a -git package: only -git VCS packages are built by the service"
+             ab_note "$n: only -git VCS packages are auto-built, update it with aau"
              continue ;;
-      *) ab_allowed "$n" || {
-           if ab_allowed_vcs "$n"; then
-             cinfo "-> AUR auto-build: $n is not a -git package but is on the VCS list: move it to the normal allowlist"
-             ab_note "$n: not a -git package but on the VCS list (ab.vcs), move it to ab.allow"
-           fi
-           continue
-         } ;;
     esac
     cand+=("$n")
   done < <(pacman -Qm 2>/dev/null)
   [ "${#cand[@]}" -gt 0 ] || { [ -z "$AB_NOTE" ] || st aur_note "AUR auto-build: ${AB_NOTE:0:300}"; return 0; }
   [ "${#cand[@]}" -le 100 ] || cand=("${cand[@]:0:100}")
   AB_CAND=("${cand[@]}")
-  if [ "${AAU_AB_MODE:-normal}" = relaxed ]; then
-    cinfo "-> AUR auto-build mode: relaxed (no baseline comparison, no check of the built package; aur-scan if enabled, cooldown, version and integrity checks stay)"
-  elif [ "${AAU_AB_MODE:-normal}" = strict ]; then
-    cinfo "-> AUR auto-build mode: strict (the recipe must match the last accepted one)"
-  else
-    cinfo "-> AUR auto-build mode: normal"
-  fi
   local free
   free=$(df -Pm -- "$AB_DIR" 2>/dev/null | awk 'NR==2 {print $4}')
   if [[ ${free:-} =~ ^[0-9]+$ ]] && [ "$free" -lt "${AAU_AB_MIN_FREE_MB:-4096}" ]; then
@@ -2874,7 +2853,7 @@ step_autobuild_run() {
   ab_local_mark "$rows" "$absent" "$complete" "${cand[@]}"
 
   [ -n "$rows" ] || {
-    cinfo "-> AUR auto-build: no $(ab_src) packages from the allowlists found"
+    cinfo "-> AUR auto-build: none of the checked packages was found in $(ab_src)"
     [ -z "$AB_NOTE" ] || st aur_note "AUR auto-build: ${AB_NOTE:0:300}"
     return 0
   }
@@ -2911,6 +2890,7 @@ step_autobuild_run() {
     seen[$base]=$n
     inst=$(pacman -Q -- "$n" 2>/dev/null | awk '{print $2}')
     [ -n "$inst" ] || continue
+    ab_mode_set "$n"
     ab_home_reset || { cerr "could not reset the AUR build directory"; return 1; }
     ab_st "$n" ok
     AB_ISVCS=0; AB_UPHEAD=""; AB_REBUILD=0; [ -z "${ISVCS[$n]-}" ] || AB_ISVCS=1
@@ -2975,7 +2955,7 @@ step_autobuild_run() {
     fi
     lbl=$aver
     [ "$AB_ISVCS" = 1 ] && [ -n "$AB_UPHEAD" ] && lbl="upstream ${AB_UPHEAD:0:7}"
-    cinfo "-> AUR auto-build: checking $n (repository, cooldown, gates, aur-scan)"
+    cinfo "-> AUR auto-build: checking $n, mode $AAU_AB_MODE (repository, cooldown, gates, aur-scan)"
     if ! ab_prepare "$base" "$maint" "$n"; then
       [ "$AB_ISVCS" = 1 ] && [ -n "$AB_UPHEAD" ] && lbl="upstream ${AB_UPHEAD:0:7}"
       if [ "$AB_REFUSE" = 1 ]; then
@@ -3050,7 +3030,7 @@ step_autobuild_run() {
       for b in "${AB_NAMES[@]}"; do ab_held_drop "$b"; done
       health_arm
       for b in "${okb[@]}"; do
-        [ "${AAU_AB_MODE:-normal}" = relaxed ] || ab_rec_put "$b" "${NB_COMMIT[$b]}" "${NB_MAINT[$b]}" <<<"${NB_FACTS[$b]}"; rm -f -- "$AB_STATE/.fail-$b"
+        [ -z "${NB_FACTS[$b]}" ] || ab_rec_put "$b" "${NB_COMMIT[$b]}" "${NB_MAINT[$b]}" <<<"${NB_FACTS[$b]}"; rm -f -- "$AB_STATE/.fail-$b"
         if [ -n "${NB_UP[$b]-}" ]; then st vcs_done "$b ${NB_UP[$b]}"; vcs_log_add "$b ${NB_UP[$b]}"; fi
       done
       st aur_updated "${#AB_NAMES[@]}"
@@ -3705,18 +3685,20 @@ ab_status() { # [name ...]
   if [ "${#names[@]}" = 0 ]; then
     while read -r n _; do
       [[ $n =~ $AB_NAME_RE ]] || continue
-      if ab_allowed "$n" || ab_allowed_vcs "$n"; then names+=("$n"); fi
+      if ab_listed "$n"; then names+=("$n"); fi
     done < <(pacman -Qm 2>/dev/null)
   fi
-  [ "${#names[@]}" -gt 0 ] || { cinfo "No installed package is on the auto-build lists"; return 0; }
+  [ "${#names[@]}" -gt 0 ] || { cinfo "No installed package is checked to be built"; return 0; }
   for n in "${names[@]}"; do
     [[ $n =~ $AB_NAME_RE ]] && inst=$(pacman -Q -- "$n" 2>/dev/null | awk '{print $2}') && [ -n "$inst" ] ||
       { cerr "not an installed package: $(ab_clean "$n")"; return 1; }
     base=$(ab_base_of "$n")
     printf '\n%s (%s)\n  installed:        %s\n' "$n" "$base" "$inst"
-    printf '  mode:             %s, source %s, auto-build %s\n' "${AAU_AB_MODE:-normal}" "$(ab_src)" \
+    local AAU_AB_MODE
+    ab_mode_set "$n"
+    printf '  mode:             %s, source %s, auto-build %s\n' "$AAU_AB_MODE" "$(ab_src)" \
       "$([ "${AAU_AB:-0}" = 1 ] && echo on || echo off)"
-    ab_allowed "$n" || ab_allowed_vcs "$n" || echo "  lists:            not on ab.allow / ab.vcs"
+    ab_listed "$n" || echo "  list:             not checked in Packages to build"
     ! ab_known_local "$n" || echo "  package:          local (built on this machine): the auto-build leaves it alone"
     rec=$(ab_rec_get "$base") || rec=""
     c=$(sed -n 's/^c://p' <<<"$rec" | head -n 1)

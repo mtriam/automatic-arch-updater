@@ -1411,7 +1411,7 @@ aau_plan() {
           names=""
           while read -r n _; do
             [ -n "$n" ] || continue
-            if ab_allowed "$n" || ab_allowed_vcs "$n"; then names+="${names:+ }$n"; fi
+            if ab_listed "$n"; then names+="${names:+ }$n"; fi
           done <<<"$aur"
           [ -z "$names" ] || notes+=("auto-build would be tried for: $names (baseline, cooldown, aur-scan and package gates decide at run time)")
         fi

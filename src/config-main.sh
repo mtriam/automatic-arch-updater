@@ -41,6 +41,12 @@ case "${1:-}" in
     save_config || { echo "Could not save $CONF" >&2; exit 1; }
     sync_desktop_entries || { echo "Settings saved, but desktop entries could not be updated" >&2; exit 1; }
     echo "Saved: $CONF"; exit 0 ;;
+  --migrate)   # package upgrade: rewrite an old config once (ab.allow, ab.vcs, ab.mode -> ab.pkgs)
+    conf_exists || exit 0
+    grep -qE $'\tab\\.(allow|vcs)$' "$CONF" || exit 0
+    load_catalog; collect_extras; load_config
+    save_config || { echo "Could not save $CONF" >&2; exit 1; }
+    echo "aau: converted the auto-build lists to \"Packages to build\" (old file: $CONF.bak)"; exit 0 ;;
   --apply-desktop)
     load_catalog; collect_extras
     if conf_exists; then load_config; else init_svc_item; fi

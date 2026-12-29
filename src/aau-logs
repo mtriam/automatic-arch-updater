@@ -50,7 +50,6 @@ import curses
 from collections import Counter
 import datetime as dt
 import fcntl
-import fnmatch
 import gettext
 import locale
 import os
@@ -1586,7 +1585,7 @@ AB_OTHER_VCS = ("-svn", "-hg", "-bzr", "-darcs", "-nightly")   # never built by 
 
 def ab_settings():
     """what the AUR tab needs from the config, None when it cannot be read"""
-    keys = ("aur.master", "aur.enable", "aur.enable@service", "ab.enable", "ab.allow", "ab.vcs")
+    keys = ("aur.master", "aur.enable", "aur.enable@service", "ab.enable", "ab.pkgs")
     with concurrent.futures.ThreadPoolExecutor(len(keys)) as pool:   # one aau-config each: side by side
         got = dict(zip(keys, pool.map(config_value, keys)))
     if not got["aur.master"]:
@@ -1594,19 +1593,16 @@ def ab_settings():
     master = got["aur.master"] == "yes"
     return {"master": master, "aur": master and "yes" in (got["aur.enable"], got["aur.enable@service"]),
             "auto": master and got["aur.enable@service"] == "yes" and got["ab.enable"] == "yes",
-            "allow": got["ab.allow"].split(), "vcs": got["ab.vcs"].split()}
+            "pkgs": [e.split(":", 1)[0] for e in got["ab.pkgs"].split()]}
 
 
 def ab_listed(name, cfg):
     """(True when the auto-build takes this package, else why its place on a list has no effect or "")"""
-    on = {k: any(fnmatch.fnmatchcase(name, p) for p in cfg[k]) for k in ("allow", "vcs")}
-    if not cfg["auto"] or not (on["allow"] or on["vcs"]):
+    if not cfg["auto"] or name not in cfg["pkgs"]:
         return False, ""
-    if name.endswith("-git"):
-        return on["vcs"], "" if on["vcs"] else "-git package: move it to '-git packages to build'"
     if name.endswith(AB_OTHER_VCS):
         return False, "only -git VCS packages are built by the service"
-    return on["allow"], "" if on["allow"] else "not a -git package: move it to 'Packages to build'"
+    return True, ""
 
 
 def ab_hint(cfg):
@@ -1617,7 +1613,7 @@ def ab_hint(cfg):
         return "AUR is off: a list only"
     if not cfg["auto"]:
         return "auto-build is off: u updates by hand"
-    return "" if cfg["allow"] or cfg["vcs"] else "build lists are empty: the service builds nothing"
+    return "" if cfg["pkgs"] else "no package is checked: the service builds nothing"
 
 
 def ab_foreign():

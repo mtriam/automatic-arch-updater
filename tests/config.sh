@@ -14,8 +14,8 @@ eq "config: one logs window defaults on" "yes|" "$(getv opt.onelogs)"
 eq "config: one config window defaults on" "yes|" "$(getv opt.oneconf)"
 setv au.news ask skip; setv pm.install ask yes; setv au.reboot ask yes; setv au.pacnew ask notify; setv au.orphans ask notify
 setv au.services smart stop; setv hm.none ask stop; setv pr.noreview yes; setv opt.hm yes; setv aur.master yes
-setv opt.mouse no; setv ab.mode relaxed; setv ab.ac yes
-setv ck.ignore "foo-git lib32-*"; setv ab.allow "bar-* baz"; setv ab.cooldown 7; setv svc.every 30m
+setv opt.mouse no; setv ab.source aur; setv ab.ac yes
+setv ck.ignore "foo-git lib32-*"; setv ab.pkgs "bar:strict baz"; setv ab.cooldown 7; setv svc.every 30m
 setv au.keep "foo.service bar-*"; setv au.allow "foo.service bar@*"; setv au.keepn 7; setv au.dl no stop
 setv desk.aau no; setv desk.config yes; setv desk.logs no; setv desk.tray yes
 setv nt.level alert; setv nt.success no; setv nt.warnmax 8; setv nt.stale 0; setv nt.repeat 6h
@@ -46,10 +46,10 @@ eq "config: a missing key is reported as new" "au.cache" "${CONF_NEW[*]}"
 eq "config: a missing key keeps its default" "yes|" "$(getv au.cache)"
 
 # invalid values and unsafe text never get in (later lines win, so they replace the valid ones above)
-printf '%s\t%s\n' bogus pm.install bogus pm.install@service 9x ab.cooldown 1h30m svc.every bogus ab.mode 'a$(x) b' ck.ignore >> "$CONF"
+printf '%s\t%s\n' bogus pm.install bogus pm.install@service 9x ab.cooldown 1h30m svc.every 'a$(x) bogus:x' ab.pkgs 'a$(x) b' ck.ignore >> "$CONF"
 reset_catalog; load_config
 eq "config: invalid yes/no value -> default" "yes|" "$(getv pm.install)"
-eq "config: invalid ab.mode -> default" "normal|" "$(getv ab.mode)"
+eq "config: invalid ab.pkgs entry is dropped" "|" "$(getv ab.pkgs)"
 eq "config: invalid cooldown -> default" "3|" "$(getv ab.cooldown)"
 eq "config: invalid interval -> default" "1h|" "$(getv svc.every)"
 eq "config: unsafe list entries are dropped" "b|" "$(getv ck.ignore)"

@@ -282,7 +282,7 @@ declare -A SECKEYS=(
   [service.update]="au.news au.newsfail pm.install au.services au.reboot"
   [service.questions]="pm.pgp pm.replace pm.remove pm.delete pm.provider"
   [service.cleanup]="au.orphans au.cache au.dl au.pacnew au.flatpak"
-  [service.autobuild]="ab.enable ab.mode ab.allow ab.vcs ab.cooldown ab.deps ab.prio ab.timeout"
+  [service.autobuild]="ab.enable ab.pkgs ab.cooldown ab.deps ab.prio ab.timeout"
   [service.autoupd]="up.hours up.metered up.ac up.minbat"
   [service.autowhen]="ab.ac ab.minbat ab.minmem ab.cpuwait ab.cpucore ab.cputotal ab.cpuwin ab.retry"
   [notifications.notify]="nt.enable nt.level nt.hook nt.success nt.updated nt.waiting nt.reboot nt.restart nt.outdated nt.aur nt.warn nt.pacwarn nt.warnmax nt.needs nt.failed nt.refused nt.stale nt.buttons nt.icons nt.repeat"
@@ -339,7 +339,7 @@ rowpill() {
     if [ "${#a[@]}" -eq 0 ]; then l=none; else l=${#a[@]}; fi
     case "${K[i]}" in svc.every|svc.bootdelay|ab.cooldown|au.keepn|nt.warnmax|nt.stale|nt.repeat|ab.minmem|ab.cpucore|ab.cputotal|ab.cpuwin|ab.retry|ab.timeout|up.hours|up.minbat|ab.minbat) l=${V[i]} ;; esac
     case "${K[i]}" in
-      au.keep|au.allow|ab.allow|ab.vcs)
+      au.keep|au.allow|ab.pkgs)
         list_match_count "${K[i]}" "${V[i]}"
         l="$LM_COUNT/${#a[@]}" ;;
     esac
@@ -429,19 +429,14 @@ list_match_count() {
         LM_COUNT=$matched_total
         LM_NAMES="${matched_names[*]}"
       fi ;;
-    ab.allow|ab.vcs)
+    ab.pkgs)
       load_foreign_package_names
       if [ "$FOREIGN_PACKAGE_QUERY" != ok ]; then LM_COUNT='?'; LM_NAMES=""; else
-        names=("${FOREIGN_PACKAGE_NAMES[@]}")
-        for name in "${names[@]}"; do
-          if [ "$key" = ab.allow ]; then
-            case "$name" in *-git|*-svn|*-hg|*-bzr|*-darcs|*-nightly) continue ;; esac
-          elif [[ $name != *-git ]]; then
-            continue
-          fi
-          if list_matches_name "$name" "$patterns"; then
-            matched_total=$((matched_total + 1)); matched_names+=("$name")
-          fi
+        for name in ${FOREIGN_PACKAGE_NAMES[@]+"${FOREIGN_PACKAGE_NAMES[@]}"}; do
+          case "$name" in *-svn|*-hg|*-bzr|*-darcs|*-nightly) continue ;; esac
+          ab_mode_in "$name" "$patterns" || continue
+          matched_total=$((matched_total + 1))
+          [ "$AM" = normal ] && matched_names+=("$name") || matched_names+=("$name:$AM")
         done
         LM_COUNT=$matched_total
         LM_NAMES="${matched_names[*]}"
@@ -562,13 +557,13 @@ abr_scanned() {
   return 0
 }
 
-# abr_pkg allow|vcs NAME -> PL
+# abr_pkg NAME MODE -> PL
 abr_pkg() {
   local cd vaur=0 gates=1 scan=0
   abr_vaur && vaur=1
-  abv ab.mode; [ "$AV" != relaxed ] || gates=0
-  abr_scanned "$2" && scan=1
-  if [ "$1" = vcs ]; then
+  [ "$2" != relaxed ] || gates=0
+  abr_scanned "$1" && scan=1
+  if [[ $1 == *-git ]]; then
     # nobody reviews the upstream code: medium at best
     abv ab.cooldown; cd=$AV
     [[ $cd =~ ^[0-9]+$ ]] || cd=0
@@ -581,41 +576,23 @@ abr_pkg() {
   return 0
 }
 
-# 0 = the service builds package $2 through list $1 (same classification as the engine)
+# 0 = the service builds package $1 (same classification as the engine); AM = its mode
 abr_listed() {
-  case "$2" in
-    *-git) [ "$1" = vcs ] || return 1 ;;
-    *-svn|*-hg|*-bzr|*-darcs|*-nightly) return 1 ;;
-    *) [ "$1" = allow ] || return 1 ;;
-  esac
-  abv "ab.$1"
-  list_matches_name "$2" "$AV"
+  case "$1" in *-svn|*-hg|*-bzr|*-darcs|*-nightly) return 1 ;; esac
+  abv ab.pkgs
+  ab_mode_in "$1" "$AV"
 }
 
-# abr_list allow|vcs -> LL: the worst package of the list (its entries and the installed packages they match)
+# LL: the worst checked package
 abr_list() {
-  local p floor
-  local -a pats=()
+  local t
+  local -a a=()
   LL=0
-  abv "ab.$1"
-  read -ra pats <<<"$AV"
-  [ "${#pats[@]}" -gt 0 ] || return 0
-  for p in "${pats[@]}"; do
-    abr_pkg "$1" "$p"
-    floor=0
-    if [ "$1" = vcs ]; then
-      case "$p" in '*'|'*-git') floor=3 ;; esac
-    elif [ "$p" = '*' ]; then
-      if abr_vaur; then floor=2; else floor=3; fi
-    fi
-    [ "$PL" -ge "$floor" ] || PL=$floor
-    [ "$LL" -ge "$PL" ] || LL=$PL
-  done
-  load_foreign_package_names
-  [ "$FOREIGN_PACKAGE_QUERY" = ok ] || return 0
-  for p in "${FOREIGN_PACKAGE_NAMES[@]}"; do
-    abr_listed "$1" "$p" || continue
-    abr_pkg "$1" "$p"
+  abv ab.pkgs
+  read -ra a <<<"$AV"
+  for t in ${a[@]+"${a[@]}"}; do
+    abr_listed "${t%%:*}" || continue
+    abr_pkg "${t%%:*}" "$AM"
     [ "$LL" -ge "$PL" ] || LL=$PL
   done
   return 0
@@ -630,7 +607,7 @@ abr_all_vaur() {
   load_foreign_package_names
   [ "$FOREIGN_PACKAGE_QUERY" = ok ] && [ "${#FOREIGN_PACKAGE_NAMES[@]}" -gt 0 ] || return 1
   for name in "${FOREIGN_PACKAGE_NAMES[@]}"; do
-    abr_listed allow "$name" || abr_listed vcs "$name" || return 1
+    abr_listed "$name" || return 1
   done
   return 0
 }
@@ -644,9 +621,8 @@ abr_summary() {
   [ "$FOREIGN_PACKAGE_QUERY" = ok ] || return 0
   abr_vaur || src=AUR
   for name in "${FOREIGN_PACKAGE_NAMES[@]}"; do
-    if abr_listed vcs "$name"; then git=$((git + 1))
-    elif ! abr_listed allow "$name"; then continue
-    fi
+    abr_listed "$name" || continue
+    [[ $name != *-git ]] || git=$((git + 1))
     total=$((total + 1))
     abr_scanned "$name" || noscan=$((noscan + 1))
   done
@@ -670,7 +646,7 @@ risk_of() {
   fi
   if [ "$k" = au.keep ]; then if keep_missing "$v"; then RISK=1; fi; return 0; fi
   case "$k" in
-    ab.allow|ab.vcs|ab.cooldown|ab.deps|ab.mode)   # without auto-build these lists do nothing
+    ab.pkgs|ab.cooldown|ab.deps)   # without auto-build these lists do nothing
       abi=${KIDX[ab.enable]-}
       [ -n "$abi" ] && ab=${V[abi]}
       [ "$ab" = yes ] || return 0 ;;
@@ -699,11 +675,8 @@ risk_of() {
       fi ;;
     ab.enable:yes)
       # the switch has no level of its own: it is as risky as the worst package it builds
-      abr_list allow; RISK=$LL
-      abr_list vcs; [ "$RISK" -ge "$LL" ] || RISK=$LL ;;
-    ab.allow:?*) abr_list allow; RISK=$LL ;;
-    ab.vcs:?*)   abr_list vcs; RISK=$LL ;;
-    ab.mode:relaxed) if abr_vaur; then RISK=2; else RISK=3; fi ;;
+      abr_list; RISK=$LL ;;
+    ab.pkgs:?*) abr_list; RISK=$LL ;;
     ab.deps:yes)     if abr_vaur; then RISK=1; else RISK=2; fi ;;
     ck.vaur:no)      if abr_all_vaur; then RISK=1; else RISK=2; fi ;;
     ck.scan:no)
@@ -850,8 +823,7 @@ risk_warning() {
     ck.ignore)   echo "listed packages skip the Atoll, VAUR and aur-scanner checks, or only those named after the colon" ;;
     pr.noreview) echo "yes = AUR build files are not shown: new or malicious build code runs without you reading it" ;;
     ab.enable)   echo "yes = the service builds and installs AUR updates as root WITHOUT your review of the build files" ;;
-    ab.allow)    echo "every listed package may be built and installed unattended: list only what you trust" ;;
-    ab.vcs)      echo "nobody reviews the upstream code of -git packages (the scan reads only the PKGBUILD): list only projects you trust" ;;
+    ab.pkgs)     echo "every checked package is built and installed unattended; nobody reviews the upstream code of -git packages, and relaxed skips the baseline and package checks: check only what you trust" ;;
     ab.deps)     echo "yes = the service installs repo packages a build file asks for, as root, unreviewed" ;;
     ab.cooldown) echo "a short cooldown leaves little time for others to notice a bad AUR update" ;;
     nt.hook)     echo "only = no desktop: if the hook fails, you see it only in aau logs" ;;
@@ -860,7 +832,6 @@ risk_warning() {
     nt.enable|nt.needs|nt.failed|nt.refused) echo "no can hide an update that stopped, failed or was refused by the AUR safety checks" ;;
     nt.stale)    echo "0 disables the warning when no service run has succeeded for a long time" ;;
     ab.source)   echo "aur = AUR packages are taken without the VAUR review" ;;
-    ab.mode)     echo "relaxed = no baseline comparison (maintainer, source host, .install, SKIP) and no check of the built package: a hijacked AUR package is installed as root without that review" ;;
     hm.partial)  echo "go/warn = update goes on although some mirror lists could not be made safe" ;;
     hm.none)     echo "go/warn = update goes on with no verified mirror for the affected repositories" ;;
     hm.api)      echo "go/warn = the update goes on without a mirror check because the status could not be downloaded" ;;
@@ -883,7 +854,7 @@ pane_risk() {
     RREASON="  ${DIM}Risk: none with this value${w:+  ·  watch out: $w}${R}"
   fi
   case "$k" in
-    ab.allow|ab.vcs|ab.cooldown|ab.mode)
+    ab.pkgs|ab.cooldown)
       abi=${KIDX[ab.enable]-}
       [ -n "$abi" ] && ab=${V[abi]}
       [ "$ab" = yes ] || note="Note: no effect while \"Build AUR updates automatically\" is no" ;;
@@ -891,10 +862,8 @@ pane_risk() {
   if [ -z "$note" ]; then
     case "$k" in
       ab.deps)   note="Only repo packages (pacman -S --asdeps, your Install-updates rule applies); make dependencies stay installed and show up as orphans" ;;
-      ab.mode)   note="relaxed skips only the baseline gates and the check of the built package. It keeps aur-scanner (own setting: Security scan), the cooldown, version and integrity checks and the build isolation. Baselines are not updated in relaxed: back in normal, a package may be refused until you review it and remove its baseline. strict adds a check of the recipe itself (functions, variables, sources, patches, top-level commands) against the last accepted one; it never accepts a changed recipe by itself; it takes one over only after you installed that version yourself with a manual aau run (you reviewed the build files in paru)" ;;
       ab.enable) note="Mitigation: refused on new maintainer, new source host, new or changed .install, cooldown, aur-scanner finding; no network while compiling. Only the host of a source is compared, not its path: a new repository on the same host passes (cooldown and aur-scanner are the other gates)" ;;
-      ab.allow)  note="Mitigation: only updates of installed packages, never new ones; same gates as auto-build" ;;
-      ab.vcs)    note="Mitigation: https git sources only, cooldown from the newest upstream commit; aur-scanner and the baseline cover only the PKGBUILD" ;;
+      ab.pkgs)   note="Mitigation: only updates of installed packages, never new ones. strict adds an exact recipe check; -git: https git sources only, the upstream code is not reviewed" ;;
       ck.ignore) note="Mitigation: the baseline, maintainer, source-host, .install and cooldown gates of auto-build still apply" ;;
       au.pacnew)  note="Service: notify (recommended) skips the files and the run goes on, you are reminded; no skips them silently; stop ends the run (exit 3) every round until you merge them with aau" ;;
       pm.install) note="Service: stop ends the run before the install and notifies you; yes installs unattended" ;;
@@ -1177,7 +1146,7 @@ list_summary() {
       if [ "${K[i]}" = au.keep ] && [ "${V[i]}" = "$SERVICES_KEEP_DEFAULT" ]; then
         LS="the built-in list ($matched/${#a[@]} active services)"; return 0
       fi ;;
-    ab.allow|ab.vcs)
+    ab.pkgs)
       list_match_count "${K[i]}" "${V[i]}"; matched=$LM_COUNT; noun="installed foreign packages" ;;
     ck.ignore) noun=entries ;;
   esac
@@ -1381,7 +1350,7 @@ render() {
             printf -v pad '%*s' $((26 - ${#TI[idx]})) ''
             [ "$r" = "$crow" ] || pad=" $pad"
             line+="${R}:${pad}${DIM}${V[idx]:-$l}${R}" ;;
-          ab.allow|ab.vcs)
+          ab.pkgs)
             list_match_count "${K[idx]}" "${V[idx]}"
             if [ "$LM_COUNT" = "?" ]; then LM_NAMES="unavailable"
             elif [ -z "$LM_NAMES" ]; then LM_NAMES="none"
@@ -1919,7 +1888,7 @@ PV_RED=" "   # indices of the PVL lines that are drawn in red ("No match: ...!")
 declare -a PV_NAMES=() PV_ALL=() PVL=()
 PV_NENT=0; PV_DIM=" "   # PV_NENT = entries of the list; PV_DIM = PVL lines drawn dim (like PV_RED, each index followed by a space)
 
-preview_key() { case "$1" in au.keep|au.allow|ab.allow|ab.vcs|ck.ignore) return 0 ;; esac; return 1; }
+preview_key() { case "$1" in au.keep|au.allow|ck.ignore) return 0 ;; esac; return 1; }
 
 # preview_update KEY TEXT: matched names, their number, and the entries that match nothing
 preview_update() {
@@ -1955,9 +1924,8 @@ preview_lines() {
   local -A is_m=()
   case "$key" in
     au.*)     noun="active services" ;;
-    ab.allow) noun="AUR packages (non-VCS)" ;;
     ck.ignore) noun="foreign packages" ;;
-    *)        noun="-git packages" ;;
+    *)        noun="entries" ;;
   esac
   PVL=(); PV_RED=" "; PV_DIM=" "
   if [ "$PV_TOTAL" = '?' ]; then PVL=("Preview unavailable: cannot list $noun"); return 0; fi
@@ -2289,9 +2257,142 @@ tui_skip() {
   return 0
 }
 
+# ---- "Packages to build": one table of the installed foreign packages: [x] = build, plus the mode of each
+tui_pkgs() {
+  local i=$1 n t k d j m cur=0 top=0 vh wn iw line mark box_c mode_c note="" redraw=1 orig new cx b x y s kind
+  local -a a=() rn=() box=()
+  local -A on=() md=() inst=() hist=()
+
+  list_match_cache_reset
+  load_foreign_package_names
+  if [ "$FOREIGN_PACKAGE_QUERY" != ok ]; then MSG="${RED}cannot list the installed packages (pacman -Qmq)${R}"; return 0; fi
+  for n in ${FOREIGN_PACKAGE_NAMES[@]+"${FOREIGN_PACKAGE_NAMES[@]}"}; do inst[$n]=1; done
+  # packages the service saw as built on this machine (the first record of a name counts)
+  while read -r kind n _; do
+    [ -n "$n" ] && [ -z "${hist[$n]-}" ] && hist[$n]=$kind
+  done < <(cat -- "${AAU_AUR_SEEN:-/var/lib/aau-aur-seen}" 2>/dev/null)
+  read -ra a <<<"${V[i]}"
+  for t in ${a[@]+"${a[@]}"}; do
+    n=${t%%:*}
+    ab_mode_in "$n" "${V[i]}" || continue
+    on[$n]=1; md[$n]=$AM
+  done
+  # installed packages first, then checked names that are not installed
+  if [ "${#inst[@]}" -gt 0 ]; then mapfile -t rn < <(printf '%s\n' "${!inst[@]}" | LC_ALL=C sort); fi
+  if [ "${#on[@]}" -gt 0 ]; then
+    while IFS= read -r n; do [ -n "${inst[$n]-}" ] || rn+=("$n"); done < <(printf '%s\n' "${!on[@]}" | LC_ALL=C sort)
+  fi
+  pkgs_value() {   # -> PKV
+    local p
+    PKV=""
+    for p in ${rn[@]+"${rn[@]}"}; do
+      [ -n "${on[$p]-}" ] || continue
+      PKV+=${PKV:+ }$p
+      [ "${md[$p]}" = normal ] || PKV+=:${md[$p]}
+    done
+  }
+  pkgs_value; orig=$PKV
+
+  SKIP=0; HOVER=""
+  while :; do
+    wn=14
+    for n in ${rn[@]+"${rn[@]}"}; do [ "${#n}" -le "$wn" ] || wn=${#n}; done
+    [ "$wn" -le $((COLS - 42)) ] || wn=$((COLS - 42))
+    [ "$wn" -ge 10 ] || wn=10
+    iw=$((wn + 39)); [ "$iw" -ge 62 ] || iw=62
+    [ "$iw" -le $((COLS - 6)) ] || iw=$((COLS - 6))
+    [ "$cur" -lt "${#rn[@]}" ] || cur=$((${#rn[@]} - 1))
+    [ "$cur" -ge 0 ] || cur=0
+    vh=$((ROWS - 6)); [ "$vh" -ge 3 ] || vh=3
+    [ "$vh" -le "${#rn[@]}" ] || vh=${#rn[@]}
+    [ "$cur" -ge "$top" ] || top=$cur
+    [ "$cur" -lt $((top + vh)) ] || top=$((cur - vh + 1))
+    [ "$top" -le $((${#rn[@]} - vh)) ] || top=$((${#rn[@]} - vh))
+    [ "$top" -ge 0 ] || top=0
+
+    printf -v line '  %-*s  %-5s  %-10s  %s' "$wn" PACKAGE BUILD MODE NOTE
+    box=("${DIM}${line}${R}")
+    for ((j = top; j < top + vh; j++)); do
+      n=${rn[j]}; mark=" "; [ "$j" != "$cur" ] || mark="▸"
+      box_c="[ ]"; [ -z "${on[$n]-}" ] || box_c="[x]"
+      printf -v mode_c '‹ %-7s›' "${md[$n]:-normal} "
+      [ -n "${on[$n]-}" ] || mode_c="${DIM}${mode_c}${R}"
+      s=""
+      case "$n" in
+        *-svn|*-hg|*-bzr|*-darcs|*-nightly) s="VCS: not built" ;;
+        *-git) s="-git: unreviewed" ;;
+      esac
+      [ "${hist[$n]-}" != local ] || s="local: not built"
+      [ -n "${inst[$n]-}" ] || s="not installed"
+      [ "$j" != "$cur" ] || box_c="${REV}${box_c}${R}"
+      printf -v line '%s %-*s  ' "$mark" "$wn" "${n:0:wn}"
+      box+=("$line $box_c   $mode_c  ${DIM}$s${R}")
+    done
+    [ "${#rn[@]}" -gt 0 ] || box+=("${DIM}  no AUR or local package is installed${R}")
+    box+=("${note:-${DIM}[x] = the service builds it · ← → = its mode${R}}")
+
+    [ "$redraw" = 0 ] || { INBOX=0; render; redraw=0; }
+    INBOX=1
+    FKEYS=("Space: build|space" "←→: mode|right" "Enter: save|enter" "Esc: cancel|esc")
+    box_draw "Packages to build" "Space: build · ←→: mode · Enter: save · Esc: cancel" "$iw" "${box[@]}"
+    HOVERABLE=1; read_key || { MSG="${DIM}cancelled${R}"; break; }
+    HOVERABLE=0
+    [ "$KEY" != __hover ] || continue
+    foot_click "$KEY"
+    note=""
+    if [ "$KEY" = __resize ]; then redraw=1; continue; fi
+    # the footer words and the keys they stand for
+    case "$KEY" in space) KEY=" " ;; right) KEY=$'\e[C' ;; enter) KEY="" ;; esc) KEY=$'\e' ;; esac
+    if [[ $KEY == $'\e[<0;'*M ]]; then
+      s=${KEY#*<}; IFS=';' read -r b x y <<<"${s%M}"
+      KEY=__none; j=$((y - BOXY - 2)); cx=$((x - BOXX - 3 - wn - 4))
+      if [ "$j" -ge 0 ] && [ "$j" -lt "$vh" ] && [ $((top + j)) -lt "${#rn[@]}" ]; then
+        cur=$((top + j))
+        if [ "$cx" -ge 0 ] && [ "$cx" -lt 5 ]; then KEY=" "
+        elif [ "$cx" -ge 7 ] && [ "$cx" -lt 12 ]; then KEY=$'\e[D'
+        elif [ "$cx" -ge 12 ] && [ "$cx" -lt 17 ]; then KEY=$'\e[C'
+        fi
+      fi
+    fi
+    fold_key
+    n=${rn[cur]-}
+    case "$KEY" in
+      "") pkgs_value
+          if [ "$PKV" != "$orig" ]; then V[i]=$PKV; DIRTY=1; CHG=1; MSG="${GRN}changed (W = write to $CONF)${R}"; fi
+          break ;;
+      $'\e'|q) MSG="${DIM}cancelled${R}"; break ;;
+      $'\e[A'|$'\e[<64;'*) cur=$((cur - 1)) ;;
+      $'\e[B'|$'\e[<65;'*) cur=$((cur + 1)) ;;
+      $'\e[5~') cur=$((cur - vh)) ;;
+      $'\e[6~') cur=$((cur + vh)) ;;
+      $'\e[H'|$'\e[1~') cur=0 ;;
+      $'\e[F'|$'\e[4~') cur=${#rn[@]} ;;
+      " ")
+        [ -n "$n" ] || continue
+        if [ -n "${on[$n]-}" ]; then unset 'on[$n]'; continue; fi
+        case "$n" in *-svn|*-hg|*-bzr|*-darcs|*-nightly) note="${YEL}only -git VCS packages are built${R}"; continue ;; esac
+        [ "${hist[$n]-}" != local ] || { note="${YEL}built on this machine: the service leaves it alone${R}"; continue; }
+        on[$n]=1; [ -n "${md[$n]-}" ] || md[$n]=normal ;;
+      $'\e[D'|$'\e[C')
+        [ -n "$n" ] || continue
+        [ -n "${on[$n]-}" ] || { note="${YEL}check the package first (Space)${R}"; continue; }
+        if [ "$KEY" = $'\e[C' ]; then
+          case "${md[$n]}" in relaxed) md[$n]=normal ;; normal) md[$n]=strict ;; *) md[$n]=relaxed ;; esac
+        else
+          case "${md[$n]}" in strict) md[$n]=normal ;; normal) md[$n]=relaxed ;; *) md[$n]=strict ;; esac
+        fi
+        [ "${md[$n]}" != relaxed ] || note="${YEL}relaxed: no baseline comparison, no check of the built package${R}" ;;
+    esac
+  done
+  unset -f pkgs_value
+  SKIP=0; INBOX=0; HOVERABLE=0; HOVER=""; FKEYS=(); FSPAN=()
+  return 0
+}
+
 # edit a text item in a framed box (own mini editor; no readline, no history, no scrollback of the terminal)
 tui_edit_text() {
   if [ "${K[$1]}" = ck.ignore ]; then tui_skip "$1"; return 0; fi
+  if [ "${K[$1]}" = ab.pkgs ]; then tui_pkgs "$1"; return 0; fi
   local i=$1 EB EP err="" hint new norm single=0 voff=0
   local -a a=()
   case "${K[i]}" in svc.every|svc.bootdelay|ab.cooldown|au.keepn|nt.warnmax|nt.stale|nt.repeat|ab.minmem|ab.cpucore|ab.cputotal|ab.cpuwin|ab.retry|ab.timeout|up.hours|up.minbat|ab.minbat) single=1 ;; esac
@@ -3056,21 +3157,15 @@ item_warn() {
     nt.level)
       kget nt.success
       if [ "$value" = alert ] && [ "$KG" = no ]; then m="After a trouble-free update = no is redundant at level alert (alert already hides routine reports)"; fi ;;
-    ab.enable|ab.allow|ab.vcs)
-      kget ab.allow; a1=$KG; kget ab.vcs; a2=$KG
-      if [ "$ab" = yes ] && [ -z "$a1$a2" ]; then
-        m="Auto-build is on, but both allowlists are empty: nothing will be built"
+    ab.enable|ab.pkgs)
+      kget ab.pkgs; a1=$KG
+      if [ "$ab" = yes ] && [ -z "$a1" ]; then
+        m="Auto-build is on, but no package is checked: nothing will be built"
       fi
-      if [ -z "$m" ] && [ "$k" != ab.vcs ]; then
+      if [ -z "$m" ]; then
         read -ra w <<<"$a1"
-        for t in "${w[@]}"; do
-          case "$t" in *[*?\[]*) continue ;; *-git) m="$t is a -git package: move it to the VCS list (ab.vcs)"; break ;; esac
-        done
-      fi
-      if [ -z "$m" ] && [ "$k" != ab.allow ]; then
-        read -ra w <<<"$a2"
-        for t in "${w[@]}"; do
-          case "$t" in *[*?\[]*|*-git) continue ;; *) m="$t is not a -git package: move it to the normal allowlist (ab.allow)"; break ;; esac
+        for t in ${w[@]+"${w[@]}"}; do
+          case "${t%%:*}" in *-svn|*-hg|*-bzr|*-darcs|*-nightly) m="${t%%:*}: only -git VCS packages are built by the service"; break ;; esac
         done
       fi ;;
   esac

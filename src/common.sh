@@ -201,10 +201,8 @@ aur.master|aur|b|no|opt|aau|aau setting|AUR / local package support|The AUR in b
 aur.enable|aur|b|yes|opt|aau|aau setting|Include AUR packages|Controls AUR separately for Manual and Automatic updates. Manual mode uses paru and lets you review builds; Automatic checks for updates and may build allowlisted packages. no skips AUR in that mode. Requires "AUR / local package support" = yes.
 ab.enable|aur|b|no|opt|aau|aau setting|Build AUR updates automatically|The service builds allowlisted packages as an unprivileged user, then installs them as root. You do not review each build. Safety gates refuse new maintainers or source hosts, changed .install files, recent updates and aur-scanner findings. Manual runs still use paru.
 ab.source|aur|b|vaur|opt|aau|aau setting|Source of AUR packages|Where AUR build files and package versions come from, for the automatic build and for manual runs (aau tells paru, whatever paru.conf says; paru typed by hand still follows paru.conf). vaur (default): VAUR (vaur.butterfly.so), an AI-reviewed copy of the AUR; unsafe, held or unpublished packages are not built, it can be up to a day behind, and there is no fallback to the AUR. All other auto-build checks stay. In the automatic build aur-scanner, if enabled, scans the downloaded VAUR files (needs a version with check --local). aur: the AUR itself.
-ab.mode|aur|b|normal|opt|aau|aau setting|Automatic AUR build mode|How strict the automatic build is. normal (default): every AAU gate applies: baseline (maintainer, source hosts, .install, SKIP), the checks after prepare(), the check of the built package, and aur-scanner if enabled (own setting). relaxed: no baseline comparison and no check of the built package; aur-scanner (if enabled), the cooldown, version and integrity checks and the isolation of the build stay. In relaxed, baselines are not updated. strict: everything in normal, with an exact comparison of the reviewed recipe files, including .SRCINFO. Any change, including a version bump in the recipe, requires a new review. Run aau --accept-aur PACKAGE, or review and install the update manually with aau (the review record is valid for 2 days). Existing strict records from older versions need a new review. Strict mode does not review upstream source code. Recommended: normal.
-ab.allow|aur|b||text|aau|aau setting|Packages to build|List installed AUR packages or globs the service may build (for example foo bar-*). New and VCS packages are not built here. If a package is already out of date, update it manually once to set its baseline.
+ab.pkgs|aur|b||text|aau|aau setting|Packages to build|Installed AUR packages the service may build, each with its own mode. In this menu, Enter opens the table: check a package and choose its mode with the arrows. normal (default): all AAU checks (baseline, checks after prepare(), check of the built package). strict: also, any change of the recipe needs your review (aau --accept-aur PACKAGE). relaxed: no baseline comparison and no check of the built package. Packages built together use the strictest of their modes. -git sources come from upstream and are not reviewed. In the config file: foo bar:strict baz-git:relaxed (no patterns).
 ab.cooldown|aur|b|3|text|aau|aau setting|Wait before building (days)|Wait this many days after the newest AUR commit before building automatically. For -git packages the upstream code is not waited for as a whole: the newest commit the service has seen at least this long ago is built. This gives others time to spot problems. 0 disables the wait. Recommended: 3.
-ab.vcs|aur|b||text|aau|aau setting|-git packages to build|List installed -git packages or globs for automatic builds. This is less safe: source code comes directly from upstream and is not reviewed; only the PKGBUILD is scanned. Only HTTPS git sources with commit hashes are accepted. List trusted projects only.
 ab.deps|aur|b|no|opt|aau|aau setting|Install what a build needs|Allows the service to install missing repository dependencies of an approved build as root, after the system is fully upgraded. The PKGBUILD can request extra packages without your review; AUR dependencies are never installed. Build-only dependencies remain as orphans. Recommended: no, unless a listed package needs this.
 ab.prio|aur|b|idle|opt|aau|aau setting|Build priority|How much an automatic AUR build may get in the way of your work. idle (default): the build gets the processor and the disk mainly when nothing else wants them; while the computer is busy (for example a game) a build can take very long and reach the time limit. low: a small share even while the computer is busy. normal: no lowering. Manual runs (paru) are not changed. Recommended: idle.
 ab.timeout|aur|b|2|text|aau|aau setting|Build time limit (hours)|The longest one package may compile in an automatic build (1-24); after that it is stopped and counts as failed. Downloading and prepare() keep their own limit of 15 minutes. While the service builds, a manual aau run has to wait, so a long limit can mean a long wait. Recommended: 2.
@@ -339,6 +337,51 @@ svc_norm() { # key value
 # an entry of ck.ignore may name the checks to skip: "foo-git:scan,vaur" (no suffix = all of them)
 CK_SUFFIX_RE=':(atoll|vaur|scan)(,(atoll|vaur|scan))*$'
 
+# ab.pkgs: "name name:strict name:relaxed" (no suffix = normal)
+AB_PKG_RE='^[A-Za-z0-9@_+][A-Za-z0-9@._+-]*(:(relaxed|normal|strict))?$'
+# ab_mode_in NAME LIST -> AM; status 1 = not on the list. A name listed twice gets the stricter mode
+ab_mode_in() {
+  local t r=0 k
+  local -a a=()
+  AM=""
+  read -ra a <<<"$2"
+  for t in ${a[@]+"${a[@]}"}; do
+    [ "${t%%:*}" = "$1" ] || continue
+    case "$t" in *:strict) k=3 ;; *:relaxed) k=1 ;; *) k=2 ;; esac
+    [ "$k" -le "$r" ] || r=$k
+  done
+  case $r in 1) AM=relaxed ;; 2) AM=normal ;; 3) AM=strict ;; *) return 1 ;; esac
+}
+# old config (ab.allow, ab.vcs with patterns, one ab.mode) -> the ab.pkgs value. A pattern becomes the packages
+# installed now that the old list really built; the old mode goes to every entry
+ab_migrate() { # allow vcs mode
+  local suffix="" installed kind p n out=" "
+  local -a pats=() cand=()
+  case "$3" in relaxed|strict) suffix=:$3 ;; esac
+  installed=$(pacman -Qmq 2>/dev/null)
+  for kind in allow vcs; do
+    if [ "$kind" = allow ]; then read -ra pats <<<"$1"; else read -ra pats <<<"$2"; fi
+    for p in ${pats[@]+"${pats[@]}"}; do
+      cand=()
+      if [[ $p == *[\*\?\[]* ]]; then
+        while IFS= read -r n; do [[ -n $n && $n == $p ]] && cand+=("$n"); done <<<"$installed"
+      else
+        cand=("$p")
+      fi
+      for n in ${cand[@]+"${cand[@]}"}; do
+        case "$n" in
+          *-git) [ "$kind" = vcs ] || continue ;;
+          *-svn|*-hg|*-bzr|*-darcs|*-nightly) continue ;;
+          *) [ "$kind" = allow ] || continue ;;
+        esac
+        [[ $n =~ $AB_PKG_RE && $out != *" $n$suffix "* ]] && out+="$n$suffix "
+      done
+    done
+  done
+  out=${out# }
+  printf '%s' "${out% }"
+}
+
 list_matches_name() {
   local name=$1 pattern
   local -a patterns=()
@@ -404,7 +447,6 @@ catalog_has() {
 
 opts_of() {
   [ "${K[$1]}" = svc.every ] && { echo "interval: 90s, 30m, 2h, 1d (min 60s)"; return; }
-  [ "${K[$1]}" = ab.mode ] && { echo "relaxed normal strict"; return; }
   [ "${K[$1]}" = ab.source ] && { echo "vaur aur"; return; }
   [ "${K[$1]}" = ab.prio ] && { echo "idle low normal"; return; }
   [ "${K[$1]}" = ab.cooldown ] && { echo "days: 0-999"; return; }
@@ -556,6 +598,15 @@ load_config() {
     case "${K[i]}" in svc.enable|x.*) continue ;; esac
     [ -n "${present[${K[i]}]+x}" ] || CONF_NEW+=("${K[i]}")
   done
+  # ab.pkgs replaces ab.allow, ab.vcs and the global ab.mode
+  if [ -z "${present[ab.pkgs]-}" ] && [ -n "${present[ab.allow]-}${present[ab.vcs]-}" ]; then
+    cfg[ab.pkgs]=$(ab_migrate "${cfg[ab.allow]-}" "${cfg[ab.vcs]-}" "${cfg[ab.mode]-}")
+    present[ab.pkgs]=1
+    local -a still=()
+    for k in ${CONF_NEW[@]+"${CONF_NEW[@]}"}; do [ "$k" = ab.pkgs ] || still+=("$k"); done
+    CONF_NEW=(${still[@]+"${still[@]}"})
+  fi
+  unset 'present[ab.allow]' 'present[ab.vcs]' 'present[ab.mode]'
   CONF_UNKNOWN=()
   for k in "${!present[@]}"; do
     case "$k" in x.*|au.restart-order|pr.review|pr.accept) continue ;; esac
@@ -738,6 +789,10 @@ clean_list() {
   local re='^[]A-Za-z0-9@._+*?[-]+$' t n out="" a=()
   read -ra a <<<"$1"
   for t in "${a[@]}"; do
+    if [ "${2:-}" = ab.pkgs ]; then   # exact names with an optional mode, no patterns
+      [[ $t =~ $AB_PKG_RE ]] && out+="${out:+ }$t"
+      continue
+    fi
     n=$t
     [ "${2:-}" = ck.ignore ] && [[ $n =~ $CK_SUFFIX_RE ]] && n=${n%:*}
     [[ $n =~ $re ]] && out+="${out:+ }$t"

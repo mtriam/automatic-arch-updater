@@ -30,7 +30,7 @@ ab_pkg_gate() { AB_WHY=$MOCK_GATE_WHY; [ -z "$MOCK_GATE_WHY" ]; }
 
 defaults() {
   MOCK_PKGINFO="foo 1.0-1"; MOCK_INSTALLED=1; MOCK_FOREIGN=$'foo\n'; MOCK_GATE_WHY=""; MOCK_CORRUPT=0; MOCK_INSTVER=0.9-1
-  AAU_AB_ALLOW=foo; AAU_AB_VCS=""
+  AAU_AB_PKGS=foo
 }
 col() { # label want-accepted want-refused
   rm -rf "$AB_DIR/out/pkg" "${AB_PKGS:?}"/*; mkdir -p "$AB_DIR/out/pkg"
@@ -52,7 +52,7 @@ defaults; MOCK_PKGINFO="foo 0.8-1"; col "older than expected" 0 0
 eq "ab_collect older than expected: reason reported (not a security refusal)" 1 "$AB_REPORTED"
 defaults; MOCK_INSTVER=1.0-1; col "not newer than installed" 0 0
 eq "ab_collect not newer than installed: reason reported" 1 "$AB_REPORTED"
-defaults; AAU_AB_ALLOW=other; col "not on the allowlist" 0 0
+defaults; AAU_AB_PKGS=other; col "not on the allowlist" 0 0
 defaults; MOCK_INSTALLED=""; col "not installed" 0 0
 defaults; MOCK_GATE_WHY="new setuid/setgid file usr/bin/x"; col "package gate refuses" 0 1
 refused_with "package gate refuses" "new setuid/setgid file usr/bin/x"

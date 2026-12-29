@@ -675,10 +675,10 @@ eq("AUR details: without the file", True,
    "next service run" in m.ab_detail_doc(rows[0], None, "missing", 80, 0)[-1][0])
 
 # ---- AUR tab: every package from outside the repositories
-cfg = {"aur": True, "auto": True, "allow": ["foo*", "x-git"], "vcs": ["mangowm-git"]}
+cfg = {"aur": True, "auto": True, "pkgs": ["mangowm-git", "foo", "foo-bar", "x-svn"]}
 eq("AUR lists: listed, glob, wrong list, not listed", [True, True, False, False],
-   [m.ab_listed(n, cfg)[0] for n in ("mangowm-git", "foo-bar", "x-git", "other")])
-eq("AUR lists: the wrong list is named", True, "-git packages to build" in m.ab_listed("x-git", cfg)[1])
+   [m.ab_listed(n, cfg)[0] for n in ("mangowm-git", "foo-bar", "x-svn", "other")])
+eq("AUR lists: the wrong list is named", True, "only -git" in m.ab_listed("x-svn", cfg)[1])
 old = [arow("taken-off", "ok", ""), arow("foo", "ok", "")]
 merged = m.ab_merge(old, {"foo": "1-1", "mangowm-git": "2-1", "paru": "3-1", "taken-off": "1-1"}, cfg)
 eq("AUR merge: auto rows first, stale rows gone",
@@ -688,16 +688,16 @@ eq("AUR manual row: no accept, no diff, u works", ("", False, True),
    (m.ab_can(merged[2]), m.ab_has_diff(merged[2]), m.ab_has_update(merged[2])))
 eq("AUR merge: auto-build off makes every row manual", {"manual"},
    {r["code"] for r in m.ab_merge(old, {"foo": "1-1"}, dict(cfg, auto=False))})
-eq("AUR hint", ["", "auto-build is off: u updates by hand", "build lists are empty: the service builds nothing"],
-   [m.ab_hint(c) for c in (cfg, dict(cfg, auto=False), dict(cfg, allow=[], vcs=[]))])
+eq("AUR hint", ["", "auto-build is off: u updates by hand", "no package is checked: the service builds nothing"],
+   [m.ab_hint(c) for c in (cfg, dict(cfg, auto=False), dict(cfg, pkgs=[]))])
 with tempfile.TemporaryDirectory() as d, patch.object(m, "SVC_STATE", d), \
      patch.object(m, "ab_settings", return_value=cfg), patch.object(m, "ab_foreign", return_value={"paru": "3-1"}):
     eq("AUR: a list before the first service run", (["paru"], ""), (lambda r: ([x["name"] for x in r[0]], r[1]))(m.ab_load()))
 with patch.object(m, "ab_settings", return_value=dict(cfg, aur=False, master=False)):
     eq("AUR off", ([], "AUR / local package support is off (General)"), m.ab_load())
 with patch.object(m, "config_value", side_effect={"aur.master": "yes", "aur.enable": "no", "aur.enable@service": "yes",
-                                                  "ab.enable": "yes", "ab.allow": "a b", "ab.vcs": ""}.get):
-    eq("AUR settings", {"master": True, "aur": True, "auto": True, "allow": ["a", "b"], "vcs": []}, real_settings())
+                                                  "ab.enable": "yes", "ab.pkgs": "a b:strict"}.get):
+    eq("AUR settings", {"master": True, "aur": True, "auto": True, "pkgs": ["a", "b"]}, real_settings())
 
 hand = [arow(n, "manual", "") for n in ("mine", "theirs", "grabbed", "unknown")]
 kinds = m.ab_classify(hand, {"grabbed": "local"}, {"mine": False, "theirs": True, "grabbed": True})
@@ -747,7 +747,7 @@ eq("tabs: order, short names on 50 columns", ("Status", "AUR/Local", "Log", "aur
 with patch.dict(m.AUR_TAB, on=False):
     eq("tabs: no AUR/Local without the support", (4, "", "logs"),
        (len(m.tab_names(80)), m.tab_key(ord("5")), m.tab_key(ord("2"))))
-with patch.object(m, "ab_settings", return_value={"master": True, "aur": False, "auto": False, "allow": [], "vcs": []}), \
+with patch.object(m, "ab_settings", return_value={"master": True, "aur": False, "auto": False, "pkgs": []}), \
      patch.object(m, "ab_foreign", return_value={"mine": "1-1"}):
     eq("AUR off in both modes: still listed, u does nothing", [("off", False)],
        [(r["code"], m.ab_has_update(r)) for r in m.ab_load()[0]])
