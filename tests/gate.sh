@@ -85,6 +85,16 @@ if [ -n "$su" ]; then
   mkpkg; addf "${su#/}" 4755; oldf "${su#/}"; accept "setuid already present on the system ($su)"
 else echo "skipping: no setuid file in /usr/bin"; fi
 
+# --- shell completions
+AB_ZSH_STOCK="$TMPD/zsh-stock"; AB_FISH_STOCK="$TMPD/fish-stock"
+mkdir -p "$AB_ZSH_STOCK/Unix" "$AB_FISH_STOCK"; : > "$AB_ZSH_STOCK/Unix/_sudo"; : > "$AB_FISH_STOCK/ls.fish"
+z=usr/share/zsh/site-functions
+mkpkg; addf "$z/_foo" 644 '#compdef foo'; accept "zsh completion of the package's own command"
+mkpkg; addf "$z/_sudo";                     refuse "zsh file shadows a stock one" "takes over"
+mkpkg; addf "$z/_zzz" 644 '#compdef sudo';  refuse "zsh compdef of another command" "takes over"
+mkpkg; addf usr/share/fish/vendor_completions.d/ls.fish; refuse "fish completion shadows a stock one" "takes over"
+mkpkg; addf usr/share/fish/vendor_functions.d/ls.fish;   refuse "new fish function" "sensitive"
+
 # --- sensitive locations (AB_SENS_RE)
 mkpkg; addf etc/evil.conf;                          refuse "new file in etc/" "sensitive"
 mkpkg; addf usr/share/libalpm/hooks/x.hook;         refuse "new libalpm hook" "sensitive"

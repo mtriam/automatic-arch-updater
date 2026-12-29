@@ -1301,7 +1301,7 @@ PYEOF
 # in an auto-built package would be run as root by the next round. A command that is installed already cannot be taken
 # over like this (pacman refuses to overwrite the file of another package). tests/run.sh checks that every command
 # that the root code looks up by name is either listed here or marked as safe there.
-AB_SENS_RE='^(etc/|boot/|usr/share/libalpm/|usr/local/|usr/lib/systemd/(system|system-generators|system-sleep|system-shutdown|system-environment-generators|network)/|usr/lib/(modules|NetworkManager|elogind|pm-utils)/|usr/lib/udev/|usr/lib/(sysusers|tmpfiles|modules-load|sysctl|binfmt|modprobe)\.d/|usr/share/polkit-1/|usr/share/dbus-1/(system|system-services|system\.d)/|usr/lib/security/|usr/lib/initcpio/|usr/lib/dracut/|usr/lib/python3[0-9.]*/site-packages/([^/]+\.pth|sitecustomize\.py|usercustomize\.py)$|usr/share/fish/vendor_conf\.d/|usr/bin/(checkrebuild|msgunfmt|gettext|scanelf|fakeroot)$)'
+AB_SENS_RE='^(etc/|boot/|usr/share/libalpm/|usr/local/|usr/lib/systemd/(system|system-generators|system-sleep|system-shutdown|system-environment-generators|network)/|usr/lib/(modules|NetworkManager|elogind|pm-utils)/|usr/lib/udev/|usr/lib/(sysusers|tmpfiles|modules-load|sysctl|binfmt|modprobe)\.d/|usr/share/polkit-1/|usr/share/dbus-1/(system|system-services|system\.d)/|usr/lib/security/|usr/lib/initcpio/|usr/lib/dracut/|usr/lib/python3[0-9.]*/site-packages/([^/]+\.pth|sitecustomize\.py|usercustomize\.py)$|usr/share/fish/(vendor_conf|vendor_functions)\.d/|usr/bin/(checkrebuild|msgunfmt|gettext|scanelf|fakeroot)$)'
 
 # files that root reads or runs on its own and that must stay byte-identical when the package already ships them
 # (no etc/ and no boot/: those are config files that you legitimately edit)
@@ -1310,6 +1310,35 @@ AB_HASH_RE='^usr/(share/libalpm/|lib/systemd/(system|system-generators|system-sl
 # new files in a built package are accepted only here (besides usr/{share,lib}/<name>/, opt/<name>/ and the deeper
 # directories that the installed package already uses): nothing in these places runs as root on its own
 AB_NEW_OK_RE='^usr/(bin/|include/|share/(doc|man|licenses|icons|applications|locale|pixmaps|metainfo|info|bash-completion|zsh|fish)/|lib/(pkgconfig|cmake|perl5|node_modules|python3[0-9.]*/site-packages)/)|^usr/lib/[^/]+\.(so|a)(\.[0-9]+)*$'
+
+# A new completion file must not take over a command of someone else: zsh and fish prefer the vendor directories to
+# their own files, and completions also run in root's shell. Prints the first such file.
+AB_ZSH_STOCK=/usr/share/zsh/functions
+AB_FISH_STOCK=/usr/share/fish/completions
+ab_bad_completion() { # package-file new-files all-files
+  local p b w first
+  local -a words=()
+  while IFS= read -r p; do
+    case "$p" in
+      usr/share/fish/vendor_completions.d/*)
+        [ ! -e "$AB_FISH_STOCK/${p##*/}" ] || { printf '%s' "$p"; return 0; } ;;
+      usr/share/zsh/site-functions/*)
+        b=${p##*/}
+        [ -z "$(find "$AB_ZSH_STOCK" -name "$b" -print -quit 2>/dev/null)" ] || { printf '%s' "$p"; return 0; }
+        # compinit goes by the first line, not by the file name: only the package's own commands may be named
+        first=$(ab_run bsdtar -xOf "$1" "$p" </dev/null 2>/dev/null | head -n 1 | tr -d '\000')
+        [[ $first == '#compdef'* ]] || continue
+        read -ra words <<<"${first#'#compdef'}"
+        for w in "${words[@]}"; do
+          if ! grep -qxF -- "usr/bin/$w" <<<"$3" ||
+             [ -n "$(find "$AB_ZSH_STOCK" -name "_$w" -print -quit 2>/dev/null)" ]; then
+            printf '%s' "$p"; return 0
+          fi
+        done ;;
+    esac
+  done <<<"$2"
+  return 0
+}
 
 ab_resolv_conf() { cat /etc/resolv.conf 2>/dev/null; }
 ab_nss_resolve() {
@@ -2314,6 +2343,8 @@ ab_pkg_gate() { # package-file name
         for (i = 1; i <= n; i++) if (d[i] != "" && index(p, d[i] "/") == 1) next
         print p }' <<<"$newf" | head -3 | paste -sd' ' -)
     [ -z "$t" ] || { AB_WHY="new file(s) outside the allowed locations: $t"; return 1; }
+    t=$(ab_bad_completion "$f" "$newf" "$lst")
+    [ -z "$t" ] || { AB_WHY="new completion that takes over another command: $t"; return 1; }
   fi
   # changed pacman hooks, system units, udev / polkit / dbus / sysusers / tmpfiles ... files
   while IFS= read -r p; do
