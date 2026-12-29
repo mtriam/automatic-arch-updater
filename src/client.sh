@@ -1386,6 +1386,7 @@ aau_plan() {
       case "$rc" in
         0) v=$(pl_val au.news)
            if pl_asks "$v"; then stops+=("new Arch news (Select the news to read = $v)")
+           elif [ "$prof" = service ]; then notes+=("new Arch news would be skipped and stay unread for your next manual run")
            else notes+=("new Arch news would be skipped and marked as seen"); fi ;;
         10) ;;
         *) notes+=("could not read the Arch news: $(printf '%s' "${out##*$'\n'}" | news_clean)") ;;

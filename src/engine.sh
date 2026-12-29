@@ -559,6 +559,8 @@ step_news() {
   # remember them (shared root-owned file): only a validated number crosses from user to root
   ts=$(as_user python3 -I -c "$NEWS_PY" ts "$cache" 2>/dev/null)
   case "$ts" in ''|*[!0-9]*) ts="" ;; esac
+  # the service with au.news = skip only presses Enter: nobody has seen these news, a manual run must still show them
+  if [ "${AAU_AUTO:-0}" = 1 ] && [ "${AAU_NEWS_MODE:-ask}" = skip ] && [ -z "$ids" ]; then ts=""; fi
   if [ -n "$ts" ] && [ "${#ts}" -le 12 ] && [ $((10#$ts)) -le $(( $(date +%s) + 3600 )) ]; then
     tmp=$(mktemp) && printf '%s\n' "$ts" > "$tmp" \
       && as_root install -m 644 -o root -g root -- "$tmp" "$NEWS_LAST"
