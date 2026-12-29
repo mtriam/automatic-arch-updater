@@ -77,10 +77,11 @@ eq "flatpak unused: both installations are listed, answering n" "org.a org.b" "$
 # ---- Arch news skipped by the service stay unread
 news_saved() ( # auto mode
   AAU_AUTO=$1; AAU_NEWS_MODE=$2; NEWS_LAST="$TMPD/news-seen"
+  eval "$(sed -n '/^step_news() {/,/^}/p' src/engine.sh)"   # other test files replace it
   have_user() { return 0; }; cinfo() { :; }; pick() { :; }
   as_user() { case "$1:${5:-}" in mktemp:*) echo "$TMPD/newsdir" ;; python3:list) echo '  1) [NEW] x' ;; python3:ts) echo 100 ;; esac; }
   as_root() { echo saved; }
-  step_news </dev/null 2>/dev/null | grep -cx saved
+  step_news </dev/null 2>/dev/null | grep -c 'saved$'
 )
 eq "news: a manual run marks them as seen" 1 "$(news_saved 0 ask)"
 eq "news: a manual run with skip marks them as seen (they were shown)" 1 "$(news_saved 0 skip)"

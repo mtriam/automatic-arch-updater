@@ -273,5 +273,48 @@ refuse "removed configuration file" "changed config"
 mkpkg; addf etc/c.conf; oldf etc/c.conf
 refuse "no mtree for the installed package" "cannot compare"
 
+# --- entry types, hard links, owners and library names (a crafted pax stream, as bsdtar would write it)
+entf() { # python list of (path, type, link, mode, uid, soname)
+  python3 - "$PK/_caps.tar" "$1" <<'PY'
+import io, struct, sys, tarfile as T
+def elf(soname):   # the smallest ELF64 with a DT_SONAME
+    names = b"\0" + soname.encode() + b"\0"
+    head = b"\x7fELF\x02\x01\x01" + b"\0" * 9 + struct.pack("<HHIQQQIHHHHHH", 3, 62, 1, 0, 64, 0, 0, 64, 56, 2, 0, 0, 0)
+    dyn = 64 + 2 * 56
+    text = dyn + 48
+    load = struct.pack("<IIQQQQQQ", 1, 4, 0, 0, 0, text + len(names), text + len(names), 8)
+    pdyn = struct.pack("<IIQQQQQQ", 2, 4, dyn, dyn, dyn, 48, 48, 8)
+    return head + load + pdyn + struct.pack("<qQqQqQ", 5, text, 14, 1, 0, 0) + names
+with T.open(sys.argv[1], "w", format=T.PAX_FORMAT) as t:
+    for path, kind, link, mode, uid, soname in eval(sys.argv[2]):
+        i = T.TarInfo(path); i.type = getattr(T, kind); i.linkname = link; i.mode = mode; i.uid = uid
+        data = elf(soname) if soname else b""
+        i.size = len(data); t.addfile(i, io.BytesIO(data) if data else None)
+PY
+}
+ab_ldcache() { echo 'libfoo.so.1 /usr/lib/libfoo.so.1'; }
+AB_ROOT="$TMPD/root"; rm -rf "$AB_ROOT"; mkdir -p "$AB_ROOT/usr/lib" "$AB_ROOT/usr/bin"
+: > "$AB_ROOT/usr/lib/libfoo.so.1.0"; ln -s libfoo.so.1.0 "$AB_ROOT/usr/lib/libfoo.so.1"
+ent() { mkpkg; entf "$1"; }
+ent '[("usr/share/pkg/disk","BLKTYPE","",0o666,0,"")]';  refuse "a block device" "special file"
+ent '[("usr/share/pkg/p","FIFOTYPE","",0o644,0,"")]';    refuse "a fifo" "special file"
+ent '[("usr/share/pkg/h","LNKTYPE","etc/shadow",0o644,0,"")]'; refuse "hard link to a system file" "hard link"
+ent '[("usr/bin/a","REGTYPE","",0o755,0,""),("usr/bin/b","LNKTYPE","usr/bin/a",0o755,0,"")]'
+accept "hard link inside the package"
+ent '[("usr/bin/a","REGTYPE","",0o755,0,""),("usr/bin/b","LNKTYPE","usr/bin/a",0o777,0,"")]'
+refuse "hard link with other permissions" "hard link"
+ent '[("usr/bin/a","REGTYPE","",0o755,0,""),("usr/bin/a","REGTYPE","",0o755,0,"")]'; refuse "a path twice" "twice"
+ent '[("usr/bin/new","REGTYPE","",0o755,1234,"")]';      refuse "a new file of a normal user" "non-root"
+ent '[("usr/bin/new","REGTYPE","",0o777,0,"")]';         refuse "a new world-writable file" "world-writable"
+ent '[("usr/lib/libevil.so.9","REGTYPE","",0o755,0,"libfoo.so.1")]'; oldf usr/lib/other
+refuse "new library with the SONAME of another one" "takes over libfoo.so.1"
+ent '[("usr/lib/libfoo.so.1.1","REGTYPE","",0o755,0,"libfoo.so.1")]'; oldf usr/lib/libfoo.so.1.0
+accept "the package's own library, new version"
+ent '[("usr/lib/pkg/libfoo.so.1","REGTYPE","",0o755,0,"libfoo.so.1")]'; accept "a private copy outside the loader path"
+ent '[("usr/lib/libx.so","SYMTYPE","/tmp/evil.so",0o777,0,"")]';  refuse "library link out of the package" "points outside"
+ent '[("usr/lib/pkg/blob.so","REGTYPE","",0o755,0,"libfoo.so.1"),("usr/lib/libq.so","SYMTYPE","pkg/blob.so",0o777,0,"")]'
+refuse "link to a private file that claims a system SONAME" "takes over"
+rm -f "$PK/_caps.tar"; unset -f ent entf ab_ldcache; AB_ROOT=""
+
 unset -f bsdtar pacman-conf pacman
 restore_fn ab_run

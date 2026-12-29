@@ -1211,7 +1211,7 @@ RB_ASK_PID="" # the notification with the button "Restart when done" (background
 # Inspect configuration entries and capabilities in a pax stream without extracting files.
 # Only the installed package uses its recorded mtree, so local edits do not affect the comparison.
 read -r -d '' AB_PACKAGE_PY <<'PYEOF'
-import gzip, hashlib, json, os, re, sys, tarfile
+import gzip, hashlib, json, os, re, struct, sys, tarfile
 
 def config_path(path):
     return path.split("/", 1)[0] in ("etc", "boot")
@@ -1228,6 +1228,44 @@ def record(records, path, kind, mode, uid, gid, digest="-", target=""):
     records[path] = f"./{path}\t{digest}\t{kind}\t{mode:04o}\t{uid}\t{gid}"
     if kind == "link":
         records[path] += "\t" + json.dumps(target, ensure_ascii=True)
+
+def elf_soname(data):
+    """DT_SONAME of an ELF file ("" = none, None = not ELF); a damaged file raises, so the package is refused."""
+    if data[:4] != b"\x7fELF":
+        return None
+    wide, order = data[4] == 2, "<" if data[5] == 1 else ">"
+    phoff = struct.unpack_from(order + ("Q" if wide else "I"), data, 32 if wide else 28)[0]
+    phentsize, phnum = struct.unpack_from(order + "HH", data, 54 if wide else 42)
+    loads, dynamic = [], None
+    for i in range(phnum):
+        at = phoff + i * phentsize
+        if wide:
+            kind, _, offset, vaddr, _, size = struct.unpack_from(order + "IIQQQQ", data, at)
+        else:
+            kind, offset, vaddr, _, size = struct.unpack_from(order + "IIIII", data, at)
+        if kind == 1:
+            loads.append((vaddr, offset, size))
+        elif kind == 2:
+            dynamic = (offset, size)
+    if dynamic is None:
+        return ""
+    tags, form = {}, order + ("qQ" if wide else "iI")
+    for at in range(dynamic[0], dynamic[0] + dynamic[1], struct.calcsize(form)):
+        tag, value = struct.unpack_from(form, data, at)
+        if tag == 0:
+            break
+        tags[tag] = value
+    if 14 not in tags:
+        return ""
+    for vaddr, offset, size in loads:
+        if vaddr <= tags[5] < vaddr + size:
+            start = tags[5] - vaddr + offset + tags[14]
+            return data[start:data.index(b"\0", start)].decode("utf-8")
+    raise ValueError("unreadable SONAME")
+
+def library_name(path):
+    name = path.rsplit("/", 1)[-1]
+    return name.startswith(("lib", "ld-")) and ".so" in name
 
 def decode_mtree(value):
     return os.fsdecode(re.sub(rb"\\([0-3][0-7]{2})", lambda m: bytes([int(m[1], 8)]), value))
@@ -1271,6 +1309,7 @@ if sys.argv[1] == "installed":
 else:
     records = {}
     declared = None
+    seen, files, sonames, links = set(), {}, {}, {}
     with tarfile.open(fileobj=sys.stdin.buffer, mode="r|") as stream:
         for entry in stream:
             if entry.name == ".MTREE":
@@ -1284,6 +1323,36 @@ else:
                     sys.exit(1)
                 print(f"capability\t{entry.name}")
             normalized = os.path.normpath("/" + entry.name).lstrip("/")
+            if any(ord(c) < 32 or ord(c) == 127 for c in entry.name + entry.linkname):
+                sys.exit(1)
+            if normalized in seen:
+                print(f"bad\tthe package lists a path twice: {normalized}")
+            seen.add(normalized)
+            # pacman creates device nodes and fifos as they are: a world-writable disk node is root for everyone
+            if not (entry.isreg() or entry.isdir() or entry.issym() or entry.islnk()):
+                print(f"bad\tdevice or other special file: {normalized}")
+                continue
+            meta = (entry.mode, entry.uid, entry.gid)
+            # a hard link is another name of one inode: only of an identical file of this package, never of a file
+            # that is on the system already
+            if entry.islnk() and (entry.size or files.get(entry.linkname) != meta):
+                print(f"bad\thard link that is not an identical copy of a file of the package: {normalized}")
+            # pacman applies the numeric owner
+            if (entry.isreg() or entry.isdir()) and (entry.uid or entry.gid or entry.mode & 0o002):
+                print(f"owner\t{normalized}\t{entry.uid}\t{entry.gid}\t{entry.mode:o}")
+            data = None
+            if entry.isreg():
+                files[entry.name] = meta
+                if ".so" in normalized.rsplit("/", 1)[-1] and not config_path(normalized):
+                    with stream.extractfile(entry) as file:
+                        data = file.read()
+                    soname = elf_soname(data)
+                    if soname is not None:
+                        sonames[normalized] = soname
+            elif entry.issym():
+                links[normalized] = entry.linkname
+            elif entry.islnk() and entry.linkname in sonames:
+                sonames[normalized] = sonames[entry.linkname]
             if not config_path(normalized):
                 continue
             path = entry.name.rstrip("/") if entry.isdir() else entry.name
@@ -1299,6 +1368,22 @@ else:
                 record(records, path, "dir", entry.mode, entry.uid, entry.gid)
             else:
                 sys.exit(1)
+    # what ldconfig would register: <soname> <link target>, "-" = none
+    for path, soname in sonames.items():
+        if library_name(path):
+            print(f"lib\t{path}\t{soname or path.rsplit('/', 1)[-1]}\t-")
+    for path, target in links.items():
+        if not library_name(path):
+            continue
+        end = path
+        for _ in range(40):
+            if end not in links:
+                break
+            end = os.path.normpath(os.path.join("/", os.path.dirname(end), links[end])).lstrip("/")
+        if end in sonames:
+            print(f"lib\t{path}\t{sonames[end] or end.rsplit('/', 1)[-1]}\t-")
+        else:   # outside the package, or a file in it whose SONAME was not read
+            print(f"lib\t{path}\t-\t{target}")
     # Pacman will keep this mtree for the next upgrade. It must describe the bytes and metadata we checked.
     if records != (declared or {}):
         print("inconsistent-mtree")
@@ -2344,6 +2429,46 @@ ab_confdiff() { # package-file name old-records new-records
   [ -z "${STATE_DIR:-}" ] || [ ! -d "$STATE_DIR" ] || printf '%s\n' "$out" > "$STATE_DIR/ab-$nm.confdiff"
 }
 
+AB_ROOT=""   # the tests set another root
+# "soname path" of every library that the dynamic loader knows
+ab_ldcache() { ldconfig -p 2>/dev/null | awk '$NF ~ /^\// { print $1, $NF }'; }
+
+# Owners and libraries of the package (the "owner" and "lib" lines of AB_PACKAGE_PY) against this system.
+# $1 = inspector output, $2 = files of the installed package. 1 = refused (AB_WHY).
+ab_inode_gate() {
+  local archive=$1 old=$2 p uid gid mode have soname target cache dirs c r
+  # a new file that belongs to a normal user (the build user!) or that anyone can write to can be changed later
+  while IFS=$'\t' read -r _ p uid gid mode; do
+    [ -n "$p" ] || continue
+    if [ -e "$AB_ROOT/$p" ] && [ ! -L "$AB_ROOT/$p" ] &&
+       have=$(stat -c '%u %g %a' -- "$AB_ROOT/$p") && [[ $have == "$uid $gid "* ]] &&
+       { (( (8#$mode & 2) == 0 )) || (( (8#${have##* } & 2) != 0 )); }; then continue; fi
+    AB_WHY="new non-root or world-writable file: $p (uid $uid, gid $gid, mode $mode)"; return 1
+  done < <(grep $'^owner\t' <<<"$archive")
+  grep -q $'^lib\t' <<<"$archive" || return 0
+  # ldconfig runs after pacman -U and points the link of a SONAME at the newest file that claims it: a package
+  # must not claim the SONAME of another library
+  cache=$(ab_ldcache)
+  dirs=$'\n'$({ echo usr/lib; sed -n 's|^[^ ]* /\(.*\)/[^/]*$|\1|p' <<<"$cache"; } | grep -vx 'usr/lib32' | sort -u)$'\n'
+  while IFS=$'\t' read -r _ p soname target; do
+    [[ $dirs == *$'\n'"${p%/*}"$'\n'* || $p == usr/lib/glibc-hwcaps/* ]] || continue
+    if [ "$target" != - ]; then
+      [ "$(readlink -- "$AB_ROOT/$p" 2>/dev/null)" = "$target" ] ||
+        { AB_WHY="new library link that points outside the package: $p -> $target"; return 1; }
+      continue
+    fi
+    [[ $soname != */* ]] || { AB_WHY="unusual SONAME in $p"; return 1; }
+    while IFS= read -r c; do
+      [ -n "$c" ] && [ -e "$AB_ROOT$c" ] || continue
+      [[ $p == usr/lib32/* || $c != /usr/lib32/* ]] || continue
+      r=$(realpath -- "$AB_ROOT$c"); r=${r#"$AB_ROOT"}; r=${r#/}
+      grep -qxF -- "$r" <<<"$old" || grep -qxF -- "${c#/}" <<<"$old" ||
+        { AB_WHY="library $p takes over $soname (now /$r, not a file of this package)"; return 1; }
+    done < <(printf '/usr/lib/%s\n' "$soname"; awk -v s="$soname" '$1 == s { print $2 }' <<<"$cache")
+  done < <(grep $'^lib\t' <<<"$archive")
+  return 0
+}
+
 # what the built package does that the installed one did not: the review the service cannot do by eye.
 # 0 = ok, 1 = refused (AB_WHY). Runs on the package as built by aau-build; compares with what root has installed.
 ab_pkg_gate() { # package-file name
@@ -2372,6 +2497,9 @@ ab_pkg_gate() { # package-file name
   ); then
     AB_WHY="cannot inspect the configuration files or extended attributes of the package"; return 1
   fi
+  t=$(sed -n $'s/^bad\t//p' <<<"$archive" | head -n 1)
+  [ -z "$t" ] || { AB_WHY=$t; return 1; }
+  ab_inode_gate "$archive" "$old" || return 1
   while IFS= read -r p; do
     [ -n "$p" ] || continue
     if [ -e "/$p" ] && command -v getcap >/dev/null 2>&1 && [ -n "$(getcap -- "/$p" 2>/dev/null)" ]; then continue; fi

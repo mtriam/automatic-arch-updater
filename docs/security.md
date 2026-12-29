@@ -281,6 +281,11 @@ Pipeline for each package, stopping at the first "no":
 6. **Check of the built package** (normal and strict), by comparing it with what is
    installed: no new setuid/setgid file and no new file capability (`security.capability`
    extended attribute; like setuid, only on a file that already has one); no
+   device node, fifo or other special file; no path listed twice; a hard link only
+   as an identical copy of a file of the same package; no new file owned by a
+   normal user or writable by everyone; no library that claims the SONAME of a
+   library of another package (`ldconfig` would repoint it) and no new library
+   link that leads out of the package; no
    absolute, `./` or `..` path; no new file in sensitive places (`etc/`,
    `boot/`, pacman hooks, systemd units, udev, polkit, D-Bus policy, sysusers/tmpfiles,
    modules ..., and files that run by themselves when a program starts: a new `*.pth`,
