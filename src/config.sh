@@ -2281,7 +2281,7 @@ tui_pkgs() {
   local i=$1 n t k d j m cur=0 top=0 vh wn iw line mark box_c mode_c note="" redraw=1 orig new cx b x y s kind
   local -a a=() rn=() box=() rowof=() first=()
   local -A on=() md=() inst=() hist=() ldir=() need=()
-  local edit=0 buf="" can foot p avail used all lpc=${AAU_LOCAL_CONF:-/etc/aau/local-packages} aau=${AAU_BIN:-aau} out d
+  local edit=0 buf="" can foot todo p avail used all lpc=${AAU_LOCAL_CONF:-/etc/aau/local-packages} aau=${AAU_BIN:-aau} out d
 
   list_match_cache_reset
   load_foreign_package_names
@@ -2330,7 +2330,7 @@ tui_pkgs() {
     for n in ${rn[@]+"${rn[@]}"}; do [ "${#n}" -le "$wn" ] || wn=${#n}; done
     [ "$wn" -le $((COLS - 42)) ] || wn=$((COLS - 42))
     [ "$wn" -ge 10 ] || wn=10
-    iw=$((wn + 39)); [ "$iw" -ge 76 ] || iw=76
+    iw=$((wn + 48)); [ "$iw" -ge 76 ] || iw=76
     [ "$iw" -le $((COLS - 6)) ] || iw=$((COLS - 6))
     [ "$cur" -lt "${#rn[@]}" ] || cur=$((${#rn[@]} - 1))
     [ "$cur" -ge 0 ] || cur=0
@@ -2347,7 +2347,7 @@ tui_pkgs() {
 
     printf -v line '  %-*s  %-5s  %-10s  %s' "$wn" PACKAGE BUILD MODE NOTE
     box=("${DIM}${line}${R}")
-    rowof=(); first=(); vh=0
+    rowof=(); first=(); vh=0; todo=""
     for ((j = top; j < ${#rn[@]}; j++)); do
       pkgs_lines "$j" "$j"
       [ $((${#rowof[@]} + used)) -le "$avail" ] || break
@@ -2365,9 +2365,9 @@ tui_pkgs() {
       [ -z "${ldir[$n]-}" ] || s="${CYN}local${R}"
       [ -z "${ldir[$n]-}" ] || [ -z "${on[$n]-}" ] || s="${YEL}local: unreviewed source${R}"
       if [ -n "${on[$n]-}" ] && [ -n "${inst[$n]-}" ]; then
-        # without the network: the table is drawn on every key
-        [ -n "${need[$n:${md[$n]}]+x}" ] || { review_state "$n" "${md[$n]}"; need[$n:${md[$n]}]=$RV; }
-        [ -z "${need[$n:${md[$n]}]}" ] || s="${YEL}needs review (after W)${R}"
+        # asked after the table is on the screen (below): it takes a moment for each package
+        if [ -z "${need[$n:${md[$n]}]+x}" ]; then todo=${todo:-$n:${md[$n]}}; s="checking…"
+        elif [ -n "${need[$n:${md[$n]}]}" ]; then s="${YEL}needs review (after W)${R}"; fi
       fi
       [ -n "${inst[$n]-}" ] || s="not installed"
       [ "$j" != "$cur" ] || box_c="${REV}${box_c}"
@@ -2402,6 +2402,11 @@ tui_pkgs() {
       foot+=" · Enter: save · Esc: cancel"; FKEYS+=("Enter: save|enter" "Esc: cancel|esc")
     fi
     box_draw "Packages to build" "$foot" "$iw" "${box[@]}"
+    # one package at a time, without the network, and a waiting key goes first
+    if [ -n "$todo" ] && ! read -t 0; then
+      review_state "${todo%:*}" "${todo##*:}"; need[$todo]=$RV
+      continue
+    fi
     HOVERABLE=1; read_key || { MSG="${DIM}cancelled${R}"; break; }
     HOVERABLE=0
     [ "$KEY" != __hover ] || continue
