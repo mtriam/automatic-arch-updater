@@ -418,7 +418,7 @@ polkit.addRule(function(action, subject) {
 });
 EOT
   as_root chmod 644 "$RUN_UNIT" "$AGENT_UNIT" "$RULE_FILE"
-  # lock file shared by the service and your manual runs (created at boot, readable for everyone)
+  # lock file shared by the service and your manual runs (created at boot, readable for root and the group of the logs)
   printf 'f /run/aau.lock 0640 root %s -\n' "$g" | as_root tee /etc/tmpfiles.d/aau.conf >/dev/null \
     && as_root systemd-tmpfiles --create /etc/tmpfiles.d/aau.conf
   as_root systemctl daemon-reload || return 1
@@ -850,6 +850,14 @@ srow() { # fields...
   printf '%s\n' "$out"
 }
 
+# the lock file is 0640 root:<group of the logs>. Without read access flock fails, which must not be taken for
+# "another run holds it"
+lock_unreadable() { [ -e "$1" ] && [ ! -r "$1" ]; }
+lock_unreadable_text() { # path
+  printf '%s is not readable for you (group %s): just added to the group? Log out and in again' \
+    "$1" "$(stat -c %G -- "$1" 2>/dev/null || echo '?')"
+}
+
 status_can_root() { [ "$(id -u)" = 0 ] || sudo -n true 2>/dev/null; }
 
 # the automatic updates: state, last and next run, what is in the way. Sets STATUS_STOP (why the last run stopped).
@@ -876,7 +884,9 @@ status_auto() {
   fi
 
   lk=${AAU_LOCK:-/run/aau.lock}
-  if [ -e "$lk" ] && command -v flock >/dev/null 2>&1 && ! flock -n "$lk" true 2>/dev/null; then
+  if lock_unreadable "$lk"; then
+    busy=1; srow auto-block "$(lock_unreadable_text "$lk")"   # unknown: do not report a run or a leftover db.lck
+  elif [ -e "$lk" ] && command -v flock >/dev/null 2>&1 && ! flock -n "$lk" true 2>/dev/null; then
     busy=1; srow auto-run 1
   fi
   db=$(pacman-conf DBPath 2>/dev/null); db=${db:-/var/lib/pacman/}
@@ -1646,7 +1656,9 @@ aau_rollback() {
   [[ ! $n =~ ^0+$ ]] || n=1
   [ -r /var/log/pacman.log ] || { echo "aau: cannot read /var/log/pacman.log" >&2; return 1; }
   # take the lock (fd 9) and keep it until aau exits: the service cannot start in the middle of the undo
-  if [ "$dry" = 0 ] && command -v flock >/dev/null 2>&1 && [ -e /run/aau.lock ] && { exec 9</run/aau.lock; } 2>/dev/null; then
+  if [ "$dry" = 0 ] && command -v flock >/dev/null 2>&1 && [ -e /run/aau.lock ]; then
+    # never undo without the lock
+    { exec 9</run/aau.lock; } 2>/dev/null || { echo "aau: $(lock_unreadable_text /run/aau.lock)" >&2; return 1; }
     if ! flock -n 9; then
       echo "aau: another aau run (the service?) is in progress, try again in a moment" >&2
       exec 9<&-; return 1
@@ -1797,7 +1809,7 @@ agent_cycle() {
   if [ -z "$LR_ID" ] || [ "$LR_ID" = "$before" ]; then
     # a manual "aau" holds the lock (aau-root waits up to 30 min for it): not a failure, the next round tries again
     local lk=${AAU_LOCK:-/run/aau.lock}
-    if [ -e "$lk" ] && command -v flock >/dev/null 2>&1 && ! flock -n "$lk" true 2>/dev/null; then
+    if [ -r "$lk" ] && command -v flock >/dev/null 2>&1 && ! flock -n "$lk" true 2>/dev/null; then
       printf '%s aau --agent: another aau run holds the lock, skipping this round\n' "$(date '+%F %T')"
       stale_watch 1   # a lock that is never released must not stay silent
       return 0
@@ -2121,6 +2133,12 @@ else
   [ -x "$CONFIG_BIN" ] || { echo "aau: $CONFIG_BIN is missing (reinstall: ./install.sh)" >&2; exit 1; }
   { "$CONFIG_BIN" && conf_exists; } || { echo "No configuration saved. Run 'aau --config' when you are ready." >&2; exit 1; }
   load_config
+fi
+
+# before a log is started: a run that cannot take the lock never began
+if command -v flock >/dev/null 2>&1 && lock_unreadable /run/aau.lock; then
+  echo "aau: $(lock_unreadable_text /run/aau.lock)" >&2
+  exit 1
 fi
 
 apply_opts

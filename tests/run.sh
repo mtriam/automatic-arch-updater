@@ -138,6 +138,16 @@ eq "agent_hold" "0 outside the hours for automatic updates (2-6)|0 the connectio
 # root must not create or chown anything by a path inside the build user's own directory (it can plant symlinks there)
 eq "install: nothing is created inside the directory of aau-build" "" "$(grep -E '^[^#]*install -d .*/var/cache/aau-build/' src/client.sh)"
 
+# a lock that cannot be opened is not "another run": say so (the tests never run as root, so chmod 000 works)
+(
+  eval "$(grep -A4 '^lock_unreadable' src/client.sh | sed '/^$/q')"
+  : > "$TMPD/noread.lock"; chmod 000 "$TMPD/noread.lock"
+  lock_unreadable "$TMPD/noread.lock"; echo "$?"
+  lock_unreadable "$TMPD/missing.lock"; echo "$?"
+  chmod 600 "$TMPD/noread.lock"; lock_unreadable "$TMPD/noread.lock"; echo "$?"
+) > "$TMPD/lock.out"
+eq "lock: only an existing file without read access" "0 1 1" "$(j < "$TMPD/lock.out")"
+
 # ---------------------------------------------------------------- accept-aur: diff against the accepted commit
 chg_out=$(
   AB_DIR=$TMPD/chg; AB_STATE=$TMPD/chg/state; mkdir -p "$AB_STATE" "$AB_DIR/src/p"
