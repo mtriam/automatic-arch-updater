@@ -26,7 +26,12 @@ case "${1:-}" in
   -V|--version) echo "aau-config $AAU_VERSION"; exit 0 ;;
   ""|-c|--config)
     conf_exists || echo "No configuration yet - W = save, the defaults are recommended."
-    load_catalog; collect_extras
+    [ ! -t 1 ] || STAGES=1
+    stage "loading options"
+    load_catalog
+    stage "reading pacman and paru questions"
+    collect_extras
+    stage "reading settings"
     conf_stamp; CONF_STAMP=$CONF_NOW   # saving checks that nobody else wrote the file meanwhile
     load_config
     tui; rc=$?

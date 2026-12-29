@@ -103,7 +103,10 @@ has_chaotic_pkgs() {
 
 has_aur_pkgs() {
   if [ -z "${HAS_AUR_PKGS:-}" ]; then
-    if [ -n "$(pacman -Qmq 2>/dev/null | head -n 1)" ]; then HAS_AUR_PKGS=1; else HAS_AUR_PKGS=0; fi
+    if declare -F load_foreign_package_names >/dev/null; then   # aau-config: ask pacman once, keep the list
+      load_foreign_package_names
+      if [ "$FOREIGN_PACKAGE_QUERY" = ok ] && [ "${#FOREIGN_PACKAGE_NAMES[@]}" -gt 0 ]; then HAS_AUR_PKGS=1; else HAS_AUR_PKGS=0; fi
+    elif [ -n "$(pacman -Qmq 2>/dev/null | head -n 1)" ]; then HAS_AUR_PKGS=1; else HAS_AUR_PKGS=0; fi
   fi
   [ "$HAS_AUR_PKGS" = 1 ]
 }

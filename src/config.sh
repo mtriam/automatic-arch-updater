@@ -1668,6 +1668,10 @@ one_scope() {
 }
 
 # 0 = this instance is the one (or there is no way to tell); 1 = the old one is busy, ONE_OWNER = where it runs
+STAGES=0   # 1 while the menu is starting on a terminal
+stage() { [ "$STAGES" != 1 ] || printf '\r\033[K%s' "AAU Config: $1…"; }
+stage_clear() { [ "$STAGES" != 1 ] || printf '\r\033[K'; }
+
 one_claim() {
   local base=${XDG_RUNTIME_DIR:-$USER_STATE} fd end
   ONE_FD=""
@@ -1678,6 +1682,7 @@ one_claim() {
   ( : >>"$ONE_PATH" ) 2>/dev/null || return 0
   exec {fd}>>"$ONE_PATH"
   if ! flock -n "$fd"; then
+    stage "taking over the open window"
     : >"$ONE_PATH.take"
     end=$((SECONDS + TAKE_WAIT))
     until flock -n "$fd"; do
@@ -2742,6 +2747,7 @@ tui() {
   local moved=0 taken=0
   if one_window_enabled; then
     if ! one_claim; then
+      stage_clear
       printf 'AAU Config is already open on %s and busy there (a dialog, the editor, the search line or sudo).\nFinish or close it there.\n' "$ONE_OWNER"
       read -rp "Enter closes this window "
       return 4
@@ -2752,7 +2758,13 @@ tui() {
   term_size
   set_flags; tabs_visible
   build_rows
+  stage_clear
   scr_enter
+  if [ "$F_AURM" = yes ] || [ "$F_AURS" = yes ]; then
+    stage "checking installed AUR packages"
+    load_foreign_package_names
+  fi
+  STAGES=0
   if [ -n "$CK_DROPPED" ]; then
     MSG="${YEL}invalid in 'Packages not to check' (a save removes them): $CK_DROPPED${R}"
   elif [ "${#CONF_NEW[@]}" -gt 0 ]; then
