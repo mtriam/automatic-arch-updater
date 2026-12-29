@@ -216,24 +216,21 @@ hl() {
 }
 
 # fit STRING MAX [MARK] -> $FIT: STRING cut to MAX visible columns (color codes are free); MARK replaces the "…"
+# Works on whole runs of text between the color codes: taking one character at a time (${s:i:1}) is quadratic in a
+# UTF-8 locale, and the long notes of the panel made moving between the options slow.
 fit() {
-  local s=$1 max=$2 p=$1 pre rest ch out="" vis=0 i=0 n=${#1} esc
+  local s=$1 max=$2 p=$1 pre rest seg out="" room
   while [[ $p == *$'\e['* ]]; do
     pre=${p%%$'\e['*}; rest=${p#*$'\e['}; rest=${rest#*m}; p=$pre$rest
   done
   if [ "${#p}" -le "$max" ]; then FIT=$s; return; fi
-  while [ "$i" -lt "$n" ]; do
-    ch=${s:i:1}
-    if [ "$ch" = $'\e' ]; then
-      esc=$ch; i=$((i + 1))
-      while [ "$i" -lt "$n" ]; do
-        ch=${s:i:1}; esc+=$ch; i=$((i + 1))
-        [ "$ch" = m ] && break
-      done
-      out+=$esc; continue
-    fi
-    [ "$vis" -ge $((max - 1)) ] && break
-    out+=$ch; vis=$((vis + 1)); i=$((i + 1))
+  room=$((max - 1))
+  while [ -n "$s" ]; do
+    seg=${s%%$'\e'*}
+    if [ "${#seg}" -gt "$room" ]; then out+=${seg:0:room}; break; fi
+    out+=$seg; room=$((room - ${#seg})); s=${s:${#seg}}
+    [ -n "$s" ] || break
+    if [[ $s == *m* ]]; then out+=${s%%m*}m; s=${s#*m}; else out+=$s; s=""; fi
   done
   FIT=$out${3:-…}$R
 }
@@ -583,11 +580,15 @@ abr_listed() {
   ab_mode_in "$1" "$AV"
 }
 
-# LL: the worst checked package
+# LL: the worst checked package. Cached by every value the rating reads: the menu asks for it several times per
+# frame, and a long package list made moving between the options slow. The key holds the values, so it never goes stale.
+declare -A ABLC=()
 abr_list() {
-  local t
+  local t k="" v
   local -a a=()
   LL=0
+  for v in ab.pkgs ab.source ab.cooldown ck.scan ck.ignore; do abv "$v"; k+="$AV|"; done
+  if [ -n "${ABLC[$k]+x}" ]; then LL=${ABLC[$k]}; return 0; fi
   abv ab.pkgs
   read -ra a <<<"$AV"
   for t in ${a[@]+"${a[@]}"}; do
@@ -595,6 +596,7 @@ abr_list() {
     abr_pkg "${t%%:*}" "$AM"
     [ "$LL" -ge "$PL" ] || LL=$PL
   done
+  ABLC[$k]=$LL
   return 0
 }
 
@@ -1383,9 +1385,12 @@ render() {
   done
   line="${DIM} $((CUR + 1))/${#ITEMROWS[@]}${R}"
   IROW=0
+  # screen row of this status line: 6 header lines, the list, the rule, the panel. Never counted in $out:
+  # ${out//[!$'\n']/} on a whole frame takes tens of milliseconds in a UTF-8 locale.
+  local srow=$((6 + vp + 1 + ${#PANE[@]} + 1))
   if [ "$cut" != 0 ]; then
     plain "$line  $ELL "; clen "$PLAIN"; IFIRST=$((CLEN + 1)); ILAST=$((IFIRST + 10))
-    l=${out//[!$'\n']/}; IROW=$((${#l} + 1))
+    IROW=$srow
     if [ "${HOVER-}" = i ]; then line+="  $ELL ${REV}${B}I full text${R}"
     else line+="  $ELL $(ky I) ${DIM}full text${R}"; fi
   fi
@@ -1394,7 +1399,7 @@ render() {
   [ "${RONLY:-0}" = 1 ] && line+="  ${CYN}${B}[risks only]${R}"
   if [ "${PROMPT:-0}" = 1 ]; then
     plain "$line"; clen "$PLAIN"; ask_spans $((CLEN + 3))
-    l=${out//[!$'\n']/}; PY=$((${#l} + 1))
+    PY=$srow
   fi
   [ -n "$MSG" ] && line+="  ${MSG}"
   fit "$line" "$maxw"; out+=$FIT$'\e[K'
@@ -2299,7 +2304,7 @@ tui_pkgs() {
     for n in ${rn[@]+"${rn[@]}"}; do [ "${#n}" -le "$wn" ] || wn=${#n}; done
     [ "$wn" -le $((COLS - 42)) ] || wn=$((COLS - 42))
     [ "$wn" -ge 10 ] || wn=10
-    iw=$((wn + 39)); [ "$iw" -ge 62 ] || iw=62
+    iw=$((wn + 39)); [ "$iw" -ge 64 ] || iw=64
     [ "$iw" -le $((COLS - 6)) ] || iw=$((COLS - 6))
     [ "$cur" -lt "${#rn[@]}" ] || cur=$((${#rn[@]} - 1))
     [ "$cur" -ge 0 ] || cur=0
@@ -2329,12 +2334,12 @@ tui_pkgs() {
       box+=("$line $box_c   $mode_c  ${DIM}$s${R}")
     done
     [ "${#rn[@]}" -gt 0 ] || box+=("${DIM}  no AUR or local package is installed${R}")
-    box+=("${note:-${DIM}[x] = the service builds it · ← → = its mode${R}}")
+    box+=("${note:-${DIM}[x] = the service builds it · ← → = mode · I = about modes${R}}")
 
     [ "$redraw" = 0 ] || { INBOX=0; render; redraw=0; }
     INBOX=1
-    FKEYS=("Space: build|space" "←→: mode|right" "Enter: save|enter" "Esc: cancel|esc")
-    box_draw "Packages to build" "Space: build · ←→: mode · Enter: save · Esc: cancel" "$iw" "${box[@]}"
+    FKEYS=("Space: build|space" "←→: mode|right" "I: modes|i" "Enter: save|enter" "Esc: cancel|esc")
+    box_draw "Packages to build" "Space: build · ←→: mode · I: modes · Enter: save · Esc: cancel" "$iw" "${box[@]}"
     HOVERABLE=1; read_key || { MSG="${DIM}cancelled${R}"; break; }
     HOVERABLE=0
     [ "$KEY" != __hover ] || continue
@@ -2361,6 +2366,8 @@ tui_pkgs() {
           if [ "$PKV" != "$orig" ]; then V[i]=$PKV; DIRTY=1; CHG=1; MSG="${GRN}changed (W = write to $CONF)${R}"; fi
           break ;;
       $'\e'|q) MSG="${DIM}cancelled${R}"; break ;;
+      i) POPUP_OVER=1; tui_popup "Build modes" "$(ab_modes_text)"; POPUP_OVER=0
+         redraw=1 ;;   # draw the menu and the table again, without the popup
       $'\e[A'|$'\e[<64;'*) cur=$((cur - 1)) ;;
       $'\e[B'|$'\e[<65;'*) cur=$((cur + 1)) ;;
       $'\e[5~') cur=$((cur - vh)) ;;
@@ -2387,6 +2394,18 @@ tui_pkgs() {
   unset -f pkgs_value
   SKIP=0; INBOX=0; HOVERABLE=0; HOVER=""; FKEYS=(); FSPAN=()
   return 0
+}
+
+# the three modes of "Packages to build": shown by I in the table and in the full text of the option
+ab_modes_text() {
+  printf '%snormal%s (default, recommended)\n' "$GRN$B" "$R"
+  printf '  Every AAU gate applies: the baseline (maintainer, source hosts, .install, SKIP), the checks after prepare(), the check of the built package, and aur-scanner if Security scan is on.\n\n'
+  printf '%sstrict%s\n' "$CYN$B" "$R"
+  printf '  Everything in normal, plus an exact comparison of the reviewed recipe files, including .SRCINFO. Any recipe change, a version bump too, needs a new review: aau --accept-aur PACKAGE, or review and install the update manually with aau (that review record is valid for 2 days and used once). Strict records from older versions need a new review. The upstream source code is not reviewed.\n\n'
+  printf '%srelaxed%s\n' "$RED$B" "$R"
+  printf '  No baseline comparison and no check of the built package. aur-scanner (if on), the cooldown, the version and integrity checks and the build isolation stay. Baselines are not updated: back in normal, a package may be refused until you have reviewed it.\n\n'
+  printf 'Packages of one pkgbase are built together and use the strictest of their modes.\n'
+  printf -- '-git packages: the upstream code is not reviewed in any mode.\n'
 }
 
 # edit a text item in a framed box (own mini editor; no readline, no history, no scrollback of the terminal)
@@ -2911,7 +2930,7 @@ tui_popup() {
   local -a src=() PL=()
   mapfile -t src <<<"$text"
   SKIP=0; HOVER=""
-  render
+  [ "${POPUP_OVER:-0}" = 1 ] || render   # over another box: that box stays on the screen around this one
   INBOX=1
   while :; do
     if [ "$size" != "$ROWS/$COLS" ]; then
@@ -2966,6 +2985,7 @@ tui_info() {
     ! is_split "$i" || printf '%s\n\n' "${PANE[0]}"
     wrap "$w" "$txt" | sed 's/ *$//'
     printf '\n'
+    [ "${K[i]}" != ab.pkgs ] || { ab_modes_text; printf '\n'; }
     if [ "${T[i]}" = text ]; then
       printf 'Current: %s\n' "${V[i]:-(none)}"
     else
