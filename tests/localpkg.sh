@@ -51,6 +51,8 @@ eval "$(sed -n '/^# =* local packages/,/^# =* aau --plan/p' src/client.sh)"
   g -C "$d/up" commit --allow-empty -m empty; echo x > "$d/up/README"; g -C "$d/up" add README; g -C "$d/up" commit -m readme
   echo "elsewhere $(s)"
   echo '# new' >> "$d/up/sub/PKGBUILD"; g -C "$d/up" commit -am recipe; echo "in the directory $(s)"
+  out=$(printf 'n\nn\n' | lp_update mine 2>&1)
+  [[ $out == *"Also changed outside this directory"*README* ]] && echo "outside listed"
   pacman() { return 1; }; echo "uninstalled $(s)"
   pacman() { echo "mine-git 1-1"; }; echo "only provided $(s)"
   [ "$(lp_check mine "$d/mono/sub" 2>&1)" = "$d/mono/sub" ] && echo "check ok"
@@ -75,6 +77,7 @@ refused 1 untouched 0
 pulled 0 moved ok
 elsewhere ok
 in the directory remote
+outside listed
 uninstalled gone
 only provided gone
 check ok

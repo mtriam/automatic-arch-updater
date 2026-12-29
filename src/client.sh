@@ -1201,7 +1201,7 @@ lp_install() { # directory, name
 }
 
 lp_update() { # name
-  local n=${1:-} dir info target heads rec have new ask
+  local n=${1:-} dir info target heads rec have new ask prefix other
   [ "$(id -u)" != 0 ] || { echo "aau: run it as your user, not root" >&2; return 1; }
   dir=$(lp_dir "$n")
   [ -n "$dir" ] || { echo "aau: no directory for $n (aau --local-add $n)" >&2; return 1; }
@@ -1212,7 +1212,13 @@ lp_update() { # name
     if [ "$(git -C "$dir" rev-list --count "HEAD..$target" -- .)" != 0 ]; then
       git -C "$dir" diff "HEAD...$target" -- .
       ask="Pull these changes into $dir?"
-      [ -z "$(git -C "$dir" rev-parse --show-prefix)" ] || ask="Pull these changes into $dir (the whole repository is updated)?"
+      prefix=$(git -C "$dir" rev-parse --show-prefix)
+      if [ -n "$prefix" ]; then
+        ask="Pull these changes into $dir (the whole repository is updated)?"
+        # the merge brings these too, and a PKGBUILD may use files outside its directory
+        other=$(git -C "$dir" diff --stat "HEAD...$target" -- ':/' ":(top,exclude,literal)${prefix%/}")
+        [ -z "$other" ] || printf '\nAlso changed outside this directory:\n%s\n' "$other"
+      fi
       if lp_yes "$ask"; then
         git -C "$dir" merge --ff-only "$target" || { echo "aau: not a fast-forward: nothing was built, sort it out by hand" >&2; return 1; }
       else
