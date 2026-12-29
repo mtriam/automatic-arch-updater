@@ -3350,9 +3350,22 @@ step_libs() {
   libs_ask "These packages may stop working."
 }
 
+# 0 = logind is already suspending or shutting down: it then refuses the inhibitor, and pm_run cannot start pacman
+inhibit_busy() {
+  local out
+  command -v systemd-inhibit >/dev/null 2>&1 || return 1
+  out=$(LC_ALL=C probe_root systemd-inhibit --what=shutdown:sleep --who=aau --why=probe --mode=block true 2>&1) && return 1
+  [[ $out == *"operation inhibition has been requested for is already running"* ]]
+}
+
 update_preflight() {
   local rc
   preflight; rc=$?
+  if [ "$rc" = 0 ] && inhibit_busy; then
+    st postpone_reason "the system is going to sleep or shutting down"
+    cinfo "-> the system is going to sleep or shutting down: the update is postponed"
+    rc=2
+  fi
   if [ "$rc" = 2 ]; then
     st postponed 1
     return 4
