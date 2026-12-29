@@ -411,7 +411,7 @@ notify_test() {
     return "$hrc"
   fi
   echo "aau: test notification sent: press a button (waits up to 5 min)"
-  AAU_NOTIFY_WAIT=300 notify_wait_action "${nargs[@]}" "${aa[@]}" -- "$(T "aau: test")" "$(T "Show status")"
+  AAU_NOTIFY_WAIT=300 notify_wait_action "${nargs[@]}" "${aa[@]}" -- "$(T "aau: test")"
 }
 
 # Mirror check: what happened and what to do. $1 = kind, $2 = reason text of hm. 1 = not recognized.
