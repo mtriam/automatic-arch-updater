@@ -3068,6 +3068,7 @@ db_sync_save() {
 # put the copy of db_sync_save back ("" = there is none: only warn)
 db_sync_restore() {
   local db
+  DB_PENDING=""   # restored once: the EXIT trap (db_sync_abort) must not try again with the removed copy
   if [ -z "${1:-}" ]; then
     cwarn "the package databases were refreshed but nothing was upgraded, and they could not be put back: do not install single packages until the next successful update"
     return 0

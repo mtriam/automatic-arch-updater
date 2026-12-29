@@ -537,6 +537,7 @@ eq "aurck_clean: other sequences and controls go" "[2Jab]0;x (Y/n)31m" "$(printf
 
 # ---------------------------------------------------------------- stubbed suites
 source tests/gate.sh
+source tests/dbsync.sh
 source tests/collect.sh
 source tests/hm.sh
 source tests/vcs.sh
