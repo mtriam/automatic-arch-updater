@@ -14,7 +14,7 @@ _aau_names() {
 # "aur status" for both "aau aur status" and "aau --ab-status"
 _aau_of_option() {
   case $1 in
-    --ab-status) echo "aur status" ;; --accept-aur) echo "aur accept" ;; --ab-retry) echo "aur retry" ;;
+    --ab-status) echo "aur status" ;; --accept-aur) echo "aur accept" ;; --accept-build) echo "aur install-kept" ;; --ab-retry) echo "aur retry" ;;
     --aurck) echo "aur check" ;; --aur-rebuild) echo "aur rebuild" ;;
     --local-add) echo "local add" ;; --local-update) echo "local update" ;; --local-remove) echo "local remove" ;;
     --log) echo "log show" ;; --history) echo "log history" ;; --warnings) echo "log warnings" ;;
@@ -28,7 +28,7 @@ _aau() {
   COMPREPLY=()
   if ((COMP_CWORD == 1)); then
     if [[ $cur == -* ]]; then
-      words="--ab-retry --ab-status --accept-aur --aur-commits --aur-rebuild --aurck --check --config --defaults
+      words="--ab-retry --ab-status --accept-aur --accept-build --aur-commits --aur-rebuild --aurck --check --config --defaults
              --diff --doctor --get --held --help --history --install --list --local-add --local-list --local-remove
              --local-status --local-update --log --notifications --notify-test --plan --refused --remove
              --restart-services --rollback --set --status --undescribed --unhold --version --warnings"
@@ -44,7 +44,7 @@ _aau() {
           key="log show"; first=2
         elif ((COMP_CWORD == 2)); then
           case $group in
-            aur)     words="status accept retry refused check commits rebuild" ;;
+            aur)     words="status accept install-kept retry refused check commits rebuild" ;;
             local)   words="list status add update remove" ;;
             config)  words="list get set diff defaults check undescribed" ;;
             log)     words="show history warnings"; [[ $cur != -* ]] || words="-s -m -k -f" ;;
@@ -57,7 +57,7 @@ _aau() {
     esac
     n=$((COMP_CWORD - first))
     case $key in
-      "aur status"|"aur accept"|"aur retry") words=$(_aau_names foreign) ;;
+      "aur status"|"aur accept"|"aur install-kept"|"aur retry") words=$(_aau_names foreign) ;;
       "aur check") if [[ $cur == -* ]]; then words="-v --vaur"; else words=$(_aau_names foreign); fi ;;
       "aur rebuild") ((n > 0)) || words=$(_aau_names vcs) ;;
       "local update"|"local remove") ((n > 0)) || words=$(_aau_names local) ;;

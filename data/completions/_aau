@@ -19,7 +19,7 @@ _aau() {
   local -a list
   if (( CURRENT == 2 )); then
     if [[ $PREFIX == -* ]]; then
-      compadd -- --ab-retry --ab-status --accept-aur --aur-commits --aur-rebuild --aurck --check --config --defaults \
+      compadd -- --ab-retry --ab-status --accept-aur --accept-build --aur-commits --aur-rebuild --aurck --check --config --defaults \
         --diff --doctor --get --held --help --history --install --list --local-add --local-list --local-remove \
         --local-status --local-update --log --notifications --notify-test --plan --refused --remove \
         --restart-services --rollback --set --status --undescribed --unhold --version --warnings
@@ -37,7 +37,7 @@ _aau() {
     -*)
       first=3
       case $group in
-        --ab-status) key="aur status" ;; --accept-aur) key="aur accept" ;; --ab-retry) key="aur retry" ;;
+        --ab-status) key="aur status" ;; --accept-aur) key="aur accept" ;; --accept-build) key="aur install-kept" ;; --ab-retry) key="aur retry" ;;
         --aurck) key="aur check" ;; --aur-rebuild) key="aur rebuild" ;;
         --local-add) key="local add" ;; --local-update) key="local update" ;; --local-remove) key="local remove" ;;
         --log) key="log show" ;; --history) key="log history" ;; --warnings) key="log warnings" ;;
@@ -50,7 +50,7 @@ _aau() {
         key="log show"; first=3
       elif (( CURRENT == 3 )); then
         case $group in
-          aur) list=('status:auto-build state' 'accept:review and accept recipes' 'retry:try a failed build again'
+          aur) list=('status:auto-build state' 'accept:review and accept recipes' 'install-kept:decide about a kept build' 'retry:try a failed build again'
                      'refused:refused builds' 'check:AUR check by hand' 'commits:new commits of -git packages'
                      'rebuild:rebuild a -git package') ;;
           local) list=('list:packages with a directory' 'status:what needs a rebuild' 'add:build from a directory'
@@ -71,7 +71,7 @@ _aau() {
   esac
   n=$(( CURRENT - first ))
   case $key in
-    "aur status"|"aur accept"|"aur retry") _aau_names foreign ;;
+    "aur status"|"aur accept"|"aur install-kept"|"aur retry") _aau_names foreign ;;
     "aur check") if [[ $PREFIX == -* ]]; then compadd -- -v --vaur; else _aau_names foreign; fi ;;
     "aur rebuild") (( n > 0 )) || _aau_names vcs ;;
     "local update"|"local remove") (( n > 0 )) || _aau_names local ;;

@@ -13,7 +13,7 @@ if [ "${1:-}" != --ab-status ] && [ -z "${AAU_LOCKED:-}" ] && command -v flock >
   export AAU_LOCKED=1
   [ -e /run/aau.lock ] || ( umask 022; : > /run/aau.lock )
   case "${1:-}" in   # typed by you: say why nothing happens yet
-    --accept-aur|--ab-retry)
+    --accept-aur|--accept-build|--ab-retry)
       flock -n /run/aau.lock true || echo "aau: another aau run is active, waiting for it (up to 30 min)" >&2 ;;
   esac
   exec flock -o -w 1800 -E 75 /run/aau.lock "$0" "$@"
@@ -28,6 +28,14 @@ case "${1:-}" in
     STATE_DIR=$(state_dir)
     trap '[ -z "${AB_VIEW:-}" ] || rm -rf -- "$AB_VIEW"' EXIT
     ab_accept_aur "$@"; exit $? ;;
+  --accept-build)
+    [ "$(id -u)" = 0 ] || { echo "aau-root: run aau --accept-build" >&2; exit 1; }
+    command -v flock >/dev/null 2>&1 || { echo "aau: --accept-build needs flock" >&2; exit 127; }
+    shift
+    umask 022   # pacman and its hooks run from here
+    load_catalog; load_config; apply_opts
+    STATE_DIR=$(state_dir)
+    ab_accept_build "$@"; exit $? ;;
   --ab-status|--ab-retry)
     [ "$(id -u)" = 0 ] || { echo "aau-root: run aau $1" >&2; exit 1; }
     cmd=$1; shift

@@ -149,6 +149,7 @@ aau --log 1           # the newest run log in a pager (2 = the one before; -f fo
 aau --warnings        # recent warnings, errors, and stops (● = unread; --no-mark keeps them unread)
 aau --refused         # AUR auto-build refusals and reasons
 aau --accept-aur      # review and accept pending AUR recipes without building
+aau --accept-build    # decide about auto-built packages held for changed config files
 aau --ab-status       # why a package is (not) built automatically
 aau-logs, key 5       # AUR/Local tab: every package from outside the repositories, auto-built or manual (Enter: details window), diff, log, retry, accept
 aau --ab-retry PKG    # drop the 6 h pause after a failed or refused build
@@ -163,6 +164,8 @@ The same commands are also grouped by topic, for example `aau aur status`, `aau 
 The package installs Tab completion for bash (needs `bash-completion`), zsh and fish: commands, options, package names and config keys.
 
 The desktop applications **AAU Config** and **AAU Logs** are also available from your application menu. The tray icon provides quick access to status, pause/stop, configuration, and **Update now**.
+
+When the only objection to an auto-built package is changed files in `/etc` or `/boot`, AAU keeps that package for 7 days. `aau --accept-build` (and a manual `aau` run) shows the change and asks; `y` installs exactly the file that was checked, without building it again. The other checks are repeated first. A change that cannot be shown completely (a binary file, or more than 3000 lines) is not offered. While a package is kept, a manual run does not pass it to paru, also when you answer no.
 
 `aau --accept-aur` shows what changed since the recorded recipe (in `less`, in color) and asks for confirmation before saving the recipe for strict mode. `p` shows the whole recipe (PKGBUILD and the other files, highlighted when `bat` is installed), `d` shows the diff again, `y` accepts and Enter skips. The whole recipe is shown unasked when there is nothing to compare with, the diff is cut or empty, or a binary file changed. The recorded recipe may come from the service, so it is not necessarily one you have read. The maintainer is shown at the top, and a change since the record is repeated next to the question. It covers pending regular and development updates, including allowlisted `-git` updates detected by AAU. Use `aau --accept-aur PACKAGE ...` to review specific installed AUR packages, including ones that are already up to date. The command uses sudo to save AAU's baselines without building or installing packages. The service still uses its configured allowlists, cooldown and build checks.
 

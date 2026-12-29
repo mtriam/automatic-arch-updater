@@ -2369,14 +2369,15 @@ ab_pkg_gate() { # package-file name
       <(cut -f1 <<<"$co" | LC_ALL=C sort -u))" ]; then
       AB_WHY="cannot compare the config files (installed manifest is incomplete)"; return 1
     fi
-    if [ "$co" != "$cn" ]; then
+    AB_CONF_OLD=$co; AB_CONF_NEW=$cn
+    if [ "$co" != "$cn" ] && [ "${AB_CONF_OK:-0}" != 1 ]; then
       t=$(LC_ALL=C comm -3 <(printf '%s\n' "$co") <(printf '%s\n' "$cn") |
         sed $'s/^\t//' | cut -f1 | grep . | LC_ALL=C sort -u | head -3 | paste -sd' ' -)
       AB_WHY="changed config file(s): $t"
       ab_confdiff "$f" "$nm" "$co" "$cn"
       return 1
     fi
-    [ -z "${STATE_DIR:-}" ] || rm -f -- "$STATE_DIR/ab-$nm.confdiff"
+    [ "$co" != "$cn" ] || [ -z "${STATE_DIR:-}" ] || rm -f -- "$STATE_DIR/ab-$nm.confdiff"
   fi
   if grep -qxF 'inconsistent-mtree' <<<"$archive"; then
     AB_WHY="the package mtree does not match its config entries"
@@ -2406,6 +2407,165 @@ ab_pkg_gate() { # package-file name
     [ -z "$t" ] || { AB_WHY="new dependencies that are not installed: $t"; return 1; }
   fi
   return 0
+}
+
+# ---- a build refused ONLY for changed config files is kept, so that you can look at the change and install exactly
+# that file (aau --accept-build). Nothing is built again. $AB_HELD/<pkg>/: the package, meta, facts (root-owned).
+AB_HELD=/var/lib/aau/held-pkgs
+AB_HELD_DAYS=7
+AB_CONF_OK=0          # 1: ab_pkg_gate lets changed config files pass (every other check stays)
+AB_CONF_OLD=""; AB_CONF_NEW=""
+
+ab_held_meta() { sed -n "s/^$2=//p" "$AB_HELD/$1/meta" 2>/dev/null | head -n 1; }
+
+# 0 = the kept build of $1 still fits the system (also readable by the normal user)
+ab_held_ok() {
+  local file t inst
+  [[ $1 =~ $AB_NAME_RE ]] || return 1
+  file=$(ab_held_meta "$1" file); t=$(ab_held_meta "$1" time)
+  [[ $file =~ $AB_FILE_RE && $t =~ ^[0-9]{1,12}$ ]] && [ -f "$AB_HELD/$1/$file" ] || return 1
+  [ $(($(date +%s) - 10#$t)) -lt $((AB_HELD_DAYS * 86400)) ] || return 1
+  inst=$(pacman -Q -- "$1" 2>/dev/null | awk '{print $2}')
+  [ -n "$inst" ] && [ "$inst" = "$(ab_held_meta "$1" installed)" ]
+}
+
+# names with a usable kept build
+ab_held_list() {
+  local d out=""
+  for d in "$AB_HELD"/*/; do
+    d=${d%/}; d=${d##*/}
+    ! ab_held_ok "$d" || out+="${out:+ }$d"
+  done
+  printf '%s' "$out"
+}
+
+ab_held_drop() { [[ $1 =~ $AB_NAME_RE ]] && rm -rf -- "${AB_HELD:?}/$1"; return 0; }
+
+ab_hold() { # package-file name base    (called right after the refusal; AB_WHY = its reason)
+  local f=$1 nm=$2 why=$AB_WHY d=$AB_HELD/$2 bn=${1##*/} rc=0
+  [[ $why == "changed config file(s): "* ]] || return 0
+  # is it the ONLY objection?
+  AB_CONF_OK=1; ab_pkg_gate "$f" "$nm" >/dev/null || rc=1; AB_CONF_OK=0
+  AB_WHY=$why
+  [ "$rc" = 0 ] || return 0
+  ab_held_drop "$nm"
+  install -d -m 755 -- "$AB_HELD" "$d" && install -m 644 -- "$f" "$d/$bn" || { ab_held_drop "$nm"; return 0; }
+  printf '%s' "${AB_FACTS:-}" > "$d/facts"
+  printf '%s\n' "file=$bn" "sha=$(sha256sum < "$d/$bn" | cut -d' ' -f1)" "time=$(date +%s)" \
+    "installed=$(pacman -Q -- "$nm" 2>/dev/null | awk '{print $2}')" "base=$3" "commit=${AB_COMMIT:-}" \
+    "maint=${maint:-?}" "up=${AB_UPURL:-}${AB_UPURL:+ }${AB_UPHEAD:-}" > "$d/meta"
+  chmod 644 -- "$d/meta" "$d/facts"
+  cinfo "-> AUR auto-build: $nm: the built package is kept: look at the change and install it with: aau --accept-build $nm"
+}
+
+# the whole change on the screen (stdin of the caller is the terminal). 1 = it could not be shown completely
+ab_conf_show() { # package-file
+  local f=$1 p digest kind old have tmp n=0 rc=0
+  tmp=$(mktemp) || return 1
+  {
+    echo "Changed config entries (- installed package, + new package: path, sha256, type, mode, uid, gid):"
+    LC_ALL=C comm -23 <(printf '%s\n' "$AB_CONF_OLD") <(printf '%s\n' "$AB_CONF_NEW") | sed 's/^/- /'
+    LC_ALL=C comm -13 <(printf '%s\n' "$AB_CONF_OLD") <(printf '%s\n' "$AB_CONF_NEW") | sed 's/^/+ /'
+    while IFS=$'\t' read -r p digest kind _; do
+      [ "$kind" = file ] || continue
+      p=${p#./}
+      old=$(P="./$p" awk -F'\t' '$1 == ENVIRON["P"] && $3 == "file" { print $2; exit }' <<<"$AB_CONF_OLD")
+      [ "$old" != "$digest" ] || continue
+      have=/dev/null
+      printf '\n'
+      if [ -n "$old" ]; then
+        # your own edits (they may hold secrets) are never printed: then the whole new file is shown instead
+        if [ -f "/$p" ] && [ ! -L "/$p" ] && [ "$(sha256sum < "/$p" | cut -d' ' -f1)" = "$old" ]; then have="/$p"
+        else echo "/$p: your copy differs from the packaged one; the whole NEW file follows"; fi
+      fi
+      ab_run bsdtar -xOf "$f" "$p" </dev/null 2>/dev/null |
+        diff -u --label "/$p ($([ "$have" = /dev/null ] && echo empty || echo installed))" --label "/$p (new package)" "$have" -
+    done < <(LC_ALL=C comm -13 <(printf '%s\n' "$AB_CONF_OLD") <(printf '%s\n' "$AB_CONF_NEW"))
+  } 2>/dev/null | ab_text > "$tmp"
+  n=$(wc -l < "$tmp")
+  # \002..\003: untrusted text, the expect part applies no rule to it
+  printf '\002'; head -n 3000 -- "$tmp"; printf '\003\n'
+  if [ "$n" -gt 3000 ]; then rc=1
+  elif grep -q '^Binary files ' "$tmp"; then rc=1; fi
+  rm -f -- "$tmp"
+  return $rc
+}
+
+# aau --accept-build [pkg ...]; 0 = installed, 10 = you declined, 1 = error
+ab_accept_build() {
+  local n file held copy sha a rc=0 declined=0 base up
+  local -a names=("$@") files=() ok=()
+  [ -d "$AB_DIR" ] && getent passwd "$AB_USER" >/dev/null ||
+    { cerr "AUR build user or directories missing (run: aau --install)"; return 1; }
+  [ "${#names[@]}" -gt 0 ] || read -ra names <<<"$(ab_held_list)"
+  [ "${#names[@]}" -gt 0 ] || { cinfo "No kept AUR build is waiting"; return 0; }
+  for n in "${names[@]}"; do
+    if ! ab_held_ok "$n"; then
+      cerr "$(ab_clean "$n"): no kept build that fits (none, older than $AB_HELD_DAYS days, or the installed version changed)"
+      ab_held_drop "$n"; rc=1; continue
+    fi
+    file=$(ab_held_meta "$n" file); held=$AB_HELD/$n/$file; sha=$(ab_held_meta "$n" sha)
+    ab_home_reset || { cerr "could not reset the AUR build directory"; return 1; }
+    # the sandbox cannot read /var/lib/aau: the checks run on a copy
+    copy=$AB_DIR/out/$file
+    install -m 644 -- "$held" "$copy" && [ "$(sha256sum < "$copy" | cut -d' ' -f1)" = "$sha" ] ||
+      { cerr "$n: the kept package is damaged"; ab_held_drop "$n"; rc=1; continue; }
+    AB_CONF_OLD=""; AB_CONF_NEW=""; AB_CONF_OK=1
+    if ! ab_pkg_gate "$copy" "$n" >/dev/null; then
+      AB_CONF_OK=0; cerr "$n: not installed: $(ab_clean "$AB_WHY")"; rc=1; continue
+    fi
+    AB_CONF_OK=0
+    ab_head "$n: $(ab_held_meta "$n" installed) -> new build (kept by the service)"
+    if ! ab_conf_show "$copy"; then
+      cerr "$n: the change cannot be shown completely (binary or too long): not offered for installation"; rc=1; continue
+    fi
+    a=""
+    IFS= read -r -p ":: Install $n with these changes? [y/N] " a || a=""
+    case "$a" in [yYtT]*) ;; *) cinfo "-> $n: not installed"; declined=1; continue ;; esac
+    [ "$(sha256sum < "$held" | cut -d' ' -f1)" = "$sha" ] && ab_held_ok "$n" ||
+      { cerr "$n: changed while you were looking: not installed"; rc=1; continue; }
+    files+=("$held"); ok+=("$n")
+  done
+  ab_home_reset || { cerr "could not reset the AUR build directory"; rc=1; }
+  if [ "${#files[@]}" -gt 0 ]; then
+    update_preflight || return 1
+    ( umask 022; pm_run pacman -U -- "${files[@]}" ) || { cerr "pacman -U stopped, nothing was recorded"; return 1; }
+    ab_cache_keep "${files[@]}"
+    for n in "${ok[@]}"; do
+      base=$(ab_held_meta "$n" base); up=$(ab_held_meta "$n" up)
+      if [[ $base =~ $AB_NAME_RE ]]; then
+        [ "${AAU_AB_MODE:-normal}" = relaxed ] || [ ! -s "$AB_HELD/$n/facts" ] ||
+          ab_rec_put "$base" "$(ab_held_meta "$n" commit)" "$(ab_held_meta "$n" maint)" < "$AB_HELD/$n/facts"
+        rm -f -- "$AB_STATE/.fail-$base"
+        [ -z "$up" ] || vcs_log_add "$base $up"
+        ab_status_mark "$base" "installed after your review"
+      fi
+      rm -f -- "${STATE_DIR:?}/ab-$n.confdiff"
+      ab_held_drop "$n"
+      cinfo "-> $n installed"
+    done
+  fi
+  [ "$rc" = 0 ] || return 1
+  [ "$declined" = 0 ] || return 10
+  return 0
+}
+
+# manual run: the root part asks about the kept builds (names = what ab_held_list gave before paru)
+held_offer() { # name ...
+  local n rc before="" after done_=() total
+  [ "$#" -gt 0 ] || return 0
+  cinfo "AUR build(s) kept for your decision: $*"
+  for n in "$@"; do before+="$n $(pacman -Q -- "$n" 2>/dev/null)"$'\n'; done
+  as_root "$ROOT_BIN" --accept-build "$@"; rc=$?
+  for n in "$@"; do
+    grep -qxF -- "$n $(pacman -Q -- "$n" 2>/dev/null)" <<<"$before" || done_+=("$n")
+  done
+  if [ "${#done_[@]}" -gt 0 ]; then
+    total=$(st_get aur_updated); [[ $total =~ ^[0-9]+$ ]] || total=0
+    st aur_updated $((total + ${#done_[@]}))
+    st aur_names "$(names_of "$(printf '%s\n' "${done_[@]}")")"
+  fi
+  case "$rc" in 0|10) return 0 ;; *) return 1 ;; esac
 }
 
 # verified packages of the build -> $AB_PKGS (only names that are installed, only the expected version)
@@ -2445,7 +2605,7 @@ ab_collect() { # base version
     [ "${AAU_AB_MODE:-normal}" = relaxed ] || ab_pkg_gate "$f" "$nm" || {
       # AB_WHY holds file names and fields of the untrusted package: cleaned, and shown in a raw block (\002..\003)
       # so that the expect part applies no rule to it and it cannot inject lines into the status file
-      ab_refuse "$nm" "$AB_WHY"; AB_REFUSED=1; continue
+      ab_refuse "$nm" "$AB_WHY"; AB_REFUSED=1; ab_hold "$f" "$nm" "$1"; continue
     }
     install -m 644 -o root -g root -- "$f" "$AB_PKGS/$bn" || continue
     # the file that was checked, the file at the end of the check and the root-owned copy must be the same bytes
@@ -2887,6 +3047,7 @@ step_autobuild_run() {
     pm_run pacman -U -- "${AB_FILES[@]}"; rc=$?
     if [ "$rc" -eq 0 ]; then
       ab_cache_keep "${AB_FILES[@]}"
+      for b in "${AB_NAMES[@]}"; do ab_held_drop "$b"; done
       health_arm
       for b in "${okb[@]}"; do
         [ "${AAU_AB_MODE:-normal}" = relaxed ] || ab_rec_put "$b" "${NB_COMMIT[$b]}" "${NB_MAINT[$b]}" <<<"${NB_FACTS[$b]}"; rm -f -- "$AB_STATE/.fail-$b"
@@ -4062,6 +4223,16 @@ core_main_run() {
     fi
   fi
   [ "$do_root" != 1 ] || libs_remind
+  # a kept build is decided on its own diff (below), paru would install the new config without asking
+  local held_builds="" hb
+  if [ "${AAU_AUTO:-0}" != 1 ] && [ "$do_root" = 1 ]; then
+    for hb in $(ab_held_list); do
+      [[ " ${HOLD_AUR:-} " != *" $hb "* ]] || continue
+      held_builds+="${held_builds:+ }$hb"
+      pign+=(--ignore "$hb")
+      aur=$(printf '%s\n' "$aur" | awk -v h="$hb" 'NF && $1 != h')
+    done
+  fi
   nrepo=$(count "$repo"); naur=$(count "$aur"); nfp=$(count "$fp"); nai=$(count "$ai")
   # like Flatpak: nothing pending = no call; a failed check does not say, so then the step still runs
   if [ "$nai" -gt 0 ] || [ "$ai_chk" = 0 ]; then ai_run=run; else ai_run=skip; fi
@@ -4182,6 +4353,12 @@ core_main_run() {
       as_user flatpak update -y; rc=$?
       if [ "$rc" -ne 0 ]; then cinfo "-> flatpak stopped (code $rc)"; final=1; else st flatpak_updated "$nfp"; st flatpak_names "$(names_of "$fp")"; fi
     fi
+  fi
+
+  if [ -n "$held_builds" ]; then
+    local -a hbs=()
+    read -ra hbs <<<"$held_builds"
+    held_offer "${hbs[@]}" || final=1
   fi
 
   # services only matter when no reboot is pending anyway; also with nothing to update (a stopped run may have upgraded)

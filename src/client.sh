@@ -33,6 +33,7 @@ aau --rollback [-n] [N|TIMESTAMP]  undo a pacman transaction by number or start 
 aau --check          self-test of the rule order only (not of the expect run)
 aau --aurck [-v] [--vaur] [pkg]  the built-in AUR check by hand (updates run it when relevant packages are pending; AAU_AURCK=0 skips it)
 aau --accept-aur [pkg ...]  show PKGBUILDs and confirm each recipe for strict without building
+aau --accept-build [pkg ...]  show the config changes of a kept auto-build and install exactly that package
 aau --ab-status [pkg ...]   auto-build state: accepted commit, cooldown, pause after a failure, last refusal, config diff
 aau --local-add PKG [DIR]   build the local package PKG from the PKGBUILD in DIR (--local-remove PKG, --local-list)
 aau --local-check PKG DIR   only check that DIR builds PKG (the "set directory" window of aau logs)
@@ -49,6 +50,7 @@ aau --help           this text
 The same commands by group; the options above keep working.
 aau aur status [PKG...]              --ab-status
 aau aur accept [PKG...]              --accept-aur
+aau aur install-kept [PKG...]        --accept-build
 aau aur retry PKG...                 --ab-retry
 aau aur refused [N]                  --refused
 aau aur check [-v] [--vaur] [PKG]    --aurck
@@ -1991,6 +1993,7 @@ words_to_options() {
       case "$group $verb" in
         "aur status") opt=--ab-status ;;
         "aur accept") opt=--accept-aur ;;
+        "aur install-kept") opt=--accept-build ;;
         "aur retry") opt=--ab-retry ;;
         "aur refused") opt=--refused ;;
         "aur check") opt=--aurck ;;
@@ -2072,7 +2075,7 @@ case "${1:-}" in
   --unhold)      shift; [ "$#" -gt 0 ] || { echo "usage: aau --unhold PACKAGE...|all" >&2; exit 1; }
                  held_remove "$@"; exit $? ;;
   --aurck)       shift; load_catalog; load_config; run_aurck "$@"; exit $? ;;
-  --accept-aur|--ab-status|--ab-retry)  [ -x "$ROOT_BIN" ] || { echo "aau: $ROOT_BIN is missing (reinstall: ./install.sh)" >&2; exit 1; }
+  --accept-aur|--accept-build|--ab-status|--ab-retry)  [ -x "$ROOT_BIN" ] || { echo "aau: $ROOT_BIN is missing (reinstall: ./install.sh)" >&2; exit 1; }
                  if [ "$1" = --accept-aur ] && [ -n "${NO_COLOR:-}" ]; then shift; set -- --accept-aur --no-color "$@"; fi   # sudo drops NO_COLOR
                  as_root "$ROOT_BIN" "$@"; exit $? ;;
   --install)     EVERY=${2:-}; install_service; exit $? ;;

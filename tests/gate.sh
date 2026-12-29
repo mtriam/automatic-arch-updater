@@ -85,6 +85,38 @@ if [ -n "$su" ]; then
   mkpkg; addf "${su#/}" 4755; oldf "${su#/}"; accept "setuid already present on the system ($su)"
 else echo "skipping: no setuid file in /usr/bin"; fi
 
+# --- a build refused only for its config is kept, and installed after "y" without another build
+AB_HELD="$TMPD/held-g"; AB_DIR="$TMPD/abdir"; AB_STATE="$TMPD/abstate"; mkdir -p "$AB_STATE" "$AB_DIR"
+save_fn ab_home_reset; save_fn pm_run; save_fn update_preflight; save_fn ab_cache_keep; save_fn getent
+getent() { :; }
+ab_home_reset() { rm -rf "$AB_DIR"; mkdir -p "$AB_DIR/out"; }
+update_preflight() { :; }; ab_cache_keep() { :; }
+pm_run() { echo "$*" >> "$TMPD/pm-calls"; }
+cfgpkg() { # a package whose only difference is the content of a config file
+  mkpkg; addf etc/app.conf 644 new; oldf etc/app.conf; _mt etc/app.conf old
+  cp "$GDB/local/pkg-1.0-1/mtree" "$TMPD/mtree.old"; _mt etc/app.conf new
+  cp "$TMPD/mtree.old" "$GDB/local/pkg-1.0-1/mtree"; writeq
+  tar -C "$PK" -cf "$TMPD/pkg-2-1-any.pkg.tar.zst" files
+}
+# the stubbed bsdtar reads the files of "$PK", whatever copy it is given
+eval "$(declare -f bsdtar | sed '1s/bsdtar/bsdtar_pk/')"
+bsdtar() { case "$1" in -cf) bsdtar_pk "$1" "$2" "$3" "@$PK" ;; *) bsdtar_pk "$1" "$PK" "${3:-}" ;; esac; }
+cfgpkg; : > "$TMPD/pm-calls"
+AB_WHY="changed config file(s): ./etc/app.conf"
+ab_hold "$TMPD/pkg-2-1-any.pkg.tar.zst" pkg pkg >/dev/null
+eq "kept: config-only refusal keeps the package" pkg "$(ab_held_list)"
+out=$(STATE_DIR="$TMPD" ab_accept_build pkg <<<"n"); rc=$?
+eq "kept: answering no" "10 0" "$rc $(wc -l < "$TMPD/pm-calls")"
+eq "kept: the new content is on the screen" 1 "$(grep -c "^+new" <<<"$out")"
+STATE_DIR="$TMPD" ab_accept_build pkg <<<"y" >/dev/null; rc=$?
+eq "kept: yes installs the kept file once" "0 1" "$rc $(grep -c 'pacman -U' "$TMPD/pm-calls")"
+eq "kept: gone after the installation" "" "$(ab_held_list)"
+cfgpkg; addf usr/bin/evil-xyz 4755
+ab_hold "$TMPD/pkg-2-1-any.pkg.tar.zst" pkg pkg >/dev/null
+eq "kept: another objection, nothing kept" "" "$(ab_held_list)"
+eval "$(declare -f bsdtar_pk | sed '1s/bsdtar_pk/bsdtar/')"
+restore_fn ab_home_reset; restore_fn pm_run; restore_fn update_preflight; restore_fn ab_cache_keep; unset -f getent bsdtar_pk
+
 # --- shell completions
 AB_ZSH_STOCK="$TMPD/zsh-stock"; AB_FISH_STOCK="$TMPD/fish-stock"
 mkdir -p "$AB_ZSH_STOCK/Unix" "$AB_FISH_STOCK"; : > "$AB_ZSH_STOCK/Unix/_sudo"; : > "$AB_FISH_STOCK/ls.fish"

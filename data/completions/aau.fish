@@ -31,6 +31,8 @@ function __aau_key
             set key aur status
         case --accept-aur
             set key aur accept
+        case --accept-build
+            set key aur install-kept
         case --ab-retry
             set key aur retry
         case --aurck
@@ -101,13 +103,13 @@ complete -c aau -n $top -a unhold -d 'release held versions'
 complete -c aau -n $top -a doctor -d 'check the installation'
 complete -c aau -n $top -a version -d 'installed versions'
 complete -c aau -n $top -a help -d 'all commands'
-for o in ab-retry ab-status accept-aur aur-commits aur-rebuild aurck check config defaults diff doctor get held help \
+for o in ab-retry ab-status accept-aur accept-build aur-commits aur-rebuild aurck check config defaults diff doctor get held help \
         history install list local-add local-list local-remove local-status local-update log notifications \
         notify-test plan refused remove restart-services rollback set status undescribed unhold version warnings
     complete -c aau -n $top -l $o
 end
 
-for pair in 'status:auto-build state' 'accept:review and accept recipes' 'retry:try a failed build again' \
+for pair in 'status:auto-build state' 'accept:review and accept recipes' 'install-kept:decide about a kept build' 'retry:try a failed build again' \
         'refused:refused builds' 'check:AUR check by hand' 'commits:new commits of -git packages' 'rebuild:rebuild a -git package'
     set -l p (string split : -- $pair)
     complete -c aau -n '__aau_at aur' -a $p[1] -d $p[2]
@@ -130,7 +132,7 @@ complete -c aau -n '__aau_at notify' -a test -d 'send a test notification'
 complete -c aau -n '__aau_at service' -a install -d 'install and start'
 complete -c aau -n '__aau_at service' -a remove -d 'stop and remove'
 
-complete -c aau -n '__aau_at "aur status" "aur accept" "aur retry" "aur check"' -a '(__aau_names foreign)'
+complete -c aau -n '__aau_at "aur status" "aur accept" "aur install-kept" "aur retry" "aur check"' -a '(__aau_names foreign)'
 complete -c aau -n '__aau_first "local add"' -a '(__aau_names foreign)'
 complete -c aau -n '__aau_at "local add"; and not __aau_first "local add"' -a '(__fish_complete_directories)'
 complete -c aau -n '__aau_first "aur rebuild"' -a '(__aau_names vcs)'
