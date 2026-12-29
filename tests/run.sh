@@ -135,6 +135,9 @@ rc_is "hours: any time" 0 hwin_open 12 0
 ) > "$TMPD/hold.out"
 eq "agent_hold" "0 outside the hours for automatic updates (2-6)|0 the connection is metered|1 |1 |" "$(tr '\n' '|' < "$TMPD/hold.out")"
 
+# root must not create or chown anything by a path inside the build user's own directory (it can plant symlinks there)
+eq "install: nothing is created inside the directory of aau-build" "" "$(grep -E '^[^#]*install -d .*/var/cache/aau-build/' src/client.sh)"
+
 # ---------------------------------------------------------------- accept-aur: diff against the accepted commit
 chg_out=$(
   AB_DIR=$TMPD/chg; AB_STATE=$TMPD/chg/state; mkdir -p "$AB_STATE" "$AB_DIR/src/p"

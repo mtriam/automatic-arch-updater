@@ -317,7 +317,9 @@ install_service() {
   printf 'u aau-build - "aau AUR builder" /var/cache/aau-build /usr/bin/nologin\n' \
     | as_root tee /etc/sysusers.d/aau-build.conf >/dev/null || return 1
   as_root systemd-sysusers /etc/sysusers.d/aau-build.conf || return 1
-  as_root install -d -m 700 -o aau-build -g aau-build /var/cache/aau-build /var/cache/aau-build/src /var/cache/aau-build/out || return 1
+  # only the directory itself: it belongs to aau-build, so a build can put a symlink where src or out should be, and
+  # install -d would follow it and give its target away. ab_home_reset makes both after it has emptied the directory
+  as_root install -d -m 700 -o aau-build -g aau-build /var/cache/aau-build || return 1
   as_root install -d -m 700 -o root -g root /var/lib/aau/aur /var/lib/aau/pkgs || return 1
 
   # the old single unit goes
