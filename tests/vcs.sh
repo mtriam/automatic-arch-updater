@@ -96,6 +96,7 @@ sc_case "scan passes" 0 "" 0 0
 sc_case "scan finds something" 1 "HIGH finding" 1 1
 sc_case "scan timeout" 124 "" 1 0
 sc_case "scan network error" 1 "Error: network error: error sending request for url" 1 0
+sc_case "finding that quotes a network error" 1 "[HIGH] curl | sh  # network error" 1 1
 # missing dependencies: without permission to install them aur-scan is not even started (and it is no security refusal)
 MOCK_SCAN_RC=0; MOCK_SCAN_OUT=""; MOCK_MISS=$'libfoo>=2\nlibbar'; AAU_AB_DEPS=0; MOCK_SCAN_CALLS=0
 ab_prepare pkg maint pkg >/dev/null 2>&1; rc=$?

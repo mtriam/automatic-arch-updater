@@ -37,6 +37,12 @@ EOF
   vskip() { AAU_AURCK_IGNORE="$1" AURCK_SCAN=1 PATH="$TMPD/vbin:$PATH" HOME="$TMPD" NO_COLOR=1 AURCK_ATOLL="${AT:-0}" ATOLL_CHAOTIC=0 AURCK_VAUR=1 \
     AURCK_VAUR_URL=http://vaur.test AURCK_AUR_URL=http://aur.test ATOLL_IGNORE=/dev/null bash -c "$AURCK_SH" aurck 2>&1; }
   vcols() { awk -v p="$2" '$2 == p {print $4, $5}' <<<"$1"; }   # no ATOLL column: that check is off here
+  cp "$TMPD/vbin/aur-scan" "$TMPD/vbin/aur-scan.ok"
+  printf '#!/bin/sh\nprintf "[HIGH] x: network error \\033]52;c;eA==\\007\\n"\nexit 1\n' > "$TMPD/vbin/aur-scan"
+  out=$(vskip 'lag wait nope good'); rc=$?
+  eq "scan: a finding that quotes a network error is a problem" "1 FAIL(1)" "$rc $(awk '$2 == "evil" {print $5}' <<<"$out")"
+  eq "scan: no control characters from the report" 0 "$(LC_ALL=C tr -cd '\007\033' <<<"$out" | wc -c)"
+  mv "$TMPD/vbin/aur-scan.ok" "$TMPD/vbin/aur-scan"
   out=$(vskip 'evil:scan lag wait nope')
   eq "skip: only the scan is skipped" "unsafe skip" "$(vcols "$out" evil)"
   out=$(vskip 'evil:vaur lag wait nope')

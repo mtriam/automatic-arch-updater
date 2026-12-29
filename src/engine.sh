@@ -2301,7 +2301,8 @@ ab_prepare() { # base maintainer pkgname
       if grep -qF -- "unexpected argument '--local'" "$STATE_DIR/ab-scan-$1.log" 2>/dev/null; then
         AB_WHY="this aur-scan cannot scan local files (needed for VAUR): update aur-scanner"; return 1
       fi
-      if grep -qiE 'network error|error sending request' "$STATE_DIR/ab-scan-$1.log" 2>/dev/null; then
+      if grep -qiE 'network error|error sending request' "$STATE_DIR/ab-scan-$1.log" 2>/dev/null &&
+         ! grep -qE '\[(CRITICAL|HIGH|MEDIUM|LOW)\]' "$STATE_DIR/ab-scan-$1.log"; then
         AB_WHY="aur-scan could not reach AUR (checked again next round)"; return 1
       fi
       AB_WHY="aur-scan did not pass (log: $STATE_DIR/ab-scan-$1.log)"; AB_REFUSE=1; return 1

@@ -243,7 +243,7 @@ for ((off = 0; ATOLL_ON && off < ${#atoll_names[@]}; off += RPC_CHUNK)); do
   err=$(jq -r 'if (.results | type) == "array" then empty else (.error // "no results array in the response") end' <<<"$out" 2>&1) \
     || die "malformed RPC response: ${err:-not JSON}"
   [ -z "$err" ] || die "RPC error: $err"
-  jq -r '.results[] | "\(.Name)\t\(.Version)"' <<<"$out" >> "$tmp/idx" \
+  jq -r '.results[] | [.Name, .Version] | map(tostring | gsub("[[:cntrl:]]"; "")) | join("\t")' <<<"$out" >> "$tmp/idx" \
     || die "malformed RPC response (could not read results)"
 done
 while IFS=$'\t' read -r n v; do idx[$n]=$v; done < "$tmp/idx"
@@ -307,7 +307,7 @@ rpc_versions() {
   for ((off = 0; off < ${#list[@]}; off += RPC_CHUNK)); do
     args=(); for n in "${list[@]:off:RPC_CHUNK}"; do args+=(--data-urlencode "arg[]=$n"); done
     out=$(curl -gfsS -m 20 -G "$1/rpc" -d v=5 -d type=info "${args[@]}") || return 1
-    jq -r 'if (.results | type) == "array" and .type != "error" then .results[] | "\(.Name)\t\(.Version)\t\(.PackageBase // .Name)" else error("bad") end' \
+    jq -r 'if (.results | type) == "array" and .type != "error" then .results[] | [.Name, .Version, (.PackageBase // .Name)] | map(tostring | gsub("[[:cntrl:]]"; "")) | join("\t") else error("bad") end' \
       <<<"$out" >> "$2" 2>/dev/null || return 1
   done
 }
@@ -449,7 +449,9 @@ for n in "${names[@]}"; do
       124) sc_t="TIMEOUT"; sc_c=$C_BAD; sc_bad=1; scan_failed+=("$n") ;;
       *)
         # the scanner could not reach AUR: not a finding about the package, so keep it apart
-        if grep -qiE 'network error|error sending request' "$tmp/scan/$n.out" 2>/dev/null; then
+        # (the report quotes the PKGBUILD: with a finding in it, those words say nothing about the network)
+        if grep -qiE 'network error|error sending request' "$tmp/scan/$n.out" 2>/dev/null &&
+           ! grep -qE '\[(CRITICAL|HIGH|MEDIUM|LOW)\]' "$tmp/scan/$n.out"; then
           sc_t="no net"; sc_c=$C_WARN; sc_net=1; net_failed+=("$n")
         else
           sc_t="FAIL($rc)"; sc_c=$C_BAD; sc_bad=1; scan_failed+=("$n")
@@ -491,7 +493,7 @@ printf '%s\n' "${rows[@]}" | sort -t $'\t' -k1,1 | cut -f2-
 
 # aur-scan could not reach AUR: say it once, not once per package
 if [ "${#net_failed[@]}" -gt 0 ]; then
-  host=$(grep -ohE 'https?://[^/ )]+' "$tmp/scan/${net_failed[0]}.out" 2>/dev/null | head -1)
+  host=$(grep -ohE 'https?://[A-Za-z0-9.:-]+' "$tmp/scan/${net_failed[0]}.out" 2>/dev/null | head -1)
   host=${host#*://}; host=${host:-AUR}
   [ "${#net_failed[@]}" -eq 1 ] && pl="package" || pl="packages"
   printf '\n%saur-scan: cannot reach %s - %d %s not scanned%s\n' \
@@ -502,7 +504,8 @@ fi
 # aur-scan output for packages that did not pass
 for n in ${scan_failed[@]+"${scan_failed[@]}"}; do
   printf '\n%s--- aur-scan: %s ---%s\n' "$C_BAD" "$n" "$C_OFF"
-  sed 's/^/  /' "$tmp/scan/$n.out" 2>/dev/null | colorize
+  LC_ALL=C tr -d '\000-\010\013-\037\177' < "$tmp/scan/$n.out" 2>/dev/null |
+    LC_ALL=C sed -E 's/\xc2[\x80-\x9f]//g; s/^/  /' | colorize
 done
 
 # footer
@@ -569,8 +572,7 @@ aur_seen_add() {
   f=$(aur_seen_file)
   mkdir -p -- "${f%/*}" 2>/dev/null && t=$(mktemp "$f.XXXXXX" 2>/dev/null) || return 0
   { cat -- "$f" 2>/dev/null; LC_ALL=C grep -aE '^(aur|local) [A-Za-z0-9@_+][A-Za-z0-9@._+-]*$' "$1"; } |
-    awk '!s[$2]++' > "$t"
-  chmod 644 -- "$t" && mv -f -- "$t" "$f" || rm -f -- "$t"
+    awk '!s[$2]++' > "$t" && chmod 644 -- "$t" && mv -f -- "$t" "$f" || rm -f -- "$t"
   return 0
 }
 
