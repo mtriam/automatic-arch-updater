@@ -64,15 +64,17 @@ key_click() { # key
 }
 
 # clickable hints of the open box: FSPAN ("line first last id"), filled while the box is drawn
-# fseg ID STYLE TEXT: appends TEXT to FTXT (line FROW, column FCOL); with an ID it is clickable
+# fseg ID STYLE TEXT [STYLE2 TEXT2]: appends the text to FTXT (line FROW, column FCOL); with an ID it is one
+# clickable span, also when its two parts have different styles
 fseg() {
-  local st=$2
-  clen "$3"
+  local st=$2 st2=${4-} w
+  clen "$3${5-}"; w=$CLEN
   if [ -n "$1" ]; then
-    FSPAN+=("$FROW $FCOL $((FCOL + CLEN - 1)) $1")
-    [ "${HOVER-}" != "f:$FROW:$1" ] || st=$REV$B
+    FSPAN+=("$FROW $FCOL $((FCOL + w - 1)) $1")
+    [ "${HOVER-}" != "f:$FROW:$1" ] || { st=$REV$B; st2=$REV$B; }
   fi
-  FTXT+=$st$3$R; FCOL=$((FCOL + CLEN))
+  FTXT+=$st$3$R; [ -z "${5-}" ] || FTXT+=$st2$5$R
+  FCOL=$((FCOL + w))
 }
 # foot_hit X Y -> HITKEY (the key of the hint there), FHIT ("line:id")
 foot_hit() {
@@ -85,6 +87,7 @@ foot_hit() {
       up) HITKEY=$'\e[A' ;; down) HITKEY=$'\e[B' ;; right) HITKEY=$'\e[C' ;; left) HITKEY=$'\e[D' ;;
       pgup) HITKEY=$'\e[5~' ;; pgdn) HITKEY=$'\e[6~' ;; home) HITKEY=$'\e[H' ;; end) HITKEY=$'\e[F' ;;
       space) HITKEY=" " ;; rowall) HITKEY=a ;; add) HITKEY=+ ;;
+      i) HITKEY=i ;; dir) HITKEY=s ;; tab) HITKEY=$'\t' ;;
     esac
     FHIT=$l:$id
     return 0
@@ -2266,7 +2269,8 @@ tui_skip() {
 tui_pkgs() {
   local i=$1 n t k d j m cur=0 top=0 vh wn iw line mark box_c mode_c note="" redraw=1 orig new cx b x y s kind
   local -a a=() rn=() box=()
-  local -A on=() md=() inst=() hist=()
+  local -A on=() md=() inst=() hist=() ldir=()
+  local edit=0 buf="" can foot lpc=${AAU_LOCAL_CONF:-/etc/aau/local-packages} aau=${AAU_BIN:-aau} out d
 
   list_match_cache_reset
   load_foreign_package_names
@@ -2276,6 +2280,15 @@ tui_pkgs() {
   while read -r kind n _; do
     [ -n "$n" ] && [ -z "${hist[$n]-}" ] && hist[$n]=$kind
   done < <(cat -- "${AAU_AUR_SEEN:-/var/lib/aau-aur-seen}" 2>/dev/null)
+  # "aau local": the folders with the PKGBUILD of local packages (lines: NAME DIRECTORY)
+  pkgs_dirs() {
+    local p dir
+    ldir=()
+    while read -r p dir; do
+      [[ -z $p || $p == \#* || -z $dir ]] || ldir[$p]=$dir
+    done < <(cat -- "$lpc" 2>/dev/null)
+  }
+  pkgs_dirs
   read -ra a <<<"${V[i]}"
   for t in ${a[@]+"${a[@]}"}; do
     n=${t%%:*}
@@ -2304,11 +2317,11 @@ tui_pkgs() {
     for n in ${rn[@]+"${rn[@]}"}; do [ "${#n}" -le "$wn" ] || wn=${#n}; done
     [ "$wn" -le $((COLS - 42)) ] || wn=$((COLS - 42))
     [ "$wn" -ge 10 ] || wn=10
-    iw=$((wn + 39)); [ "$iw" -ge 64 ] || iw=64
+    iw=$((wn + 39)); [ "$iw" -ge 76 ] || iw=76
     [ "$iw" -le $((COLS - 6)) ] || iw=$((COLS - 6))
     [ "$cur" -lt "${#rn[@]}" ] || cur=$((${#rn[@]} - 1))
     [ "$cur" -ge 0 ] || cur=0
-    vh=$((ROWS - 6)); [ "$vh" -ge 3 ] || vh=3
+    vh=$((ROWS - 6 - 2 * edit)); [ "$vh" -ge 3 ] || vh=3
     [ "$vh" -le "${#rn[@]}" ] || vh=${#rn[@]}
     [ "$cur" -ge "$top" ] || top=$cur
     [ "$cur" -lt $((top + vh)) ] || top=$((cur - vh + 1))
@@ -2319,33 +2332,75 @@ tui_pkgs() {
     box=("${DIM}${line}${R}")
     for ((j = top; j < top + vh; j++)); do
       n=${rn[j]}; mark=" "; [ "$j" != "$cur" ] || mark="▸"
-      box_c="[ ]"; [ -z "${on[$n]-}" ] || box_c="[x]"
-      printf -v mode_c '‹ %-7s›' "${md[$n]:-normal} "
-      [ -n "${on[$n]-}" ] || mode_c="${DIM}${mode_c}${R}"
+      box_c="${DIM}[ ]${R}"; [ -z "${on[$n]-}" ] || box_c="${GRN}${B}[x]${R}"
+      d=1; [ -z "${on[$n]-}" ] || d=0
+      pill_v "${md[$n]:-normal}" "$d"; mode_c=$PV   # the colours of the modes, dim while not checked
       s=""
       case "$n" in
         *-svn|*-hg|*-bzr|*-darcs|*-nightly) s="VCS: not built" ;;
-        *-git) s="-git: unreviewed" ;;
+        *-git) s="${YEL}-git: unreviewed source${R}" ;;
       esac
-      [ "${hist[$n]-}" != local ] || s="local: not built"
+      [ "${hist[$n]-}" != local ] || s="${CYN}local: not built${R}"
+      [ -z "${ldir[$n]-}" ] || s="${CYN}local: ${ldir[$n]/#"$HOME"/\~}${R}"
       [ -n "${inst[$n]-}" ] || s="not installed"
-      [ "$j" != "$cur" ] || box_c="${REV}${box_c}${R}"
-      printf -v line '%s %-*s  ' "$mark" "$wn" "${n:0:wn}"
+      [ "$j" != "$cur" ] || box_c="${REV}${box_c}"
+      printf -v line '%-*s' "$wn" "${n:0:wn}"
+      if [ "$j" = "$cur" ]; then line="${GRN}${B}${mark}${R} ${B}${line}${R}  "; else line="$mark $line  "; fi
       box+=("$line $box_c   $mode_c  ${DIM}$s${R}")
     done
     [ "${#rn[@]}" -gt 0 ] || box+=("${DIM}  no AUR or local package is installed${R}")
-    box+=("${note:-${DIM}[x] = the service builds it · ← → = mode · I = about modes${R}}")
+    # a folder can be set for an installed package that did not come from the AUR
+    n=${rn[cur]-}; can=0
+    [ -z "$n" ] || [ -z "${inst[$n]-}" ] || [ "${hist[$n]-}" = aur ] || can=1
+    [ "$edit" = 0 ] || box+=("Folder with the PKGBUILD of ${B}$n${R}:" "> ${buf}_")
+    if [ -n "$note" ]; then box+=("$note")
+    elif [ "$edit" = 1 ]; then box+=("${DIM}saved at once (sudo), not with W · empty = forget the folder${R}")
+    else box+=("${GRN}${B}[x]${R}${DIM} = the service builds it · ${R}${YEL}${B}← →${R}${DIM} = mode · ${R}${YEL}${B}I${R}${DIM} = about modes${R}"); fi
 
     [ "$redraw" = 0 ] || { INBOX=0; render; redraw=0; }
     INBOX=1
-    FKEYS=("Space: build|space" "←→: mode|right" "I: modes|i" "Enter: save|enter" "Esc: cancel|esc")
-    box_draw "Packages to build" "Space: build · ←→: mode · I: modes · Enter: save · Esc: cancel" "$iw" "${box[@]}"
+    if [ "$edit" = 1 ]; then
+      foot="Enter: save · Tab: complete · Ctrl-U: clear · Esc: back"
+      FKEYS=("Enter: save|enter" "Tab: complete|tab" "Ctrl-U: clear|ctrlu" "Esc: back|esc")
+    else
+      foot="Space: build · ←→: mode · I: modes"; FKEYS=("Space: build|space" "←→: mode|right" "I: modes|i")
+      [ "$can" = 0 ] || { foot+=" · S: folder"; FKEYS+=("S: folder|dir"); }
+      foot+=" · Enter: save · Esc: cancel"; FKEYS+=("Enter: save|enter" "Esc: cancel|esc")
+    fi
+    box_draw "Packages to build" "$foot" "$iw" "${box[@]}"
     HOVERABLE=1; read_key || { MSG="${DIM}cancelled${R}"; break; }
     HOVERABLE=0
     [ "$KEY" != __hover ] || continue
     foot_click "$KEY"
     note=""
     if [ "$KEY" = __resize ]; then redraw=1; continue; fi
+    if [ "$edit" = 1 ]; then   # typing the folder: every letter is text
+      case "$KEY" in
+        ""|enter)
+          if ! command -v "$aau" >/dev/null 2>&1; then note="${RED}aau is not installed: cannot save the folder${R}"; continue; fi
+          if [ -z "$buf" ]; then
+            [ -n "${ldir[$n]-}" ] || { edit=0; redraw=1; continue; }
+            d=--local-remove
+          else
+            # checked first, so the menu stays on the screen when the folder cannot be used
+            if ! out=$("$aau" --local-check "$n" "$buf" 2>&1 </dev/null); then
+              out=${out##*$'\n'}; note="${RED}${out#aau: }${R}"; continue
+            fi
+            d=--local-add
+          fi
+          scr_leave
+          out="${GRN}folder saved${R}"
+          if [ "$d" = --local-add ]; then "$aau" "$d" "$n" "$buf" || out="${RED}the folder was not saved${R}"
+          else out="${GRN}folder forgotten (the files stay)${R}"; "$aau" "$d" "$n" || out="${RED}the folder is still set${R}"; fi
+          scr_enter; SKIP=0; pkgs_dirs; note=$out; edit=0; redraw=1 ;;
+        $'\e'|esc) edit=0; redraw=1 ;;
+        $'\x7f'|$'\b') buf=${buf%?} ;;
+        $'\x15'|ctrlu) buf="" ;;
+        $'\t'|tab) path_tab "$buf"; buf=$PT; note=${PTN:+${DIM}${PTN}${R}} ;;
+        *) if [ "${#KEY}" -eq 1 ] && [[ $KEY != [[:cntrl:]] ]]; then buf+=$KEY; fi ;;
+      esac
+      continue
+    fi
     # the footer words and the keys they stand for
     case "$KEY" in space) KEY=" " ;; right) KEY=$'\e[C' ;; enter) KEY="" ;; esc) KEY=$'\e' ;; esac
     if [[ $KEY == $'\e[<0;'*M ]]; then
@@ -2368,6 +2423,8 @@ tui_pkgs() {
       $'\e'|q) MSG="${DIM}cancelled${R}"; break ;;
       i) POPUP_OVER=1; tui_popup "Build modes" "$(ab_modes_text)"; POPUP_OVER=0
          redraw=1 ;;   # draw the menu and the table again, without the popup
+      s) if [ "$can" = 1 ]; then edit=1; buf=${ldir[$n]:-\~/}; buf=${buf/#"$HOME"/\~}
+         elif [ -n "$n" ]; then note="${YEL}a folder is only for an installed local package (not from the AUR)${R}"; fi ;;
       $'\e[A'|$'\e[<64;'*) cur=$((cur - 1)) ;;
       $'\e[B'|$'\e[<65;'*) cur=$((cur + 1)) ;;
       $'\e[5~') cur=$((cur - vh)) ;;
@@ -2378,7 +2435,7 @@ tui_pkgs() {
         [ -n "$n" ] || continue
         if [ -n "${on[$n]-}" ]; then unset 'on[$n]'; continue; fi
         case "$n" in *-svn|*-hg|*-bzr|*-darcs|*-nightly) note="${YEL}only -git VCS packages are built${R}"; continue ;; esac
-        [ "${hist[$n]-}" != local ] || { note="${YEL}built on this machine: the service leaves it alone${R}"; continue; }
+        [ "${hist[$n]-}" != local ] && [ -z "${ldir[$n]-}" ] || { note="${YEL}a local package: the service leaves it alone${R}"; continue; }
         on[$n]=1; [ -n "${md[$n]-}" ] || md[$n]=normal ;;
       $'\e[D'|$'\e[C')
         [ -n "$n" ] || continue
@@ -2391,9 +2448,28 @@ tui_pkgs() {
         [ "${md[$n]}" != relaxed ] || note="${YEL}relaxed: no baseline comparison, no check of the built package${R}" ;;
     esac
   done
-  unset -f pkgs_value
+  unset -f pkgs_value pkgs_dirs
   SKIP=0; INBOX=0; HOVERABLE=0; HOVER=""; FKEYS=(); FSPAN=()
   return 0
+}
+
+# path_tab TEXT: completes the folder name -> PT, PTN = the choices when there are several
+path_tab() {
+  local full=${1/#\~/$HOME} pre c n=0
+  local -a m=()
+  PT=$1; PTN=""
+  mapfile -t m < <(compgen -d -- "$full")
+  [ "${#m[@]}" -gt 0 ] || { PTN="no such folder"; return 0; }
+  pre=${m[0]}
+  for c in "${m[@]}"; do
+    while [[ $c != "$pre"* ]]; do pre=${pre%?}; done
+  done
+  if [ "${#m[@]}" = 1 ]; then pre+=/
+  else
+    for c in "${m[@]}"; do PTN+="${c##*/}/  "; n=$((n + 1)); [ "$n" -lt 8 ] || { PTN+="…"; break; }; done
+  fi
+  PT=$pre
+  [[ $1 != \~* ]] || PT=\~${pre#"$HOME"}
 }
 
 # the three modes of "Packages to build": shown by I in the table and in the full text of the option
@@ -2896,7 +2972,7 @@ popup_wrap() {
 # box_draw TITLE FOOTER WIDTH LINE...: framed box in the middle of the screen, one blank column on each side.
 # Sets BOXY / BOXX (top left corner). FKEYS ("text|id", in footer order): the clickable parts of FOOTER.
 box_draw() {
-  local title=$1 foot=$2 iw=$3 l d pad out row rest e sub
+  local title=$1 foot=$2 iw=$3 l d pad out row rest e sub k
   shift 3
   FSPAN=()
   BOXY=$(((ROWS - $# - 2) / 2 + 1)); [ "$BOXY" -ge 1 ] || BOXY=1
@@ -2916,7 +2992,8 @@ box_draw() {
   for e in ${FKEYS[@]+"${FKEYS[@]}"}; do
     sub=${e%|*}
     [[ $rest == *"$sub"* ]] || continue
-    fseg "" "$DIM" "${rest%%"$sub"*}"; fseg "${e##*|}" "$DIM" "$sub"
+    fseg "" "$DIM" "${rest%%"$sub"*}"
+    k=${sub%%: *}; fseg "${e##*|}" "$YEL$B" "$k" "$DIM" "${sub#"$k"}"   # the key in colour, what it does dim
     rest=${rest#*"$sub"}
   done
   fseg "" "$DIM" "$rest"
