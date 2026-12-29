@@ -891,6 +891,8 @@ for line in ("-> AUR auto-build REFUSED x-git: recipe variable changed: depends"
              "-> still broken: foo needs libx.so.1", "Could not check for AUR updates (paru -Qua)",
              "-> 'Packages not to check': ignored invalid entries: a:B"):
     eq("classify: " + line[:30], "warn", m.classify(line))
+eq("classify: mirror check finding", "warn",
+   m.classify("-> hm: mirror status unavailable (exit 3): Arch Linux: download failed - going on"))
 eq("classify: an ordinary auto-build line", None, m.classify("-> AUR auto-build: ne is up to date"))
 d = m.Doc([("service", "warn"), ("x", "norm"), ("REFUSED", "warn"), ("agent", "warn"), ("y", "norm")])
 d.runs = {"a.log": (0, 3), "b.log": (3, 5)}

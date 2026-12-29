@@ -147,6 +147,7 @@ def marker_res():
 AAU_WARN_RE = re.compile(
     r"-> (?:AUR auto-build REFUSED |still broken: |libraries not checked: |'Packages not to check': ignored"
     r"|the update removes libraries |could not show a notification with buttons|\S+ stopped \((?:timed out|code ))"
+    r"|-> hm: (?:mirror lists left unchanged|no healthy mirror found|mirror status unavailable) "
     r"|^Could not check for (?:AUR|Flatpak) updates|news could not be checked")
 
 
