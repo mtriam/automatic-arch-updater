@@ -1468,7 +1468,7 @@ aau_plan() {
       fi
     fi
     if have_user && command -v flatpak >/dev/null 2>&1; then
-      t=$(flatpak uninstall --unused --assumeno 2>&1 | grep -E '^ *[0-9]+\.') || true; n=$(count "$t")
+      t=$(flatpak_unused_list); n=$(count "$t")
       if [ "$n" -gt 0 ]; then
         v=$(pl_val au.flatpak)
         case "$v" in yes) notes+=("$n unused Flatpak package(s) would be removed") ;; no) ;; *) stops+=("$n unused Flatpak package(s): remove them? (au.flatpak = $v)") ;; esac

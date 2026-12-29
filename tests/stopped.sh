@@ -1,5 +1,5 @@
 # tests/stopped.sh - sourced by tests/run.sh: a service run that stopped at a question, and the manual run after it
-st_run() ( # auto part pending-update stop-at(none|services|pacman) packages-changed
+st_run() ( # auto part pending-update stop-at(none|services|pacman|failsu) packages-changed
   AAU_AUTO=$1; AAU_PART=$2; upd=$3; stop=$4; changed=${5:-0}
   AAU_HM=0; AAU_AUR_ON=0; AAU_FLATPAK=0; AAU_AURCK=1; AAU_ORPHANS=no; AAU_PACNEW=no
   AAU_STATE_DIR="$TMPD/st"; AAU_STATUS="$TMPD/st.status"; SVC_STATE="$TMPD/stsvc"
@@ -18,6 +18,10 @@ st_run() ( # auto part pending-update stop-at(none|services|pacman) packages-cha
     if [ "$stop" = pacman ] && [ "$*" = "pacman -Su" ]; then
       [ "$changed" = 0 ] || echo new > "$TMPD/st.pkgs"
       kill -INT "$BASHPID"
+    fi
+    if [ "$stop" = failsu ] && [ "$*" = "pacman -Su" ]; then
+      [ "$changed" = 0 ] || echo new > "$TMPD/st.pkgs"
+      return 1
     fi
   }
   reboot_pending() { return 1; }
@@ -55,3 +59,17 @@ st_run 0 all '' none
 eq "a failed service run stays failed" "123 1 456" "$(cat "$TMPD/stsvc/last-run")"
 
 eq "exit 3 removes the run marker" 1 "$(grep -cF '[ "$rc" != 3 ] || rm -f -- "$STATE_DIR/running"' src/root-main.sh)"
+
+# ---- pacman -Su that fails without changing anything: the databases of the separate -Sy are put back
+rm -f "$TMPD/st.pkgs"; st_run 1 root 'foo 1 -> 2' failsu
+eq "failed -Su, nothing changed: databases are put back" "restore" "$(calls)"
+rm -f "$TMPD/st.pkgs"; st_run 1 root 'foo 1 -> 2' failsu 1
+eq "failed -Su after packages changed: databases stay" "" "$(calls)"
+rm -f "$TMPD/st.pkgs" "$TMPD/st/running" "$TMPD/st/failed.before"
+
+out=$(
+  as_user() { "$@"; }
+  flatpak() { local a; read -r a; [ "$a" = n ] || echo ANSWER; [ "$2" != --user ] || printf '\n 1.\t \torg.a\t1\tr\n'; [ "$2" != --system ] || printf ' 1.\t \torg.b\t1\tr\n'; return 1; }
+  flatpak_unused_list | awk '{print $2}' | paste -sd' ' -
+)
+eq "flatpak unused: both installations are listed, answering n" "org.a org.b" "$out"

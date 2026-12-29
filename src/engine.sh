@@ -841,11 +841,22 @@ step_appimage() {
   return 1
 }
 
+# What "flatpak uninstall --unused" would remove, one numbered line each. flatpak has no dry run: without a terminal
+# it answers its own question with "n" (the "n" on stdin is a second safeguard). One installation at a time, because
+# the first "n" ends the command.
+flatpak_unused_list() {
+  local s
+  for s in --user --system; do
+    printf 'n\n' | as_user flatpak uninstall "$s" --unused 2>/dev/null | grep -E '^ *[0-9]+\.'
+  done
+  return 0
+}
+
 step_flatpak_unused() {
   command -v flatpak >/dev/null 2>&1 || return 0
   have_user || return 0
   local out n q
-  out=$(as_user flatpak uninstall --unused --assumeno 2>&1 | grep -E '^ *[0-9]+\.') || true
+  out=$(flatpak_unused_list)
   n=$(count "$out"); [ "$n" -gt 0 ] || return 0
   cinfo "Unused Flatpak package(s):"; printf '%s\n' "$out"
   if [ "$n" -eq 1 ]; then q="Would you like to remove this Flatpak unused package now?"
@@ -4725,7 +4736,14 @@ core_main_run() {
       else
         pm_run pacman "${upgrade[@]}"; rc=$?
       fi
-      db_sync_drop "$dbbak"; DB_PENDING=""
+      # -Sy was done on its own: when -Su did not happen (conflict, bad signature, "n"), put the old databases back,
+      # or the next "pacman -S pkg" is a partial upgrade. Changed packages = it did happen (partly): keep them.
+      if [ "$rc" -ne 0 ] && [ "${upgrade[0]}" = -Su ] && [ "$(pacman -Q 2>/dev/null)" = "$DB_PKGS" ]; then
+        db_sync_restore "$dbbak"
+      else
+        db_sync_drop "$dbbak"
+      fi
+      DB_PENDING=""
       if [ -n "${AAU_RULES:-}" ]; then
         if [ "$rc" -eq 0 ]; then printf '\004ok\004\n'
         else printf '\004failed\004\n'; fi
