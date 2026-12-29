@@ -81,10 +81,6 @@ mkpkg; rm -rf "$PK/files"; mkdir -p "$PK/files"; refuse "empty file list" "canno
 mkpkg; addf usr/bin/evil-xyz 4755; refuse "new setuid" "new setuid/setgid file usr/bin/evil-xyz"
 mkpkg; addf usr/bin/evil-xyz 2755; refuse "new setgid" "new setuid/setgid"
 mkpkg; addf "usr/bin/my tool" 4755; refuse "setuid with a space in the name" "usr/bin/my tool"
-su=$(find /usr/bin -maxdepth 1 -type f -perm -4000 2>/dev/null | head -n 1)
-if [ -n "$su" ]; then
-  mkpkg; addf "${su#/}" 4755; oldf "${su#/}"; accept "setuid already present on the system ($su)"
-else echo "skipping: no setuid file in /usr/bin"; fi
 
 # --- a build refused only for its config is kept, and installed after "y" without another build
 AB_HELD="$TMPD/held-g"; AB_DIR="$TMPD/abdir"; AB_STATE="$TMPD/abstate"; mkdir -p "$AB_STATE" "$AB_DIR"
@@ -198,17 +194,25 @@ mkpkg; accept "no capability anywhere (empty pax stream is fine)"
 
 # --- a capability must be exactly the installed one (the reader of the installed file is mocked)
 _cap_py=$AB_CAP_PY
+AB_ROOT="$TMPD/sroot"; mkdir -p "$AB_ROOT/usr/bin"
+: > "$AB_ROOT/usr/bin/cap-tool"
 AB_CAP_PY='print("01000002" + "00" * 16)'
-mkpkg; addf usr/bin/env 755; oldf usr/bin/env; capf usr/bin/env; accept "the same capability as the installed file"
+mkpkg; addf usr/bin/cap-tool 755; oldf usr/bin/cap-tool; capf usr/bin/cap-tool
+accept "the same capability as the installed file"
 AB_CAP_PY='print("01000002" + "20" + "00" * 15)'
-mkpkg; addf usr/bin/env 755; oldf usr/bin/env; capf usr/bin/env; refuse "another capability than the installed one" "new file capability"
+refuse "another capability than the installed one" "new file capability"
+AB_CAP_PY='print("01000002" + "00" * 16)'
+mv "$AB_ROOT/usr/bin/cap-tool" "$AB_ROOT/usr/bin/cap-target"
+ln -s cap-target "$AB_ROOT/usr/bin/cap-tool"
+refuse "a symlink does not lend its target's capability" "new file capability"
 AB_CAP_PY=$_cap_py
 
 # --- set-id bits one by one, against a fake root
-AB_ROOT="$TMPD/sroot"; mkdir -p "$AB_ROOT/usr/bin"
+: > "$AB_ROOT/usr/bin/owner"; chmod 4755 "$AB_ROOT/usr/bin/owner"
 : > "$AB_ROOT/usr/bin/grp"; chmod 2755 "$AB_ROOT/usr/bin/grp"
 ln -sf grp "$AB_ROOT/usr/bin/lnk"
 sid() { ab_setid_gate "$(printf 'suid\t%s\t%s\t%s\t%s\n' "$1" "$(id -u)" "$(id -g)" "$2")"; }
+rc_is "set-id: the same setuid bit and owner"      0 sid usr/bin/owner 4755
 rc_is "set-id: the same setgid bit"               0 sid usr/bin/grp 2755
 rc_is "set-id: setgid must not become setuid"     1 sid usr/bin/grp 4755
 rc_is "set-id: no wider permissions"              1 sid usr/bin/grp 2777

@@ -68,7 +68,7 @@ build_locale() {
 
 do_build() {
   local key g h VER bad f rc tests_rc=0 lint_rc=0 lint_pid=
-  local lint_log= test_summary= lint_status='not run' tests_pass tests_fail tests_total
+  local lint_log= test_summary= lint_status='not run' tests_pass tests_total
   local run_lint=${1:-optional}
   key=$(source_key)
   rm -rf build; mkdir -m 700 build   # always a clean build (no stale aau-hm from an earlier run)
@@ -206,8 +206,8 @@ do_build() {
   fi
 
   if [ -n "$test_summary" ] && [ -s "$test_summary" ]; then
-    read -r tests_pass tests_fail tests_total < "$test_summary"
-    printf 'Tests: %s/%s | ShellCheck: %s\n' "$((tests_pass + tests_fail))" "$tests_total" "$lint_status"
+    read -r tests_pass _ tests_total < "$test_summary"
+    printf 'Tests: %s/%s passed | ShellCheck: %s\n' "$tests_pass" "$tests_total" "$lint_status"
   fi
   [ -n "$test_summary" ] && rm -f -- "$test_summary"
   [ -n "$lint_log" ] && rm -f -- "$lint_log"

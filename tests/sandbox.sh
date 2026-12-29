@@ -22,5 +22,5 @@ for p in ProtectHome=yes ProtectSystem=strict NoNewPrivileges=yes CapabilityBoun
 done
 eq "mtree: installed directory permissions" $'config\t./etc\t-\tdir\t0755\t0\t0' \
    "$(printf '#mtree\n/set type=dir mode=755 uid=0 gid=0\n./etc\n' | gzip | python3 -I -c "$AB_PACKAGE_PY" installed)"
-eq "mtree: more than 32 MB gives nothing" 0 \
-   "$(head -c 40000000 /dev/zero | gzip | python3 -I -c "$AB_PACKAGE_PY" installed | wc -c)"
+out=$(head -c 40000000 /dev/zero | gzip | python3 -I -c "$AB_PACKAGE_PY" installed 2>/dev/null)
+eq "mtree: more than 32 MB is refused without output" "1|" "$?|$out"

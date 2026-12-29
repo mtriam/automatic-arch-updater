@@ -2549,7 +2549,7 @@ ab_pkg_gate() { # package-file name
   ab_inode_gate "$archive" "$old" || return 1
   while IFS=$'\t' read -r _ p new; do
     [ -n "$p" ] || continue
-    if [ -f "/$p" ] && [ ! -L "/$p" ] && cur=$(python3 -I -c "$AB_CAP_PY" "/$p" 2>/dev/null) &&
+    if [ -f "$AB_ROOT/$p" ] && [ ! -L "$AB_ROOT/$p" ] && cur=$(python3 -I -c "$AB_CAP_PY" "$AB_ROOT/$p" 2>/dev/null) &&
        [ "$cur" = "$new" ]; then continue; fi
     AB_WHY="new file capability on $p"; return 1
   done < <(grep $'^capability\t' <<<"$archive")
