@@ -319,19 +319,20 @@ is_split() { [[ $SPLIT_KEYS == *" ${K[$1]} "* ]]; }
 
 # the service value of a split question: what a manual run calls "ask" is "stop" there (the run stops and
 # notifies you). au.pacnew: yes and ask both stop the service (pacdiff needs you), so only stop / no exist.
-svc_norm() { # key value
+svc_v() { # key value
   case "$1:$2" in
-    au.reboot:yes) echo yes; return ;;
-    au.reboot:*)   echo warn; return ;;
-    pm.install:no) echo stop; return ;;
-    au.orphans:ask|au.orphans:stop) echo notify; return ;;
+    au.reboot:yes) SN=yes; return ;;
+    au.reboot:*)   SN=warn; return ;;
+    pm.install:no) SN=stop; return ;;
+    au.orphans:ask|au.orphans:stop) SN=notify; return ;;
   esac
   case "$2" in
-    ask) echo stop ;;
-    yes) if [ "$1" = au.pacnew ]; then echo stop; else echo yes; fi ;;
-    *)   echo "$2" ;;
+    ask) SN=stop ;;
+    yes) if [ "$1" = au.pacnew ]; then SN=stop; else SN=yes; fi ;;
+    *)   SN="$2" ;;
   esac
 }
+svc_norm() { local SN; svc_v "$@"; echo "$SN"; }
 
 # Match a name against a whitespace-separated list of shell patterns.
 # an entry of ck.ignore may name the checks to skip: "foo-git:scan,vaur" (no suffix = all of them)
@@ -418,6 +419,13 @@ svc_default() { # key manual-value
     *)            svc_norm "$1" "$2" ;;
   esac
 }
+svc_default_v() { # as svc_default, but -> SN without a subshell
+  case "$1:$2" in
+    au.pacnew:no) SN=no ;;
+    au.pacnew:*)  SN=notify ;;
+    *)            svc_v "$1" "$2" ;;
+  esac
+}
 
 # value of item $1 in the current mode -> MV. AUTO=1 (aau-root, the agent) uses the @service value of a split
 # item; a manual run (AUTO=0) and every item without a separate value use the normal one.
@@ -428,22 +436,25 @@ mode_val() {
 }
 
 # allowed values of the SERVICE row of split item $1
-sopts_of() {
+sopts_v() {
   local o out=""
-  if [ "${K[$1]}" = au.pacnew ]; then echo "notify stop no"; return; fi
-  if [ "${K[$1]}" = au.orphans ]; then echo "yes no notify"; return; fi
-  case "${K[$1]}" in hm.partial|hm.none|hm.api) echo "go warn stop"; return ;; esac
+  if [ "${K[$1]}" = au.pacnew ]; then SOPTS="notify stop no"; return; fi
+  if [ "${K[$1]}" = au.orphans ]; then SOPTS="yes no notify"; return; fi
+  case "${K[$1]}" in hm.partial|hm.none|hm.api) SOPTS="go warn stop"; return ;; esac
   case "${K[$1]}" in
-    pm.install)  echo "yes stop"; return ;;
-    au.services) echo "skip stop all smart"; return ;;
-    au.reboot)   echo "warn yes"; return ;;
+    pm.install)  SOPTS="yes stop"; return ;;
+    au.services) SOPTS="skip stop all smart"; return ;;
+    au.reboot)   SOPTS="warn yes"; return ;;
   esac
-  for o in $(opts_of "$1"); do
+  local OPTS
+  opts_v "$1"
+  for o in $OPTS; do
     [ "$o" = ask ] && o=stop
     out+="${out:+ }$o"
   done
-  echo "$out"
+  SOPTS="$out"
 }
+sopts_of() { local SOPTS; sopts_v "$@"; echo "$SOPTS"; }
 
 # is this question text already described by a catalog entry (any domain)?
 catalog_has() {
@@ -456,33 +467,34 @@ catalog_has() {
   return 1
 }
 
-opts_of() {
-  [ "${K[$1]}" = svc.every ] && { echo "interval: 90s, 30m, 2h, 1d (min 60s)"; return; }
-  [ "${K[$1]}" = ab.source ] && { echo "vaur aur"; return; }
-  [ "${K[$1]}" = ab.prio ] && { echo "idle low normal"; return; }
-  [ "${K[$1]}" = ab.cooldown ] && { echo "days: 0-999"; return; }
+opts_v() {
+  [ "${K[$1]}" = svc.every ] && { OPTS="interval: 90s, 30m, 2h, 1d (min 60s)"; return; }
+  [ "${K[$1]}" = ab.source ] && { OPTS="vaur aur"; return; }
+  [ "${K[$1]}" = ab.prio ] && { OPTS="idle low normal"; return; }
+  [ "${K[$1]}" = ab.cooldown ] && { OPTS="days: 0-999"; return; }
   case "${K[$1]}" in
-    ab.minmem)              echo "GB: 0-128 (0 = off)"; return ;;
-    ab.cpucore|ab.cputotal|up.minbat|ab.minbat) echo "percent: 0-100 (0 = off)"; return ;;
-    ab.cpuwin)              echo "seconds: 1-60"; return ;;
-    ab.retry)               echo "minutes: 1-999"; return ;;
-    ab.timeout)             echo "hours: 1-24"; return ;;
-    up.hours)               echo "from-to, e.g. 2-6 (0 = any time)"; return ;;
+    ab.minmem)              OPTS="GB: 0-128 (0 = off)"; return ;;
+    ab.cpucore|ab.cputotal|up.minbat|ab.minbat) OPTS="percent: 0-100 (0 = off)"; return ;;
+    ab.cpuwin)              OPTS="seconds: 1-60"; return ;;
+    ab.retry)               OPTS="minutes: 1-999"; return ;;
+    ab.timeout)             OPTS="hours: 1-24"; return ;;
+    up.hours)               OPTS="from-to, e.g. 2-6 (0 = any time)"; return ;;
   esac
-  [ "${K[$1]}" = au.keepn ] && { echo "number of versions: 1-99"; return; }
-  [ "${K[$1]}" = nt.level ] && { echo "alert on all"; return; }
-  [ "${K[$1]}" = au.update ] && { echo "yes ask"; return; }
-  [ "${K[$1]}" = nt.hook ] && { echo "off fallback only both"; return; }
-  [ "${K[$1]}" = au.newsfail ] && { echo "warn stop"; return; }
-  [ "${K[$1]}" = au.libs ] && { echo "no warn stop"; return; }
-  case "${K[$1]}" in hm.partial|hm.none|hm.api) echo "go warn ask stop"; return ;; esac
-  [ "${T[$1]}" = text ] && { echo "text (names separated by spaces)"; return; }
-  [ "${T[$1]}" = opt ] && { echo "yes no"; return; }
-  if [ "${K[$1]}" = au.services ]; then echo "ask skip all smart"
-  elif [ "${T[$1]}" = list ]; then echo "ask skip"
-  elif [ "${K[$1]}" = au.pacnew ]; then echo "ask no"
-  else echo "yes no ask"; fi
+  [ "${K[$1]}" = au.keepn ] && { OPTS="number of versions: 1-99"; return; }
+  [ "${K[$1]}" = nt.level ] && { OPTS="alert on all"; return; }
+  [ "${K[$1]}" = au.update ] && { OPTS="yes ask"; return; }
+  [ "${K[$1]}" = nt.hook ] && { OPTS="off fallback only both"; return; }
+  [ "${K[$1]}" = au.newsfail ] && { OPTS="warn stop"; return; }
+  [ "${K[$1]}" = au.libs ] && { OPTS="no warn stop"; return; }
+  case "${K[$1]}" in hm.partial|hm.none|hm.api) OPTS="go warn ask stop"; return ;; esac
+  [ "${T[$1]}" = text ] && { OPTS="text (names separated by spaces)"; return; }
+  [ "${T[$1]}" = opt ] && { OPTS="yes no"; return; }
+  if [ "${K[$1]}" = au.services ]; then OPTS="ask skip all smart"
+  elif [ "${T[$1]}" = list ]; then OPTS="ask skip"
+  elif [ "${K[$1]}" = au.pacnew ]; then OPTS="ask no"
+  else OPTS="yes no ask"; fi
 }
+opts_of() { local OPTS; opts_v "$@"; echo "$OPTS"; }
 
 # ================================================================= helpers
 
@@ -559,7 +571,7 @@ collect_extras() {
   for ((i = 0; i < ${#K[@]}; i++)); do
     # "*|id" = in the catalog under any domain: one lookup, catalog_has walks the whole catalog
     while IFS= read -r x; do known["${DOM[i]}|$x"]=1; known["*|$x"]=1; done \
-      < <(printf '%s\n' "${IDS[i]//;;/$'\n'}")
+      <<<"${IDS[i]//;;/$'\n'}"
   done
   for dom in pacman paru; do
     mo=$(find_mo "$dom"); mo=${mo:-$(any_mo "$dom")}
@@ -583,7 +595,7 @@ load_config() {
     exit 1
   }
   declare -A cfg=()
-  local a k i v o ok dom id line
+  local a k i v o ok dom id line IX OPTS SOPTS SN CL
   # no "read -r a k" with a tab IFS: it swallows a leading tab, so an empty value would lose its key
   while IFS= read -r line || [ -n "$line" ]; do
     case "$line" in ''|'#'*) continue ;; esac
@@ -641,9 +653,9 @@ load_config() {
   fi
   # "AUR / local package support" is newer than the first configs: an existing config without it keeps AUR (yes);
   # only a new config gets the default (no)
-  if [ -z "${cfg[aur.master]-}" ]; then i=$(idx_of aur.master); [ "$i" -ge 0 ] && V[i]=yes; fi
+  if [ -z "${cfg[aur.master]-}" ]; then idx_v aur.master; i=$IX; [ "$i" -ge 0 ] && V[i]=yes; fi
   # "Services still running old code" used to be part of nt.restart: an older config that silenced both keeps both off
-  if [ -z "${cfg[nt.outdated]-}" ] && [ "${cfg[nt.restart]-}" = no ]; then i=$(idx_of nt.outdated); [ "$i" -ge 0 ] && V[i]=no; fi
+  if [ -z "${cfg[nt.outdated]-}" ] && [ "${cfg[nt.restart]-}" = no ]; then idx_v nt.outdated; i=$IX; [ "$i" -ge 0 ] && V[i]=no; fi
   # "Delete unfinished downloads" (au.dl) used to be part of "Clean the package cache" (au.cache):
   # a config written before it existed takes over the value of au.cache (both modes)
   if [ -z "${cfg[au.dl]-}" ] && [ -n "${cfg[au.cache]-}" ]; then
@@ -666,13 +678,13 @@ load_config() {
   for ((i = 0; i < ${#K[@]}; i++)); do
     if is_split "$i"; then
       v=${cfg["${K[i]}@service"]-}
-      if [ -n "$v" ]; then v=$(svc_norm "${K[i]}" "$v"); for o in $(sopts_of "$i"); do [ "$o" = "$v" ] && VS[i]=$v; done; fi
+      if [ -n "$v" ]; then svc_v "${K[i]}" "$v"; v=$SN; sopts_v "$i"; for o in $SOPTS; do [ "$o" = "$v" ] && VS[i]=$v; done; fi
     fi
     [ -n "${cfg["${K[i]}"]+x}" ] || continue
     v=${cfg["${K[i]}"]}
     if [ "${T[i]}" = text ]; then
       [ "${K[i]}" != ck.ignore ] || ck_find_dropped "$v"
-      v=$(clean_list "$v" "${K[i]}")
+      clean_v "$v" "${K[i]}"; v=$CL
       case "${K[i]}" in
         svc.every)   valid_interval "$v" && V[i]=$v ;;
         ab.cooldown) [[ $v =~ ^[0-9]{1,3}$ ]] && V[i]=$((10#$v)) ;;   # decimal: "08" is no octal error, "010" is not 8
@@ -702,23 +714,23 @@ load_config() {
     fi
     [ "$v" != "${V[i]}" ] || continue   # most values are the default: no subshell for them
     ok=0
-    for o in $(opts_of "$i"); do [ "$o" = "$v" ] && ok=1; done
+    opts_v "$i"
+    for o in $OPTS; do [ "$o" = "$v" ] && ok=1; done
     [ "$ok" = 1 ] && V[i]=$v
   done
   return 0
 }
 
 # index of a catalog key (-1 when missing)
-idx_of() {
-  local i
-  for ((i = 0; i < ${#K[@]}; i++)); do
-    [ "${K[i]}" = "$1" ] && { echo "$i"; return; }
-  done
-  echo -1
+idx_v() { # key -> IX (-1 = no such item)
+  for ((IX = 0; IX < ${#K[@]}; IX++)); do [ "${K[IX]}" != "$1" ] || return 0; done
+  IX=-1
 }
+idx_of() { local IX; idx_v "$1"; echo "$IX"; }
 
 # AUR master switch (General tab, one value for both modes): "no" = no AUR at all. A missing item = yes.
-aur_master() { local i; i=$(idx_of aur.master); if [ "$i" -ge 0 ] && [ "${V[i]}" = no ]; then echo no; else echo yes; fi; }
+aur_master_v() { local IX; idx_v aur.master; if [ "$IX" -ge 0 ] && [ "${V[IX]}" = no ]; then AUM=no; else AUM=yes; fi; }
+aur_master() { local AUM; aur_master_v; echo "$AUM"; }
 
 # ============================================================ rules (runtime)
 declare -A LOC=()
@@ -798,7 +810,7 @@ ck_dropped_text() {
 
 # keep only safe tokens (names and globs) of a space-separated list
 # $2 = the option key: only ck.ignore may carry the ":checks" suffix
-clean_list() {
+clean_v() {
   local re='^[]A-Za-z0-9@._+*?[-]+$' t n out="" a=()
   read -ra a <<<"$1"
   for t in "${a[@]}"; do
@@ -810,8 +822,9 @@ clean_list() {
     [ "${2:-}" = ck.ignore ] && [[ $n =~ $CK_SUFFIX_RE ]] && n=${n%:*}
     [[ $n =~ $re ]] && out+="${out:+ }$t"
   done
-  printf '%s' "$out"
+  CL=$out
 }
+clean_list() { local CL; clean_v "$@"; printf '%s' "$CL"; }
 
 # ---- intervals (used by the config, the agent and aau --install)
 # 30 / 90s / 15m / 2h / 1d -> seconds (status 1 when invalid)

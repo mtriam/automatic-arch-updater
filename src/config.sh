@@ -2,6 +2,7 @@
 # the menu of aau-config: four tabs (General, Service, Manual, Advanced)
 
 ky() { printf '\e[22m%s%s%s\e[39m' "$YEL$B" "$1" "$R"; }
+ky_v() { printf -v "$1" '\e[22m%s%s%s\e[39m' "$YEL$B" "$2" "$R"; }
 
 # $PLAIN: the string without color codes
 plain() {
@@ -1002,7 +1003,7 @@ set_flags() {
     KIDX["${K[i]}"]=$i
     case "${K[i]}" in
       aur.master) F_AM=${V[i]} ;;
-      aur.enable) if [ "$(aur_master)" = yes ]; then F_AURM=${V[i]}; F_AURS=${VS[i]:-${V[i]}}; else F_AURM=no; F_AURS=no; fi ;;
+      aur.enable) aur_master_v; if [ "$AUM" = yes ]; then F_AURM=${V[i]}; F_AURS=${VS[i]:-${V[i]}}; else F_AURM=no; F_AURS=no; fi ;;
       ck.chaotic) F_CHA=${V[i]} ;;
       ab.enable)  F_AB=${V[i]} ;;
       svc.enable) F_SVC=${V[i]} ;;
@@ -1249,20 +1250,24 @@ pane_lines() { # idx cols
 declare -A KLC=()
 # line 1 depends on the row: only the keys that work for it, with full names. Line 2 is fixed.
 build_keylines() { # [idx]
-  local i=${1:-} key o k out=""
-  [ -n "$KL2" ] || KL2=" $(ky 'F /') ${DIM}find${R}    $(ky '. ,') ${DIM}match${R}      $(ky I) ${DIM}full text${R}    $(ky '?') ${DIM}panel${R}     $(ky '!') ${DIM}risks only${R}"
-  [ -n "$KL3" ] || KL3=" $(ky 'Q/Esc') ${DIM}quit${R}    $(ky W) ${DIM}save${R}    $(ky X) ${DIM}save & quit${R}    $(ky C) ${DIM}compare${R}    $(ky U) ${DIM}undo${R}    $(ky Z) ${DIM}all defaults${R}"
+  local i=${1:-} key o k out="" k0 k1 k2 k3 k4 k5
+  [ -n "$KL2" ] || { ky_v k0 'F /'; ky_v k1 '. ,'; ky_v k2 I; ky_v k3 '?'; ky_v k4 '!'; KL2=" ${k0} ${DIM}find${R}    ${k1} ${DIM}match${R}      ${k2} ${DIM}full text${R}    ${k3} ${DIM}panel${R}     ${k4} ${DIM}risks only${R}"; }
+  [ -n "$KL3" ] || { ky_v k0 'Q/Esc'; ky_v k1 W; ky_v k2 X; ky_v k3 C; ky_v k4 U; ky_v k5 Z; KL3=" ${k0} ${DIM}quit${R}    ${k1} ${DIM}save${R}    ${k2} ${DIM}save & quit${R}    ${k3} ${DIM}compare${R}    ${k4} ${DIM}undo${R}    ${k5} ${DIM}all defaults${R}"; }
   key="$i|${COL:-0}"
   if [ -n "${KLC[$key]+x}" ]; then KL1=${KLC[$key]}; return 0; fi
   if [ -z "$i" ]; then
-    KL1=" $(ky '↑ ↓') ${DIM}move${R}    $(ky '← →') ${DIM}change${R}    $(ky D) ${DIM}default${R}"
+    ky_v k0 '↑ ↓'; ky_v k1 '← →'; ky_v k2 D
+    KL1=" ${k0} ${DIM}move${R}    ${k1} ${DIM}change${R}    ${k2} ${DIM}default${R}"
   elif [ "${T[i]}" = text ]; then
     if [ "${K[i]}" = svc.every ]; then
-      KL1=" $(ky '↑ ↓') ${DIM}move${R}    $(ky '← →') ${DIM}common values${R}    $(ky Enter) ${DIM}type any${R}    $(ky D) ${DIM}default${R}"
+      ky_v k0 '↑ ↓'; ky_v k1 '← →'; ky_v k2 Enter; ky_v k3 D
+      KL1=" ${k0} ${DIM}move${R}    ${k1} ${DIM}common values${R}    ${k2} ${DIM}type any${R}    ${k3} ${DIM}default${R}"
     elif stepped_key "${K[i]}"; then
-      KL1=" $(ky '↑ ↓') ${DIM}move${R}    $(ky '← →') ${DIM}change${R}    $(ky Enter) ${DIM}type${R}    $(ky D) ${DIM}default${R}"
+      ky_v k0 '↑ ↓'; ky_v k1 '← →'; ky_v k2 Enter; ky_v k3 D
+      KL1=" ${k0} ${DIM}move${R}    ${k1} ${DIM}change${R}    ${k2} ${DIM}type${R}    ${k3} ${DIM}default${R}"
     else
-      KL1=" $(ky '↑ ↓') ${DIM}move${R}    $(ky Enter) ${DIM}edit${R}    $(ky D) ${DIM}default${R}"
+      ky_v k0 '↑ ↓'; ky_v k1 Enter; ky_v k2 D
+      KL1=" ${k0} ${DIM}move${R}    ${k1} ${DIM}edit${R}    ${k2} ${DIM}default${R}"
     fi
   else
     opts_arr "$i"
@@ -1271,9 +1276,11 @@ build_keylines() { # [idx]
         yes) k=Y ;; no) k=N ;; ask) k=A ;; skip) k=E ;; all) k=L ;;
         go) k=G ;; warn) k=V ;; smart) k=M ;; stop) k=S ;; notify) k=T ;; *) continue ;;
       esac
-      out+="${out:+    }$(ky "$k") ${DIM}$o${R}"
+      ky_v k0 "$k"
+      out+="${out:+    }${k0} ${DIM}$o${R}"
     done
-    KL1=" $(ky '↑ ↓') ${DIM}move${R}    $(ky '← →') ${DIM}change${R}     ${DIM}set:${R}  $out    $(ky D) ${DIM}default${R}"
+    ky_v k0 '↑ ↓'; ky_v k1 '← →'; ky_v k2 D
+    KL1=" ${k0} ${DIM}move${R}    ${k1} ${DIM}change${R}     ${DIM}set:${R}  $out    ${k2} ${DIM}default${R}"
   fi
   if [ -n "$i" ]; then   # what "D" sets, right after its name
     recv "$i"
@@ -2691,15 +2698,15 @@ tui_edit_text() {
 # every split question gets its own explicit service value (= the manual one until you change it);
 # the menu item "Automatic updates" shows the real systemd state
 init_svc_item() {
-  local si j
+  local si j SN IX
   for ((j = 0; j < ${#K[@]}; j++)); do
     if is_split "$j"; then
-      SD[j]=$(svc_default "${K[j]}" "${D[j]}")
+      svc_default_v "${K[j]}" "${D[j]}"; SD[j]=$SN
       [ "${K[j]}" != au.pacnew ] || SD[j]=notify   # the service cannot merge: notify = skip and remind you, no = skip silently, stop = every round stops
-      [ -z "${VS[j]}" ] && VS[j]=$(svc_default "${K[j]}" "${V[j]}")
+      [ -z "${VS[j]}" ] && { svc_default_v "${K[j]}" "${V[j]}"; VS[j]=$SN; }
     fi
   done
-  si=$(idx_of svc.enable); [ "$si" -ge 0 ] || return 0
+  idx_v svc.enable; si=$IX; [ "$si" -ge 0 ] || return 0
   if [ -f "$AGENT_UNIT" ] && systemctl is-enabled --quiet aau-agent.service 2>/dev/null; then V[si]=yes; else V[si]=no; fi
 }
 
