@@ -586,8 +586,18 @@ collect_extras() {
 }
 
 # ------------------------------------------------------------------- config
+# values of the file that are not allowed for their key (a typo, "No" for "no"): the default is used -> CONF_INVALID
+CONF_INVALID=""
+conf_invalid() { # key value
+  CONF_INVALID+="${CONF_INVALID:+, }$1=${2//[[:cntrl:]]/?}"
+}
+conf_invalid_text() {
+  printf 'ignored invalid values in %s, the defaults are used instead: %s (fix them, or save in aau --config)' "$CONF" "$CONF_INVALID"
+}
+
 load_config() {
   CK_DROPPED=""
+  CONF_INVALID=""
   conf_exists || return 1
   conf_trusted || {
     echo "aau: refusing $CONF: it and /etc/aau must be regular, owned by root and not writable by others." >&2
@@ -608,6 +618,10 @@ load_config() {
   # (the last tab-separated field of every non-comment line is the key; "key@service" counts as "key")
   CONF_VERSION=$(sed -n 's/^# aau-config-version: \([0-9][0-9]*\)$/\1/p' "$CONF" 2>/dev/null | head -n 1)
   CONF_VERSION=${CONF_VERSION:-0}
+  # no version line = written by hand (aau always writes one): its values mean what they mean today, so none of the
+  # migrations of old files applies
+  local from=$CONF_VERSION
+  [ "$from" != 0 ] || from=$CONFIG_VERSION
   CONF_NEW=()
   declare -A present=()
   while IFS= read -r k; do
@@ -615,7 +629,7 @@ load_config() {
   done < <(awk -F'\t' '/^#/ || !NF { next } { print $NF }' "$CONF" 2>/dev/null)
   # version 6: "Read AUR build files first" + "Accept reviewed files and build" became one switch. Only the old
   # "yy" (nothing was read) means "without review"; everything else reviews, and you answer both questions
-  if [ "$CONF_VERSION" -lt 6 ] && [ -z "${cfg[pr.noreview]-}" ] && [ "${cfg[pr.review]-}" = yy ]; then
+  if [ "$from" -lt 6 ] && [ -z "${cfg[pr.noreview]-}" ] && [ "${cfg[pr.review]-}" = yy ]; then
     cfg[pr.noreview]=yes; present[pr.noreview]=1
   fi
   for ((i = 0; i < ${#K[@]}; i++)); do
@@ -643,12 +657,12 @@ load_config() {
   # version 4: au.pacnew / au.orphans got the service value "notify" (leave it and remind you) and "no" became
   # silent (no status, no reminder). A pacnew "no" written earlier did remind you, so it becomes notify and keeps
   # doing what it did. (au.orphans: stop -> notify is done by svc_norm; an orphans "no" stays no = silent.)
-  if [ "$CONF_VERSION" -lt 4 ] && [ "${cfg["au.pacnew@service"]-}" = no ]; then
+  if [ "$from" -lt 4 ] && [ "${cfg["au.pacnew@service"]-}" = no ]; then
     cfg["au.pacnew@service"]=notify
   fi
   # version 5: exceptions (au.allow) always win. With the old default "deny-first" the list had no effect,
   # so it is dropped to keep the behaviour (the previous file stays in aau.conf.bak after a save)
-  if [ "$CONF_VERSION" -lt 5 ] && [ "${cfg[au.restart-order]-}" != allow-first ]; then
+  if [ "$from" -lt 5 ] && [ "${cfg[au.restart-order]-}" != allow-first ]; then
     unset 'cfg[au.allow]'
   fi
   # "AUR / local package support" is newer than the first configs: an existing config without it keeps AUR (yes);
@@ -678,7 +692,11 @@ load_config() {
   for ((i = 0; i < ${#K[@]}; i++)); do
     if is_split "$i"; then
       v=${cfg["${K[i]}@service"]-}
-      if [ -n "$v" ]; then svc_v "${K[i]}" "$v"; v=$SN; sopts_v "$i"; for o in $SOPTS; do [ "$o" = "$v" ] && VS[i]=$v; done; fi
+      if [ -n "$v" ]; then
+        svc_v "${K[i]}" "$v"; v=$SN; sopts_v "$i"; ok=0
+        for o in $SOPTS; do [ "$o" = "$v" ] && { VS[i]=$v; ok=1; }; done
+        [ "$ok" = 1 ] || conf_invalid "${K[i]}@service" "${cfg["${K[i]}@service"]}"
+      fi
     fi
     [ -n "${cfg["${K[i]}"]+x}" ] || continue
     v=${cfg["${K[i]}"]}
@@ -716,7 +734,7 @@ load_config() {
     ok=0
     opts_v "$i"
     for o in $OPTS; do [ "$o" = "$v" ] && ok=1; done
-    [ "$ok" = 1 ] && V[i]=$v
+    if [ "$ok" = 1 ]; then V[i]=$v; else conf_invalid "${K[i]}" "$v"; fi
   done
   return 0
 }

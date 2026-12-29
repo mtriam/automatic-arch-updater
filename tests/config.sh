@@ -134,3 +134,12 @@ reset_catalog; setv pm.install ask stop; setv au.pacnew ask no; fill_service_def
 eq "fill_service_defaults: an explicit service value stays" "ask|stop" "$(getv pm.install)"
 eq "fill_service_defaults: an explicit service value stays (no)" "ask|no" "$(getv au.pacnew)"
 reset_catalog
+
+# ---- a file without a version line was written by hand: no migration of old files applies to it
+printf 'foo\tau.allow\nno\tau.pacnew@service\n' > "$CONF"; reset_catalog; load_config
+eq "config without version: the exceptions stay" "foo|" "$(getv au.allow)"
+i=$(idx_of au.pacnew); eq "config without version: a service \"no\" stays no" no "${VS[i]}"
+# ---- invalid values are reported
+printf '# aau-config-version: %s\nNo\tau.cache\nnope\tau.pacnew@service\n' "$CONFIG_VERSION" > "$CONF"; reset_catalog; load_config
+eq "config: invalid values are named" "au.cache=No au.pacnew@service=nope" \
+  "$(tr ',' '\n' <<<"$CONF_INVALID" | sed 's/^ //' | sort | paste -sd' ' -)"

@@ -93,8 +93,29 @@ sed -i "s|^pkgrel=.*|pkgrel=$pkgrel.$stamp|" "$work/PKGBUILD"
 pkgfile=$(find "$work" -maxdepth 1 -name '*.pkg.tar.*' ! -name '*.sig' | head -n 1)
 [ -n "$pkgfile" ] || { echo "install.sh: makepkg left no package" >&2; exit 1; }
 
-if [ "$REMOVE_LEGACY" = 1 ]; then sudo rm -rf -- "${LEGACY[@]}"; fi
+# the old files must be out of the way for pacman -U, but they are deleted only once the package is installed
+backup=""
+legacy_restore() {
+  local f
+  [ -n "$backup" ] || return 0
+  for f in "${LEGACY[@]}"; do
+    if sudo test -e "$backup$f" || sudo test -L "$backup$f"; then
+      sudo mv -- "$backup$f" "$f" || { echo "install.sh: could not restore $f, the old files are in $backup" >&2; return 0; }
+    fi
+  done
+  sudo rm -rf -- "$backup"; backup=""
+  echo "install.sh: the old /usr/local install was put back" >&2
+}
+if [ "$REMOVE_LEGACY" = 1 ]; then
+  backup=$(sudo mktemp -d /var/tmp/aau-legacy.XXXXXX)
+  trap 'legacy_restore; rm -rf "$work"' EXIT
+  for f in "${LEGACY[@]}"; do
+    sudo mkdir -p -- "$backup${f%/*}"
+    sudo mv -- "$f" "$backup$f"
+  done
+fi
 sudo pacman -U --noconfirm "$pkgfile"
+if [ -n "$backup" ]; then sudo rm -rf -- "$backup"; backup=""; fi
 
 hash -r
 if [ "$(command -v aau)" != /usr/bin/aau ]; then

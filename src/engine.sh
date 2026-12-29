@@ -3576,6 +3576,7 @@ libs_remind() {
 # say that load_config dropped entries of ck.ignore. The service repeats the same list once a day.
 ck_dropped_remind() {
   local f=${STATE_DIR:-}/ck.reminded
+  [ -z "${CONF_INVALID:-}" ] || { cinfo "-> $(conf_invalid_text)"; st warn "$(conf_invalid_text)"; }
   [ -n "${CK_DROPPED:-}" ] || return 0
   if [ "${AAU_AUTO:-0}" = 1 ] && [ "$(cat -- "$f" 2>/dev/null)" = "$CK_DROPPED" ] &&
      [ -n "$(find "$f" -mmin -1440 2>/dev/null)" ]; then return 0; fi

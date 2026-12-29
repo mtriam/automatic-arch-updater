@@ -61,7 +61,7 @@ case "${1:-}" in
           # reading the translations of pacman and paru takes most of the time: only their questions need it
           [[ ${2:-} != x.* ]] || collect_extras
           load_config; init_svc_item; cli_get "${2:-}"; exit $? ;;
-  --set)  shift; load_catalog; collect_extras; load_config; init_svc_item; cli_set "$@"; exit $? ;;
+  --set)  shift; load_catalog; collect_extras; conf_stamp; CONF_STAMP=$CONF_NOW; load_config; init_svc_item; cli_set "$@"; exit $? ;;
   --diff) load_catalog; collect_extras; load_config; init_svc_item; cli_diff; exit $? ;;
   --check|--undescribed)
     load_catalog

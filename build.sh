@@ -105,7 +105,8 @@ do_build() {
 
   # version stamp: git describe (if any) + hash of the assembled content + date, written into AAU_VERSION
   g=$(git describe --tags --always --dirty 2>/dev/null || echo nogit)
-  h=$(cat build/aau build/aau-root build/aau-config src/aau-logs src/aau_warnings.py src/warn-ignore.txt | sha256sum | cut -c1-8)
+  h=$(cat build/aau build/aau-root build/aau-config src/aau-logs src/aau-tray src/aau-terminal \
+        $([ -f src/aau-hm ] && echo src/aau-hm) src/aau_warnings.py src/warn-ignore.txt | sha256sum | cut -c1-8)
   VER="$g.$h.$(date +%Y%m%d)"
   sed -i "s|@VERSION@|$VER|" build/aau build/aau-root build/aau-config
   for f in build/aau build/aau-root build/aau-config; do

@@ -3540,7 +3540,10 @@ cli_set() { # key=value[@service form: key@service=value] ...
     echo "set $k$([ "$s" = 1 ] && echo @service)=$v"
     [ -z "$MSG" ] || echo "  $MSG"
   done
-  save_config || { echo "aau-config: could not save $CONF" >&2; return 1; }
+  local rc=0
+  save_config || rc=$?
+  [ "$rc" != 3 ] || { echo "aau-config: $CONF was saved by someone else meanwhile, nothing was changed: run the command again" >&2; return 1; }
+  [ "$rc" = 0 ] || { echo "aau-config: could not save $CONF" >&2; return 1; }
   sync_desktop_entries || { echo "aau-config: settings were saved, but desktop entries could not be updated" >&2; return 1; }
   echo "Saved: $CONF"
 }

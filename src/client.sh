@@ -697,6 +697,7 @@ aau_doctor() {
     dr_ok "readable (file version $CONF_VERSION, this aau writes version $CONFIG_VERSION)"
     dr_ok "service notifications: $NT_ENABLED, level $NT_LEVEL, stale alert ${NT_STALE}, repeat ${NT_REPEAT_SECONDS}s"
     [ -z "$CK_DROPPED" ] || dr_warn "$(ck_dropped_text)"
+    [ -z "$CONF_INVALID" ] || dr_warn "$(conf_invalid_text)"
     if [ "$(conf_value up.metered)" = no ] && ! busctl --system --auto-start=no status org.freedesktop.NetworkManager >/dev/null 2>&1; then
       dr_warn "Update on a metered connection is no, but NetworkManager is not running: the connection cannot be checked"
     fi
