@@ -2096,8 +2096,8 @@ ab_vcs_compare() { # installed-version vercmp(AUR, installed) source-info
   AB_UPDIR=$(ab_src_dirname "$(sed -nE 's/^[[:space:]]*source = (([^:= ]+::)?git\+https:\/\/.*)$/\1/p' <<<"$3" | head -n 1)") || AB_UPDIR=""
   [[ ${u:-} =~ ^https://[A-Za-z0-9.-]+/[A-Za-z0-9._/+~@-]+$ ]] || { AB_WHY="no https git source in the PKGBUILD"; return 2; }
   # the other sources too: git://, git+http, git+ssh, svn, hg, bzr, fossil are not accepted
-  if grep -E '^[[:space:]]*source(_[A-Za-z0-9_]+)? = ([^:= ]+::)?(git|svn|hg|bzr|fossil)(\+|://)' <<<"$3" |
-     grep -qvE ' = ([^:= ]+::)?git\+https://'; then
+  if grep -qvE ' = ([^:= ]+::)?git\+https://' \
+     < <(grep -E '^[[:space:]]*source(_[A-Za-z0-9_]+)? = ([^:= ]+::)?(git|svn|hg|bzr|fossil)(\+|://)' <<<"$3"); then
     AB_WHY="a repository source is not git+https"; return 2
   fi
   case "${fr:-}" in
