@@ -21,10 +21,15 @@ eq "preflight: suspend in progress postpones, another inhibitor error does not" 
 
 # ---- a kept build: only for the installed version it was built for, only for a week
 AB_HELD="$TMPD/held-db"; mkdir -p "$AB_HELD/kept-git"
+AAU_AB_PKGS=kept-git
 : > "$AB_HELD/kept-git/kept-git-2-1-x86_64.pkg.tar.zst"
-held_meta() { printf '%s\n' file=kept-git-2-1-x86_64.pkg.tar.zst "time=$1" "installed=$2" > "$AB_HELD/kept-git/meta"; }
-pacman() { echo "kept-git 1-1"; }
+held_meta() {
+  printf '%s\n' file=kept-git-2-1-x86_64.pkg.tar.zst "time=$1" "installed=$2" base=kept-git build-mode=normal \
+    > "$AB_HELD/kept-git/meta"
+}
+pacman() { if [ "$1" = -Qmq ]; then echo kept-git; else echo "kept-git 1-1"; fi; }
 held_meta "$(date +%s)" 1-1;                    eq "kept build: listed" kept-git "$(ab_held_list)"
 held_meta "$(date +%s)" 0-1;                    eq "kept build: installed version changed" "" "$(ab_held_list)"
 held_meta "$(( $(date +%s) - 8 * 86400 ))" 1-1; eq "kept build: too old" "" "$(ab_held_list)"
-unset -f pacman
+unset AAU_AB_PKGS
+unset -f pacman held_meta

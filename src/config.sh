@@ -2499,6 +2499,10 @@ review_state() { # name mode [online]
   fi
   f=$hints/$key
   [ -f "$f" ] || { RV=new; return 0; }
+  if [ "$2" = strict ] && ! grep -qxF 'strict yes' "$f"; then
+    RV=new
+    return 0
+  fi
   if [ -n "$dir" ]; then
     [ "$(awk '$1 == "d" { print $2 }' "$f")" = "$(printf '%s' "$dir" | sha256sum | cut -d' ' -f1)" ] || { RV=changed; return 0; }
     while read -r _ file want; do

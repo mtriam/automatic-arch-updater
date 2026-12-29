@@ -135,19 +135,23 @@ eval "$(sed -n '/^# ---- what of "Packages to build" waits/,/^# path_tab TEXT:/p
   q() { review_state "$@"; echo "${RV:-ok}"; }
   echo "$(q mine strict) $(q mine normal) $(q other strict) $(q other relaxed)"
   h=$(sha256sum < "$d/pkg/PKGBUILD" | cut -d' ' -f1)
-  printf 'p:PKGBUILD:%s\n' "$h" | ab_rec_put .local-mine abc "$d/pkg"
+  printf 'z:recipe-static-v1\np:PKGBUILD:%s\n' "$h" | ab_rec_put .local-mine abc "$d/pkg"
   echo "abc" | ab_rec_put other c0ffee alice
   echo "$(q mine strict) $(q other strict)"
+  printf 'z:recipe-static-v1\n' | ab_rec_put other c0ffee alice
   echo "no paths: $(grep -c "$d" "$d/state/reviewed/.local-mine")"
   echo two > "$d/pkg/PKGBUILD"; echo "$(q mine strict)"
   timeout() { printf 'beef\tHEAD\n'; }; echo "$(q other strict online) $(q other normal online)"
   timeout() { printf 'c0ffee\tHEAD\n'; }; echo "$(q other strict online)"
-  rm -r "$d/state/reviewed"; ab_hint_sync; ls -A "$d/state/reviewed" | LC_ALL=C sort | paste -sd' ' -
+  printf 'c c0ffee\n' > "$d/state/reviewed/other"; ab_hint_sync
+  echo "migrated $(q other strict)"
+  ls -A "$d/state/reviewed" | LC_ALL=C sort | paste -sd' ' -
 ) > "$TMPD/review-result" 2>&1
 eq "aau-config: which recipes need a review" 'new ok new ok
-ok ok
+ok new
 no paths: 0
 changed
 changed ok
 ok
+migrated ok
 .local-mine other' "$(cat "$TMPD/review-result")"

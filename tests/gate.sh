@@ -23,6 +23,7 @@ pacman() {
     -Qi)  cat "$PK/_qi" 2>/dev/null ;;
     -Qpi) cat "$PK/_qpi" 2>/dev/null ;;
     -Q)   echo "pkg 1.0-1" ;;
+    -Qmq) echo pkg ;;
     -T)   shift 2; local d n
           for d in "$@"; do n=${d%%[<>=]*}; grep -qxF -- "$n" "$INST" || echo "$d"; done ;;
   esac
@@ -87,6 +88,7 @@ else echo "skipping: no setuid file in /usr/bin"; fi
 
 # --- a build refused only for its config is kept, and installed after "y" without another build
 AB_HELD="$TMPD/held-g"; AB_DIR="$TMPD/abdir"; AB_STATE="$TMPD/abstate"; mkdir -p "$AB_STATE" "$AB_DIR"
+AAU_AB_PKGS=pkg
 save_fn ab_home_reset; save_fn pm_run; save_fn update_preflight; save_fn ab_cache_keep; save_fn getent
 getent() { :; }
 ab_home_reset() { rm -rf "$AB_DIR"; mkdir -p "$AB_DIR/out"; }
@@ -100,11 +102,32 @@ cfgpkg() { # a package whose only difference is the content of a config file
 }
 # the stubbed bsdtar reads the files of "$PK", whatever copy it is given
 eval "$(declare -f bsdtar | sed '1s/bsdtar/bsdtar_pk/')"
-bsdtar() { case "$1" in -cf) bsdtar_pk "$1" "$2" "$3" "@$PK" ;; *) bsdtar_pk "$1" "$PK" "${3:-}" ;; esac; }
+bsdtar() {
+  case "$1" in
+    -cf) bsdtar_pk "$1" "$2" "$3" "@$PK" ;;
+    -xOf)
+      case "${MOCK_CONFIG_READ:-}" in
+        failed) return 1 ;;
+        wrong) printf 'different'; return 0 ;;
+      esac
+      bsdtar_pk "$1" "$PK" "${3:-}" ;;
+    *) bsdtar_pk "$1" "$PK" "${3:-}" ;;
+  esac
+}
 cfgpkg; : > "$TMPD/pm-calls"
+heldtest=$TMPD/pkg-2-1-any.pkg.tar.zst
+heldsha=$(sha256sum < "$heldtest" | cut -d' ' -f1)
 AB_WHY="changed config file(s): ./etc/app.conf"
-ab_hold "$TMPD/pkg-2-1-any.pkg.tar.zst" pkg pkg >/dev/null
+ab_hold "$heldtest" pkg pkg "$(printf '%064d' 0)" >/dev/null
+eq "kept: the archive must match the checked digest" "" "$(ab_held_list)"
+ab_hold "$heldtest" pkg pkg "$heldsha" >/dev/null
 eq "kept: config-only refusal keeps the package" pkg "$(ab_held_list)"
+for kind in failed wrong; do
+  out=$(MOCK_CONFIG_READ=$kind STATE_DIR="$TMPD" ab_accept_build pkg <<<"y"); rc=$?
+  eq "kept: $kind config read prevents offering install" "1 0 0" \
+     "$rc $(grep -c 'with these changes?' <<<"$out") $(wc -l < "$TMPD/pm-calls")"
+done
+eq "kept: a stricter mode invalidates the older build" "" "$(AAU_AB_PKGS=pkg:strict ab_held_list)"
 out=$(STATE_DIR="$TMPD" ab_accept_build pkg <<<"n"); rc=$?
 eq "kept: answering no" "10 0" "$rc $(wc -l < "$TMPD/pm-calls")"
 eq "kept: the new content is on the screen" 1 "$(grep -c "^+new" <<<"$out")"
@@ -112,10 +135,33 @@ STATE_DIR="$TMPD" ab_accept_build pkg <<<"y" >/dev/null; rc=$?
 eq "kept: yes installs the kept file once" "0 1" "$rc $(grep -c 'pacman -U' "$TMPD/pm-calls")"
 eq "kept: gone after the installation" "" "$(ab_held_list)"
 cfgpkg; addf usr/bin/evil-xyz 4755
-ab_hold "$TMPD/pkg-2-1-any.pkg.tar.zst" pkg pkg >/dev/null
+ab_hold "$heldtest" pkg pkg "$(sha256sum < "$heldtest" | cut -d' ' -f1)" >/dev/null
 eq "kept: another objection, nothing kept" "" "$(ab_held_list)"
+out=$(
+  manifest() {
+    printf '#mtree\n./etc/tool type=link mode=777 uid=0 gid=0 link=%s\n' "$1" |
+      gzip | python3 -I -c "$AB_PACKAGE_PY" installed | cut -f2-
+  }
+  AB_CONF_OLD=$(manifest ../tool-old)
+  AB_CONF_NEW=$(manifest ../tool-new)
+  ab_conf_show "$PK" | awk -F '\t' '/^[-+] / { print $NF }'
+)
+eq "kept: symlink review shows both targets" $'"../tool-old"\n"../tool-new"' "$out"
 eval "$(declare -f bsdtar_pk | sed '1s/bsdtar_pk/bsdtar/')"
 restore_fn ab_home_reset; restore_fn pm_run; restore_fn update_preflight; restore_fn ab_cache_keep; unset -f getent bsdtar_pk
+unset AAU_AB_PKGS
+
+# The manual client offers kept packages only after the ordinary run releases its lock.
+out=$(
+  lock=$TMPD/manual-kept.lock
+  st_get() { echo pkg; }
+  held_offer() { flock -n "$lock" printf '%s\n' "$*"; }
+  AUTO=0; EXPECT_SCRIPT=; LOG=$TMPD/manual-kept.log
+  : > "$lock"
+  eval "$(sed -n '/^if \[ -e \/run\/aau\.lock \] && command -v flock.*then$/,/^# 75 =/p' src/client.sh |
+    sed -e "s|/run/aau.lock|$lock|g" -e 's/expect -c "\$EXPECT_SCRIPT"/true/g')"
+)
+eq "kept: the manual offer can acquire the same lock" pkg "$out"
 
 # --- shell completions
 AB_ZSH_STOCK="$TMPD/zsh-stock"; AB_FISH_STOCK="$TMPD/fish-stock"

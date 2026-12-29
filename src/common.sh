@@ -342,7 +342,8 @@ ab_base_of() {
   local v db b=""
   v=$(pacman -Q -- "$1" 2>/dev/null | awk '{print $2}')
   db=$(pacman-conf DBPath 2>/dev/null)
-  [ -z "$v" ] || b=$(awk '$0 == "%BASE%" { getline; print; exit }' "${db:-/var/lib/pacman/}local/$1-$v/desc" 2>/dev/null)
+  db=${db:-/var/lib/pacman}
+  [ -z "$v" ] || b=$(awk '$0 == "%BASE%" { getline; print; exit }' "${db%/}/local/$1-$v/desc" 2>/dev/null)
   [[ $b =~ ^[A-Za-z0-9@_+][A-Za-z0-9@._+-]*$ ]] || b=$1
   printf '%s' "$b"
 }

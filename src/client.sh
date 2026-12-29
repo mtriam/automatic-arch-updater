@@ -2160,6 +2160,16 @@ if [ -e /run/aau.lock ] && command -v flock >/dev/null 2>&1; then
 else
   expect -c "$EXPECT_SCRIPT"; rc=$?
 fi
+# The ordinary --accept-build entry point locks and revalidates the kept packages.
+# Run it outside the flock above so it can acquire that same lock.
+if [ "$AUTO" != 1 ] && { [ "$rc" = 0 ] || [ "$rc" = 1 ] || [ "$rc" = 2 ]; }; then
+  kept=()
+  read -ra kept <<<"$(st_get kept_builds)"
+  if [ "${#kept[@]}" -gt 0 ]; then
+    held_offer "${kept[@]}" 2>&1 | tee -a -- "$LOG"
+    [ "${PIPESTATUS[0]}" = 0 ] || rc=1
+  fi
+fi
 # 75 = the wait for the lock ran out: this run never started, so it must not appear in the history as "failed"
 if [ "$rc" = 75 ]; then
   # last.log goes back to the run before, unless another run has moved it meanwhile
