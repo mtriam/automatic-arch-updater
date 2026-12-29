@@ -478,8 +478,22 @@ list_logs() {
   fi
 }
 
-# terminal output -> readable text: \r overwrites, cursor codes removed, colors (SGR) kept for less -R
-log_clean() { LC_ALL=C sed -E 's/\r$//; s/.*\r//; s/\x1b\][^\x07]*(\x07|\x1b\\)//g; s/\x1b\[[0-9;?]*[A-Za-ln-z]//g; /^spawn .* --core$/d'; }
+# terminal output -> readable text: \r overwrites; of the escape sequences only colors (SGR) stay, for less -R.
+# SGR is set aside as \x01 while every other sequence and control character goes (tab stays).
+log_clean() {
+  LC_ALL=C sed -E '
+    s/\r$//; s/.*\r//
+    s/\x1b\][^\x07\x1b]*(\x07|\x1b\\)//g
+    s/\x1b[]PX^_][^\x1b]*(\x1b\\)?//g
+    s/[\x01-\x08\x0b\x0c\x0e-\x1a\x1c-\x1f\x7f]//g
+    s/\xc2[\x80-\x9f]//g
+    s/\x1b\[([0-9;:]*)m/\x01\1m/g
+    s#\x1b\[[0-?]*[ -/]*[@-~]##g
+    s#\x1b[ -/]*[0-~]##g
+    s/\x1b//g
+    s/\x01/\x1b[/g
+    /^spawn .* --core$/d'
+}
 
 # $VIEWER, else $PAGER, else less; a value whose command is not installed is skipped. Fails when there is none.
 pager_cmd() {
@@ -498,7 +512,7 @@ page_log() { # command
   read -r w _ <<<"$cmd"
   [ "${w##*/}" != less ] || cmd+=" -R +G"
   {
-    if [ "${w##*/}" = less ]; then cat; else LC_ALL=C sed -E 's/\x1b\[[0-9;]*m//g'; fi
+    if [ "${w##*/}" = less ]; then cat; else LC_ALL=C sed -E 's/\x1b\[[0-9;:]*m//g'; fi
   } | {
     if [ "$1" != "${VIEWER:-}" ] || [[ $1 =~ (^|[[:space:]])-[[:space:]]*$ ]]; then
       sh -c "$cmd"

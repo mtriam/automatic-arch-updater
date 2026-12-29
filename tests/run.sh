@@ -148,6 +148,16 @@ eq "install: nothing is created inside the directory of aau-build" "" "$(grep -E
 ) > "$TMPD/lock.out"
 eq "lock: only an existing file without read access" "0 1 1" "$(j < "$TMPD/lock.out")"
 
+# aau --log: colors stay, everything else that drives a terminal goes
+(
+  eval "$(sed -n '/^log_clean() {/,/^}/p' src/client.sh)"
+  printf 'a\033[1;32mb\033[0m\n' | log_clean
+  printf 'A\033cB\033[>cC\033P1;2q\033\\D\033]0;title\007E\033[2JF\033(0G\016H\302\233I\033[>4;2mJ\tK\n' | log_clean
+  printf 'x\033]0;no end\n' | log_clean
+  printf 'old\rnew\r\nspawn x --core\n' | log_clean
+) > "$TMPD/clean.out"
+eq "log_clean" "$(printf 'a\033[1;32mb\033[0m\nABCDEFGHIJ\tK\nx\nnew')" "$(cat "$TMPD/clean.out")"
+
 # ---------------------------------------------------------------- accept-aur: diff against the accepted commit
 chg_out=$(
   AB_DIR=$TMPD/chg; AB_STATE=$TMPD/chg/state; mkdir -p "$AB_STATE" "$AB_DIR/src/p"
