@@ -2279,9 +2279,9 @@ tui_skip() {
 # ---- "Packages to build": one table of the installed foreign packages: [x] = build, plus the mode of each
 tui_pkgs() {
   local i=$1 n t k d j m cur=0 top=0 vh wn iw line mark box_c mode_c note="" redraw=1 orig new cx b x y s kind
-  local -a a=() rn=() box=()
+  local -a a=() rn=() box=() rowof=() first=()
   local -A on=() md=() inst=() hist=() ldir=() need=()
-  local edit=0 buf="" can foot fl p lpc=${AAU_LOCAL_CONF:-/etc/aau/local-packages} aau=${AAU_BIN:-aau} out d
+  local edit=0 buf="" can foot p avail used all lpc=${AAU_LOCAL_CONF:-/etc/aau/local-packages} aau=${AAU_BIN:-aau} out d
 
   list_match_cache_reset
   load_foreign_package_names
@@ -2334,17 +2334,24 @@ tui_pkgs() {
     [ "$iw" -le $((COLS - 6)) ] || iw=$((COLS - 6))
     [ "$cur" -lt "${#rn[@]}" ] || cur=$((${#rn[@]} - 1))
     [ "$cur" -ge 0 ] || cur=0
-    fl=0; [ "${#ldir[@]}" -eq 0 ] || fl=1   # a line for the folder of the selected package
-    vh=$((ROWS - 6 - 2 * edit - fl)); [ "$vh" -ge 3 ] || vh=3
-    [ "$vh" -le "${#rn[@]}" ] || vh=${#rn[@]}
+    # lines of the list: a package with a folder takes two, the folder is below its name
+    avail=$((ROWS - 6 - 2 * edit)); [ "$avail" -ge 3 ] || avail=3
+    all=0
+    for n in ${rn[@]+"${rn[@]}"}; do all=$((all + 1)); [ -z "${ldir[$n]-}" ] || all=$((all + 1)); done
+    [ "$all" -ge "$avail" ] || avail=$all
+    # pkgs_lines FROM TO -> used
+    pkgs_lines() { local q; used=0; for ((q = $1; q <= $2; q++)); do used=$((used + 1)); [ -z "${ldir[${rn[q]}]-}" ] || used=$((used + 1)); done; }
     [ "$cur" -ge "$top" ] || top=$cur
-    [ "$cur" -lt $((top + vh)) ] || top=$((cur - vh + 1))
-    [ "$top" -le $((${#rn[@]} - vh)) ] || top=$((${#rn[@]} - vh))
-    [ "$top" -ge 0 ] || top=0
+    while [ "$top" -lt "$cur" ]; do pkgs_lines "$top" "$cur"; [ "$used" -gt "$avail" ] || break; top=$((top + 1)); done
+    while [ "$top" -gt 0 ]; do pkgs_lines $((top - 1)) $((${#rn[@]} - 1)); [ "$used" -le "$avail" ] || break; top=$((top - 1)); done
 
     printf -v line '  %-*s  %-5s  %-10s  %s' "$wn" PACKAGE BUILD MODE NOTE
     box=("${DIM}${line}${R}")
-    for ((j = top; j < top + vh; j++)); do
+    rowof=(); first=(); vh=0
+    for ((j = top; j < ${#rn[@]}; j++)); do
+      pkgs_lines "$j" "$j"
+      [ $((${#rowof[@]} + used)) -le "$avail" ] || break
+      vh=$((vh + 1))
       n=${rn[j]}; mark=" "; [ "$j" != "$cur" ] || mark="▸"
       box_c="${DIM}[ ]${R}"; [ -z "${on[$n]-}" ] || box_c="${GRN}${B}[x]${R}"
       d=1; [ -z "${on[$n]-}" ] || d=0
@@ -2355,7 +2362,7 @@ tui_pkgs() {
         *-git) s="${YEL}-git: unreviewed source${R}" ;;
       esac
       [ "${hist[$n]-}" != local ] || s="${CYN}local: not built${R}"
-      [ -z "${ldir[$n]-}" ] || s="${CYN}local: ${ldir[$n]/#"$HOME"/\~}${R}"
+      [ -z "${ldir[$n]-}" ] || s="${CYN}local${R}"
       [ -z "${ldir[$n]-}" ] || [ -z "${on[$n]-}" ] || s="${YEL}local: unreviewed source${R}"
       if [ -n "${on[$n]-}" ] && [ -n "${inst[$n]-}" ]; then
         # without the network: the table is drawn on every key
@@ -2367,17 +2374,18 @@ tui_pkgs() {
       printf -v line '%-*s' "$wn" "${n:0:wn}"
       if [ "$j" = "$cur" ]; then line="${GRN}${B}${mark}${R} ${B}${line}${R}  "; else line="$mark $line  "; fi
       box+=("$line $box_c   $mode_c  ${DIM}$s${R}")
+      first[${#rowof[@]}]=1; rowof+=("$j")
+      if [ -n "${ldir[$n]-}" ]; then
+        p=${ldir[$n]/#"$HOME"/\~}
+        [ "${#p}" -le $((iw - 4)) ] || p=…${p: -$((iw - 5))}   # the end of a path says the most
+        box+=("    ${DIM}$p${R}"); rowof+=("$j")
+      fi
     done
+    for ((j = ${#rowof[@]}; j < avail; j++)); do box+=(""); done
     [ "${#rn[@]}" -gt 0 ] || box+=("${DIM}  no AUR or local package is installed${R}")
     # a folder can be set for an installed package that did not come from the AUR
     n=${rn[cur]-}; can=0
     [ -z "$n" ] || [ -z "${inst[$n]-}" ] || [ "${hist[$n]-}" = aur ] || can=1
-    if [ "$fl" = 1 ]; then   # the NOTE column has no room for it once the package is checked
-      p=""; [ -z "$n" ] || p=${ldir[$n]-}
-      p=${p/#"$HOME"/\~}
-      [ "${#p}" -le $((iw - 8)) ] || p=…${p: -$((iw - 9))}   # the end of a path says the most
-      box+=("${p:+${DIM}Folder: ${R}${CYN}$p${R}}")
-    fi
     [ "$edit" = 0 ] || box+=("Folder with the PKGBUILD of ${B}$n${R}:" "> ${buf}_")
     if [ -n "$note" ]; then box+=("$note")
     elif [ "$edit" = 1 ]; then box+=("${DIM}saved at once (sudo), not with W · empty = forget the folder${R}")
@@ -2432,8 +2440,9 @@ tui_pkgs() {
     if [[ $KEY == $'\e[<0;'*M ]]; then
       s=${KEY#*<}; IFS=';' read -r b x y <<<"${s%M}"
       KEY=__none; j=$((y - BOXY - 2)); cx=$((x - BOXX - 3 - wn - 4))
-      if [ "$j" -ge 0 ] && [ "$j" -lt "$vh" ] && [ $((top + j)) -lt "${#rn[@]}" ]; then
-        cur=$((top + j))
+      if [ "$j" -ge 0 ] && [ "$j" -lt "${#rowof[@]}" ]; then
+        cur=${rowof[j]}
+        [ -n "${first[j]-}" ] || cx=-1   # the folder line only selects
         if [ "$cx" -ge 0 ] && [ "$cx" -lt 5 ]; then KEY=" "
         elif [ "$cx" -ge 7 ] && [ "$cx" -lt 12 ]; then KEY=$'\e[D'
         elif [ "$cx" -ge 12 ] && [ "$cx" -lt 17 ]; then KEY=$'\e[C'
@@ -2481,7 +2490,7 @@ tui_pkgs() {
         [ "${md[$n]}" != relaxed ] || note="${YEL}relaxed: no baseline comparison, no check of the built package${R}" ;;
     esac
   done
-  unset -f pkgs_value pkgs_dirs
+  unset -f pkgs_value pkgs_dirs pkgs_lines
   SKIP=0; INBOX=0; HOVERABLE=0; HOVER=""; FKEYS=(); FSPAN=()
   return 0
 }
