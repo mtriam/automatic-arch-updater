@@ -1799,6 +1799,7 @@ tui_save() {
     else SAVE_ERROR="config saved, but desktop entries could not be updated"; rc=1
     fi
   fi
+  [ "$rc" != 0 ] || review_offer
   scr_enter
   SKIP=0
   return $rc
@@ -2279,7 +2280,7 @@ tui_skip() {
 tui_pkgs() {
   local i=$1 n t k d j m cur=0 top=0 vh wn iw line mark box_c mode_c note="" redraw=1 orig new cx b x y s kind
   local -a a=() rn=() box=()
-  local -A on=() md=() inst=() hist=() ldir=()
+  local -A on=() md=() inst=() hist=() ldir=() need=()
   local edit=0 buf="" can foot lpc=${AAU_LOCAL_CONF:-/etc/aau/local-packages} aau=${AAU_BIN:-aau} out d
 
   list_match_cache_reset
@@ -2297,6 +2298,7 @@ tui_pkgs() {
     while read -r p dir; do
       [[ -z $p || $p == \#* || -z $dir ]] || ldir[$p]=$dir
     done < <(cat -- "$lpc" 2>/dev/null)
+    need=()
     ABLC=()   # the risk of a package depends on whether it has a folder
   }
   pkgs_dirs
@@ -2354,6 +2356,11 @@ tui_pkgs() {
       [ "${hist[$n]-}" != local ] || s="${CYN}local: not built${R}"
       [ -z "${ldir[$n]-}" ] || s="${CYN}local: ${ldir[$n]/#"$HOME"/\~}${R}"
       [ -z "${ldir[$n]-}" ] || [ -z "${on[$n]-}" ] || s="${YEL}local: unreviewed source${R}"
+      if [ -n "${on[$n]-}" ] && [ -n "${inst[$n]-}" ]; then
+        # without the network: the table is drawn on every key
+        [ -n "${need[$n:${md[$n]}]+x}" ] || { review_state "$n" "${md[$n]}"; need[$n:${md[$n]}]=$RV; }
+        [ -z "${need[$n:${md[$n]}]}" ] || s="${YEL}needs review (after W)${R}"
+      fi
       [ -n "${inst[$n]-}" ] || s="not installed"
       [ "$j" != "$cur" ] || box_c="${REV}${box_c}"
       printf -v line '%-*s' "$wn" "${n:0:wn}"
@@ -2449,7 +2456,7 @@ tui_pkgs() {
         case "$n" in *-svn|*-hg|*-bzr|*-darcs|*-nightly) note="${YEL}only -git VCS packages are built${R}"; continue ;; esac
         if [ -n "${ldir[$n]-}" ] && [ "${hist[$n]-}" != aur ]; then
           on[$n]=1; md[$n]=strict
-          note="${YEL}W, then review the recipe: aau --accept-aur $n${R}"; continue
+          note="${YEL}its source is not reviewed; W offers the review of the recipe${R}"; continue
         fi
         [ "${hist[$n]-}" != local ] || { note="${YEL}a local package: set its folder first (S)${R}"; continue; }
         on[$n]=1; [ -n "${md[$n]-}" ] || md[$n]=normal ;;
@@ -2470,6 +2477,69 @@ tui_pkgs() {
   unset -f pkgs_value pkgs_dirs
   SKIP=0; INBOX=0; HOVERABLE=0; HOVER=""; FKEYS=(); FSPAN=()
   return 0
+}
+
+# ---- what of "Packages to build" waits for a review? Read as your user from the hints root leaves (ab_hint_put);
+# aau --accept-aur --pending asks root's own record again, so a wrong guess costs one line of text only.
+# -> RV = new | changed | "" ; $3 = online: also ask whether the AUR recipe of a strict package moved
+review_state() { # name mode [online]
+  local n=$1 base dir="" key f want file url head
+  local hints=${AAU_REVIEWED_DIR:-/var/lib/aau/reviewed} lpc=${AAU_LOCAL_CONF:-/etc/aau/local-packages} hist
+  RV=""
+  case "$n" in *-svn|*-hg|*-bzr|*-darcs|*-nightly) return 0 ;; esac
+  [ "$2" != relaxed ] || return 0
+  hist=$(awk -v n="$n" '$2 == n { print $1; exit }' "${AAU_AUR_SEEN:-/var/lib/aau-aur-seen}" 2>/dev/null)
+  [ "$hist" = aur ] || dir=$(awk -v n="$n" '$1 == n { sub(/^[^ ]+ +/, ""); print; exit }' "$lpc" 2>/dev/null)
+  if [ -n "$dir" ]; then
+    [ "$2" = strict ] || return 0
+    key=.local-$n
+  else
+    [ "$hist" != local ] || return 0
+    key=$(ab_base_of "$n")
+  fi
+  f=$hints/$key
+  [ -f "$f" ] || { RV=new; return 0; }
+  if [ -n "$dir" ]; then
+    [ "$(awk '$1 == "d" { print $2 }' "$f")" = "$(printf '%s' "$dir" | sha256sum | cut -d' ' -f1)" ] || { RV=changed; return 0; }
+    while read -r _ file want; do
+      [ "$file" = .SRCINFO ] || [ "$(sha256sum 2>/dev/null < "$dir/$file" | cut -d' ' -f1)" = "$want" ] || RV=changed
+    done < <(grep '^p ' "$f")
+  elif [ "$2" = strict ] && [ "${3:-}" = online ]; then
+    url=https://vaur.butterfly.so
+    [ -z "${KIDX[ab.source]-}" ] || [ "${V[KIDX[ab.source]]}" != aur ] || url=https://aur.archlinux.org
+    head=$(GIT_TERMINAL_PROMPT=0 timeout 20 git ls-remote "$url/$key.git" HEAD </dev/null 2>/dev/null |
+      awk '$2 == "HEAD" { print $1; exit }')
+    [ -z "$head" ] || [ "$head" = "$(awk '$1 == "c" { print $2 }' "$f")" ] || RV=changed
+  fi
+  return 0
+}
+
+# after the config was saved (the menu is off the screen): offer the reviews that are due
+review_offer() {
+  local t n a aau=${AAU_BIN:-aau} list="" i
+  local -a tok=() names=()
+  local -A have=()
+  i=${KIDX[ab.pkgs]-}
+  [ -n "$i" ] && [ -t 0 ] && command -v "$aau" >/dev/null 2>&1 || return 0
+  for t in aur.master ab.enable; do
+    [ -z "${KIDX[$t]-}" ] || [ "${V[KIDX[$t]]}" = yes ] || return 0
+  done
+  read -ra tok <<<"${V[i]}"
+  [ "${#tok[@]}" -gt 0 ] || return 0
+  while read -r n; do [ -z "$n" ] || have[$n]=1; done < <(pacman -Qmq 2>/dev/null)
+  echo "Checking which recipes need your review..."
+  for t in "${tok[@]}"; do
+    n=${t%%:*}
+    [ -n "${have[$n]-}" ] && ab_mode_in "$n" "${V[i]}" || continue
+    review_state "$n" "$AM" online
+    [ -z "$RV" ] || { names+=("$n"); list+="${list:+, }$n ($RV)"; }
+  done
+  [ "${#names[@]}" -gt 0 ] || return 0
+  printf 'To review: %s\n' "$list"
+  read -r -p "Review them now (sudo)? [Y/n] " a || return 0
+  case "$a" in ""|[yYtT]*) ;; *) echo "Later: aau --accept-aur PACKAGE, or key A in the AUR tab of aau-logs"; sleep 2; return 0 ;; esac
+  "$aau" --accept-aur --pending "${names[@]}" || true
+  read -r -p "Enter = back to aau-config " a || true
 }
 
 # path_tab TEXT: completes the folder name -> PT, PTN = the choices when there are several

@@ -9,8 +9,14 @@
   cat > "$d/bin/makepkg" <<'SH'
 #!/usr/bin/env bash
 source ./PKGBUILD
+if [ "${MAKEPKG_LINT_PKGBUILD:-1}" != 0 ]; then
+  for file in "${install:-}" "${changelog:-}"; do
+    [ -z "$file" ] || [ -f "$file" ] || { echo "missing $file" >&2; exit 12; }
+  done
+fi
 printf 'pkgbase = mine\n\tpkgver = %s\n\tpkgrel = %s\n' "$pkgver" "$pkgrel"
 [ -z "${install:-}" ] || printf '\tinstall = %s\n' "$install"
+[ -z "${changelog:-}" ] || printf '\tchangelog = %s\n' "$changelog"
 for s in ${source[@]+"${source[@]}"}; do printf '\tsource = %s\n' "$s"; done
 printf '\npkgname = mine\n'
 SH
@@ -36,6 +42,9 @@ SH
   echo "relaxed $(AAU_AB_PKGS=mine; ab_lr_want mine || echo no)"
   echo "aur $(echo 'aur mine' > "$d/seen"; ab_lr_want mine || echo no)"; rm "$d/seen"
   echo "unreviewed $(st)"
+  recipe 1 'changelog=mine.changes'
+  echo "missing changelog $(acc y) $(grep -c 'cannot read mine.changes' "$d/shown")"
+  echo history > "$d/pkg/mine.changes"
   echo "declined $(acc n) $([ -f "$AB_STATE/.local-mine" ] || echo no-record)"
   echo "accepted $(acc y) $([ -f "$AB_STATE/.local-mine" ] && echo record) $(grep -c 'post_install' "$d/shown") $(cat "$d/user/aur-seen")"
   echo "files $(sed -n 's/^p:\([^:]*\):.*/\1/p' "$AB_STATE/.local-mine" | LC_ALL=C sort | paste -sd' ' -)"
@@ -89,9 +98,10 @@ eq "local build: review, comparison, triggers" 'want yes
 relaxed no
 aur no
 unreviewed 1 not-run
+missing changelog 1 1
 declined 0 no-record
 accepted 0 record 1 local mine
-files .SRCINFO PKGBUILD fix.patch mine.install
+files .SRCINFO PKGBUILD fix.patch mine.changes mine.install
 unchanged 0 ran
 changed PKGBUILD 1 not-run
 changed fix.patch 1 not-run
@@ -113,3 +123,31 @@ commit unknown: build rebuild=0 collect 1.0-2 rebuild=1
 installed: nothing
 new commit: build rebuild=0 collect 1.0-2 rebuild=1
 after a failure: nothing' "$(cat "$TMPD/localbuild-result")"
+
+# the hints aau-config reads, and what it then asks about
+eval "$(sed -n '/^# ---- what of "Packages to build" waits/,/^# path_tab TEXT:/p' src/config.sh)"
+(
+  d=$TMPD/rv; mkdir -p "$d/state/aur" "$d/pkg"
+  unset KIDX; declare -A KIDX=()
+  AB_STATE=$d/state/aur; AAU_REVIEWED_DIR=$d/state/reviewed; AAU_LOCAL_CONF=$d/list; AAU_AUR_SEEN=$d/seen
+  ab_base_of() { printf '%s' "$1"; }
+  printf 'mine %s\n' "$d/pkg" > "$d/list"; echo one > "$d/pkg/PKGBUILD"
+  q() { review_state "$@"; echo "${RV:-ok}"; }
+  echo "$(q mine strict) $(q mine normal) $(q other strict) $(q other relaxed)"
+  h=$(sha256sum < "$d/pkg/PKGBUILD" | cut -d' ' -f1)
+  printf 'p:PKGBUILD:%s\n' "$h" | ab_rec_put .local-mine abc "$d/pkg"
+  echo "abc" | ab_rec_put other c0ffee alice
+  echo "$(q mine strict) $(q other strict)"
+  echo "no paths: $(grep -c "$d" "$d/state/reviewed/.local-mine")"
+  echo two > "$d/pkg/PKGBUILD"; echo "$(q mine strict)"
+  timeout() { printf 'beef\tHEAD\n'; }; echo "$(q other strict online) $(q other normal online)"
+  timeout() { printf 'c0ffee\tHEAD\n'; }; echo "$(q other strict online)"
+  rm -r "$d/state/reviewed"; ab_hint_sync; ls -A "$d/state/reviewed" | LC_ALL=C sort | paste -sd' ' -
+) > "$TMPD/review-result" 2>&1
+eq "aau-config: which recipes need a review" 'new ok new ok
+ok ok
+no paths: 0
+changed
+changed ok
+ok
+.local-mine other' "$(cat "$TMPD/review-result")"

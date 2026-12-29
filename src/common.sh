@@ -337,6 +337,16 @@ svc_norm() { # key value
 # an entry of ck.ignore may name the checks to skip: "foo-git:scan,vaur" (no suffix = all of them)
 CK_SUFFIX_RE=':(atoll|vaur|scan)(,(atoll|vaur|scan))*$'
 
+# package name -> pkgbase, from the local pacman database
+ab_base_of() {
+  local v db b=""
+  v=$(pacman -Q -- "$1" 2>/dev/null | awk '{print $2}')
+  db=$(pacman-conf DBPath 2>/dev/null)
+  [ -z "$v" ] || b=$(awk '$0 == "%BASE%" { getline; print; exit }' "${db:-/var/lib/pacman/}local/$1-$v/desc" 2>/dev/null)
+  [[ $b =~ ^[A-Za-z0-9@_+][A-Za-z0-9@._+-]*$ ]] || b=$1
+  printf '%s' "$b"
+}
+
 # ab.pkgs: "name name:strict name:relaxed" (no suffix = normal)
 AB_PKG_RE='^[A-Za-z0-9@_+][A-Za-z0-9@._+-]*(:(relaxed|normal|strict))?$'
 # ab_mode_in NAME LIST -> AM; status 1 = not on the list. A name listed twice gets the stricter mode

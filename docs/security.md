@@ -209,7 +209,10 @@ in a clean environment with an empty temporary `HOME`, so your dotfiles cannot b
   `source`, `install` and `changelog`, and root records their hashes. The service
   reads them with your rights, not root's, compares them before anything of the recipe
   runs, and builds a copy in the sandbox. Any difference stops the build until you
-  review again. Files the `PKGBUILD` reads in another way are not copied. Sources must
+  review again. After saving the config, `aau-config` offers the reviews that are due
+  (strict: new or changed; normal AUR packages: a first baseline). For that root keeps
+  a readable copy of the accepted commit and hashes in `/var/lib/aau/reviewed`; it
+  never decides about a build. Files the `PKGBUILD` reads in another way are not copied. Sources must
   be local files, `https` or `git+https`, with at most one git source that can move.
   The source code is **not** reviewed. A build starts for a higher `pkgver`/`pkgrel`,
   a new upstream commit (`ab.cooldown` applies) or changed libraries.

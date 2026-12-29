@@ -1739,7 +1739,34 @@ ab_rec_get() { [ -f "$AB_STATE/$1" ] && [ ! -L "$AB_STATE/$1" ] && cat -- "$AB_S
 ab_rec_put() { # base commit maintainer   (facts on stdin)
   local tmp
   tmp=$(mktemp "$AB_STATE/.new.XXXXXX") || return 1
-  { printf 'c:%s\nm:%s\n' "$2" "$3"; cat; } > "$tmp" && mv -f -- "$tmp" "$AB_STATE/$1"
+  { printf 'c:%s\nm:%s\n' "$2" "$3"; cat; } > "$tmp" && mv -f -- "$tmp" "$AB_STATE/$1" || return 1
+  ab_hint_put "$1"
+}
+
+# A readable copy of what was accepted (commit, file hashes; no paths, no recipe text), so that aau-config knows
+# what to ask about without sudo. Only a hint: a build is decided by the record in AB_STATE alone.
+ab_hint_put() { # record name
+  local d=${AB_STATE%/*}/reviewed rec dir
+  rec=$(ab_rec_get "$1") || return 0
+  mkdir -p -- "$d" 2>/dev/null && chmod 2755 -- "$d" || return 0
+  {
+    sed -n 's/^c:/c /p' <<<"$rec"
+    if [[ $1 == .local-* ]]; then
+      dir=$(sed -n 's/^m://p' <<<"$rec" | head -n 1)
+      printf 'd %s\n' "$(printf '%s' "$dir" | sha256sum | cut -d' ' -f1)"
+      sed -n 's/^p:\([^:]*\):\([0-9a-f]*\)$/p \1 \2/p' <<<"$rec"
+    fi
+  } > "$d/.new" 2>/dev/null && chmod 644 -- "$d/.new" && mv -f -- "$d/.new" "$d/$1"
+  return 0
+}
+
+# hints for records made before there were hints
+ab_hint_sync() {
+  local f
+  for f in "$AB_STATE"/[!.]* "$AB_STATE"/.local-*; do
+    [ ! -f "$f" ] || [ -f "${AB_STATE%/*}/reviewed/${f##*/}" ] || ab_hint_put "${f##*/}"
+  done
+  return 0
 }
 
 # 0 = facts agree with the baseline; else the reason on stdout
@@ -1769,16 +1796,6 @@ ab_gate() { # base maintainer facts
 # lists that is now installed in the new version, a root-owned marker "<version> <epoch>" is left; the service's next
 # round takes that state (and only that state) over as the new accepted recipe (ab_refresh). Needs sudo (manual run).
 AB_REVIEW_MAX=172800   # a marker is valid for 2 days and is used once
-# package name -> pkgbase, from the local pacman database
-ab_base_of() {
-  local v db b=""
-  v=$(pacman -Q -- "$1" 2>/dev/null | awk '{print $2}')
-  db=$(pacman-conf DBPath 2>/dev/null)
-  [ -z "$v" ] || b=$(awk '$0 == "%BASE%" { getline; print; exit }' "${db:-/var/lib/pacman/}local/$1-$v/desc" 2>/dev/null)
-  [[ $b =~ $AB_NAME_RE ]] || b=$1
-  printf '%s' "$b"
-}
-
 # Fingerprint the committed tree, including the metadata strict mode reads.
 ab_tree_fp() {
   local tree
@@ -2780,6 +2797,7 @@ ab_rebuild_names() {
 step_autobuild() {
   local rc
   AB_ST=(); AB_UNTIL=(); AB_CAND=()
+  [ "${AAU_PART:-all}" != root ] || [ ! -d "$AB_STATE" ] || ab_hint_sync
   step_autobuild_run; rc=$?
   rb_after_stop
   ab_forget
@@ -3923,9 +3941,11 @@ ab_lr_put() { # base name   (content on stdin)
   ab_run -n sh -c 'mkdir -p -- "$1" && cat > "$1/$2"' _ "$AB_DIR/src/$1" "$2" >/dev/null 2>&1
 }
 
-# runs the top level of the PKGBUILD: in the sandbox, without network
-ab_lr_srcinfo() { # base
-  ab_run -n bash -c 'cd "$1" && exec timeout 60 makepkg --printsrcinfo' _ "$AB_DIR/src/$1" </dev/null 2>/dev/null
+# Run the top level of the PKGBUILD in the sandbox. During discovery, makepkg
+# must let us read install/changelog declarations before we can copy those files.
+ab_lr_srcinfo() { # base [lint: 0 for discovery, 1 to validate the staged files]
+  ab_run -n bash -c 'cd "$1" && export MAKEPKG_LINT_PKGBUILD="$2" &&
+    exec timeout 60 makepkg --printsrcinfo' _ "$AB_DIR/src/$1" "${2:-1}" </dev/null
 }
 
 # add .SRCINFO and make the copy a git repository: from here on it is checked like a strict AUR recipe
@@ -3990,7 +4010,7 @@ ab_lr_stage() { # name base
   done < <(grep '^p:' <<<"$rec")
   rm -f -- "$tmp"
   [ "$rc" = 0 ] || return "$rc"
-  info=$(ab_lr_srcinfo "$base") && [ -n "$info" ] || { AB_WHY="could not read the recipe metadata"; return 2; }
+  info=$(ab_lr_srcinfo "$base" 2>/dev/null) && [ -n "$info" ] || { AB_WHY="could not read the recipe metadata"; return 2; }
   AB_COMMIT=$(ab_lr_commit "$base" "$info") && [[ $AB_COMMIT =~ ^[0-9a-f]{40,64}$ ]] ||
     { AB_WHY="could not copy the recipe"; return 2; }
   AB_FACTS=$(ab_facts "$base") || { AB_WHY="could not read the recipe"; return 2; }
@@ -4101,17 +4121,21 @@ ab_lr_round() { # name
 # aau --accept-aur for a local package: show every file of the recipe, ask, record the hashes. 0 = accepted or
 # skipped, 1 = error
 ab_lr_accept() { # name
-  local n=$1 dir info files base f tmp full facts c answer old bad="" why
+  local n=$1 dir info files base f tmp full facts c answer old bad="" why err checked
   local AAU_AB_MODE=strict
   dir=$(ab_lr_dir "$n")
   ab_listed "$n" && ( ab_mode_set "$n"; [ "$AAU_AB_MODE" = strict ] ) ||
     { cerr "$n: a local package is auto-built in strict mode only (check it as strict in aau --config, then W)"; return 1; }
   base=$(ab_base_of "$n")
-  tmp=$AB_VIEW/file; full=$AB_VIEW/full
+  tmp=$AB_VIEW/file; full=$AB_VIEW/full; err=$AB_VIEW/srcinfo.err
   ab_home_reset || { cerr "could not reset the AUR build directory"; return 1; }
   ab_lr_read "$dir" PKGBUILD "$tmp" && ab_lr_put "$base" PKGBUILD <"$tmp" ||
     { cerr "$n: no readable PKGBUILD of yours in $(ab_clean "$dir")"; return 1; }
-  info=$(ab_lr_srcinfo "$base") && [ -n "$info" ] || { cerr "$n: could not read the PKGBUILD"; return 1; }
+  if ! info=$(ab_lr_srcinfo "$base" 0 2>"$err") || [ -z "$info" ]; then
+    why=$(head -n 1 -- "$err" | news_clean)
+    cerr "$n: could not read the PKGBUILD${why:+ ($why)}"
+    return 1
+  fi
   [ "$(awk '$1 == "pkgbase" { print $3; exit }' <<<"$info")" = "$base" ] &&
     awk -v n="$n" '$1 == "pkgname" && $3 == n { f = 1 } END { exit !f }' <<<"$info" ||
     { cerr "$n: the PKGBUILD does not build $n (pkgbase $base)"; return 1; }
@@ -4129,6 +4153,16 @@ ab_lr_accept() { # name
   c=$(ab_lr_commit "$base" "$info") && [[ $c =~ ^[0-9a-f]{40,64}$ ]] || { cerr "$n: could not copy the recipe"; return 1; }
   ab_kill_all || { cerr "processes of $AB_USER survived, nothing was recorded"; return 1; }
   facts=$(ab_facts "$base") || { cerr "$n: could not inspect the recipe files"; return 1; }
+  if ! checked=$(ab_lr_srcinfo "$base" 2>"$err") || [ -z "$checked" ]; then
+    why=$(head -n 1 -- "$err" | news_clean)
+    cerr "$n: could not validate the recipe${why:+ ($why)}"
+    return 1
+  fi
+  ab_kill_all || { cerr "processes of $AB_USER survived, nothing was recorded"; return 1; }
+  if [ "$checked" != "$info" ] || ! why=$(ab_facts "$base") || [ "$why" != "$facts" ]; then
+    cerr "$n: the recipe or its metadata changed during validation"
+    return 1
+  fi
   AB_COLOR=0; if ab_tty && [ -z "${NO_COLOR:-}" ]; then AB_COLOR=1; fi
   old=$AB_STATE/.lcopy-$n
   {
@@ -4172,6 +4206,9 @@ ab_lr_accept() { # name
 
 ab_accept_aur() {
   if [ "${1:-}" = --no-color ]; then shift; local NO_COLOR=1; fi
+  # --pending (aau-config): of the named packages, ask only about those that are not accepted as they are now
+  local only_new=0
+  if [ "${1:-}" = --pending ]; then shift; only_new=1; fi
   local AAU_AB_MODE=strict pending="" foreign n inst base aver maint rows batch c f vs info recipe answer
   local offset rc=0 accepted=0 review_ended=0 bad skipped=0 verdict before
   local -A AB_SEEN=()
@@ -4199,7 +4236,13 @@ ab_accept_aur() {
   fi
   if [ "${#locals[@]}" -gt 0 ]; then
     AB_VIEW=$(mktemp -d) || { cerr "could not create a temporary directory"; return 1; }
-    for n in "${locals[@]}"; do ab_lr_accept "$n" || rc=1; done
+    for n in "${locals[@]}"; do
+      if [ "$only_new" = 1 ]; then
+        ab_home_reset || return 1
+        if ab_lr_stage "$n" "$(ab_base_of "$n")"; then ab_hint_put ".local-$n"; cinfo "$n: already accepted"; continue; fi
+      fi
+      ab_lr_accept "$n" || rc=1
+    done
     rm -rf -- "$AB_VIEW"; AB_VIEW=""; AB_COLOR=0
     ab_home_reset || { cerr "could not reset the AUR build directory"; rc=1; }
     if [ "$#" -gt 0 ]; then
@@ -4264,7 +4307,14 @@ ab_accept_aur() {
       fi
     fi
     # without names: nothing to ask when this very commit is recorded and passes all gates
-    if [ "$#" = 0 ] && ab_already_accepted "$base" "$maint" "$c"; then
+    # normal mode needs a first baseline only: later changes are the business of its gates
+    if [ "$only_new" = 1 ] && ab_rec_get "$base" >/dev/null && ! ( ab_mode_set "$n"; [ "$AAU_AB_MODE" = strict ] ); then
+      ab_hint_put "$base"; cinfo "$base: already has a baseline"
+      shown[$base]=1; skipped=$((skipped + 1))
+      continue
+    fi
+    if { [ "$#" = 0 ] || [ "$only_new" = 1 ]; } && ab_already_accepted "$base" "$maint" "$c"; then
+      ab_hint_put "$base"
       cinfo "$base: the AUR recipe is already accepted ($c)"
       shown[$base]=1; skipped=$((skipped + 1))
       continue
