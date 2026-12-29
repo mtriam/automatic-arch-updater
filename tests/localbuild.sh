@@ -1,0 +1,115 @@
+# tests/localbuild.sh - sourced by tests/run.sh: local packages in the auto-build (strict). Real files and git, no root.
+(
+  eval "$(sed -n '/^aur_seen_file() {/p;/^aur_seen_read() {$/,/^}/p;/^aur_seen_add() {$/,/^}/p' src/aurck.sh)"
+  d=$TMPD/lr; mkdir -p "$d/pkg" "$d/state" "$d/log" "$d/pkgs" "$d/bin"
+  AB_DIR=$d/build; AB_STATE=$d/state; STATE_DIR=$d/log; AB_PKGS=$d/pkgs; AB_LOCAL_CONF=$d/list
+  AUR_SEEN_SHARED=$d/seen; export AAU_STATE_DIR=$d/user
+  printf 'mine %s\n' "$d/pkg" > "$AB_LOCAL_CONF"
+  # a stand-in for makepkg --printsrcinfo; "ran" shows that the PKGBUILD was executed
+  cat > "$d/bin/makepkg" <<'SH'
+#!/usr/bin/env bash
+source ./PKGBUILD
+printf 'pkgbase = mine\n\tpkgver = %s\n\tpkgrel = %s\n' "$pkgver" "$pkgrel"
+[ -z "${install:-}" ] || printf '\tinstall = %s\n' "$install"
+for s in ${source[@]+"${source[@]}"}; do printf '\tsource = %s\n' "$s"; done
+printf '\npkgname = mine\n'
+SH
+  chmod +x "$d/bin/makepkg"; PATH=$d/bin:$PATH
+  ab_run() { [ "${1:-}" = -n ] && shift; "$@"; }
+  ab_home_reset() { rm -rf -- "${AB_DIR:?}"; mkdir -p "$AB_DIR/src"; }
+  ab_kill_all() { :; }
+  ab_base_of() { printf '%s' "$1"; }
+  ab_page() { cat -- "$1"; }
+  ab_tty() { return 1; }
+  RUSER=${RUSER:-$(id -un)}
+  AAU_AB_PKGS=mine:strict
+  recipe() { # pkgrel [extra line]
+    printf 'pkgname=mine\npkgver=1.0\npkgrel=%s\ninstall=mine.install\nsource=(fix.patch)\ntouch "%s/ran"\n%s\n' \
+      "$1" "$d" "${2:-}" > "$d/pkg/PKGBUILD"
+  }
+  recipe 1; echo 'post_install() { :; }' > "$d/pkg/mine.install"; echo patch > "$d/pkg/fix.patch"
+  echo private > "$d/pkg/notes.txt"
+  st() { AB_WHY=""; rm -f "$d/ran"; ab_home_reset; AAU_AB_MODE=strict ab_lr_stage mine mine; echo "$? $([ -f "$d/ran" ] && echo ran || echo not-run)"; }
+  acc() { AB_VIEW=$(mktemp -d); printf '%s\n' "$1" | ab_lr_accept mine > "$d/shown" 2>&1; echo $?; rm -rf "$AB_VIEW"; AB_VIEW=""; }
+
+  echo "want $(ab_lr_want mine && echo yes)"
+  echo "relaxed $(AAU_AB_PKGS=mine; ab_lr_want mine || echo no)"
+  echo "aur $(echo 'aur mine' > "$d/seen"; ab_lr_want mine || echo no)"; rm "$d/seen"
+  echo "unreviewed $(st)"
+  echo "declined $(acc n) $([ -f "$AB_STATE/.local-mine" ] || echo no-record)"
+  echo "accepted $(acc y) $([ -f "$AB_STATE/.local-mine" ] && echo record) $(grep -c 'post_install' "$d/shown") $(cat "$d/user/aur-seen")"
+  echo "files $(sed -n 's/^p:\([^:]*\):.*/\1/p' "$AB_STATE/.local-mine" | LC_ALL=C sort | paste -sd' ' -)"
+  echo "unchanged $(st)"
+  for f in PKGBUILD fix.patch mine.install; do
+    cp "$d/pkg/$f" "$d/keep"; echo '# x' >> "$d/pkg/$f"
+    echo "changed $f $(st)"; cp "$d/keep" "$d/pkg/$f"
+  done
+  mv "$d/pkg/fix.patch" "$d/real"; ln -s "$d/real" "$d/pkg/fix.patch"
+  echo "link $(st)"; rm "$d/pkg/fix.patch"; mv "$d/real" "$d/pkg/fix.patch"
+  cp -r "$d/pkg" "$d/pkg2"; printf 'mine %s\n' "$d/pkg2" > "$AB_LOCAL_CONF"
+  echo "moved $(st)"; printf 'mine %s\n' "$d/pkg" > "$AB_LOCAL_CONF"
+  for bad in 'source=(/etc/passwd)' 'source=(../x)' 'source=(http://h/x)' 'source=(git+file:///tmp/x)' \
+             'source=(git+https://h/a git+https://h/b)' 'install=../x'; do
+    cp "$d/pkg/PKGBUILD" "$d/keep"; recipe 1 "$bad"; before=$(cat "$AB_STATE/.local-mine")
+    echo "refused $bad $(acc y) $([ "$(cat "$AB_STATE/.local-mine")" = "$before" ] && echo kept)"; cp "$d/keep" "$d/pkg/PKGBUILD"
+  done
+
+  # ---- the service round: when is something built?
+  pacman() { case "$1" in -Q) echo "mine ${INST:-1.0-1}" ;; esac; }
+  vercmp() { if [ "$1" = "$2" ]; then echo 0; elif [ "$(printf '%s\n' "$1" "$2" | sort -V | head -n 1)" = "$1" ]; then echo -1; else echo 1; fi; }
+  held_match() { return 1; }; held_commit() { return 1; }; ab_held_ok() { return 1; }
+  ab_gate_wait() { return 1; }; update_preflight() { :; }; ab_deps() { :; }; ab_showlog() { :; }
+  ab_build() { echo "build rebuild=$AB_REBUILD" >> "$d/built"; return 0; }
+  ab_collect() { echo "collect $2 rebuild=$AB_REBUILD" >> "$d/built"; AB_FILES+=(f); }
+  ab_refuse() { echo "REFUSED $1" >> "$d/built"; }
+  cinfo() { :; }
+  AAU_AB_SCAN=0
+  round() {
+    local -A seen=() NEEDRB=(); local -a AB_FILES=(); local AB_NOTE=""
+    [ -z "${1:-}" ] || NEEDRB[mine]=1
+    rm -f "$d/built"; ab_lr_round mine >/dev/null; [ -f "$d/built" ] && paste -sd' ' "$d/built" || echo nothing
+  }
+  echo "current: $(round)"
+  echo "libs: $(round libs)"
+  INST=0.9-1; echo "newer: $(round)"; INST=1.0-1
+  recipe 2; echo "edited, not reviewed: $(round)"
+  acc y >/dev/null; echo "reviewed: $(round)"
+
+  # a git source: a new commit builds, the installed one does not
+  recipe 2 'source+=(git+https://example.org/x)'; acc y >/dev/null
+  HEAD1=1111111111111111111111111111111111111111
+  ab_vcs_compare() { AB_UPHEAD=$HEAD1; AB_UPURL=https://example.org/x; AB_UPREF=HEAD; return 0; }
+  ab_vcs_age() { :; }
+  INST=1.0-2; echo "commit unknown: $(round)"
+  ab_lr_done mine; echo "installed: $(round)"
+  HEAD1=2222222222222222222222222222222222222222; echo "new commit: $(round)"
+  date +%s > "$AB_STATE/.fail-mine"; echo "after a failure: $(round)"
+) > "$TMPD/localbuild-result" 2>&1
+eq "local build: review, comparison, triggers" 'want yes
+relaxed no
+aur no
+unreviewed 1 not-run
+declined 0 no-record
+accepted 0 record 1 local mine
+files .SRCINFO PKGBUILD fix.patch mine.install
+unchanged 0 ran
+changed PKGBUILD 1 not-run
+changed fix.patch 1 not-run
+changed mine.install 1 not-run
+link 1 not-run
+moved 1 not-run
+refused source=(/etc/passwd) 1 kept
+refused source=(../x) 1 kept
+refused source=(http://h/x) 1 kept
+refused source=(git+file:///tmp/x) 1 kept
+refused source=(git+https://h/a git+https://h/b) 1 kept
+refused install=../x 1 kept
+current: nothing
+libs: build rebuild=0 collect 1.0-1 rebuild=1
+newer: build rebuild=0 collect 1.0-1 rebuild=0
+edited, not reviewed: REFUSED mine
+reviewed: build rebuild=0 collect 1.0-2 rebuild=0
+commit unknown: build rebuild=0 collect 1.0-2 rebuild=1
+installed: nothing
+new commit: build rebuild=0 collect 1.0-2 rebuild=1
+after a failure: nothing' "$(cat "$TMPD/localbuild-result")"

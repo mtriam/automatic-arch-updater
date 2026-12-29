@@ -714,6 +714,17 @@ eq("local: a directory gives the row its state", [("mine", "lp-commits", True), 
 eq("local: an older PKGBUILD is shown, u stays", [("! older", True)],
    [(m.ab_state(r)[0], m.ab_has_update(r)) for r in m.lp_apply(rows_[:1], {"mine": "/srv/mine"}, {"mine": ("older", "old")})])
 row_ = m.lp_apply(rows_[:1], {"mine": "/srv/mine"}, None)[0]
+lbrow = dict(name="mine", base="mine", when="1", version="1-1", until=0, code="note",
+             reason="local recipe: not reviewed yet (aau --accept-aur mine)")
+kept = m.lp_apply([lbrow], {"mine": "/srv/mine"}, {"mine": ("commits", "x")})[0]
+eq("local build: a missing review stays visible, a accepts", ("note", "… waiting", "a", "/srv/mine"),
+   (kept["code"], m.ab_state(kept)[0], m.ab_can(kept), kept["dir"]))
+kept = m.lp_apply([dict(lbrow, code="refused", reason="local recipe changed since your review: PKGBUILD")],
+                  {"mine": "/srv/mine"}, None)[0]
+eq("local build: a changed recipe is refused", ("✗ refused", "a"), (m.ab_state(kept)[0], m.ab_can(kept)))
+eq("local build: a quiet row shows the folder's state", "lp-commits",
+   m.lp_apply([dict(lbrow, code="ok", reason="accepted recipe, unreviewed source")],
+              {"mine": "/srv/mine"}, {"mine": ("commits", "x")})[0]["code"])
 eq("local: checking is said, not a state", "… checking", m.ab_state(row_)[0])
 eq("local: the directory is in the details", True,
    "directory: /srv/mine" in [t for t, _ in m.ab_detail_doc(row_, None, "", 80, 0)])

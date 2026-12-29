@@ -204,6 +204,15 @@ in a clean environment with an empty temporary `HOME`, so your dotfiles cannot b
 
 - **Atoll check** (`ck.atoll`): the package must exist on the Atoll mirror and be
   served with content.
+- **Auto-build of a local package** (one with a folder, `aau --local-add`): only in
+  `strict` mode. `aau --accept-aur NAME` (sudo) shows `PKGBUILD`, the local files in
+  `source`, `install` and `changelog`, and root records their hashes. The service
+  reads them with your rights, not root's, compares them before anything of the recipe
+  runs, and builds a copy in the sandbox. Any difference stops the build until you
+  review again. Files the `PKGBUILD` reads in another way are not copied. Sources must
+  be local files, `https` or `git+https`, with at most one git source that can move.
+  The source code is **not** reviewed. A build starts for a higher `pkgver`/`pkgrel`,
+  a new upstream commit (`ab.cooldown` applies) or changed libraries.
 - **Local packages**: a foreign package that neither Atoll nor the AUR knows, and
   that was never seen there, is shown as `local` and is not checked (it is reported
   once). One that disappears from the AUR, or a local name that later appears there,

@@ -2087,7 +2087,7 @@ ab_seen() { # key commit ctime
 # 0 = may be built now (sets AB_COMMIT, AB_FACTS); 1 = not now (sets AB_WHY)
 ab_prepare() { # base maintainer pkgname
   local c c2 ct f why ff sc miss relaxed=0 rc2
-  AB_WHY=""; AB_REFUSE=0; AB_READY=""
+  AB_WHY=""; AB_REFUSE=0; AB_READY=""; AB_PIN=""
   [ "${AAU_AB_MODE:-normal}" != relaxed ] || relaxed=1
   [ "$relaxed" = 1 ] || [ -f "$AB_STATE/$1" ] || { AB_WHY="no baseline: update $3 once by hand with aau, or use aau --accept-aur $3"; return 1; }
   ff=$(cat -- "$AB_STATE/.fail-$1" 2>/dev/null); [[ $ff =~ ^[0-9]{1,12}$ ]] || ff=0
@@ -2542,6 +2542,7 @@ ab_accept_build() {
       fi
       rm -f -- "${STATE_DIR:?}/ab-$n.confdiff"
       ab_held_drop "$n"
+      ab_lr_done "$n"
       cinfo "-> $n installed"
     done
   fi
@@ -2789,7 +2790,7 @@ step_autobuild() {
 step_autobuild_run() {
   [ "${AAU_PART:-all}" = root ] && [ "${AAU_AB:-0}" = 1 ] && [ "${AAU_AUR_ON:-1}" = 1 ] || return 0
   local bok t n base aver maint inst rows rc=0 b before newer vs lbl pf aurck_done=0 AURCK_BAD=""
-  local -a cand=() okb=()
+  local -a cand=() okb=() lcand=()
   local -A seen=() NB_COMMIT=() NB_MAINT=() NB_FACTS=() NB_UP=() ISVCS=() NEEDRB=()
   local AAU_AB_MODE=normal
   AB_NOTE=""; AB_FILES=(); AB_NAMES=()
@@ -2812,6 +2813,11 @@ step_autobuild_run() {
   while read -r n _; do
     [[ $n =~ $AB_NAME_RE ]] || continue
     ab_listed "$n" || continue
+    if ab_lr_has "$n"; then
+      if ab_lr_want "$n"; then lcand+=("$n")
+      else cinfo "-> AUR auto-build: $n is a local package: it is built in strict mode only"; ab_note "$n: a local package is built in strict mode only"; AB_CAND+=("$n"); fi
+      continue
+    fi
     case "$n" in
       *-git) ISVCS[$n]=1 ;;
       *-svn|*-hg|*-bzr|*-darcs|*-nightly)
@@ -2821,9 +2827,9 @@ step_autobuild_run() {
     esac
     cand+=("$n")
   done < <(pacman -Qm 2>/dev/null)
-  [ "${#cand[@]}" -gt 0 ] || { [ -z "$AB_NOTE" ] || st aur_note "AUR auto-build: ${AB_NOTE:0:300}"; return 0; }
+  [ $(( ${#cand[@]} + ${#lcand[@]} )) -gt 0 ] || { [ -z "$AB_NOTE" ] || st aur_note "AUR auto-build: ${AB_NOTE:0:300}"; return 0; }
   [ "${#cand[@]}" -le 100 ] || cand=("${cand[@]:0:100}")
-  AB_CAND=("${cand[@]}")
+  AB_CAND+=("${cand[@]}" "${lcand[@]}")
   local free
   free=$(df -Pm -- "$AB_DIR" 2>/dev/null | awk 'NR==2 {print $4}')
   if [[ ${free:-} =~ ^[0-9]+$ ]] && [ "$free" -lt "${AAU_AB_MIN_FREE_MB:-4096}" ]; then
@@ -2834,29 +2840,36 @@ step_autobuild_run() {
   # memory and CPU are checked before each package (ab_gate_wait), not once here
 
   ab_cleanup || { cerr "could not reset the AUR build directory"; return 1; }
-  rows=$(ab_rpc_info "${cand[@]}" 2>/dev/null) \
-    || { cinfo "-> AUR auto-build skipped: no usable answer from the $(ab_src) RPC"; return 0; }
-  cinfo "-> AUR auto-build source: $(ab_src)"
-  local absent="" complete=1
-  if ab_vaur; then
-    if absent=$(ab_vaur_missing "$rows" "${cand[@]}"); then
-      while read -r n; do
-        [[ $n =~ $AB_NAME_RE ]] || continue
-        cinfo "-> AUR auto-build: $n not built: not in VAUR (unsafe, held or not published)"
-        ab_note "$n: not in VAUR"
-      done <<<"$absent"
+  rows=""
+  if [ "${#cand[@]}" -gt 0 ]; then
+    if ! rows=$(ab_rpc_info "${cand[@]}" 2>/dev/null); then
+      cinfo "-> AUR auto-build: no usable answer from the $(ab_src) RPC"
+      [ "${#lcand[@]}" -gt 0 ] || return 0
+      rows=""
     else
-      complete=0
-      cinfo "-> AUR auto-build: could not ask the AUR about the packages that are not in VAUR"
+      cinfo "-> AUR auto-build source: $(ab_src)"
+      local absent="" complete=1
+      if ab_vaur; then
+        if absent=$(ab_vaur_missing "$rows" "${cand[@]}"); then
+          while read -r n; do
+            [[ $n =~ $AB_NAME_RE ]] || continue
+            cinfo "-> AUR auto-build: $n not built: not in VAUR (unsafe, held or not published)"
+            ab_note "$n: not in VAUR"
+          done <<<"$absent"
+        else
+          complete=0
+          cinfo "-> AUR auto-build: could not ask the AUR about the packages that are not in VAUR"
+        fi
+      fi
+      ab_local_mark "$rows" "$absent" "$complete" "${cand[@]}"
     fi
   fi
-  ab_local_mark "$rows" "$absent" "$complete" "${cand[@]}"
 
-  [ -n "$rows" ] || {
+  if [ -z "$rows" ] && [ "${#lcand[@]}" = 0 ]; then
     cinfo "-> AUR auto-build: none of the checked packages was found in $(ab_src)"
     [ -z "$AB_NOTE" ] || st aur_note "AUR auto-build: ${AB_NOTE:0:300}"
     return 0
-  }
+  fi
   update_preflight; pf=$?
   [ "$pf" = 0 ] || return "$pf"
 
@@ -2869,6 +2882,7 @@ step_autobuild_run() {
   for n in "${cand[@]}"; do
     [ -z "${NEEDRB[$n]-}" ] || ab_known_local "$n" || AB_RB_WARN+="${AB_RB_WARN:+ }$n"
   done
+  for n in "${lcand[@]}"; do [ -z "${NEEDRB[$n]-}" ] || AB_RB_WARN+="${AB_RB_WARN:+ }$n"; done
   if [ -n "$AB_RB_WARN" ]; then
     cinfo "-> WARNING: do not restart until this run has finished: $AB_RB_WARN will not start until it is rebuilt (linked against changed libraries)"
     rb_after_ask "$AB_RB_WARN"
@@ -3015,6 +3029,14 @@ step_autobuild_run() {
       date +%s > "$AB_STATE/.fail-$base"
     fi
   done 3<<<"$rows"
+  for n in "${lcand[@]}"; do
+    ab_lr_round "$n"; pf=$?
+    case "$pf" in
+      0) ;;
+      2) break ;;
+      *) ab_cleanup || { cerr "could not reset the AUR build directory"; return 1; }; return "$pf" ;;
+    esac
+  done
   AB_REBUILD=0
 
   if [ "${#AB_FILES[@]}" -gt 0 ]; then
@@ -3027,7 +3049,7 @@ step_autobuild_run() {
     pm_run pacman -U -- "${AB_FILES[@]}"; rc=$?
     if [ "$rc" -eq 0 ]; then
       ab_cache_keep "${AB_FILES[@]}"
-      for b in "${AB_NAMES[@]}"; do ab_held_drop "$b"; done
+      for b in "${AB_NAMES[@]}"; do ab_held_drop "$b"; ab_lr_done "$b"; done
       health_arm
       for b in "${okb[@]}"; do
         [ -z "${NB_FACTS[$b]}" ] || ab_rec_put "$b" "${NB_COMMIT[$b]}" "${NB_MAINT[$b]}" <<<"${NB_FACTS[$b]}"; rm -f -- "$AB_STATE/.fail-$b"
@@ -3038,6 +3060,7 @@ step_autobuild_run() {
     else
       cinfo "-> pacman -U stopped (code $rc)"
       for b in "${okb[@]}"; do date +%s > "$AB_STATE/.fail-$b"; done
+      for b in "${AB_NAMES[@]}"; do ! ab_lr_has "$b" || date +%s > "$AB_STATE/.fail-$(ab_base_of "$b")"; done
     fi
   fi
   AB_RB_WARN=""
@@ -3699,7 +3722,13 @@ ab_status() { # [name ...]
     printf '  mode:             %s, source %s, auto-build %s\n' "$AAU_AB_MODE" "$(ab_src)" \
       "$([ "${AAU_AB:-0}" = 1 ] && echo on || echo off)"
     ab_listed "$n" || echo "  list:             not checked in Packages to build"
-    ! ab_known_local "$n" || echo "  package:          local (built on this machine): the auto-build leaves it alone"
+    if ab_lr_has "$n"; then
+      printf '  package:          local, folder %s%s\n' "$(ab_clean "$(ab_lr_dir "$n")")" \
+        "$(ab_lr_want "$n" || echo ' (built in strict mode only)')"
+      printf '  local review:     %s\n' "$(ab_rec_get ".local-$n" >/dev/null && echo recorded || echo "none (aau --accept-aur $n)")"
+    else
+      ! ab_known_local "$n" || echo "  package:          local (built on this machine): the auto-build leaves it alone"
+    fi
     rec=$(ab_rec_get "$base") || rec=""
     c=$(sed -n 's/^c://p' <<<"$rec" | head -n 1)
     printf '  accepted commit:  %s\n' "${c:-none (no baseline)}"
@@ -3861,6 +3890,286 @@ ab_review() { # base commit recipe maintainer
   done
 }
 
+# ---- local packages (aau --local-add) in the auto-build: strict mode only, and only a recipe you accepted.
+# The folder belongs to the user, so every program of that account can change it. Root therefore keeps the hashes of
+# the accepted files (.local-<name>); the service reads each file WITH THE RIGHTS OF THE USER, compares it before
+# anything of the recipe runs, and builds a copy in the sandbox (which cannot see /home). The upstream source code
+# is not reviewed, as with -git.
+AB_LOCAL_CONF=/etc/aau/local-packages   # fixed: root trusts this file (client.sh: LP_CONF)
+AB_LR_MAX=262144                        # largest recipe file that can be shown for review
+AB_LR_NAME_RE='^[A-Za-z0-9_+][A-Za-z0-9@._+-]*$'
+
+ab_lr_dir() { awk -v n="$1" '$1 == n { sub(/^[^ ]+ +/, ""); print; exit }' "$AB_LOCAL_CONF" 2>/dev/null; }
+
+# 0 = a package with a folder that did not come from the AUR
+ab_lr_has() {
+  [ -n "$(ab_lr_dir "$1")" ] && [ "$(aur_seen_read | awk -v n="$1" '$2 == n { print $1; exit }')" != aur ]
+}
+# 0 = the auto-build takes care of it
+ab_lr_want() {
+  ab_lr_has "$1" && ab_listed "$1" && ( ab_mode_set "$1"; [ "$AAU_AB_MODE" = strict ] )
+}
+
+# one file of the folder -> $3 (a file of root). Never read with the rights of root: a link there could point anywhere.
+ab_lr_read() { # directory name target
+  [ "$(id -u)" != 0 ] || [ -n "${RUSER:-}" ] || return 1
+  [[ $2 =~ $AB_LR_NAME_RE ]] || return 1
+  as_user sh -c '[ -d "$1" ] && [ -O "$1" ] && [ -f "$2" ] && [ ! -L "$2" ] && [ -O "$2" ] && exec head -c "$3" -- "$2"' \
+    _ "$1" "$1/$2" "$((AB_LR_MAX + 1))" </dev/null >"$3" 2>/dev/null || return 1
+  [ "$(wc -c <"$3")" -le "$AB_LR_MAX" ]
+}
+
+ab_lr_put() { # base name   (content on stdin)
+  ab_run -n sh -c 'mkdir -p -- "$1" && cat > "$1/$2"' _ "$AB_DIR/src/$1" "$2" >/dev/null 2>&1
+}
+
+# runs the top level of the PKGBUILD: in the sandbox, without network
+ab_lr_srcinfo() { # base
+  ab_run -n bash -c 'cd "$1" && exec timeout 60 makepkg --printsrcinfo' _ "$AB_DIR/src/$1" </dev/null 2>/dev/null
+}
+
+# add .SRCINFO and make the copy a git repository: from here on it is checked like a strict AUR recipe
+ab_lr_commit() { # base srcinfo
+  printf '%s\n' "$2" | ab_lr_put "$1" .SRCINFO || return 1
+  ab_run -n sh -c 'cd "$1" && git init -q && git add -A -f &&
+    git -c user.name=aau -c user.email=aau@localhost -c commit.gpgsign=false commit -qm recipe && git rev-parse HEAD' \
+    _ "$AB_DIR/src/$1" </dev/null 2>/dev/null
+}
+
+# values of one .SRCINFO key, the variant for this CPU included
+ab_lr_values() { # key srcinfo
+  awk -v k="$1" -v a="$1_$(uname -m)" '{ sub(/^[[:space:]]+/, "") }
+    $2 == "=" && ($1 == k || $1 == a) { print substr($0, index($0, " = ") + 3) }' <<<"$2"
+}
+ab_lr_version() {
+  awk '{ sub(/^[[:space:]]+/, "") } $1 == "pkgver" { v = $3 } $1 == "pkgrel" { r = $3 } $1 == "epoch" { e = $3 ":" }
+       $1 == "pkgname" { exit } END { print e v "-" r }' <<<"$1"
+}
+# git sources that can move (not pinned to a commit or a tag)
+ab_lr_moving() { ab_lr_values source "$1" | grep -E '^([^/:]+::)?git\+https://[^#]+(#branch=.*)?$'; }
+
+# Which files of the folder belong to the recipe -> one name per line; 1 = not usable (reason on stdout)
+ab_lr_files() { # srcinfo
+  local s
+  echo PKGBUILD
+  while IFS= read -r s; do
+    [ -n "$s" ] || continue
+    if [[ $s == *://* ]]; then
+      [[ $s =~ ^([^/:]+::)?(git\+)?https:// ]] || { echo "source is neither https nor a file of the folder: $(ab_clean "$s")"; return 1; }
+    else
+      [[ $s =~ $AB_LR_NAME_RE ]] || { echo "unusual file name: $(ab_clean "$s")"; return 1; }
+      echo "$s"
+    fi
+  done < <(ab_lr_values source "$1")
+  while IFS= read -r s; do
+    [ -n "$s" ] || continue
+    [[ $s =~ $AB_LR_NAME_RE ]] || { echo "unusual file name: $(ab_clean "$s")"; return 1; }
+    echo "$s"
+  done < <(ab_lr_values install "$1"; ab_lr_values changelog "$1")
+  [ "$(ab_lr_moving "$1" | grep -c .)" -le 1 ] || { echo "more than one git source that can move"; return 1; }
+}
+
+# The accepted recipe, copied into the sandbox from the folder and compared. 0 = identical (AB_COMMIT, AB_FACTS,
+# AB_LR_INFO); 1 = not accepted or changed (AB_WHY); 2 = could not check (AB_WHY)
+ab_lr_stage() { # name base
+  local n=$1 base=$2 dir rec tmp f want have info rc=0
+  AB_WHY=""; AB_COMMIT=""; AB_FACTS=""; AB_LR_INFO=""
+  dir=$(ab_lr_dir "$n")
+  rec=$(ab_rec_get ".local-$n") || { AB_WHY="local recipe: not reviewed yet (aau --accept-aur $n)"; return 1; }
+  [ "$(sed -n 's/^m://p' <<<"$rec" | head -n 1)" = "$dir" ] ||
+    { AB_WHY="local recipe: the folder changed since your review (aau --accept-aur $n)"; return 1; }
+  tmp=$(mktemp) || { AB_WHY="no temporary file"; return 2; }
+  while IFS=: read -r _ f want; do
+    [ "$f" != .SRCINFO ] || continue
+    if ! ab_lr_read "$dir" "$f" "$tmp"; then
+      AB_WHY="local recipe changed since your review: $f is missing or not a file of yours (aau --accept-aur $n)"; rc=1; break
+    fi
+    have=$(sha256sum <"$tmp" | cut -d' ' -f1)
+    [ "$have" = "$want" ] || { AB_WHY="local recipe changed since your review: $f (aau --accept-aur $n)"; rc=1; break; }
+    ab_lr_put "$base" "$f" <"$tmp" || { AB_WHY="could not copy the recipe"; rc=2; break; }
+  done < <(grep '^p:' <<<"$rec")
+  rm -f -- "$tmp"
+  [ "$rc" = 0 ] || return "$rc"
+  info=$(ab_lr_srcinfo "$base") && [ -n "$info" ] || { AB_WHY="could not read the recipe metadata"; return 2; }
+  AB_COMMIT=$(ab_lr_commit "$base" "$info") && [[ $AB_COMMIT =~ ^[0-9a-f]{40,64}$ ]] ||
+    { AB_WHY="could not copy the recipe"; return 2; }
+  AB_FACTS=$(ab_facts "$base") || { AB_WHY="could not read the recipe"; return 2; }
+  ab_gate_recipe "$rec" "$AB_FACTS" >/dev/null ||
+    { AB_WHY="local recipe changed since your review (aau --accept-aur $n)"; return 1; }
+  AB_LR_INFO=$info
+}
+
+# the upstream commit of a package that pacman installed: the next build needs a newer one
+ab_lr_done() { # name
+  [ ! -f "$AB_STATE/.ltry-$1" ] || mv -f -- "$AB_STATE/.ltry-$1" "$AB_STATE/.ldone-$1"
+}
+
+# one local package in a service round; uses NEEDRB, seen and AB_FILES of step_autobuild_run.
+# rc: 0 = go on, 2 = stop the round (machine busy), other = update_preflight stopped the run
+ab_lr_round() { # name
+  local n=$1 base inst newer ver moving="" why="" pf bok before dyn=0 head=""
+  local AAU_AB_MODE=strict
+  base=$(ab_base_of "$n")
+  [ -z "${seen[$base]-}" ] || return 0   # the AUR loop has this base already
+  inst=$(pacman -Q -- "$n" 2>/dev/null | awk '{print $2}')
+  [ -n "$inst" ] || return 0
+  ab_home_reset || { cerr "could not reset the AUR build directory"; return 1; }
+  AB_ISVCS=0; AB_UPHEAD=""; AB_UPURL=""; AB_UPDIR=""; AB_PIN=""; AB_REBUILD=0; AB_READY=""
+  ab_lr_stage "$n" "$base"
+  case $? in
+    0) ;;
+    1) if ab_rec_get ".local-$n" >/dev/null; then ab_refuse "$n" "$AB_WHY"
+       else cinfo "-> AUR auto-build: $n: $AB_WHY"; ab_note "$n: $AB_WHY"; fi
+       return 0 ;;
+    *) cinfo "-> AUR auto-build: $n not checked ($AB_WHY)"; ab_note "$n: $AB_WHY"; return 0 ;;
+  esac
+  ab_st "$n" ok "accepted recipe, unreviewed source"
+  ver=$(ab_lr_version "$AB_LR_INFO")
+  [[ $ver =~ $AB_VER_RE ]] || { ab_note "$n: unusable version in the PKGBUILD"; return 0; }
+  # pkgver() rewrites the version during the build: the literal one says nothing
+  ! grep -qE '^[[:space:]]*(function[[:space:]]+)?pkgver[[:space:]]*\(\)' "$AB_DIR/src/$base/PKGBUILD" || dyn=1
+  newer=0; [ "$dyn" = 1 ] || newer=$(vercmp "$ver" "$inst")
+  [ "$newer" -le 0 ] || why="version $ver"
+  [ -z "${NEEDRB[$n]-}" ] || why=${why:-"linked against changed libraries"}
+  moving=$(ab_lr_moving "$AB_LR_INFO")
+  if [ -n "$moving" ]; then
+    if ! ab_vcs_compare "$inst" 1 "source = $moving"; then
+      cinfo "-> AUR auto-build: $n not checked ($AB_WHY)"; ab_note "$n: $AB_WHY"; return 0
+    fi
+    [ -z "$why" ] || AB_REBUILD=1   # there is a reason to build: the installed commit may be used again
+    if ! ab_vcs_age "$base" "$n"; then
+      cinfo "-> AUR auto-build: $n: $AB_WHY"
+      if [ -n "$AB_READY" ]; then ab_note "$n: $AB_WHY"; AB_UNTIL[$n]=$AB_READY; fi
+      return 0
+    fi
+    head=$AB_UPHEAD
+    if [ "$head" != "$(cat -- "$AB_STATE/.ldone-$n" 2>/dev/null)" ]; then
+      local hex; hex=$(ab_hex_of "$inst")
+      { [ -n "$hex" ] && [[ $head == "$hex"* ]]; } || why=${why:-"upstream commit ${head:0:7}"}
+    fi
+  fi
+  [ -n "$why" ] || { cinfo "-> AUR auto-build: $n is up to date (local, installed $inst)"; return 0; }
+  if held_match "$n" "$ver" || { [ -n "$head" ] && held_commit "$n" "$head"; }; then
+    cinfo "-> AUR auto-build: $n held after undo (release: aau --unhold $n)"
+    ab_st "$n" note "held after undo"; return 0
+  fi
+  if ab_held_ok "$n"; then ab_note "$n: the built package waits for you (aau --accept-build $n)"; return 0; fi
+  local ff; ff=$(cat -- "$AB_STATE/.fail-$base" 2>/dev/null); [[ $ff =~ ^[0-9]{1,12}$ ]] || ff=0
+  [ $(( $(date +%s) - ff )) -ge 21600 ] || { ab_note "$n: the last build failed less than 6 h ago"; return 0; }
+  if ab_gate_wait; then
+    cinfo "-> AUR auto-build: waiting ($AB_WHY); $n is built when the machine is quiet (next look in ${AAU_AB_RETRY:-5} min)"
+    st ab_wait 1
+    ab_st "$n" note "waiting for a quiet machine: $AB_WHY"
+    return 2
+  fi
+  if [ "${AAU_AB_SCAN:-1}" = 1 ] && ! ab_scan_ignored "$n"; then
+    if ! ab_run timeout 180 aur-scan check --no-deps --no-confirm --fail-on high --local "$AB_DIR/src/$base" \
+           </dev/null >"$STATE_DIR/ab-scan-$base.log" 2>&1; then
+      ab_note "$n: aur-scan did not pass (log: $STATE_DIR/ab-scan-$base.log)"; return 0
+    fi
+  fi
+  update_preflight; pf=$?
+  [ "$pf" = 0 ] || return "$pf"
+  if ! ab_deps "$base"; then ab_note "$n: $AB_WHY"; return 0; fi
+  cinfo "-> AUR auto-build: building $base, local recipe ($why)"
+  rm -f -- "$AB_STATE/.ltry-$n"
+  [ "$dyn" != 1 ] || AB_ISVCS=1   # accept the pkgver/pkgrel rewrite of makepkg
+  rm -f -- "$STATE_DIR/ab-$n.confdiff"
+  AB_REFUSED=0; AB_REPORTED=0; ab_build "$base"; bok=$?
+  ab_showlog "$base" "$bok"
+  if [ "$bok" != 0 ]; then
+    [ "${AB_REFUSED:-0}" = 1 ] || ab_note "$n: build failed (log ab-$base.log)"
+    date +%s > "$AB_STATE/.fail-$base"
+    return 0
+  fi
+  [ -z "$head" ] || printf '%s\n' "$head" > "$AB_STATE/.ltry-$n"
+  # a build for a new commit or new libraries may keep the version; a kept package records no AUR baseline
+  [ "$newer" -gt 0 ] || AB_REBUILD=1
+  AB_ISVCS=0; AB_FACTS=""; AB_COMMIT=""; AB_UPURL=""; AB_UPHEAD=""
+  before=${#AB_FILES[@]}
+  [ "$dyn" != 1 ] || ver=$inst
+  ab_collect "$base" "$ver"
+  if [ "${#AB_FILES[@]}" = "$before" ]; then
+    [ "${AB_REFUSED:-0}" = 1 ] || [ "${AB_REPORTED:-0}" = 1 ] || ab_note "$n: the build produced no matching package"
+    date +%s > "$AB_STATE/.fail-$base"
+  else
+    seen[$base]=$n
+  fi
+  return 0
+}
+
+# aau --accept-aur for a local package: show every file of the recipe, ask, record the hashes. 0 = accepted or
+# skipped, 1 = error
+ab_lr_accept() { # name
+  local n=$1 dir info files base f tmp full facts c answer old bad="" why
+  local AAU_AB_MODE=strict
+  dir=$(ab_lr_dir "$n")
+  ab_listed "$n" && ( ab_mode_set "$n"; [ "$AAU_AB_MODE" = strict ] ) ||
+    { cerr "$n: a local package is auto-built in strict mode only (check it as strict in aau --config, then W)"; return 1; }
+  base=$(ab_base_of "$n")
+  tmp=$AB_VIEW/file; full=$AB_VIEW/full
+  ab_home_reset || { cerr "could not reset the AUR build directory"; return 1; }
+  ab_lr_read "$dir" PKGBUILD "$tmp" && ab_lr_put "$base" PKGBUILD <"$tmp" ||
+    { cerr "$n: no readable PKGBUILD of yours in $(ab_clean "$dir")"; return 1; }
+  info=$(ab_lr_srcinfo "$base") && [ -n "$info" ] || { cerr "$n: could not read the PKGBUILD"; return 1; }
+  [ "$(awk '$1 == "pkgbase" { print $3; exit }' <<<"$info")" = "$base" ] &&
+    awk -v n="$n" '$1 == "pkgname" && $3 == n { f = 1 } END { exit !f }' <<<"$info" ||
+    { cerr "$n: the PKGBUILD does not build $n (pkgbase $base)"; return 1; }
+  files=$(ab_lr_files "$info") || { cerr "$n: $(tail -n 1 <<<"$files")"; return 1; }
+  files=$(LC_ALL=C sort -u <<<"$files")
+  # a fresh copy: nothing the PKGBUILD may have written while it was read
+  ab_home_reset || { cerr "could not reset the AUR build directory"; return 1; }
+  while IFS= read -r f; do
+    ab_lr_read "$dir" "$f" "$tmp" && ab_lr_put "$base" "$f" <"$tmp" ||
+      { cerr "$n: cannot read $f (missing, a link, not yours or larger than $AB_LR_MAX bytes)"; return 1; }
+    if [ -s "$tmp" ] && [ "$(LC_ALL=C tr -d '\000' <"$tmp" | wc -c)" != "$(wc -c <"$tmp")" ]; then
+      cerr "$n: $f is a binary file, it cannot be reviewed"; return 1
+    fi
+  done <<<"$files"
+  c=$(ab_lr_commit "$base" "$info") && [[ $c =~ ^[0-9a-f]{40,64}$ ]] || { cerr "$n: could not copy the recipe"; return 1; }
+  ab_kill_all || { cerr "processes of $AB_USER survived, nothing was recorded"; return 1; }
+  facts=$(ab_facts "$base") || { cerr "$n: could not inspect the recipe files"; return 1; }
+  AB_COLOR=0; if ab_tty && [ -z "${NO_COLOR:-}" ]; then AB_COLOR=1; fi
+  old=$AB_STATE/.lcopy-$n
+  {
+    ab_head "$n: local recipe from $(ab_clean "$dir")"
+    echo "The service will build exactly these files. The source code they download is NOT reviewed."
+    while IFS= read -r f; do
+      ab_run cat -- "$AB_DIR/src/$base/$f" </dev/null >"$tmp" 2>/dev/null || bad=$f
+      [ "$(sha256sum <"$tmp" | cut -d' ' -f1)" = "$(awk -F: -v f="$f" '$1 == "p" && $2 == f { print $3 }' <<<"$facts")" ] || bad=$f
+      if [ -f "$old/$f" ] && ! cmp -s -- "$old/$f" "$tmp"; then
+        ab_head "=== $f: changes since your last review ==="
+        diff -u --label "$f (accepted)" --label "$f (now)" -- "$old/$f" "$tmp" | ab_text | ab_color_diff
+      fi
+      ab_head "--- $f ---"
+      ab_text <"$tmp" | ab_paint "$f"
+    done <<<"$files"
+    if awk '{ sub(/^[[:space:]]+/, "") } /^[a-z0-9]+sums(_[a-z0-9_]+)? = SKIP$/ { f = 1 } END { exit !f }' <<<"$info"; then
+      printf '\nNote: some sources have no checksum (SKIP).\n'
+    fi
+  } >"$full"
+  [ -z "$bad" ] || { cerr "$n: could not show $bad"; return 1; }
+  ab_page "$full"
+  while :; do
+    printf '\nAccept the local recipe of %s? [y/N] ' "$n"
+    IFS= read -r answer || { printf '\n'; cerr "review ended before a response was entered"; return 1; }
+    case "${answer,,}" in
+      y|yes) break ;;
+      *) cinfo "Skipped local recipe: $n"; return 0 ;;
+    esac
+  done
+  why=$(ab_facts "$base") && [ "$why" = "$facts" ] || { cerr "$n: the files changed during the review"; return 1; }
+  rm -rf -- "${old:?}" && install -d -m 700 -- "$old" || { cerr "$n: could not record the review"; return 1; }
+  while IFS= read -r f; do
+    ab_run cat -- "$AB_DIR/src/$base/$f" </dev/null >"$old/$f" 2>/dev/null
+  done <<<"$files"
+  ab_rec_put ".local-$n" "$c" "$dir" <<<"$facts" || { cerr "$n: could not record the review"; return 1; }
+  rm -f -- "$AB_STATE/.fail-$base"
+  printf 'local %s\n' "$n" > "$AB_VIEW/seen"; aur_seen_add "$AB_VIEW/seen"   # the first record of a name stays
+  ab_status_mark "$base" "recipe accepted: waits for the service"
+  cinfo "Accepted local recipe: $n"
+}
+
 ab_accept_aur() {
   if [ "${1:-}" = --no-color ]; then shift; local NO_COLOR=1; fi
   local AAU_AB_MODE=strict pending="" foreign n inst base aver maint rows batch c f vs info recipe answer
@@ -3875,6 +4184,29 @@ ab_accept_aur() {
   while read -r n inst; do
     [[ $n =~ $AB_NAME_RE && $inst =~ $AB_VER_RE ]] && installed[$n]=$inst
   done <<<"$foreign"
+  # local packages with a folder have their own review. Without names: those that need one
+  local -a locals=() others=()
+  if [ "$#" -gt 0 ]; then
+    for n in "$@"; do
+      if [[ $n =~ $AB_NAME_RE ]] && [ -n "${installed[$n]-}" ] && ab_lr_has "$n"; then locals+=("$n"); else others+=("$n"); fi
+    done
+  else
+    for n in "${!installed[@]}"; do
+      ab_lr_want "$n" || continue
+      ab_home_reset || return 1
+      ab_lr_stage "$n" "$(ab_base_of "$n")"; [ $? != 1 ] || locals+=("$n")
+    done
+  fi
+  if [ "${#locals[@]}" -gt 0 ]; then
+    AB_VIEW=$(mktemp -d) || { cerr "could not create a temporary directory"; return 1; }
+    for n in "${locals[@]}"; do ab_lr_accept "$n" || rc=1; done
+    rm -rf -- "$AB_VIEW"; AB_VIEW=""; AB_COLOR=0
+    ab_home_reset || { cerr "could not reset the AUR build directory"; rc=1; }
+    if [ "$#" -gt 0 ]; then
+      [ "${#others[@]}" -gt 0 ] || return "$rc"
+      set -- "${others[@]}"
+    fi
+  fi
   if [ "$#" -gt 0 ]; then
     for n in "$@"; do
       if [[ ! $n =~ $AB_NAME_RE ]] || [ -z "${installed[$n]-}" ]; then
@@ -3891,6 +4223,7 @@ ab_accept_aur() {
     done <<<"$pending"
   fi
   for n in "${!installed[@]}"; do
+    ! ab_lr_has "$n" || continue
     if [ -n "${selected[$n]-}" ] || { [ "$#" = 0 ] && [[ $n == *-git ]] && ab_handles "$n"; }; then
       candidates+=("$n")
     fi

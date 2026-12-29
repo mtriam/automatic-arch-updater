@@ -1713,7 +1713,12 @@ def lp_apply(rows, names, states):
                    for n in names if n not in have]
     out = []
     for r in rows:
-        if r["name"] in names:
+        # what the service says about its own build (review needed, refused, failed) stays visible
+        svc = (r["code"] == "refused" or r["reason"].startswith(AB_MARKED)
+               or r["code"] == "note" and (r["reason"].startswith("local recipe") or "failed" in r["reason"]))
+        if r["name"] in names and svc:
+            r = dict(r, dir=names[r["name"]])
+        elif r["name"] in names:
             state, detail = of(r["name"])
             r = dict(r, code="lp-" + state, reason="" if state == "gone" else detail, when="", dir=names[r["name"]])
         out.append(r)
@@ -1792,7 +1797,7 @@ def ab_press(row):
 
 
 # reasons that an accepted recipe removes (ab_gate, ab_gate_recipe and ab_prepare in the engine)
-AB_ACCEPTABLE = ("maintainer ", "new source host ", "source without checksum", "new or changed install script ",
+AB_ACCEPTABLE = ("local recipe", "maintainer ", "new source host ", "source without checksum", "new or changed install script ",
                  "recipe files changed", "recipe variable changed", "recipe function changed", "source list changed",
                  "local source file (patch) changed", "top-level commands of the PKGBUILD",
                  "checksum changed without", "commit hash in ", "no baseline", "strict: the baseline has no recipe")
@@ -1890,6 +1895,9 @@ def ab_state(row):
         return LP_STATES[code[3:]]
     if code.startswith("vc-"):
         return VC_STATES[code[3:]]
+    if why.startswith("local recipe") and code in ("note", "refused") and "was" not in row:
+        return ("✗ refused", "err") + ("review the recipe (A), then run the service (B)",) if code == "refused" \
+            else ("… waiting", "warn", "review the recipe (A), then run the service (B)")
     if code == "off":
         return "? outside", "dim", "AUR is off: not checked, aau does not update it"
     if code == "outside":
@@ -2660,7 +2668,7 @@ def aur_view(stdscr):
             msg = ab_hint(cfg)
         elif k == ord("d") and row and not ab_has_diff(row):
             msg = "no recipe or config diff for this package"
-        elif k == ord("s") and row and (row["code"] == "own" or row["code"].startswith("lp-")):
+        elif k == ord("s") and row and (row["code"] == "own" or row["code"].startswith("lp-") or row.get("dir")):
             if lp_dir_window(stdscr, row["name"], row.get("dir", ""), paint, exe):
                 reload()
         elif k == ord("x") and row and row["code"] == "lp-gone":
@@ -2669,7 +2677,7 @@ def aur_view(stdscr):
             else:
                 run_outside(stdscr, [exe, "--local-remove", row["name"]])
                 reload()
-        elif k == ord("u") and row and row["code"].startswith("lp-") and ab_has_update(row):
+        elif k == ord("u") and row and (row["code"].startswith("lp-") or row.get("dir")) and ab_has_update(row):
             run_outside(stdscr, [exe, "--local-update", row["name"]])
             reload()
         elif k == ord("u") and row and row["code"].startswith("vc-") and ab_has_update(row):

@@ -32,7 +32,7 @@ aau --rollback [-n] [N|TIMESTAMP]  undo a pacman transaction by number or start 
                      the package cache, what it installed is removed, what it removed is reinstalled (cache, else repositories)
 aau --check          self-test of the rule order only (not of the expect run)
 aau --aurck [-v] [--vaur] [pkg]  the built-in AUR check by hand (updates run it when relevant packages are pending; AAU_AURCK=0 skips it)
-aau --accept-aur [pkg ...]  show PKGBUILDs and confirm each recipe for strict without building
+aau --accept-aur [pkg ...]  show PKGBUILDs and confirm each recipe for strict without building (local packages too)
 aau --accept-build [pkg ...]  show the config changes of a kept auto-build and install exactly that package
 aau --ab-status [pkg ...]   auto-build state: accepted commit, cooldown, pause after a failure, last refusal, config diff
 aau --local-add PKG [DIR]   build the local package PKG from the PKGBUILD in DIR (--local-remove PKG, --local-list)

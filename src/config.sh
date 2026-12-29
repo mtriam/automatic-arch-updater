@@ -558,12 +558,22 @@ abr_scanned() {
 }
 
 # abr_pkg NAME MODE -> PL
+# a local package with a folder (aau --local-add)
+abr_local() {
+  awk -v n="$1" '$1 == n && NF > 1 { f = 1 } END { exit !f }' "${AAU_LOCAL_CONF:-/etc/aau/local-packages}" 2>/dev/null
+}
 abr_pkg() {
   local cd vaur=0 gates=1 scan=0
   abr_vaur && vaur=1
   [ "$2" != relaxed ] || gates=0
   abr_scanned "$1" && scan=1
-  if [[ $1 == *-git ]]; then
+  if abr_local "$1"; then
+    # nobody reviews the source: medium at best; the recipe itself needs your review
+    PL=3
+    abv ab.cooldown; cd=$AV
+    [[ $cd =~ ^[0-9]+$ ]] || cd=0
+    if [ "$((10#$cd))" -ge 3 ] && [ "$scan" = 1 ]; then PL=2; fi
+  elif [[ $1 == *-git ]]; then
     # nobody reviews the upstream code: medium at best
     abv ab.cooldown; cd=$AV
     [[ $cd =~ ^[0-9]+$ ]] || cd=0
@@ -2287,6 +2297,7 @@ tui_pkgs() {
     while read -r p dir; do
       [[ -z $p || $p == \#* || -z $dir ]] || ldir[$p]=$dir
     done < <(cat -- "$lpc" 2>/dev/null)
+    ABLC=()   # the risk of a package depends on whether it has a folder
   }
   pkgs_dirs
   read -ra a <<<"${V[i]}"
@@ -2342,6 +2353,7 @@ tui_pkgs() {
       esac
       [ "${hist[$n]-}" != local ] || s="${CYN}local: not built${R}"
       [ -z "${ldir[$n]-}" ] || s="${CYN}local: ${ldir[$n]/#"$HOME"/\~}${R}"
+      [ -z "${ldir[$n]-}" ] || [ -z "${on[$n]-}" ] || s="${YEL}local: unreviewed source${R}"
       [ -n "${inst[$n]-}" ] || s="not installed"
       [ "$j" != "$cur" ] || box_c="${REV}${box_c}"
       printf -v line '%-*s' "$wn" "${n:0:wn}"
@@ -2435,11 +2447,18 @@ tui_pkgs() {
         [ -n "$n" ] || continue
         if [ -n "${on[$n]-}" ]; then unset 'on[$n]'; continue; fi
         case "$n" in *-svn|*-hg|*-bzr|*-darcs|*-nightly) note="${YEL}only -git VCS packages are built${R}"; continue ;; esac
-        [ "${hist[$n]-}" != local ] && [ -z "${ldir[$n]-}" ] || { note="${YEL}a local package: the service leaves it alone${R}"; continue; }
+        if [ -n "${ldir[$n]-}" ] && [ "${hist[$n]-}" != aur ]; then
+          on[$n]=1; md[$n]=strict
+          note="${YEL}W, then review the recipe: aau --accept-aur $n${R}"; continue
+        fi
+        [ "${hist[$n]-}" != local ] || { note="${YEL}a local package: set its folder first (S)${R}"; continue; }
         on[$n]=1; [ -n "${md[$n]-}" ] || md[$n]=normal ;;
       $'\e[D'|$'\e[C')
         [ -n "$n" ] || continue
         [ -n "${on[$n]-}" ] || { note="${YEL}check the package first (Space)${R}"; continue; }
+        if [ -n "${ldir[$n]-}" ] && [ "${hist[$n]-}" != aur ]; then
+          md[$n]=strict; note="${YEL}a local package is built in strict mode only${R}"; continue
+        fi
         if [ "$KEY" = $'\e[C' ]; then
           case "${md[$n]}" in relaxed) md[$n]=normal ;; normal) md[$n]=strict ;; *) md[$n]=relaxed ;; esac
         else
