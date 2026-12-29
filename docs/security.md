@@ -264,7 +264,9 @@ Pipeline for each package, stopping at the first "no":
 4. **aur-scanner** on the package (`ck.scan`), then a re-check that the AUR
    repository did not change while scanning.
 5. **Build as a separate user** (`aau-build`, no login, no sudo): clean environment,
-   no terminal, sources are downloaded first (with network), then the facts of the
+   no terminal. Reading the recipe already runs its top level, so the home of the
+   build user is emptied and the repository cloned again before the scan and the
+   build. Sources are downloaded first (with network), then the facts of the
    PKGBUILD are collected **again**; if they differ the build is refused. Compilation
    runs in an **empty network namespace** (loopback only), at idle CPU/IO priority,
    with time limits. When it ends, every process of the build user is killed and the
@@ -279,14 +281,16 @@ Pipeline for each package, stopping at the first "no":
    Not covered: the total disk use, hosts
    of your LAN with public IPv6 addresses, and the world-readable rest of the system.
 6. **Check of the built package** (normal and strict), by comparing it with what is
-   installed: no new setuid/setgid file and no new file capability (`security.capability`
-   extended attribute; like setuid, only on a file that already has one); no
+   installed: no new setuid/setgid bit (only one the installed file already has, for the same
+   owner or group, with no extra permissions) and no new or changed file capability
+   (`security.capability` extended attribute); no
    device node, fifo or other special file; no path listed twice; a hard link only
    as an identical copy of a file of the same package; no new file owned by a
    normal user or writable by everyone; no library that claims the SONAME of a
    library of another package (`ldconfig` would repoint it) and no new library
    link that leads out of the package; no
-   absolute, `./` or `..` path; no new file in sensitive places (`etc/`,
+   absolute, `//`, `./` or `..` path and no file below a symlink of the same
+   package; no new file in sensitive places (`etc/`,
    `boot/`, pacman hooks, systemd units, udev, polkit, D-Bus policy, sysusers/tmpfiles,
    modules ..., and files that run by themselves when a program starts: a new `*.pth`,
    `sitecustomize.py` or `usercustomize.py` in Python's `site-packages`, a new fish

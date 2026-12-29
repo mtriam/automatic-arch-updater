@@ -1211,7 +1211,7 @@ RB_ASK_PID="" # the notification with the button "Restart when done" (background
 # Inspect configuration entries and capabilities in a pax stream without extracting files.
 # Only the installed package uses its recorded mtree, so local edits do not affect the comparison.
 read -r -d '' AB_PACKAGE_PY <<'PYEOF'
-import gzip, hashlib, json, os, re, struct, sys, tarfile
+import base64, gzip, hashlib, json, os, re, struct, sys, tarfile
 
 def config_path(path):
     return path.split("/", 1)[0] in ("etc", "boot")
@@ -1318,10 +1318,16 @@ else:
                 with stream.extractfile(entry) as file:
                     declared = read_mtree(file)
                 continue
-            if any(key.endswith("xattr.security.capability") for key in entry.pax_headers):
+            caps = {k: v for k, v in entry.pax_headers.items() if k.endswith("xattr.security.capability")}
+            if caps:
                 if "\n" in entry.name or "\t" in entry.name:
                     sys.exit(1)
-                print(f"capability\t{entry.name}")
+                encoded = caps.get("LIBARCHIVE.xattr.security.capability")   # base64 without padding: exact bytes
+                if encoded is not None:
+                    value = base64.b64decode(encoded + "=" * (-len(encoded) % 4), validate=True)
+                else:
+                    value = next(iter(caps.values())).encode("utf-8", "surrogateescape")
+                print(f"capability\t{entry.name}\t{value.hex()}")
             normalized = os.path.normpath("/" + entry.name).lstrip("/")
             if any(ord(c) < 32 or ord(c) == 127 for c in entry.name + entry.linkname):
                 sys.exit(1)
@@ -1333,6 +1339,8 @@ else:
                 print(f"bad\tdevice or other special file: {normalized}")
                 continue
             meta = (entry.mode, entry.uid, entry.gid)
+            if entry.mode & 0o6000 and not entry.issym():
+                print(f"suid\t{normalized}\t{entry.uid}\t{entry.gid}\t{entry.mode:o}")
             # a hard link is another name of one inode: only of an identical file of this package, never of a file
             # that is on the system already
             if entry.islnk() and (entry.size or files.get(entry.linkname) != meta):
@@ -1368,6 +1376,14 @@ else:
                 record(records, path, "dir", entry.mode, entry.uid, entry.gid)
             else:
                 sys.exit(1)
+    # makepkg never puts a member below a symlink of the same package: it would be written wherever the link leads
+    for path in sorted(seen):
+        parent = os.path.dirname(path)
+        while parent and parent not in links:
+            parent = os.path.dirname(parent)
+        if parent:
+            print(f"bad\tfile below a symlink of the package: {path}")
+            break
     # what ldconfig would register: <soname> <link target>, "-" = none
     for path, soname in sonames.items():
         if library_name(path):
@@ -1399,11 +1415,11 @@ PYEOF
 # in an auto-built package would be run as root by the next round. A command that is installed already cannot be taken
 # over like this (pacman refuses to overwrite the file of another package). tests/run.sh checks that every command
 # that the root code looks up by name is either listed here or marked as safe there.
-AB_SENS_RE='^(etc/|boot/|usr/share/libalpm/|usr/local/|usr/lib/systemd/(system|system-generators|system-sleep|system-shutdown|system-environment-generators|network)/|usr/lib/(modules|NetworkManager|elogind|pm-utils)/|usr/lib/udev/|usr/lib/(sysusers|tmpfiles|modules-load|sysctl|binfmt|modprobe)\.d/|usr/share/polkit-1/|usr/share/dbus-1/(system|system-services|system\.d)/|usr/lib/security/|usr/lib/initcpio/|usr/lib/dracut/|usr/lib/python3[0-9.]*/site-packages/([^/]+\.pth|sitecustomize\.py|usercustomize\.py)$|usr/share/fish/(vendor_conf|vendor_functions)\.d/|usr/bin/(checkrebuild|msgunfmt|gettext|scanelf|fakeroot)$)'
+AB_SENS_RE='^(etc/|boot/|usr/share/libalpm/|usr/local/|usr/lib/systemd/(system|system-generators|system-sleep|system-shutdown|system-environment-generators|network)/|usr/lib/(modules|NetworkManager|elogind|pm-utils|kernel)/|usr/lib/systemd/[a-z]+\.conf\.d/|usr/lib/udev/|usr/lib/(sysusers|tmpfiles|modules-load|sysctl|binfmt|modprobe)\.d/|usr/share/polkit-1/|usr/share/dbus-1/(system|system-services|system\.d)/|usr/lib/security/|usr/lib/initcpio/|usr/lib/dracut/|usr/lib/python3[0-9.]*/site-packages/([^/]+\.pth|sitecustomize\.py|usercustomize\.py)$|usr/share/fish/(vendor_conf|vendor_functions)\.d/|usr/bin/(checkrebuild|msgunfmt|gettext|scanelf|fakeroot)$)'
 
 # files that root reads or runs on its own and that must stay byte-identical when the package already ships them
 # (no etc/ and no boot/: those are config files that you legitimately edit)
-AB_HASH_RE='^usr/(share/libalpm/|lib/systemd/(system|system-generators|system-sleep|system-shutdown)/|lib/(NetworkManager|elogind)/|lib/udev/|lib/(sysusers|tmpfiles|modules-load|sysctl|binfmt|modprobe)\.d/|share/polkit-1/|share/dbus-1/(system|system-services|system\.d)/)'
+AB_HASH_RE='^usr/(share/libalpm/|lib/systemd/(system|system-generators|system-sleep|system-shutdown|system-environment-generators|network)/|lib/(NetworkManager|elogind|kernel)/|lib/udev/|lib/(sysusers|tmpfiles|modules-load|sysctl|binfmt|modprobe)\.d/|share/polkit-1/|share/dbus-1/(system|system-services|system\.d)/)'
 
 # new files in a built package are accepted only here (besides usr/{share,lib}/<name>/, opt/<name>/ and the deeper
 # directories that the installed package already uses): nothing in these places runs as root on its own
@@ -2079,6 +2095,11 @@ ab_vcs_compare() { # installed-version vercmp(AUR, installed) source-info
   read -r u fr <<<"$line"
   AB_UPDIR=$(ab_src_dirname "$(sed -nE 's/^[[:space:]]*source = (([^:= ]+::)?git\+https:\/\/.*)$/\1/p' <<<"$3" | head -n 1)") || AB_UPDIR=""
   [[ ${u:-} =~ ^https://[A-Za-z0-9.-]+/[A-Za-z0-9._/+~@-]+$ ]] || { AB_WHY="no https git source in the PKGBUILD"; return 2; }
+  # the other sources too: git://, git+http, git+ssh, svn, hg, bzr, fossil are not accepted
+  if grep -E '^[[:space:]]*source(_[A-Za-z0-9_]+)? = ([^:= ]+::)?(git|svn|hg|bzr|fossil)(\+|://)' <<<"$3" |
+     grep -qvE ' = ([^:= ]+::)?git\+https://'; then
+    AB_WHY="a repository source is not git+https"; return 2
+  fi
   case "${fr:-}" in
     "")       AB_UPREF=HEAD ;;
     branch=*) br=${fr#branch=}
@@ -2227,6 +2248,8 @@ ab_prepare() { # base maintainer pkgname
   [ "$relaxed" = 1 ] || [ -f "$AB_STATE/$1" ] || { AB_WHY="no baseline: update $3 once by hand with aau, or use aau --accept-aur $3"; return 1; }
   ff=$(cat -- "$AB_STATE/.fail-$1" 2>/dev/null); [[ $ff =~ ^[0-9]{1,12}$ ]] || ff=0
   [ $(( $(date +%s) - ff )) -ge 21600 ] || { AB_WHY="the last build failed less than 6 h ago"; return 1; }
+  # an earlier look at this package (update check, baseline refresh) may have run the PKGBUILD: start with an empty home
+  ab_home_reset || { AB_WHY="could not reset the AUR build directory"; return 1; }
   c=$(ab_sync "$1") && [[ $c =~ ^[0-9a-f]{40,64}$ ]] || { AB_WHY="could not fetch the repository"; return 1; }
   ct=$(ab_run git -C "$AB_DIR/src/$1" log -1 --format=%ct </dev/null 2>/dev/null)
   [[ $ct =~ ^[0-9]+$ ]] || { AB_WHY="no commit date"; return 1; }
@@ -2259,6 +2282,11 @@ ab_prepare() { # base maintainer pkgname
       return 1
     fi
   fi
+  # ab_facts and ab_missing_deps run the top level of the PKGBUILD, which can write to the build user's home
+  # (~/.makepkg.conf, ~/.gitconfig) and change its own files: aur-scan and the build get an empty home and a new clone
+  ab_home_reset || { AB_WHY="could not reset the AUR build directory"; return 1; }
+  c2=$(ab_sync "$1") || c2=""
+  [ "$c2" = "$c" ] || { AB_WHY="could not fetch the same commit again (checked again next round)"; return 1; }
   if [ "${AAU_AB_SCAN:-1}" = 1 ] && ab_scan_ignored "$3"; then
     cinfo "-> AUR auto-build: aur-scan skipped for $3 ('Packages not to check')"
   elif [ "${AAU_AB_SCAN:-1}" = 1 ]; then
@@ -2433,6 +2461,29 @@ AB_ROOT=""   # the tests set another root
 # "soname path" of every library that the dynamic loader knows
 ab_ldcache() { ldconfig -p 2>/dev/null | awk '$NF ~ /^\// { print $1, $NF }'; }
 
+# the capability of an installed file, as the inspector prints the one of the package
+AB_CAP_PY='import os, sys; print(os.getxattr(sys.argv[1], "security.capability", follow_symlinks=False).hex())'
+
+# setuid / setgid: each bit must be on the installed file already, for the same owner (setuid) or group (setgid),
+# and the new file must not have more permissions. A symlink on the system counts as "not there": following it would
+# let a new set-id file take the bits of the link target. $1 = inspector output. 1 = refused (AB_WHY).
+ab_setid_gate() {
+  local p uid gid mode m have hu hg hm
+  while IFS=$'\t' read -r _ p uid gid mode; do
+    [ -n "$p" ] || continue
+    m=$((8#$mode))
+    if [ -e "$AB_ROOT/$p" ] && [ ! -L "$AB_ROOT/$p" ] && have=$(stat -c '%u %g %a' -- "$AB_ROOT/$p"); then
+      read -r hu hg hm <<<"$have"
+      hm=$((8#$hm))
+      if (( (m & 8#777 & ~hm) == 0 )) &&
+         (( (m & 8#4000) == 0 || ((hm & 8#4000) && uid == hu) )) &&
+         (( (m & 8#2000) == 0 || ((hm & 8#2000) && gid == hg) )); then continue; fi
+    fi
+    AB_WHY="new setuid/setgid file $p (uid $uid, gid $gid, mode $mode)"; return 1
+  done < <(grep $'^suid\t' <<<"$1")
+  return 0
+}
+
 # Owners and libraries of the package (the "owner" and "lib" lines of AB_PACKAGE_PY) against this system.
 # $1 = inspector output, $2 = files of the installed package. 1 = refused (AB_WHY).
 ab_inode_gate() {
@@ -2478,19 +2529,13 @@ ab_pkg_gate() { # package-file name
   [ -n "$lst" ] || { AB_WHY="cannot list the package files"; return 1; }
   # makepkg never writes an absolute path, a "./" prefix or a ".." component. The checks below match on the path as
   # spelled, so a package that spells it differently is refused instead of being matched against the wrong string.
-  if grep -qE '(^|/)\.\.?(/|$)|^/' <<<"$lst"; then AB_WHY="unusual path in the package (absolute, ./ or ..)"; return 1; fi
+  if grep -qE '(^|/)\.\.?(/|$)|^/|//' <<<"$lst"; then AB_WHY="unusual path in the package (absolute, //, ./ or ..)"; return 1; fi
   old_paths=$(pacman -Ql -- "$nm" 2>/dev/null) || { AB_WHY="cannot list the installed package"; return 1; }
   old_paths=$(sed 's/^[^ ]* \///' <<<"$old_paths")
   old=$(grep -v '/$' <<<"$old_paths")
-  # setuid / setgid files must already be setuid / setgid on the system
-  while IFS= read -r p; do
-    [ -n "$p" ] || continue
-    if [ -e "/$p" ] && { [ -u "/$p" ] || [ -g "/$p" ]; }; then continue; fi
-    AB_WHY="new setuid/setgid file $p"; return 1
-  done < <(ab_run bsdtar -tvf "$f" </dev/null 2>/dev/null | awk '$1 ~ /^.{3}[sS]/ || $1 ~ /^.{6}[sS]/ { p = $0; for (i = 1; i <= 8; i++) sub(/^[^ ]+ +/, "", p); print p }')
   # file capabilities (xattr security.capability) are what setuid is for, one level down: a new binary that carries one
-  # gives its power to every local user. bsdtar -tv does not show xattrs, pacman applies them. Like setuid, a
-  # capability is accepted only on a file that already has one on this system. A package that cannot be inspected is refused.
+  # gives its power to every local user. bsdtar -tv does not show xattrs, pacman applies them. A capability is
+  # accepted only when the file on this system has exactly the same one. A package that cannot be inspected is refused.
   if ! archive=$(set -o pipefail
     ab_run -n bsdtar -cf - --format=pax "@$f" </dev/null 2>/dev/null |
       ab_run -n python3 -I -c "$AB_PACKAGE_PY" archive 2>/dev/null
@@ -2499,12 +2544,14 @@ ab_pkg_gate() { # package-file name
   fi
   t=$(sed -n $'s/^bad\t//p' <<<"$archive" | head -n 1)
   [ -z "$t" ] || { AB_WHY=$t; return 1; }
+  ab_setid_gate "$archive" || return 1
   ab_inode_gate "$archive" "$old" || return 1
-  while IFS= read -r p; do
+  while IFS=$'\t' read -r _ p new; do
     [ -n "$p" ] || continue
-    if [ -e "/$p" ] && command -v getcap >/dev/null 2>&1 && [ -n "$(getcap -- "/$p" 2>/dev/null)" ]; then continue; fi
+    if [ -f "/$p" ] && [ ! -L "/$p" ] && cur=$(python3 -I -c "$AB_CAP_PY" "/$p" 2>/dev/null) &&
+       [ "$cur" = "$new" ]; then continue; fi
     AB_WHY="new file capability on $p"; return 1
-  done < <(sed -n $'s/^capability\t//p' <<<"$archive")
+  done < <(grep $'^capability\t' <<<"$archive")
   # new files in places that root executes or reads on its own
   t=$(comm -13 <(sort <<<"$old") <(sort <<<"$lst") | grep -E "$AB_SENS_RE" | head -3 | paste -sd' ' -)
   [ -z "$t" ] || { AB_WHY="new file(s) in sensitive locations: $t"; return 1; }

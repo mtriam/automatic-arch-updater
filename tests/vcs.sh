@@ -61,17 +61,25 @@ AAU_AB=0
 rc_is "ab_handles: auto-build off" 1 ab_handles foo
 unset AAU_AB AAU_AB_PKGS
 
+# ---- every repository source of a -git package is git+https
+for s in 'git://example.org/b' 'b::git+http://example.org/b' 'svn+https://example.org/b'; do
+  ab_vcs_compare 1.0-1 1 "$(printf '\tsource = git+https://example.org/a\n\tsource = %s\n' "$s")"
+  eq "ab_vcs_compare refuses a second source $s" "2 a repository source is not git+https" "$? $AB_WHY"
+done
+
 # ---- ab_prepare: a timeout or network error of aur-scan is "not now"; only a real finding is a security refusal
-save_fn ab_sync; save_fn ab_run; save_fn ab_facts; save_fn ab_gate; save_fn ab_missing_deps
+save_fn ab_sync; save_fn ab_run; save_fn ab_facts; save_fn ab_gate; save_fn ab_missing_deps; save_fn ab_home_reset
 MOCK_MISS=""; MOCK_SCAN_CALLS=0
 ab_missing_deps() { printf '%s' "$MOCK_MISS"; return 0; }
 H0=0123456789abcdef0123456789abcdef01234567
+PKGB_HOME="$TMPD/aab-home-written"   # stands for ~/.makepkg.conf written by the PKGBUILD
+ab_home_reset() { rm -f -- "$PKGB_HOME"; }
 ab_sync() { printf '%s\n' "$H0"; }
 ab_facts() { return 0; }
 ab_gate() { return 0; }
 ab_run() {
   case "$*" in
-    *aur-scan*)  MOCK_SCAN_CALLS=$((MOCK_SCAN_CALLS + 1)); printf '%s\n' "$MOCK_SCAN_OUT"; return "$MOCK_SCAN_RC" ;;
+    *aur-scan*)  MOCK_SCAN_CALLS=$((MOCK_SCAN_CALLS + 1)); [ ! -e "$PKGB_HOME" ] || MOCK_SCAN_DIRTY=1; printf '%s\n' "$MOCK_SCAN_OUT"; return "$MOCK_SCAN_RC" ;;
     *ls-remote*) printf '%s\tHEAD\n' "$H0" ;;
     *"log -1"*)  echo 1000 ;;
   esac
@@ -103,6 +111,12 @@ AAU_AB_DEPS=0; MOCK_MISS=""; MOCK_SCAN_CALLS=0
 ab_prepare pkg maint pkg >/dev/null 2>&1; rc=$?
 eq "ab_prepare no missing deps: goes on" 0 "$rc"
 eq "ab_prepare no missing deps: aur-scan runs" 1 "$MOCK_SCAN_CALLS"
+# what the PKGBUILD writes while it is read must be gone before the scan
+MOCK_SCAN_DIRTY=0
+ab_facts() { : > "$PKGB_HOME"; }
+ab_prepare pkg maint pkg >/dev/null 2>&1; rc=$?
+eq "ab_prepare: aur-scan runs with an empty build home" "0 0" "$rc $MOCK_SCAN_DIRTY"
+ab_facts() { return 0; }
 # relaxed: no baseline needed and none compared; aur-scan still runs
 AB_STATE="$TMPD/state-empty"; MOCK_GATE_CALLS=0
 ab_gate() { MOCK_GATE_CALLS=$((MOCK_GATE_CALLS + 1)); echo "maintainer changed"; return 1; }
@@ -138,7 +152,7 @@ unset AAU_AB_MODE MOCK_FACT
 AB_STATE="$TMPD/state"
 restore_fn ab_missing_deps
 unset MOCK_MISS MOCK_SCAN_CALLS AAU_AB_DEPS
-restore_fn ab_sync; restore_fn ab_run; restore_fn ab_facts; restore_fn ab_gate
+restore_fn ab_sync; restore_fn ab_run; restore_fn ab_facts; restore_fn ab_gate; restore_fn ab_home_reset
 unset AAU_AB_DAYS AAU_AB_SCAN AB_ISVCS MOCK_SCAN_RC MOCK_SCAN_OUT
 
 # ---- cooldown of upstream: the newest commit that is old enough is built, not HEAD

@@ -196,7 +196,38 @@ mkpkg; addf usr/bin/evil-cap 755; capf usr/bin/evil-cap;  refuse "new file capab
 mkpkg; addf usr/bin/evil-cap 755; capf usr/bin/evil-cap; oldf usr/bin/evil-cap; refuse "capability on a file the system does not have capable" "new file capability"
 mkpkg; accept "no capability anywhere (empty pax stream is fine)"
 
+# --- a capability must be exactly the installed one (the reader of the installed file is mocked)
+_cap_py=$AB_CAP_PY
+AB_CAP_PY='print("01000002" + "00" * 16)'
+mkpkg; addf usr/bin/env 755; oldf usr/bin/env; capf usr/bin/env; accept "the same capability as the installed file"
+AB_CAP_PY='print("01000002" + "20" + "00" * 15)'
+mkpkg; addf usr/bin/env 755; oldf usr/bin/env; capf usr/bin/env; refuse "another capability than the installed one" "new file capability"
+AB_CAP_PY=$_cap_py
+
+# --- set-id bits one by one, against a fake root
+AB_ROOT="$TMPD/sroot"; mkdir -p "$AB_ROOT/usr/bin"
+: > "$AB_ROOT/usr/bin/grp"; chmod 2755 "$AB_ROOT/usr/bin/grp"
+ln -sf grp "$AB_ROOT/usr/bin/lnk"
+sid() { ab_setid_gate "$(printf 'suid\t%s\t%s\t%s\t%s\n' "$1" "$(id -u)" "$(id -g)" "$2")"; }
+rc_is "set-id: the same setgid bit"               0 sid usr/bin/grp 2755
+rc_is "set-id: setgid must not become setuid"     1 sid usr/bin/grp 4755
+rc_is "set-id: no wider permissions"              1 sid usr/bin/grp 2777
+rc_is "set-id: a symlink does not lend its bits"  1 sid usr/bin/lnk 2755
+AB_ROOT=""
+
+# --- a member below a symlink of the same package
+mkpkg
+python3 - "$PK/_caps.tar" <<'PY'
+import io, sys, tarfile
+t = tarfile.open(sys.argv[1], "w", format=tarfile.PAX_FORMAT)
+ln = tarfile.TarInfo("usr/share/pkg/d"); ln.type = tarfile.SYMTYPE; ln.linkname = "/etc/cron.d"; t.addfile(ln)
+f = tarfile.TarInfo("usr/share/pkg/d/job"); f.size = 1; t.addfile(f, io.BytesIO(b"x"))
+t.close()
+PY
+refuse "file below a symlink of the package" "below a symlink"
+
 # --- paths spelled in a way the regexes do not expect
+mkpkg; printf 'usr/bin/foo\nusr/lib/python3.13/site-packages//evil.pth\n' > "$PK/_lst"; refuse "double slash" "unusual path"
 mkpkg; printf 'usr/bin/foo\n./etc/cron.d/x\n' > "$PK/_lst";    refuse "./ prefix" "unusual path"
 mkpkg; printf 'usr/bin/foo\nusr/../etc/cron.d/x\n' > "$PK/_lst"; refuse ".. component" "unusual path"
 mkpkg; printf 'usr/bin/foo\n/etc/cron.d/x\n' > "$PK/_lst";      refuse "absolute path" "unusual path"
