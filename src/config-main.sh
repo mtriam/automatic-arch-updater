@@ -26,7 +26,7 @@ case "${1:-}" in
   -V|--version) echo "aau-config $AAU_VERSION"; exit 0 ;;
   ""|-c|--config)
     conf_exists || echo "No configuration yet - W = save, the defaults are recommended."
-    [ ! -t 1 ] || STAGES=1
+    if [ -t 1 ]; then STAGES=1; foreign_prefetch; fi
     stage "loading options"
     load_catalog
     stage "reading pacman and paru questions"

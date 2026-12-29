@@ -377,12 +377,52 @@ load_active_service_names() {
   ACTIVE_SERVICE_QUERY=ok
 }
 
+FOREIGN_FD=""; FOREIGN_CACHING=""; FOREIGN_DB=""; FOREIGN_STAMP=""; FOREIGN_CACHE=""; FOREIGN_CACHE_STAMP=""
+
+# -> FOREIGN_STAMP: changes when packages are installed or removed, repositories synced or pacman.conf edited;
+# empty when that cannot be told (then nothing is reused)
+foreign_stamp() {
+  FOREIGN_STAMP=""
+  if [ -z "$FOREIGN_DB" ]; then
+    FOREIGN_DB=$(pacman-conf DBPath 2>/dev/null) || FOREIGN_DB=""
+    FOREIGN_DB=${FOREIGN_DB:-/var/lib/pacman}; FOREIGN_DB=${FOREIGN_DB%/}
+  fi
+  [ -d "$FOREIGN_DB/local" ] || return 0
+  FOREIGN_STAMP=$(stat -c %y -- "$FOREIGN_DB/local" "$FOREIGN_DB/sync" /etc/pacman.conf 2>/dev/null) || true
+}
+
+# ask pacman while the menu is still loading; the last line is its exit status.
+# Only the interactive menu calls this, and only then is the list reused (tests replace pacman between calls)
+foreign_prefetch() {
+  command -v pacman >/dev/null 2>&1 || return 0
+  FOREIGN_CACHING=1
+  foreign_stamp; FOREIGN_CACHE_STAMP=$FOREIGN_STAMP
+  exec {FOREIGN_FD}< <(pacman -Qmq 2>/dev/null; printf '\n=%s\n' "$?")
+}
+
 load_foreign_package_names() {
-  local out name
+  local out="" name
   [ "$FOREIGN_PACKAGE_QUERY" = unknown ] || return 0
   FOREIGN_PACKAGE_QUERY=failed
   command -v pacman >/dev/null 2>&1 || return 0
-  out=$(pacman -Qmq 2>/dev/null) || return 0
+  if [ -n "$FOREIGN_FD" ]; then
+    out=$(cat <&"$FOREIGN_FD")
+    exec {FOREIGN_FD}<&-
+    FOREIGN_FD=""
+    case $out in
+      *$'\n=0') out=${out%$'\n=0'}; FOREIGN_CACHE=$out ;;
+      *) out=""; FOREIGN_CACHE_STAMP="" ;;   # failed: ask again below
+    esac
+  else
+    FOREIGN_STAMP=""
+    [ -z "$FOREIGN_CACHING" ] || foreign_stamp
+    if [ -n "$FOREIGN_STAMP" ] && [ "$FOREIGN_STAMP" = "$FOREIGN_CACHE_STAMP" ]; then out=$FOREIGN_CACHE
+    else FOREIGN_CACHE_STAMP=""; fi
+  fi
+  if [ -z "$FOREIGN_CACHE_STAMP" ]; then
+    out=$(pacman -Qmq 2>/dev/null) || return 0
+    FOREIGN_CACHE=$out; FOREIGN_CACHE_STAMP=$FOREIGN_STAMP
+  fi
   FOREIGN_PACKAGE_NAMES=()
   while IFS= read -r name; do
     [[ -n $name ]] && FOREIGN_PACKAGE_NAMES+=("$name")
