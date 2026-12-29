@@ -1571,8 +1571,8 @@ LP_STATES = {"rebuild": ("↻ rebuild", "warn", "u builds it again"),
              "older": ("! older", "warn", "u asks before it installs the older version"),
              "unknown": ("? commits", "dim", "u builds it, then commits are watched"),
              "ok": ("⌂ current", "dim", "nothing to do (u builds it again)"),
-             "missing": ("! missing", "err", "s sets the directory"),
-             "error": ("! error", "err", "see the reason (s sets the directory)"),
+             "missing": ("! missing", "err", "set the directory in aau --config"),
+             "error": ("! error", "err", "see the reason (aau --config sets the directory)"),
              "gone": ("– not installed", "dim", "u installs it again · x forgets the directory"),
              "wait": ("… checking", "dim", "wait for the check")}
 VC_STATES = {"commits": ("↑ commits", "warn", "u builds the new commits"),   # AUR -git packages you build
@@ -2227,109 +2227,6 @@ def ab_detail_doc(row, text, err, width, now):
     return [(part, style) for ln, style in lines for part in wrapl(ln, max(width, 20))]
 
 
-def path_full(text):
-    """what the directory field means: ~ is your home, a relative path starts there too"""
-    home = os.path.expanduser("~")
-    return os.path.join(home, os.path.expanduser(text)) if text else home
-
-
-def path_complete(text):
-    """Tab in the directory field -> (the longer text, the names to choose from)"""
-    if text == "~":
-        return "~/", []
-    head, sep, part = text.rpartition("/")
-    try:
-        with os.scandir(path_full(head + sep)) as found:
-            names = sorted(e.name for e in found if e.is_dir() and e.name.startswith(part)
-                           and (part.startswith(".") or not e.name.startswith(".")) and not CTRL_RE.search(e.name))
-    except OSError:
-        return text, []
-    if len(names) == 1:
-        return head + sep + names[0] + "/", []
-    if not names:
-        return text, []
-    return head + sep + os.path.commonprefix(names), names
-
-
-def lp_dir_window(stdscr, name, current, back, exe):
-    """window that asks for the directory of the PKGBUILD -> True when it was saved"""
-    home = os.path.expanduser("~")
-    text = "~" + current[len(home):] if current.startswith(home + "/") else current or "~/"
-    pos, start, hover, err, names = len(text), 0, None, "", []
-    set_cursor(1)
-    try:
-        while True:
-            h, w = stdscr.getmaxyx()
-            stdscr.erase()
-            back()
-            iw = max(1, w - 8)
-            buttons = button_rows([("Enter", "save", ("key", "\n")), ("Tab", "complete", ("key", "\t")),
-                                   ("Esc", "cancel", ("key", "\x1b"))], iw)
-            note = wrapl(err, iw) if err else []
-            if names:
-                note = wrapl("  ".join(n + "/" for n in names), iw)
-                if len(note) > 6:
-                    note = note[:5] + ["… type more, then Tab"]
-            box = Box(stdscr, "Directory of %s" % name, 3 + len(note) + len(buttons))
-            box.text(0, 0, "Folder with its PKGBUILD:", S["dim"])
-            start = max(0, min(start, pos), pos - iw + 3)   # the cursor stays in sight
-            box.text(1, 0, "> " + text[start:start + iw - 2])
-            for y, ln in enumerate(note):
-                box.text(2 + y, 0, ln, S["err"] if err else S["dim"])
-            draw_buttons(box, 3 + len(note), buttons, hover)
-            try:
-                stdscr.move(box.top + 2, box.x + 4 + pos - start)
-            except curses.error:
-                pass
-            stdscr.refresh()
-            stdscr.timeout(-1)
-            k, click, hover = box_input(stdscr, box, hover)
-            if click == ("outside",) or k == "\x1b":
-                return False
-            if click or k is None or k == curses.KEY_RESIZE:
-                continue
-            err, names = "", []
-            if k in ("\n", "\r", curses.KEY_ENTER):
-                if not text.strip():
-                    return False
-                box.text(2, 0, "checking...", S["dim"])
-                stdscr.refresh()
-                try:
-                    p = subprocess.run([exe, "--local-check", name, path_full(text)], stdin=subprocess.DEVNULL,
-                                       capture_output=True, text=True, errors="replace", timeout=60)
-                except (OSError, subprocess.SubprocessError) as e:
-                    err = str(e)
-                    continue
-                if p.returncode:
-                    lines = CTRL_RE.sub(" ", ANSI_RE.sub("", p.stderr)).strip()
-                    err = lines or "cannot use this directory (aau exit %d)" % p.returncode
-                    continue
-                run_outside(stdscr, [exe, "--local-add", name, path_full(text)], quiet=True)
-                return True
-            if k == "\t":
-                new, names = path_complete(text[:pos])
-                text, pos = new + text[pos:], len(new)
-            elif k in ("\x7f", "\b", curses.KEY_BACKSPACE):
-                if pos:
-                    text, pos = text[:pos - 1] + text[pos:], pos - 1
-            elif k == curses.KEY_DC:
-                text = text[:pos] + text[pos + 1:]
-            elif k == "\x15":   # Ctrl-U: empty the field
-                text, pos = "", 0
-            elif k == curses.KEY_LEFT:
-                pos = max(0, pos - 1)
-            elif k == curses.KEY_RIGHT:
-                pos = min(len(text), pos + 1)
-            elif k == curses.KEY_HOME:
-                pos = 0
-            elif k == curses.KEY_END:
-                pos = len(text)
-            elif isinstance(k, str) and k.isprintable():
-                text, pos = text[:pos] + k + text[pos:], pos + 1
-    finally:
-        set_cursor(0)
-
-
 def ab_details(stdscr, row, back):
     """window over the AUR tab. Returns the key of the chosen action, or "" """
     by_hand = row["code"] in AB_BY_HAND
@@ -2340,8 +2237,6 @@ def ab_details(stdscr, row, back):
     actions += [(key, label) for key, label in (("a", "accept"), ("t", "retry")) if key in can]
     if row["code"] == "lp-gone":
         actions += [("u", "install"), ("x", "forget directory")]
-    if row["code"] == "own" or row["code"].startswith("lp-"):
-        actions.append(("s", "set directory"))
     while True:
         h, w = stdscr.getmaxyx()
         stdscr.erase()
@@ -2510,7 +2405,6 @@ def aur_view(stdscr):
                       + [("b", "run service")] * (not ab_hint(cfg))
                       + [("u", "install" if row and row["code"] == "lp-gone" else "update")] * (not row or ab_has_update(row))
                       + [("x", "forget directory")] * bool(row and row["code"] == "lp-gone")
-                      + [("s", "set directory")] * bool(row and (row["code"] == "own" or row["code"].startswith("lp-")))
                       + [("r", "reload")])
             package_col, status_col, age_col, age_width = 1, 27, 41, 5
             below = w - 42 < 30   # narrow terminal: the reason goes under the name
@@ -2668,9 +2562,6 @@ def aur_view(stdscr):
             msg = ab_hint(cfg)
         elif k == ord("d") and row and not ab_has_diff(row):
             msg = "no recipe or config diff for this package"
-        elif k == ord("s") and row and (row["code"] == "own" or row["code"].startswith("lp-") or row.get("dir")):
-            if lp_dir_window(stdscr, row["name"], row.get("dir", ""), paint, exe):
-                reload()
         elif k == ord("x") and row and row["code"] == "lp-gone":
             if asked_forget != row["name"]:
                 forget, msg = row["name"], "x again forgets %s (the files stay)" % lp_short(row["dir"], 40)

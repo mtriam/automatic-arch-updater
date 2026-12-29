@@ -736,13 +736,6 @@ eq("-git: waits, then says what the source has; other rows stay", [("… checkin
 eq("local: before the answer u waits", [False], [m.ab_has_update(r) for r in m.lp_apply(rows_[:1], {"mine": "/srv/mine"}, None)])
 eq("local: no answer is not an endless check", [("? commits", True)],
    [(m.ab_state(r)[0], m.ab_has_update(r)) for r in m.lp_apply(rows_[:1], {"mine": "/srv/mine"}, {})])
-with tempfile.TemporaryDirectory() as d_:
-    for n_ in ("pkg-one", "pkg-two", "solo", ".hidden"):
-        os.mkdir(os.path.join(d_, n_))
-    open(os.path.join(d_, "pkg-file"), "w").close()
-    eq("local: Tab completes directories only",
-       [(d_ + "/solo/", []), (d_ + "/pkg-", ["pkg-one", "pkg-two"]), (d_ + "/none", []), (d_ + "/.hidden/", [])],
-       [m.path_complete(d_ + p_) for p_ in ("/so", "/p", "/none", "/.h")])
 gone_ = m.lp_apply([], {"mine": "/srv/mine"}, {"mine": ("gone", "not installed")})[0]
 eq("local: a removed package is grey, not an error", ("– not installed", "dim", True, ""),
    m.ab_state(gone_)[:2] + (m.ab_has_update(gone_), m.ab_reason(gone_, 0)))

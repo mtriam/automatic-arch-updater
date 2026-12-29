@@ -2281,7 +2281,7 @@ tui_pkgs() {
   local i=$1 n t k d j m cur=0 top=0 vh wn iw line mark box_c mode_c note="" redraw=1 orig new cx b x y s kind
   local -a a=() rn=() box=()
   local -A on=() md=() inst=() hist=() ldir=() need=()
-  local edit=0 buf="" can foot lpc=${AAU_LOCAL_CONF:-/etc/aau/local-packages} aau=${AAU_BIN:-aau} out d
+  local edit=0 buf="" can foot fl p lpc=${AAU_LOCAL_CONF:-/etc/aau/local-packages} aau=${AAU_BIN:-aau} out d
 
   list_match_cache_reset
   load_foreign_package_names
@@ -2334,7 +2334,8 @@ tui_pkgs() {
     [ "$iw" -le $((COLS - 6)) ] || iw=$((COLS - 6))
     [ "$cur" -lt "${#rn[@]}" ] || cur=$((${#rn[@]} - 1))
     [ "$cur" -ge 0 ] || cur=0
-    vh=$((ROWS - 6 - 2 * edit)); [ "$vh" -ge 3 ] || vh=3
+    fl=0; [ "${#ldir[@]}" -eq 0 ] || fl=1   # a line for the folder of the selected package
+    vh=$((ROWS - 6 - 2 * edit - fl)); [ "$vh" -ge 3 ] || vh=3
     [ "$vh" -le "${#rn[@]}" ] || vh=${#rn[@]}
     [ "$cur" -ge "$top" ] || top=$cur
     [ "$cur" -lt $((top + vh)) ] || top=$((cur - vh + 1))
@@ -2371,6 +2372,12 @@ tui_pkgs() {
     # a folder can be set for an installed package that did not come from the AUR
     n=${rn[cur]-}; can=0
     [ -z "$n" ] || [ -z "${inst[$n]-}" ] || [ "${hist[$n]-}" = aur ] || can=1
+    if [ "$fl" = 1 ]; then   # the NOTE column has no room for it once the package is checked
+      p=""; [ -z "$n" ] || p=${ldir[$n]-}
+      p=${p/#"$HOME"/\~}
+      [ "${#p}" -le $((iw - 8)) ] || p=…${p: -$((iw - 9))}   # the end of a path says the most
+      box+=("${p:+${DIM}Folder: ${R}${CYN}$p${R}}")
+    fi
     [ "$edit" = 0 ] || box+=("Folder with the PKGBUILD of ${B}$n${R}:" "> ${buf}_")
     if [ -n "$note" ]; then box+=("$note")
     elif [ "$edit" = 1 ]; then box+=("${DIM}saved at once (sudo), not with W · empty = forget the folder${R}")
