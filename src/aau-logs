@@ -4399,8 +4399,18 @@ def ui(stdscr, filt, mouse=True, start_notifications=False):
 DAYS = 90
 
 
+START_CONFIG = {}   # settings asked at once before the first screen; each is used once
+
+
+def config_prefetch(keys):
+    with concurrent.futures.ThreadPoolExecutor(len(keys)) as pool:   # one aau-config each: side by side
+        START_CONFIG.update(zip(keys, pool.map(config_value, keys)))
+
+
 def config_value(key):
     """the value of a setting, "" when it cannot be read"""
+    if key in START_CONFIG:
+        return START_CONFIG.pop(key)
     exe = shutil.which("aau-config") or "/usr/bin/aau-config"
     try:
         return subprocess.check_output([exe, "--get", key], stderr=subprocess.DEVNULL, text=True, timeout=2).strip()
@@ -4480,6 +4490,10 @@ def main():
     except locale.Error:
         pass   # locale from the environment is not generated: stay in the C locale
     os.environ.setdefault("ESCDELAY", "25")   # Esc / q without the 1 s wait of curses
+    need = [key for key, asked in (("opt.onelogs", not os.environ.get("AAU_ONE_WINDOW")),
+                                   ("opt.mouse", mouse and not os.environ.get("AAU_CONFIG_MOUSE"))) if asked]
+    if len(need) > 1:   # one after another the lookups held up the first screen
+        config_prefetch(need + ["aur.master"])
     busy = one_claim() if one_window_enabled() else None
     if busy:
         print("AAU logs is already open on %s and busy there (a dialog, the search line or a running command).\n"

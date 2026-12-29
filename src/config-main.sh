@@ -52,7 +52,10 @@ case "${1:-}" in
     if conf_exists; then load_config; else init_svc_item; fi
     sync_desktop_entries; exit $? ;;
   -l|--list) load_catalog; collect_extras; load_config; init_svc_item; list_items; exit 0 ;;
-  --get)  load_catalog; collect_extras; load_config; init_svc_item; cli_get "${2:-}"; exit $? ;;
+  --get)  load_catalog
+          # reading the translations of pacman and paru takes most of the time: only their questions need it
+          [[ ${2:-} != x.* ]] || collect_extras
+          load_config; init_svc_item; cli_get "${2:-}"; exit $? ;;
   --set)  shift; load_catalog; collect_extras; load_config; init_svc_item; cli_set "$@"; exit $? ;;
   --diff) load_catalog; collect_extras; load_config; init_svc_item; cli_diff; exit $? ;;
   --check|--undescribed)

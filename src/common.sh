@@ -555,9 +555,10 @@ collect_extras() {
   command -v msgunfmt >/dev/null || return 0
   local dom mo id i x
   declare -A known=()
-  for x in "${PARU_REVIEW_IDS[@]}"; do known["paru|$x"]=1; done
+  for x in "${PARU_REVIEW_IDS[@]}"; do known["paru|$x"]=1; known["*|$x"]=1; done
   for ((i = 0; i < ${#K[@]}; i++)); do
-    while IFS= read -r x; do known["${DOM[i]}|$x"]=1; done \
+    # "*|id" = in the catalog under any domain: one lookup, catalog_has walks the whole catalog
+    while IFS= read -r x; do known["${DOM[i]}|$x"]=1; known["*|$x"]=1; done \
       < <(printf '%s\n' "${IDS[i]//;;/$'\n'}")
   done
   for dom in pacman paru; do
@@ -566,7 +567,7 @@ collect_extras() {
     while IFS= read -r id; do
       [ -n "${known["$dom|$id"]-}" ] && continue
       [ -n "${HAVE["x.$dom.$id"]-}" ] && continue
-      catalog_has "$id" && continue
+      [ -n "${known["*|$id"]-}" ] && continue
       add_item "x.$dom.$id" "$dom" a ask yn "$dom" "$id" "$id" ""
     done < <(msgunfmt "$mo" 2>/dev/null | awk -v mode=ids "$MSG_AWK")
   done
@@ -699,6 +700,7 @@ load_config() {
       esac
       continue
     fi
+    [ "$v" != "${V[i]}" ] || continue   # most values are the default: no subshell for them
     ok=0
     for o in $(opts_of "$i"); do [ "$o" = "$v" ] && ok=1; done
     [ "$ok" = 1 ] && V[i]=$v
