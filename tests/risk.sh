@@ -635,6 +635,11 @@ unset -f clk
 TABID=general; setv ab.enable no; set_flags
 rc_is "packages: in General without auto-build" 0 item_shown "$(idx_of ab.pkgs)"
 risk_of "$(idx_of ab.pkgs)"; eq "packages: a skipped check is a low risk" 1 "$RISK"
+load_foreign_package_names() { FOREIGN_PACKAGE_QUERY=ok; FOREIGN_PACKAGE_NAMES=(aau); }
+pk a ""
+eq "packages: updater is local and checks do not apply" 'local · · ·' \
+  "$(awk '$2 == "aau" { print $3, $(NF-2), $(NF-1), $NF }' <<<"$TBOX")"
+eq "packages: no checks can be toggled for aau" 'aa:atoll|' "$(getv ck.ignore)"
 for f in load_foreign_package_names chaotic_installed_names read_key box_draw render review_state; do
   unset -f "$f"; eval "$(declare -f "saved_$f" | sed "1s/^saved_//")"; unset -f "saved_$f"
 done

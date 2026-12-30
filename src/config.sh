@@ -2203,6 +2203,7 @@ tui_pkgs() {
   while read -r kind n _; do
     [ -n "$n" ] && [ -z "${hist[$n]-}" ] && hist[$n]=$kind
   done < <(cat -- "${AAU_AUR_SEEN:-/var/lib/aau-aur-seen}" 2>/dev/null)
+  hist[aau]=${hist[aau]:-local}   # aurck skips the updater, so there may be no history
   # "aau local": the folders with the PKGBUILD of local packages (lines: NAME DIRECTORY)
   pkgs_dirs() {
     local p dir
@@ -2250,6 +2251,7 @@ tui_pkgs() {
   is_local() { [ "${hist[$1]-}" != aur ] && { [ -n "${ldir[$1]-}" ] || [ "${hist[$1]-}" = local ]; }; }
   can_build() { [ -z "${cha[$1]-}" ] && ! skip_is_glob "$1" && { [ -n "${inst[$1]-}" ] || [ -n "${on[$1]-}" ]; }; }
   applies() {
+    [ "$1" != aau ] || return 1
     is_local "$1" || return 0
     [ "$2" = 4 ] && [ -n "${ldir[$1]-}" ]
   }
