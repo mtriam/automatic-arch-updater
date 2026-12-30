@@ -746,8 +746,9 @@ lines = [t for t, _, _ in m.status_items(m.status_parse("local\tmine\trebuild\tl
 eq("status: only local packages that need something", 1, len(lines))
 
 # ---- tab Status
-eq("tabs: order, short names on 50 columns", ("Status", "AUR/Local", "Log", "aur"),
-   (m.tab_names(80)[0], m.tab_names(80)[4], m.tab_names(50)[1], m.tab_hit(50, m.tab_spans(50)[4][0])))
+with patch.dict(m.AUR_TAB, on=True):   # an earlier UI run may have read aur.master = no of an installed aau
+    eq("tabs: order, short names on 50 columns", ("Status", "AUR/Local", "Log", "aur"),
+       (m.tab_names(80)[0], m.tab_names(80)[4], m.tab_names(50)[1], m.tab_hit(50, m.tab_spans(50)[4][0])))
 with patch.dict(m.AUR_TAB, on=False):
     eq("tabs: no AUR/Local without the support", (4, "", "logs"),
        (len(m.tab_names(80)), m.tab_key(ord("5")), m.tab_key(ord("2"))))
