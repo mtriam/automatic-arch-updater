@@ -41,12 +41,19 @@ printf '[core]\nInclude = %s/mirrorlist\n' "$HMT" > "$HMT/pacman.conf"
 sed "s#/etc/pacman.conf#$HMT/pacman.conf#g" src/aau-hm > "$HMT/hm"
 printf '%s\n' '{"urls":[{"url":"https://good/","protocol":"https","active":true,"last_sync":"x","completion_pct":1.0,"delay":1}]}' > "$HMT/api"
 printf '#!/bin/sh\nwhile [ $# -gt 0 ]; do [ "$1" != -o ] || { cp "%s/api" "$2"; exit 0; }; shift; done\n' "$HMT" > "$HMT/bin/curl"
-chmod +x "$HMT/bin/curl"
+# hm writes through sudo: never the real one in a test
+printf '#!/bin/sh\n[ "$1" = -v ] && exit 0\nexec "$@"\n' > "$HMT/bin/sudo"
+chmod +x "$HMT/bin/curl" "$HMT/bin/sudo"
 hmrun() { printf '%s\n' "$@" > "$HMT/mirrorlist"; PATH="$HMT/bin:$PATH" HM_NOTIFY=never bash "$HMT/hm" >/dev/null 2>&1; echo $?; }
 if command -v jq >/dev/null 2>&1; then
   eq "aau-hm: run with a disabled mirror the API dropped" 0 "$(hmrun 'Server = https://good/$repo' '#UH#Server = https://gone/$repo')"
   eq "aau-hm: that mirror stays disabled" '#UH#Server = https://gone/$repo' "$(tail -n 1 "$HMT/mirrorlist")"
   eq "aau-hm: Server=URL is not an empty list" 0 "$(hmrun 'Server=https://good/$repo')"
+  printf '%s\n' '{"urls":[{"url":"https://good/","protocol":"https","active":true,"last_sync":"x","completion_pct":1.0,"delay":1},{"url":"https://bad/","protocol":"https","active":false,"last_sync":"x","completion_pct":1.0,"delay":1}]}' > "$HMT/api"
+  eq "aau-hm: run with an unhealthy Server=URL mirror" 0 "$(hmrun 'Server=https://good/$repo' 'Server=https://bad/$repo')"
+  eq "aau-hm: that mirror is disabled" '#UH#Server=https://bad/$repo' "$(tail -n 1 "$HMT/mirrorlist")"
+  PATH="$HMT/bin:$PATH" bash "$HMT/hm" --clean >/dev/null 2>&1
+  eq "aau-hm: --clean enables it again" 'Server=https://bad/$repo' "$(tail -n 1 "$HMT/mirrorlist")"
 fi
 
 # ---- preflight (df, mountpoint, pgrep, pacman-conf, fstab and the battery directory are stubs or temp files)
