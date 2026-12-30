@@ -146,7 +146,7 @@ def marker_res():
 
 # lines of a run log that the engine also records as a warning, but prints without a warning marker
 AAU_WARN_RE = re.compile(
-    r"-> (?:AUR auto-build REFUSED |still broken: |libraries not checked: |'Packages not to check': ignored"
+    r"-> (?:AUR auto-build REFUSED |still broken: |libraries not checked: |'Packages(?: not to check'|' \(skipped checks\)): ignored"
     r"|the update removes libraries |could not show a notification with buttons|\S+ stopped \((?:timed out|code ))"
     r"|-> hm: (?:mirror lists left unchanged|no healthy mirror found|mirror status unavailable) "
     r"|^Could not check for (?:AUR|Flatpak) updates|news could not be checked")

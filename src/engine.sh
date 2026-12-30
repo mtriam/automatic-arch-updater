@@ -2062,7 +2062,7 @@ ab_handles() {
   ab_listed "$1"
 }
 
-# does "Packages not to check" (ck.ignore) skip aur-scan for this package? An entry without ":checks" skips
+# does ck.ignore (SCAN in "Packages") skip aur-scan for this package? An entry without ":checks" skips
 # every check, one with it only those it names. Then the auto-build does not run aur-scan for it either
 ab_scan_ignored() {
   local p; local -a pats=()
@@ -2304,7 +2304,7 @@ ab_prepare() { # base maintainer pkgname
   c2=$(ab_sync "$1") || c2=""
   [ "$c2" = "$c" ] || { AB_WHY="could not fetch the same commit again (checked again next round)"; return 1; }
   if [ "${AAU_AB_SCAN:-1}" = 1 ] && ab_scan_ignored "$3"; then
-    cinfo "-> AUR auto-build: aur-scan skipped for $3 ('Packages not to check')"
+    cinfo "-> AUR auto-build: aur-scan skipped for $3 (switched off in 'Packages')"
   elif [ "${AAU_AB_SCAN:-1}" = 1 ]; then
     # VAUR: scan the files that will be built; by name aur-scan would fetch the AUR recipe
     local -a scan=("$3")
@@ -4013,7 +4013,7 @@ ab_status() { # [name ...]
     ab_mode_set "$n"
     printf '  mode:             %s, source %s, auto-build %s\n' "$AAU_AB_MODE" "$(ab_src)" \
       "$([ "${AAU_AB:-0}" = 1 ] && echo on || echo off)"
-    ab_listed "$n" || echo "  list:             not checked in Packages to build"
+    ab_listed "$n" || echo "  list:             BUILD is not checked in Packages"
     if ab_lr_has "$n"; then
       printf '  package:          local, folder %s%s\n' "$(ab_clean "$(ab_lr_dir "$n")")" \
         "$(ab_lr_want "$n" || echo ' (built in strict mode only)')"

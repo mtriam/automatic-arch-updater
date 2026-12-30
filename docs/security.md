@@ -238,7 +238,7 @@ network error of the scanner is reported as "not scanned", not as a finding.
 
 ### Auto-build (levels 3-5)
 
-Scope: only **installed** packages that are checked in **Packages to build**
+Scope: only **installed** packages that are marked BUILD in **Packages**
 (`ab.pkgs`, exact names, each with its own mode) can be updated; new packages are
 never installed. For `-git` packages only https git sources are accepted and their
 upstream code is never reviewed, so check trusted projects only. `-svn`, `-hg` and

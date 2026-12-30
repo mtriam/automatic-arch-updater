@@ -138,9 +138,11 @@ fresh
 rc_is "menu: AUR items are hidden while AUR support is off" 1 item_shown "$(idx_of pr.noreview)"
 setv aur.master yes; set_flags
 rc_is "menu: AUR items are shown once AUR support is on" 0 item_shown "$(idx_of pr.noreview)"
+TABID=service
 rc_is "menu: auto-build lists are hidden while auto-build is off" 1 item_shown "$(idx_of ab.pkgs)"
 setv ab.enable yes; set_flags
 rc_is "menu: auto-build lists are shown with auto-build on" 0 item_shown "$(idx_of ab.pkgs)"
+TABID=general
 rc_is "menu: notification master switch is shown for service" 0 item_shown "$(idx_of nt.enable)"
 rc_is "menu: notification settings are shown by default" 0 item_shown "$(idx_of nt.level)"
 rc_is "menu: notification settings are nested under their master switch" 0 item_nested "$(idx_of nt.level)"
@@ -148,7 +150,9 @@ rc_is "menu: notification master switch is not nested" 1 item_nested "$(idx_of n
 setv nt.enable no; set_flags
 rc_is "menu: notification details hide while notifications are off" 1 item_shown "$(idx_of nt.level)"
 setv nt.enable yes; set_flags
+TABID=service
 rc_is "menu: auto-build options are nested under auto-build" 0 item_nested "$(idx_of ab.pkgs)"
+TABID=general
 rc_is "menu: manual AUR options are nested under AUR updates" 0 item_nested "$(idx_of pr.noreview)"
 rc_is "menu: advanced AUR questions are not nested without their switch" 1 item_nested "$(idx_of pr.cacheall)"
 i=$(idx_of nt.enable); risk_of "$i" no; eq "risk: silencing all service notifications is medium" 2 "$RISK"
@@ -414,8 +418,10 @@ reset_catalog; set_flags; TABID=general
 # ---- ab.pkgs (Packages to build, a mode per package)
 fresh; setv aur.master yes; setv ab.enable yes; set_flags
 i=$(idx_of ab.pkgs)
+TABID=service
 rc_is "menu: ab.pkgs is shown with auto-build on" 0 item_shown "$i"
 rc_is "menu: ab.pkgs is nested under auto-build" 0 item_nested "$i"
+TABID=general
 rc_is "cli_valid: ab.pkgs modes" 0 cli_valid "$i" 0 "a b:strict c-git:relaxed"
 rc_is "cli_valid: ab.pkgs unknown mode" 1 cli_valid "$i" 0 "a:bogus"
 rc_is "cli_valid: ab.pkgs pattern" 1 cli_valid "$i" 0 "foo-*"
@@ -427,7 +433,9 @@ eq "migration: patterns become installed packages with the old mode" "foo-a:stri
 eq "migration: normal has no suffix" "bar" "$(ab_migrate bar '' normal)"
 unset -f pacman
 setv ab.enable no; set_flags
+TABID=service
 rc_is "menu: ab.pkgs is hidden while auto-build is off" 1 item_shown "$i"
+TABID=general
 reset_catalog; set_flags; TABID=general
 
 # ---- "when to build": memory and CPU gates of the auto-build
@@ -580,3 +588,47 @@ skip_cover a; eq "skip table: a plain name is not a pattern" 0 "$SKC"
 SK_M[0]=0; skip_value; eq "skip table: nothing checked drops the entry" "b:vaur,scan c foo-*:scan" "$SKV"
 skip_parse '*'; skip_value; eq "skip table: a lone star survives" '*' "$SKV"
 fresh
+
+# ---- "Packages": one table that edits ab.pkgs and ck.ignore
+eval "$(declare -f load_foreign_package_names chaotic_installed_names read_key box_draw render review_state | sed -E 's/^([a-z_]+) \(\)/saved_\1 ()/')"
+load_foreign_package_names() { FOREIGN_PACKAGE_QUERY=ok; FOREIGN_PACKAGE_NAMES=(aa bb-git mine); }
+chaotic_installed_names() { echo cc; }
+read_key() { [ "${#TKEYS[@]}" -gt 0 ] || return 1; KEY=${TKEYS[0]}; TKEYS=("${TKEYS[@]:1}"); }
+box_draw() { TBOX=$(printf '%s\n' "${@:4}" | sed 's/\x1b\[[0-9;]*m//g'); }
+render() { :; }
+review_state() { RV=""; }
+pk() { # keys... : open the table, send the keys
+  TKEYS=("$@"); DIRTY=0; COLS=100 ROWS=30 AAU_AUR_SEEN=$TMPD/pkseen AAU_LOCAL_CONF=$TMPD/nolocal tui_pkgs "$(idx_of ab.pkgs)" >/dev/null
+}
+UP=$'\e[A' DOWN=$'\e[B' RIGHT=$'\e[C'
+printf 'local mine\n' > "$TMPD/pkseen"
+fresh; setv aur.master yes; setv ck.atoll yes; setv ck.vaur yes; setv ck.scan yes; setv ck.chaotic yes; set_flags
+setv ab.pkgs ""; setv ck.ignore ""
+pk " " "$RIGHT" " " ""
+eq "packages: Space builds, then changes the mode" "aa:strict|" "$(getv ab.pkgs)"
+pk "$RIGHT" "$RIGHT" " " ""
+eq "packages: Space on a check skips it" "aa:atoll|aa:strict" "$(getv ck.ignore | sed 's/|$//')|$(getv ab.pkgs | sed 's/|$//')"
+pk "$DOWN" "$DOWN" a ""
+eq "packages: chaotic package, A skips all its checks" "aa:atoll cc|" "$(getv ck.ignore)"
+pk "$DOWN" "$DOWN" " " ""
+eq "packages: a chaotic package is not built" "aa:strict|" "$(getv ab.pkgs)"
+pk + l i b '*' "" ""
+eq "packages: + adds a pattern" "aa:atoll cc lib*|" "$(getv ck.ignore)"
+pk "$DOWN" "$DOWN" "$DOWN" a ""
+eq "packages: a local package without a folder has no check" "aa:atoll cc lib*|" "$(getv ck.ignore)"
+case $TBOX in *PACKAGE*ATOLL*VAUR*SCAN*"PATTERNS AND NOT INSTALLED"*) ok ;; *) bad "packages: the table" "header and pattern rows" "$TBOX" ;; esac
+pk " " $'\e'
+eq "packages: Esc changes nothing" "0 aa:strict|" "$DIRTY $(getv ab.pkgs)"
+# a click: x = box + 3 + name width (14 here) + 12 is the first column of BUILD
+setv ab.pkgs ""; setv ck.ignore ""; BOXX=1 BOXY=1
+clk() { printf '\e[<0;%s;3M' $((BOXX + 3 + 14 + 12 + $1)); }
+pk "$(clk 0)" "$(clk 9)" "$(clk 19)" ""
+eq "packages: clicks on BUILD, MODE and the first check" "aa:strict|aa:atoll|" "$(getv ab.pkgs)$(getv ck.ignore)"
+unset -f clk
+TABID=general; setv ab.enable no; set_flags
+rc_is "packages: in General without auto-build" 0 item_shown "$(idx_of ab.pkgs)"
+risk_of "$(idx_of ab.pkgs)"; eq "packages: a skipped check is a low risk" 1 "$RISK"
+for f in load_foreign_package_names chaotic_installed_names read_key box_draw render review_state; do
+  unset -f "$f"; eval "$(declare -f "saved_$f" | sed "1s/^saved_//")"; unset -f "saved_$f"
+done
+unset -f pk

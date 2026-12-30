@@ -268,7 +268,7 @@ TAB_SECS_manual="update mirrors questions cleanup aur"
 TAB_SECS_advanced="rare"
 declare -A SECKEYS=(
   [general.service]="svc.enable"
-  [general.check]="ck.chaotic ck.atoll ck.vaur ck.scan ck.ignore"
+  [general.check]="ck.chaotic ck.atoll ck.vaur ck.scan ab.pkgs"
   [general.mirrors]="opt.hm"
   [general.aur]="aur.master ab.source"
   [service.mirrors]="hm.partial hm.none hm.api"
@@ -690,7 +690,16 @@ abr_summary() {
 }
 
 # risk_of IDX [VALUE] -> RISK (VALUE defaults to the service value of a split item, else the normal one)
+# "Packages" also edits ck.ignore, which has no row of its own: its risk counts there.
 risk_of() {
+  risk_of_value "$@"
+  if [ "${K[$1]}" = ab.pkgs ] && [ "$RISK" -lt 1 ]; then
+    abv ck.ignore
+    [ -z "$AV" ] || RISK=1
+  fi
+  return 0
+}
+risk_of_value() {
   local i=$1 v k abi ab=yes svc=0 n nv RK RVAL
   if [ $# -ge 2 ]; then v=$2; [ "${COL:-0}" = 1 ] && svc=1
   elif [ -n "${VS[i]-}" ]; then v=${VS[i]}; svc=1
@@ -879,7 +888,7 @@ risk_warning() {
     ck.ignore)   echo "listed packages skip the Atoll, VAUR and aur-scanner checks, or only those named after the colon" ;;
     pr.noreview) echo "yes = AUR build files are not shown: new or malicious build code runs without you reading it" ;;
     ab.enable)   echo "yes = the service builds and installs AUR updates as root WITHOUT your review of the build files" ;;
-    ab.pkgs)     echo "every checked package is built and installed unattended; nobody reviews the upstream code of -git packages, and relaxed skips the baseline and package checks: check only what you trust" ;;
+    ab.pkgs)     echo "every checked package is built and installed unattended; nobody reviews the upstream code of -git packages, and relaxed skips the baseline and package checks, and a skipped check (—) does not look at the package: build only what you trust" ;;
     ab.deps)     echo "yes = the service installs repo packages a build file asks for, as root, unreviewed" ;;
     ab.cooldown) echo "a short cooldown leaves little time for others to notice a bad AUR update" ;;
     nt.hook)     echo "only = no desktop: if the hook fails, you see it only in aau logs" ;;
@@ -1065,6 +1074,9 @@ item_shown() {
     aur.enable)      [ "$F_AM" = yes ] ;;
     hm.*)            [ "$F_HM" = yes ] ;;
     ab.enable)       [ "$F_SVC" = yes ] && [ "$F_AURS" = yes ] ;;
+    # "Packages": in the general tab also without auto-build, the checks of a package are chosen there
+    ab.pkgs)         if [ "$TABID" = general ]; then item_shown "${KIDX[ck.ignore]}"
+                     else [ "$F_SVC" = yes ] && [ "$F_AURS" = yes ] && [ "$F_AB" = yes ]; fi ;;
     ab.*)            [ "$F_SVC" = yes ] && [ "$F_AURS" = yes ] && [ "$F_AB" = yes ] ;;
     pr.*|x.paru.*)   [ "$F_AURM" = yes ] ;;
     ck.atoll|ck.vaur|ck.scan|ck.ignore)
@@ -1076,6 +1088,7 @@ item_shown() {
 # Options whose controlling switch is shown in the same section are indented beneath it.
 item_nested() {
   case "${K[$1]}" in
+    ab.pkgs)         [ "$TABID" != general ]; return ;;
     nt.enable|ab.enable|aur.enable|ab.ac|ab.minbat|ab.minmem|ab.cpuwait|ab.retry) return 1 ;;
     nt.*|ab.*|pr.noreview) return 0 ;;
     *) return 1 ;;
@@ -2108,7 +2121,7 @@ edit_draw_list() {
   printf '%s' "$out"
 }
 
-# ---- "Packages not to check": a table of [x] = skip. The value stays "name[:atoll,vaur,scan] ..."
+# ---- the checks that a package skips (ck.ignore). The value stays "name[:atoll,vaur,scan] ..."
 # mask bits: 1 = atoll, 2 = vaur, 4 = scan. Indexed arrays: an entry may be a glob ("*").
 declare -a SK_N=() SK_M=()
 
@@ -2159,189 +2172,32 @@ skip_cover() { # name -> SKC: what the patterns already skip for it
   return 0
 }
 
-tui_skip() {
-  local i=$1 key bit title ncol=0 all=0 n cur=0 col=0 top=0 adding=0 buf="" note="" redraw=1 hidden=""
-  local wn=14 iw vh j k d line cell m mark foot orig cx b x y s
-  local -a bits=() heads=() pk=() from=() rn=() rf=() rg=() dl=()
-  local -A seen=()
+# ---- "Packages": one table for ab.pkgs (BUILD, MODE) and ck.ignore (a check that runs or is skipped).
+# Arrows only move between cells; Space changes the cell under the cursor.
+tui_pkgs() {
+  local i=$1 ci=${KIDX[ck.ignore]} n t k d j m b x y s cx key bit title kind cur=0 col=0 top=0 vh wn iw line mark cell note="" redraw=1
+  local orig skorig new hidden="" all=0 ncol=0 ncell adding=0 edit=0 buf="" can todo p avail used total state nw rowstate=""
+  local lpc=${AAU_LOCAL_CONF:-/etc/aau/local-packages} aau=${AAU_BIN:-aau} out
+  local -a a=() rn=() box=() rowof=() first=() bits=() heads=() dl=() pats=()
+  local -A on=() md=() inst=() cha=() hist=() ldir=() need=()
+
   for key in ck.atoll:1:ATOLL ck.vaur:2:VAUR ck.scan:4:SCAN; do
     IFS=: read -r key bit title <<<"$key"
     abv "$key"
     [ "$AV" != no ] || continue
     bits+=("$bit"); heads+=("$title"); all=$((all | bit))
   done
-  ncol=${#bits[@]}
-  if [ "$ncol" -eq 0 ]; then MSG="${DIM}all package checks are off: nothing to skip${R}"; return 0; fi
-
-  list_match_cache_reset
-  load_foreign_package_names
-  if [ "$FOREIGN_PACKAGE_QUERY" = ok ]; then
-    for n in ${FOREIGN_PACKAGE_NAMES[@]+"${FOREIGN_PACKAGE_NAMES[@]}"}; do seen[$n]=aur; done
-  fi
-  abv ck.chaotic
-  if [ "$AV" != no ]; then
-    while IFS= read -r n; do [ -z "$n" ] || seen[$n]=chaotic; done < <(chaotic_installed_names)
-  fi
-  unset 'seen[aau]' 'seen[chaotic-mirrorlist]'   # never checked anyway
-  if [ "${#seen[@]}" -gt 0 ]; then mapfile -t pk < <(printf '%s\n' "${!seen[@]}" | sort); fi
-  for n in ${pk[@]+"${pk[@]}"}; do from+=("${seen[$n]}"); done
-
-  skip_parse "${V[i]}"
-  skip_value; orig=$SKV
-
-  SKIP=0; HOVER=""
-  while :; do
-    # rows: installed packages, then the entries that are not an installed package name
-    rn=(); rf=(); rg=(); dl=(); wn=14
-    for ((k = 0; k < ${#pk[@]}; k++)); do
-      dl+=("${#rn[@]}"); rn+=("${pk[k]}"); rf+=("${from[k]}"); rg+=(0)
-    done
-    d=0
-    for ((k = 0; k < ${#SK_N[@]}; k++)); do
-      n=${SK_N[k]}
-      [ -z "${seen["$n"]-}" ] || continue
-      [ "$d" = 1 ] || { dl+=(-1); d=1; }
-      m=0
-      for s in ${pk[@]+"${pk[@]}"}; do [[ $s == $n ]] && m=$((m + 1)); done
-      dl+=("${#rn[@]}"); rn+=("$n"); rf+=("($m)"); rg+=(1)
-    done
-    for n in ${rn[@]+"${rn[@]}"}; do [ "${#n}" -le "$wn" ] || wn=${#n}; done
-    [ "$wn" -le $((COLS - 17 - 7 * ncol)) ] || wn=$((COLS - 17 - 7 * ncol))
-    [ "$wn" -ge 10 ] || wn=10
-    iw=$((wn + 11 + 7 * ncol)); [ "$iw" -ge 62 ] || iw=62
-    [ "$iw" -le $((COLS - 6)) ] || iw=$((COLS - 6))
-    [ "$cur" -lt "${#rn[@]}" ] || cur=$((${#rn[@]} - 1))
-    [ "$cur" -ge 0 ] || cur=0
-    hidden=""
-    for ((k = 0; k < ${#SK_N[@]}; k++)); do
-      (( SK_M[k] == 0 || (SK_M[k] & all) != 0 )) || hidden+=" ${SK_N[k]}"
-    done
-    vh=$((ROWS - 6)); [ -z "$hidden" ] || vh=$((vh - 1))
-    [ "$vh" -ge 3 ] || vh=3
-    [ "$vh" -le "${#dl[@]}" ] || vh=${#dl[@]}
-    for ((d = 0; d < ${#dl[@]}; d++)); do [ "${dl[d]}" != "$cur" ] || break; done
-    [ "$d" -ge "$top" ] || top=$d
-    [ "$d" -lt $((top + vh)) ] || top=$((d - vh + 1))
-    [ "$top" -le $((${#dl[@]} - vh)) ] || top=$((${#dl[@]} - vh))
-    [ "$top" -ge 0 ] || top=0
-
-    local -a box=()
-    printf -v line '  %-*s  %-7s' "$wn" PACKAGE FROM
-    for s in "${heads[@]}"; do printf -v cell ' %-6s' "$s"; line+=$cell; done
-    box=("${DIM}${line}${R}")
-    for ((j = top; j < top + vh; j++)); do
-      k=${dl[j]}
-      if [ "$k" = -1 ]; then box+=("${DIM}  PATTERNS AND NOT INSTALLED${R}"); continue; fi
-      n=${rn[k]}; mark=" "; [ "$k" != "$cur" ] || mark="▸"
-      printf -v line '%s %-*s  %-7s' "$mark" "$wn" "${n:0:wn}" "${rf[k]}"
-      skip_find "$n"; m=0; [ "$SKI" -lt 0 ] || m=${SK_M[SKI]}
-      SKC=0; [ "${rg[k]}" = 1 ] || skip_cover "$n"
-      for ((b = 0; b < ncol; b++)); do
-        bit=${bits[b]}; cell="[ ]"
-        (( !(m & bit) )) || cell="[x]"
-        (( !(SKC & bit) )) || cell="${DIM}[*]${R}"
-        [ "$k" != "$cur" ] || [ "$b" != "$col" ] || cell="${REV}${cell}${R}"
-        line+="  ${cell}  "
-      done
-      box+=("$line")
-    done
-    [ "${#rn[@]}" -gt 0 ] || box+=("${DIM}  no packages: + adds a name or pattern${R}")
-    s=$buf; [ "${#s}" -le $((iw - 22)) ] || s=…${s: -$((iw - 23))}   # the end, where the typing is
-    if [ "$adding" = 1 ]; then box+=("New name or pattern: ${s}_  ${DIM}(Enter add, Esc back)${R}")
-    else box+=("${note:-${DIM}[x] = skip the check   [*] = set by a pattern below${R}}"); fi
-
-    [ "$redraw" = 0 ] || { INBOX=0; render; redraw=0; }
-    INBOX=1
-    foot="Space: toggle · A: row · +: add · Enter: save · Esc: cancel"
-    FKEYS=("Space: toggle|space" "A: row|rowall" "+: add|add" "Enter: save|enter" "Esc: cancel|esc")
-    if [ -n "$hidden" ]; then
-      s="Kept for a check that is off:$hidden"
-      [ "${#s}" -le $((iw - 2)) ] || s="${s:0:iw - 3}…"
-      box+=("${YEL}${s}${R}")
-    fi
-    box_draw "Packages not to check" "$foot" "$iw" "${box[@]}"
-    HOVERABLE=1; read_key || { MSG="${DIM}cancelled${R}"; break; }
-    HOVERABLE=0
-    [ "$KEY" != __hover ] || continue
-    foot_click "$KEY"
-    note=""
-    if [ "$KEY" = __resize ]; then redraw=1; continue; fi
-    if [ "$adding" = 1 ]; then
-      case "$KEY" in
-        "") s=$(clean_list "$buf" ck.ignore)
-            if [ -z "$s" ] || [ "$s" != "$buf" ] || [[ $buf == *" "* ]]; then note="${RED}not a valid name or pattern${R}"
-            else
-              [[ $s =~ $CK_SUFFIX_RE ]] || { skip_find "$s"; [ "$SKI" -ge 0 ] && [ "${SK_M[SKI]}" -ne 0 ]; } || {
-                [ "$SKI" -lt 0 ] || SK_M[SKI]=$all
-                [ "$SKI" -ge 0 ] || { SK_N+=("$s"); SK_M+=("$all"); SKI=$((${#SK_N[@]} - 1)); }
-              }
-              [[ ! $s =~ $CK_SUFFIX_RE ]] || skip_add "$s"
-              n=${SK_N[SKI]}
-              # the cursor goes to the row of this name (packages first, then the other entries in order)
-              k=0
-              for s in ${pk[@]+"${pk[@]}"}; do [ "$s" != "$n" ] || break; k=$((k + 1)); done
-              if [ "$k" -ge "${#pk[@]}" ]; then
-                for ((j = 0; j < SKI; j++)); do [ -n "${seen["${SK_N[j]}"]-}" ] || k=$((k + 1)); done
-              fi
-              cur=$k; adding=0; redraw=1
-            fi ;;
-        $'\e') adding=0 ;;
-        $'\x7f'|$'\b') buf=${buf%?} ;;
-        $'\x15') buf="" ;;
-        *) if [ "${#KEY}" -eq 1 ] && [[ $KEY != [[:cntrl:]] ]] && [ "${#buf}" -lt 80 ]; then buf+=$KEY; fi ;;
-      esac
-      continue
-    fi
-    # a click on a box selects and toggles it
-    if [[ $KEY == $'\e[<0;'*M ]]; then
-      s=${KEY#*<}; IFS=';' read -r b x y <<<"${s%M}"
-      KEY=__none; j=$((y - BOXY - 2)); cx=$((x - BOXX - 3 - wn - 11))
-      if [ "$j" -ge 0 ] && [ "$j" -lt "$vh" ] && [ "${dl[top + j]}" != -1 ]; then
-        cur=${dl[top + j]}
-        if [ "$cx" -ge 0 ] && [ $((cx / 7)) -lt "$ncol" ]; then col=$((cx / 7)); KEY=" "; fi
-      fi
-    fi
-    fold_key
-    case "$KEY" in
-      "") skip_value
-          if [ "$SKV" != "$orig" ]; then V[i]=$SKV; DIRTY=1; CHG=1; MSG="${GRN}changed (W = write to $CONF)${R}"; fi
-          break ;;
-      $'\e'|q) MSG="${DIM}cancelled${R}"; break ;;
-      $'\e[A'|$'\e[<64;'*) cur=$((cur - 1)) ;;
-      $'\e[B'|$'\e[<65;'*) cur=$((cur + 1)) ;;
-      $'\e[D') [ "$col" -le 0 ] || col=$((col - 1)) ;;
-      $'\e[C') [ "$col" -ge $((ncol - 1)) ] || col=$((col + 1)) ;;
-      $'\e[5~') cur=$((cur - vh)) ;;
-      $'\e[6~') cur=$((cur + vh)) ;;
-      $'\e[H'|$'\e[1~') cur=0 ;;
-      $'\e[F'|$'\e[4~') cur=${#rn[@]} ;;
-      +) adding=1; buf="" ;;
-      " "|a)
-        [ "${#rn[@]}" -gt 0 ] || continue
-        n=${rn[cur]}
-        SKC=0; [ "${rg[cur]}" = 1 ] || skip_cover "$n"
-        if [ "$KEY" = a ]; then d=$((all & ~SKC)); else d=$((bits[col] & ~SKC)); fi
-        if [ "$d" -eq 0 ]; then note="${YEL}set by a pattern: change it in the pattern row${R}"; continue; fi
-        skip_find "$n"
-        [ "$SKI" -ge 0 ] || { SKI=${#SK_N[@]}; SK_N+=("$n"); SK_M+=(0); }
-        if (( (SK_M[SKI] & d) == d )); then SK_M[SKI]=$((SK_M[SKI] & ~d)); else SK_M[SKI]=$((SK_M[SKI] | d)); fi ;;
-    esac
-  done
-  SKIP=0; INBOX=0; HOVERABLE=0; HOVER=""; FKEYS=(); FSPAN=()
-  return 0
-}
-
-# ---- "Packages to build": one table of the installed foreign packages: [x] = build, plus the mode of each
-tui_pkgs() {
-  local i=$1 n t k d j m cur=0 top=0 vh wn iw line mark box_c mode_c note="" redraw=1 orig new cx b x y s kind
-  local -a a=() rn=() box=() rowof=() first=()
-  local -A on=() md=() inst=() hist=() ldir=() need=()
-  local edit=0 buf="" can foot todo p avail used all lpc=${AAU_LOCAL_CONF:-/etc/aau/local-packages} aau=${AAU_BIN:-aau} out d
+  ncol=${#bits[@]}; ncell=$((2 + ncol))
 
   list_match_cache_reset
   load_foreign_package_names
   if [ "$FOREIGN_PACKAGE_QUERY" != ok ]; then MSG="${RED}cannot list the installed packages (pacman -Qmq)${R}"; return 0; fi
   for n in ${FOREIGN_PACKAGE_NAMES[@]+"${FOREIGN_PACKAGE_NAMES[@]}"}; do inst[$n]=1; done
+  abv ck.chaotic
+  if [ "$AV" != no ]; then
+    while IFS= read -r n; do [ -z "$n" ] || [ -n "${inst[$n]-}" ] || cha[$n]=1; done < <(chaotic_installed_names)
+  fi
+  unset 'cha[aau]' 'cha[chaotic-mirrorlist]'   # never checked anyway
   # packages the service saw as built on this machine (the first record of a name counts)
   while read -r kind n _; do
     [ -n "$n" ] && [ -z "${hist[$n]-}" ] && hist[$n]=$kind
@@ -2364,72 +2220,142 @@ tui_pkgs() {
     ab_mode_in "$n" "${V[i]}" || continue
     on[$n]=1; md[$n]=$AM
   done
-  # installed packages first, then checked names that are not installed
-  if [ "${#inst[@]}" -gt 0 ]; then mapfile -t rn < <(printf '%s\n' "${!inst[@]}" | LC_ALL=C sort); fi
+  skip_parse "${V[ci]}"
+  # installed packages first (AUR and local, chaotic among them), then checked names that are not installed
+  local -A seen=()
+  for n in "${!inst[@]}" "${!cha[@]}"; do [ -z "$n" ] || seen[$n]=1; done
+  if [ "${#seen[@]}" -gt 0 ]; then mapfile -t rn < <(printf '%s\n' "${!seen[@]}" | LC_ALL=C sort); fi
   if [ "${#on[@]}" -gt 0 ]; then
-    while IFS= read -r n; do [ -n "${inst[$n]-}" ] || rn+=("$n"); done < <(printf '%s\n' "${!on[@]}" | LC_ALL=C sort)
+    while IFS= read -r n; do [ -n "${seen[$n]-}" ] || { rn+=("$n"); seen[$n]=1; }; done < <(printf '%s\n' "${!on[@]}" | LC_ALL=C sort)
   fi
+  local npk=${#rn[@]}   # the rows below are patterns and names that are only in the skip list
+  for ((k = 0; k < ${#SK_N[@]}; k++)); do
+    [ -n "${seen["${SK_N[k]}"]-}" ] || pats+=("${SK_N[k]}")
+  done
   pkgs_value() {   # -> PKV
-    local p
+    local q p
     PKV=""
-    for p in ${rn[@]+"${rn[@]}"}; do
+    for ((q = 0; q < npk; q++)); do
+      p=${rn[q]}
       [ -n "${on[$p]-}" ] || continue
       PKV+=${PKV:+ }$p
       [ "${md[$p]}" = normal ] || PKV+=:${md[$p]}
     done
   }
   pkgs_value; orig=$PKV
+  skip_value; skorig=$SKV
+
+  # is_local NAME: not from the AUR; can_build NAME; applies NAME BIT: does this check look at the package at all?
+  is_local() { [ "${hist[$1]-}" != aur ] && { [ -n "${ldir[$1]-}" ] || [ "${hist[$1]-}" = local ]; }; }
+  can_build() { [ -z "${cha[$1]-}" ] && ! skip_is_glob "$1" && { [ -n "${inst[$1]-}" ] || [ -n "${on[$1]-}" ]; }; }
+  applies() {
+    is_local "$1" || return 0
+    [ "$2" = 4 ] && [ -n "${ldir[$1]-}" ]
+  }
+  # cell_put PLAIN WIDTH SELECTED [SHOWN]: centred, reversed under the cursor. PLAIN is ASCII of the width that
+  # SHOWN takes on the screen: in the C locale ${#} counts the bytes of a mark, not its column
+  cell_put() {
+    local plain=$1 shown=${4:-$1} l r
+    l=$((($2 - ${#plain}) / 2)); r=$(($2 - ${#plain} - l))
+    [ "$3" != 1 ] || shown="${REV}${shown}${R}"
+    printf -v line '%s%*s%s%*s' "$line" "$l" '' "$shown" "$r" ''
+  }
 
   SKIP=0; HOVER=""
   while :; do
+    rn=("${rn[@]:0:npk}")
+    [ "${#pats[@]}" -eq 0 ] || rn+=("${pats[@]}")
     wn=14
     for n in ${rn[@]+"${rn[@]}"}; do [ "${#n}" -le "$wn" ] || wn=${#n}; done
-    [ "$wn" -le $((COLS - 42)) ] || wn=$((COLS - 42))
+    [ "$wn" -le $((COLS - 36 - 6 * ncol)) ] || wn=$((COLS - 36 - 6 * ncol))
     [ "$wn" -ge 10 ] || wn=10
-    iw=$((wn + 48)); [ "$iw" -ge 76 ] || iw=76
-    [ "$iw" -le $((COLS - 6)) ] || iw=$((COLS - 6))
+    total=$((wn + 30 + 6 * ncol))   # name, FROM, BUILD, MODE and the checks
+    iw=$((total + 24)); [ "$iw" -le $((COLS - 6)) ] || iw=$((COLS - 6))
+    nw=$((iw - total - 2))          # the NOTE column, only when there is room for it
     [ "$cur" -lt "${#rn[@]}" ] || cur=$((${#rn[@]} - 1))
     [ "$cur" -ge 0 ] || cur=0
+    hidden=""
+    for ((k = 0; k < ${#SK_N[@]}; k++)); do
+      (( SK_M[k] == 0 || (SK_M[k] & all) != 0 )) || hidden+=" ${SK_N[k]}"
+    done
     # lines of the list: a package with a folder takes two, the folder is below its name
-    avail=$((ROWS - 6 - 2 * edit)); [ "$avail" -ge 3 ] || avail=3
-    all=0
-    for n in ${rn[@]+"${rn[@]}"}; do all=$((all + 1)); [ -z "${ldir[$n]-}" ] || all=$((all + 1)); done
-    [ "$all" -ge "$avail" ] || avail=$all
-    # pkgs_lines FROM TO -> used
-    pkgs_lines() { local q; used=0; for ((q = $1; q <= $2; q++)); do used=$((used + 1)); [ -z "${ldir[${rn[q]}]-}" ] || used=$((used + 1)); done; }
+    avail=$((ROWS - 7 - 2 * edit)); [ -z "$hidden" ] || avail=$((avail - 1))
+    [ "$avail" -ge 3 ] || avail=3
+    dl=(); for ((j = 0; j < ${#rn[@]}; j++)); do [ "$j" != "$npk" ] || dl+=(-1); dl+=("$j"); done
+    d=0
+    for k in ${dl[@]+"${dl[@]}"}; do d=$((d + 1)); [ "$k" = -1 ] || [ -z "${ldir[${rn[k]}]-}" ] || d=$((d + 1)); done
+    [ "$d" -ge "$avail" ] || avail=$d
+    # pkgs_lines FROM TO (rows) -> used
+    pkgs_lines() {
+      local q; used=0
+      for ((q = $1; q <= $2; q++)); do
+        used=$((used + 1)); [ -z "${ldir[${rn[q]}]-}" ] || used=$((used + 1))
+        [ "$q" != "$npk" ] || used=$((used + 1))
+      done
+    }
     [ "$cur" -ge "$top" ] || top=$cur
     while [ "$top" -lt "$cur" ]; do pkgs_lines "$top" "$cur"; [ "$used" -gt "$avail" ] || break; top=$((top + 1)); done
     while [ "$top" -gt 0 ]; do pkgs_lines $((top - 1)) $((${#rn[@]} - 1)); [ "$used" -le "$avail" ] || break; top=$((top - 1)); done
 
-    printf -v line '  %-*s  %-5s  %-10s  %s' "$wn" PACKAGE BUILD MODE NOTE
+    printf -v line '  %-*s  %-7s %-7s %-10s' "$wn" PACKAGE FROM BUILD MODE
+    for s in ${heads[@]+"${heads[@]}"}; do printf -v cell ' %-5s' "$s"; line+=$cell; done
+    [ "$nw" -lt 8 ] || line+="  NOTE"
     box=("${DIM}${line}${R}")
-    rowof=(); first=(); vh=0; todo=""
+    rowof=(); first=(); vh=0; todo=""; rowstate=""
     for ((j = top; j < ${#rn[@]}; j++)); do
       pkgs_lines "$j" "$j"
       [ $((${#rowof[@]} + used)) -le "$avail" ] || break
       vh=$((vh + 1))
       n=${rn[j]}; mark=" "; [ "$j" != "$cur" ] || mark="▸"
-      box_c="${DIM}[ ]${R}"; [ -z "${on[$n]-}" ] || box_c="${GRN}${B}[x]${R}"
-      d=1; [ -z "${on[$n]-}" ] || d=0
-      pill_v "${md[$n]:-normal}" "$d"; mode_c=$PV   # the colours of the modes, dim while not checked
-      s=""
-      case "$n" in
-        *-svn|*-hg|*-bzr|*-darcs|*-nightly) s="VCS: not built" ;;
-        *-git) s="${YEL}-git: unreviewed source${R}" ;;
-      esac
-      [ "${hist[$n]-}" != local ] || s="${CYN}local: not built${R}"
-      [ -z "${ldir[$n]-}" ] || s="${CYN}local${R}"
-      [ -z "${ldir[$n]-}" ] || [ -z "${on[$n]-}" ] || s="${YEL}local: unreviewed source${R}"
-      if [ -n "${on[$n]-}" ] && [ -n "${inst[$n]-}" ]; then
-        # asked after the table is on the screen (below): it takes a moment for each package
-        if [ -z "${need[$n:${md[$n]}]+x}" ]; then todo=${todo:-$n:${md[$n]}}; s="checking…"
-        elif [ -n "${need[$n:${md[$n]}]}" ]; then s="${YEL}needs review (after W)${R}"; fi
+      if [ "$j" = "$npk" ]; then box+=("${DIM}  PATTERNS AND NOT INSTALLED${R}"); rowof+=("$j"); fi
+      s=""; state=""
+      if [ "$j" -ge "$npk" ]; then
+        m=0; for ((k = 0; k < npk; k++)); do [[ ${rn[k]} != $n ]] || m=$((m + 1)); done
+        t="($m)"
+      elif [ -n "${cha[$n]-}" ]; then t=chaotic
+      elif is_local "$n"; then t=local
+      elif [ -n "${inst[$n]-}" ]; then t=aur
+      else t=-; s="not installed"
       fi
-      [ -n "${inst[$n]-}" ] || s="not installed"
-      [ "$j" != "$cur" ] || box_c="${REV}${box_c}"
       printf -v line '%-*s' "$wn" "${n:0:wn}"
       if [ "$j" = "$cur" ]; then line="${GRN}${B}${mark}${R} ${B}${line}${R}  "; else line="$mark $line  "; fi
-      box+=("$line $box_c   $mode_c  ${DIM}$s${R}")
+      printf -v line '%s%-7s ' "$line" "$t"
+      d=0; [ "$j" != "$cur" ] || d=1
+      if can_build "$n"; then
+        if [ -n "${on[$n]-}" ]; then cell_put "[x]" 7 $((d && col == 0)) "${GRN}${B}[x]${R}"
+        else cell_put "[ ]" 7 $((d && col == 0)) "${DIM}[ ]${R}"; fi
+      else cell_put . 7 $((d && col == 0)) "${DIM}·${R}"; fi
+      line+=" "
+      if [ -n "${on[$n]-}" ]; then
+        case "${md[$n]}" in relaxed) t=$YEL ;; strict) t=$CYN ;; *) t=$GRN ;; esac
+        cell_put "${md[$n]}" 10 $((d && col == 1)) "${t}${md[$n]}${R}"
+      else cell_put . 10 $((d && col == 1)) "${DIM}·${R}"; fi
+      skip_find "$n"; m=0; [ "$SKI" -lt 0 ] || m=${SK_M[SKI]}
+      SKC=0; [ "$j" -ge "$npk" ] || skip_cover "$n"
+      for ((b = 0; b < ncol; b++)); do
+        bit=${bits[b]}; line+=" "
+        if [ "$j" -lt "$npk" ] && ! applies "$n" "$bit"; then cell_put . 5 $((d && col == b + 2)) "${DIM}·${R}"
+        elif (( SKC & bit )); then cell_put .. 5 $((d && col == b + 2)) "${DIM}—*${R}"
+        elif (( m & bit )); then cell_put . 5 $((d && col == b + 2)) "${YEL}—${R}"
+        else cell_put . 5 $((d && col == b + 2)) "${GRN}✔${R}"; fi
+      done
+      if [ "$j" -lt "$npk" ]; then
+        case "$n" in
+          *-svn|*-hg|*-bzr|*-darcs|*-nightly) state="VCS: not built" ;;
+          *-git) state="-git: unreviewed source" ;;
+        esac
+        ! is_local "$n" || [ -n "${ldir[$n]-}" ] || state="local: set a folder (S) to build or scan"
+        [ -z "${ldir[$n]-}" ] || [ -z "${on[$n]-}" ] || state="local: unreviewed source"
+        if [ -n "${on[$n]-}" ] && [ -n "${inst[$n]-}" ]; then
+          # asked after the table is on the screen (below): it takes a moment for each package
+          if [ -z "${need[$n:${md[$n]}]+x}" ]; then todo=${todo:-$n:${md[$n]}}; state="checking…"
+          elif [ -n "${need[$n:${md[$n]}]}" ]; then state="needs review (after W)"; fi
+        fi
+        [ -n "${inst[$n]-}${cha[$n]-}" ] || state="not installed"
+      fi
+      [ "$j" != "$cur" ] || rowstate=$state
+      [ "$nw" -lt 8 ] || [ -z "$state" ] || line+="  ${DIM}${state:0:nw}${R}"
+      box+=("$line")
       first[${#rowof[@]}]=1; rowof+=("$j")
       if [ -n "${ldir[$n]-}" ]; then
         p=${ldir[$n]/#"$HOME"/\~}
@@ -2438,15 +2364,19 @@ tui_pkgs() {
       fi
     done
     for ((j = ${#rowof[@]}; j < avail; j++)); do box+=(""); done
-    [ "${#rn[@]}" -gt 0 ] || box+=("${DIM}  no AUR or local package is installed${R}")
+    [ "${#rn[@]}" -gt 0 ] || box+=("${DIM}  no packages: + adds a name or pattern${R}")
     # a folder can be set for an installed package that did not come from the AUR
     n=${rn[cur]-}; can=0
     [ -z "$n" ] || [ -z "${inst[$n]-}" ] || [ "${hist[$n]-}" = aur ] || can=1
-    s=$buf; [ "${#s}" -le $((iw - 3)) ] || s=…${s: -$((iw - 4))}
+    s=$buf; [ "${#s}" -le $((iw - 22)) ] || s=…${s: -$((iw - 23))}
     [ "$edit" = 0 ] || box+=("Folder with the PKGBUILD of ${B}$n${R}:" "> ${s}_")
+    [ "$adding" = 0 ] || box+=("New name or pattern: ${s}_")
+    s=$rowstate; [ "${#s}" -le $((iw - 2)) ] || s=${s:0:iw - 3}…
+    box+=("${DIM}${s}${R}")
     if [ -n "$note" ]; then box+=("$note")
     elif [ "$edit" = 1 ]; then box+=("${DIM}saved at once (sudo), not with W · empty = forget the folder${R}")
-    else box+=("${GRN}${B}[x]${R}${DIM} = the service builds it · ${R}${YEL}${B}← →${R}${DIM} = mode · ${R}${YEL}${B}I${R}${DIM} = about modes${R}"); fi
+    elif [ "$adding" = 1 ]; then box+=("${DIM}Enter: add (all its checks skipped) · Esc: back${R}")
+    else box+=("${DIM}✔ checked · — skipped · —* by a pattern · · does not apply${R}"); fi
 
     [ "$redraw" = 0 ] || { INBOX=0; render; redraw=0; }
     INBOX=1
@@ -2454,11 +2384,17 @@ tui_pkgs() {
       foot="Enter: save · Tab: complete · Ctrl-U: clear · Esc: back"
       FKEYS=("Enter: save|enter" "Tab: complete|tab" "Ctrl-U: clear|ctrlu" "Esc: back|esc")
     else
-      foot="Space: build · ←→: mode · I: modes"; FKEYS=("Space: build|space" "←→: mode|right" "I: modes|i")
+      foot="Space: change · A: all checks · +: add · I: modes"
+      FKEYS=("Space: change|space" "A: all checks|rowall" "+: add|add" "I: modes|i")
       [ "$can" = 0 ] || { foot+=" · S: folder"; FKEYS+=("S: folder|dir"); }
       foot+=" · Enter: save · Esc: cancel"; FKEYS+=("Enter: save|enter" "Esc: cancel|esc")
     fi
-    box_draw "Packages to build" "$foot" "$iw" "${box[@]}"
+    if [ -n "$hidden" ]; then
+      s="Kept for a check that is off:$hidden"
+      [ "${#s}" -le $((iw - 2)) ] || s="${s:0:iw - 3}…"
+      box+=("${YEL}${s}${R}")
+    fi
+    box_draw "Packages" "$foot" "$iw" "${box[@]}"
     # one package at a time, without the network, and a waiting key goes first
     if [ -n "$todo" ] && ! read -t 0; then
       review_state "${todo%:*}" "${todo##*:}"; need[$todo]=$RV
@@ -2497,62 +2433,105 @@ tui_pkgs() {
       esac
       continue
     fi
+    if [ "$adding" = 1 ]; then
+      case "$KEY" in
+        ""|enter)
+          s=$(clean_list "$buf" ck.ignore)
+          if [ -z "$s" ] || [ "$s" != "$buf" ] || [[ $buf == *" "* ]]; then note="${RED}not a valid name or pattern${R}"; continue; fi
+          if [[ $s =~ $CK_SUFFIX_RE ]]; then skip_add "$s"; s=${s%:*}
+          elif [ "$all" -ne 0 ]; then
+            skip_find "$s"
+            if [ "$SKI" -lt 0 ]; then SK_N+=("$s"); SK_M+=("$all")
+            elif [ "${SK_M[SKI]}" -eq 0 ]; then SK_M[SKI]=$all; fi
+          fi
+          # the cursor goes to the row of this name; a new one gets a row below the packages
+          for ((k = 0; k < ${#rn[@]}; k++)); do [ "${rn[k]}" != "$s" ] || break; done
+          [ "$k" -lt "${#rn[@]}" ] || pats+=("$s")
+          cur=$k; adding=0; redraw=1 ;;
+        $'\e'|esc) adding=0; redraw=1 ;;
+        $'\x7f'|$'\b') buf=${buf%?} ;;
+        $'\x15'|ctrlu) buf="" ;;
+        *) if [ "${#KEY}" -eq 1 ] && [[ $KEY != [[:cntrl:]] ]] && [ "${#buf}" -lt 80 ]; then buf+=$KEY; fi ;;
+      esac
+      continue
+    fi
     # the footer words and the keys they stand for
-    case "$KEY" in space) KEY=" " ;; right) KEY=$'\e[C' ;; enter) KEY="" ;; esc) KEY=$'\e' ;; esac
+    case "$KEY" in space) KEY=" " ;; rowall) KEY=a ;; add) KEY=+ ;; enter) KEY="" ;; esc) KEY=$'\e' ;; dir) KEY=s ;; esac
+    # a click on a cell selects and changes it
     if [[ $KEY == $'\e[<0;'*M ]]; then
       s=${KEY#*<}; IFS=';' read -r b x y <<<"${s%M}"
-      KEY=__none; j=$((y - BOXY - 2)); cx=$((x - BOXX - 3 - wn - 4))
+      KEY=__none; j=$((y - BOXY - 2)); cx=$((x - BOXX - 3 - wn - 12))   # 0 = the first column of BUILD
       if [ "$j" -ge 0 ] && [ "$j" -lt "${#rowof[@]}" ]; then
         cur=${rowof[j]}
-        [ -n "${first[j]-}" ] || cx=-1   # the folder line only selects
-        if [ "$cx" -ge 0 ] && [ "$cx" -lt 5 ]; then KEY=" "
-        elif [ "$cx" -ge 7 ] && [ "$cx" -lt 12 ]; then KEY=$'\e[D'
-        elif [ "$cx" -ge 12 ] && [ "$cx" -lt 17 ]; then KEY=$'\e[C'
+        if [ -n "${first[j]-}" ] && [ "$cx" -ge 0 ]; then   # the folder line only selects
+          if [ "$cx" -lt 8 ]; then col=0; KEY=" "
+          elif [ "$cx" -lt 18 ]; then col=1; KEY=" "
+          elif [ $(((cx - 18) / 6)) -lt "$ncol" ]; then col=$((2 + (cx - 18) / 6)); KEY=" "
+          fi
         fi
       fi
     fi
     fold_key
     n=${rn[cur]-}
     case "$KEY" in
-      "") pkgs_value
-          if [ "$PKV" != "$orig" ]; then V[i]=$PKV; DIRTY=1; CHG=1; MSG="${GRN}changed (W = write to $CONF)${R}"; fi
+      "") pkgs_value; skip_value
+          if [ "$PKV" != "$orig" ] || [ "$SKV" != "$skorig" ]; then
+            [ "$PKV" = "$orig" ] || V[i]=$PKV
+            [ "$SKV" = "$skorig" ] || V[ci]=$SKV
+            DIRTY=1; CHG=1; MSG="${GRN}changed (W = write to $CONF)${R}"
+          fi
           break ;;
       $'\e'|q) MSG="${DIM}cancelled${R}"; break ;;
       i) POPUP_OVER=1; tui_popup "Build modes" "$(ab_modes_text)"; POPUP_OVER=0
          redraw=1 ;;   # draw the menu and the table again, without the popup
       s) if [ "$can" = 1 ]; then edit=1; buf=${ldir[$n]:-\~/}; buf=${buf/#"$HOME"/\~}
          elif [ -n "$n" ]; then note="${YEL}a folder is only for an installed local package (not from the AUR)${R}"; fi ;;
+      +) adding=1; buf="" ;;
       $'\e[A'|$'\e[<64;'*) cur=$((cur - 1)) ;;
       $'\e[B'|$'\e[<65;'*) cur=$((cur + 1)) ;;
+      $'\e[D') [ "$col" -le 0 ] || col=$((col - 1)) ;;
+      $'\e[C') [ "$col" -ge $((ncell - 1)) ] || col=$((col + 1)) ;;
       $'\e[5~') cur=$((cur - vh)) ;;
       $'\e[6~') cur=$((cur + vh)) ;;
       $'\e[H'|$'\e[1~') cur=0 ;;
       $'\e[F'|$'\e[4~') cur=${#rn[@]} ;;
-      " ")
+      " "|a)
         [ -n "$n" ] || continue
-        if [ -n "${on[$n]-}" ]; then unset 'on[$n]'; continue; fi
-        case "$n" in *-svn|*-hg|*-bzr|*-darcs|*-nightly) note="${YEL}only -git VCS packages are built${R}"; continue ;; esac
-        if [ -n "${ldir[$n]-}" ] && [ "${hist[$n]-}" != aur ]; then
-          on[$n]=1; md[$n]=strict
-          note="${YEL}its source is not reviewed; W offers the review of the recipe${R}"; continue
-        fi
-        [ "${hist[$n]-}" != local ] || { note="${YEL}a local package: set its folder first (S)${R}"; continue; }
-        on[$n]=1; [ -n "${md[$n]-}" ] || md[$n]=normal ;;
-      $'\e[D'|$'\e[C')
-        [ -n "$n" ] || continue
-        [ -n "${on[$n]-}" ] || { note="${YEL}check the package first (Space)${R}"; continue; }
-        if [ -n "${ldir[$n]-}" ] && [ "${hist[$n]-}" != aur ]; then
-          md[$n]=strict; note="${YEL}a local package is built in strict mode only${R}"; continue
-        fi
-        if [ "$KEY" = $'\e[C' ]; then
+        if [ "$KEY" = " " ] && [ "$col" = 0 ]; then
+          can_build "$n" || { note="${YEL}only installed AUR and local packages are built${R}"; continue; }
+          if [ -n "${on[$n]-}" ]; then unset 'on[$n]'; continue; fi
+          case "$n" in *-svn|*-hg|*-bzr|*-darcs|*-nightly) note="${YEL}only -git VCS packages are built${R}"; continue ;; esac
+          if [ -n "${ldir[$n]-}" ] && [ "${hist[$n]-}" != aur ]; then
+            on[$n]=1; md[$n]=strict
+            note="${YEL}its source is not reviewed; W offers the review of the recipe${R}"; continue
+          fi
+          [ "${hist[$n]-}" != local ] || { note="${YEL}a local package: set its folder first (S)${R}"; continue; }
+          on[$n]=1; [ -n "${md[$n]-}" ] || md[$n]=normal
+        elif [ "$KEY" = " " ] && [ "$col" = 1 ]; then
+          [ -n "${on[$n]-}" ] || { note="${YEL}check BUILD first${R}"; continue; }
+          if [ -n "${ldir[$n]-}" ] && [ "${hist[$n]-}" != aur ]; then
+            md[$n]=strict; note="${YEL}a local package is built in strict mode only${R}"; continue
+          fi
           case "${md[$n]}" in relaxed) md[$n]=normal ;; normal) md[$n]=strict ;; *) md[$n]=relaxed ;; esac
+          [ "${md[$n]}" != relaxed ] || note="${YEL}relaxed: no baseline comparison, no check of the built package${R}"
         else
-          case "${md[$n]}" in strict) md[$n]=normal ;; normal) md[$n]=relaxed ;; *) md[$n]=strict ;; esac
-        fi
-        [ "${md[$n]}" != relaxed ] || note="${YEL}relaxed: no baseline comparison, no check of the built package${R}" ;;
+          SKC=0; [ "$cur" -ge "$npk" ] || skip_cover "$n"
+          d=0
+          for ((b = 0; b < ncol; b++)); do
+            [ "$KEY" = a ] || [ "$col" = $((b + 2)) ] || continue
+            [ "$cur" -ge "$npk" ] || applies "$n" "${bits[b]}" || continue
+            d=$((d | bits[b]))
+          done
+          [ "$d" -ne 0 ] || { note="${YEL}this check does not apply to the package${R}"; continue; }
+          d=$((d & ~SKC))
+          [ "$d" -ne 0 ] || { note="${YEL}set by a pattern: change it in the pattern row${R}"; continue; }
+          skip_find "$n"
+          [ "$SKI" -ge 0 ] || { SKI=${#SK_N[@]}; SK_N+=("$n"); SK_M+=(0); }
+          if (( (SK_M[SKI] & d) == d )); then SK_M[SKI]=$((SK_M[SKI] & ~d)); else SK_M[SKI]=$((SK_M[SKI] | d)); fi
+        fi ;;
     esac
   done
-  unset -f pkgs_value pkgs_dirs pkgs_lines
+  unset -f pkgs_value pkgs_dirs pkgs_lines is_local can_build applies cell_put
   SKIP=0; INBOX=0; HOVERABLE=0; HOVER=""; FKEYS=(); FSPAN=()
   return 0
 }
@@ -2657,7 +2636,6 @@ ab_modes_text() {
 
 # edit a text item in a framed box (own mini editor; no readline, no history, no scrollback of the terminal)
 tui_edit_text() {
-  if [ "${K[$1]}" = ck.ignore ]; then tui_skip "$1"; return 0; fi
   if [ "${K[$1]}" = ab.pkgs ]; then tui_pkgs "$1"; return 0; fi
   local i=$1 EB EP err="" hint new norm single=0 voff=0
   local -a a=()
@@ -2813,7 +2791,7 @@ tui() {
   if [ -n "$CONF_INVALID" ]; then
     MSG="${YEL}invalid values, defaults shown (a save writes them): $CONF_INVALID${R}"
   elif [ -n "$CK_DROPPED" ]; then
-    MSG="${YEL}invalid in 'Packages not to check' (a save removes them): $CK_DROPPED${R}"
+    MSG="${YEL}invalid in 'Packages' (skipped checks; a save removes them): $CK_DROPPED${R}"
   elif [ "${#CONF_NEW[@]}" -gt 0 ]; then
     MSG="${YEL}${#CONF_NEW[@]} new option(s) since this file was written (defaults shown, W saves them)${R}"
   fi
