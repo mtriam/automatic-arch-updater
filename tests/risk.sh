@@ -617,6 +617,8 @@ eq "packages: + adds a pattern" "aa:atoll cc lib*|" "$(getv ck.ignore)"
 pk "$DOWN" "$DOWN" "$DOWN" a ""
 eq "packages: a local package without a folder has no check" "aa:atoll cc lib*|" "$(getv ck.ignore)"
 case $TBOX in *PACKAGE*ATOLL*VAUR*SCAN*"PATTERNS AND NOT INSTALLED"*) ok ;; *) bad "packages: the table" "header and pattern rows" "$TBOX" ;; esac
+case $TBOX in *"unreviewed source"*|*"set a folder"*) bad "packages: no source or folder notes" "none" "$TBOX" ;; *) ok ;; esac
+case $TBOX in *"red -git, source not reviewed"*"yellow local"*) ok ;; *) bad "packages: the colour legend" "legend" "$TBOX" ;; esac
 pk " " $'\e'
 eq "packages: Esc changes nothing" "0 aa:strict|" "$DIRTY $(getv ab.pkgs)"
 # a click: x = box + 3 + name width (14 here) + 12 is the first column of BUILD

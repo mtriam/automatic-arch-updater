@@ -2279,7 +2279,7 @@ tui_pkgs() {
       (( SK_M[k] == 0 || (SK_M[k] & all) != 0 )) || hidden+=" ${SK_N[k]}"
     done
     # lines of the list: a package with a folder takes two, the folder is below its name
-    avail=$((ROWS - 7 - 2 * edit)); [ -z "$hidden" ] || avail=$((avail - 1))
+    avail=$((ROWS - 8 - 2 * edit)); [ -z "$hidden" ] || avail=$((avail - 1))
     [ "$avail" -ge 3 ] || avail=3
     dl=(); for ((j = 0; j < ${#rn[@]}; j++)); do [ "$j" != "$npk" ] || dl+=(-1); dl+=("$j"); done
     d=0
@@ -2318,7 +2318,10 @@ tui_pkgs() {
       else t=-; s="not installed"
       fi
       printf -v line '%-*s' "$wn" "${n:0:wn}"
-      if [ "$j" = "$cur" ]; then line="${GRN}${B}${mark}${R} ${B}${line}${R}  "; else line="$mark $line  "; fi
+      # the colour of the name says where the package comes from (the legend is below the table)
+      p=""
+      if skip_is_glob "$n"; then :; elif is_local "$n"; then p=$YEL; elif [[ $n == *-git ]]; then p=$RED; else p=$GRN; fi
+      if [ "$j" = "$cur" ]; then line="${GRN}${B}${mark}${R} ${B}${p}${line}${R}  "; else line="$mark ${p}${line}${R}  "; fi
       printf -v line '%s%-7s ' "$line" "$t"
       d=0; [ "$j" != "$cur" ] || d=1
       if can_build "$n"; then
@@ -2340,12 +2343,7 @@ tui_pkgs() {
         else cell_put . 5 $((d && col == b + 2)) "${GRN}✔${R}"; fi
       done
       if [ "$j" -lt "$npk" ]; then
-        case "$n" in
-          *-svn|*-hg|*-bzr|*-darcs|*-nightly) state="VCS: not built" ;;
-          *-git) state="-git: unreviewed source" ;;
-        esac
-        ! is_local "$n" || [ -n "${ldir[$n]-}" ] || state="local: set a folder (S) to build or scan"
-        [ -z "${ldir[$n]-}" ] || [ -z "${on[$n]-}" ] || state="local: unreviewed source"
+        case "$n" in *-svn|*-hg|*-bzr|*-darcs|*-nightly) state="VCS: not built" ;; esac
         if [ -n "${on[$n]-}" ] && [ -n "${inst[$n]-}" ]; then
           # asked after the table is on the screen (below): it takes a moment for each package
           if [ -z "${need[$n:${md[$n]}]+x}" ]; then todo=${todo:-$n:${md[$n]}}; state="checking…"
@@ -2394,6 +2392,7 @@ tui_pkgs() {
       [ "${#s}" -le $((iw - 2)) ] || s="${s:0:iw - 3}…"
       box+=("${YEL}${s}${R}")
     fi
+    box+=("Name: ${RED}red${R} -git, source not reviewed · ${YEL}yellow${R} local · ${GRN}green${R} other")
     box_draw "Packages" "$foot" "$iw" "${box[@]}"
     # one package at a time, without the network, and a waiting key goes first
     if [ -n "$todo" ] && ! read -t 0; then
