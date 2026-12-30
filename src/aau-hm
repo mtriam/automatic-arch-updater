@@ -547,6 +547,14 @@ transactional_commit() {
             rollback_failed=1
             break
         fi
+
+        # The candidate was built before the download checks and the sudo prompt ended:
+        # it must still differ from the file by markers only, or newer lines would be lost.
+        if ! assert_invariant "$backup" "$candidate"; then
+            printf 'hm: target changed since it was read: %s\n' "$target" >&2
+            rollback_failed=1
+            break
+        fi
     done
 
     if [[ "$rollback_failed" -ne 0 ]]; then
