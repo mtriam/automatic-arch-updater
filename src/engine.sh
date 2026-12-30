@@ -2614,7 +2614,9 @@ ab_pkg_gate() { # package-file name
     ni=$(ab_run bsdtar -xOf "$f" .INSTALL </dev/null 2>/dev/null | sha256sum | cut -d' ' -f1)
     iv=$(pacman -Q -- "$nm" 2>/dev/null | awk '{print $2}')
     oi=$(sha256sum 2>/dev/null < "$(pacman-conf DBPath 2>/dev/null)local/$nm-$iv/install" | cut -d' ' -f1)
-    [ -n "$oi" ] && [ "$ni" = "$oi" ] || { AB_WHY="new or changed .INSTALL scriptlet"; return 1; }
+    # AB_LR_INSTALL (local packages): the install scripts you accepted with the recipe pass as well
+    [ -n "$oi" ] && [ "$ni" = "$oi" ] || [[ -n $ni && " ${AB_LR_INSTALL:-} " == *" $ni "* ]] ||
+      { AB_WHY="new or changed .INSTALL scriptlet"; return 1; }
   fi
   # package relations
   qo=$(LC_ALL=C pacman -Qi -- "$nm" 2>/dev/null)
@@ -2639,6 +2641,7 @@ ab_pkg_gate() { # package-file name
 # that file (aau --accept-build). Nothing is built again. $AB_HELD/<pkg>/: the package, meta, facts (root-owned).
 AB_HELD=/var/lib/aau/held-pkgs
 AB_HELD_DAYS=7
+AB_LR_INSTALL=""      # hashes of reviewed install scripts, set only while a local package is collected
 AB_CONF_OK=0          # 1: ab_pkg_gate lets changed config files pass (every other check stays)
 AB_CONF_OLD=""; AB_CONF_NEW=""
 
@@ -2675,7 +2678,8 @@ ab_hold() { # package-file name base original-sha    (called right after the ref
   local f=$1 nm=$2 why=$AB_WHY d=$AB_HELD/$2 bn=${1##*/} sha=$4 rc=0
   [[ $why == "changed config file(s): "* ]] || return 0
   [[ $sha =~ ^[0-9a-f]{64}$ ]] || return 0
-  # is it the ONLY objection?
+  # is it the ONLY objection? --accept-build compares .INSTALL with the installed one only
+  local AB_LR_INSTALL=""
   AB_CONF_OK=1; ab_pkg_gate "$f" "$nm" >/dev/null || rc=1; AB_CONF_OK=0
   AB_WHY=$why
   [ "$rc" = 0 ] || return 0
@@ -4261,6 +4265,15 @@ ab_lr_stage() { # name base
   AB_LR_INFO=$info
 }
 
+# hashes, as recorded at your review, of the files that the recipe names as install script
+ab_lr_install() { # name srcinfo
+  local rec f
+  rec=$(ab_rec_get ".local-$1") || return 0
+  while IFS= read -r f; do
+    [ -z "$f" ] || awk -F: -v f="$f" '$1 == "p" && $2 == f { printf "%s ", $3 }' <<<"$rec"
+  done < <(ab_lr_values install "$2")
+}
+
 # the upstream commit of a package that pacman installed: the next build needs a newer one
 ab_lr_done() { # name
   [ ! -f "$AB_STATE/.ltry-$1" ] || mv -f -- "$AB_STATE/.ltry-$1" "$AB_STATE/.ldone-$1"
@@ -4270,6 +4283,7 @@ ab_lr_done() { # name
 # rc: 0 = go on, 2 = stop the round (machine busy), other = update_preflight stopped the run
 ab_lr_round() { # name
   local n=$1 base inst newer ver outputs moving="" why="" pf bok before dyn=0 head=""
+  local AB_LR_INSTALL=""
   local AAU_AB_MODE=strict
   base=$(ab_base_of "$n")
   [ -z "${seen[$base]-}" ] || return 0   # the AUR loop has this base already
@@ -4361,6 +4375,7 @@ ab_lr_round() { # name
   AB_ISVCS=0; AB_FACTS=""; AB_COMMIT=""; AB_UPURL=""; AB_UPHEAD=""
   before=${#AB_FILES[@]}
   [ "$dyn" != 1 ] || ver=$inst
+  AB_LR_INSTALL=$(ab_lr_install "$n" "$AB_LR_INFO")
   ab_collect "$base" "$ver" "$outputs"
   if [ "${#AB_FILES[@]}" = "$before" ]; then
     [ "${AB_REFUSED:-0}" = 1 ] || [ "${AB_REPORTED:-0}" = 1 ] || ab_note "$n: the build produced no matching package"

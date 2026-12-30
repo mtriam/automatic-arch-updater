@@ -101,6 +101,11 @@ SH
   eval "$(declare -f ab_run | sed '1s/^ab_run /saved_ab_run /')"; save
   SCAN_RC=1; echo "finding: $(round)"
   SCAN_RC=124; echo "timeout: $(round)"
+
+  # the install script of the accepted recipe is what the built package may bring
+  AAU_AB_SCAN=0
+  h=$(sha256sum < "$d/pkg/mine.install" | cut -d' ' -f1)
+  echo "install: $([ "$(ab_lr_install mine 'install = mine.install')" = "$h " ] && echo reviewed)"
 ) > "$TMPD/localbuild-result" 2>&1
 eq "local build: review, comparison, triggers" 'want yes
 relaxed no
@@ -132,7 +137,8 @@ installed: nothing
 new commit: build rebuild=0 collect 1.0-2 rebuild=1
 after a failure: nothing
 finding: REFUSED mine
-timeout: nothing' "$(cat "$TMPD/localbuild-result")"
+timeout: nothing
+install: reviewed' "$(cat "$TMPD/localbuild-result")"
 
 # the hints aau-config reads, and what it then asks about
 eval "$(sed -n '/^# ---- what of "Packages to build" waits/,/^# path_tab TEXT:/p' src/config.sh)"

@@ -303,7 +303,8 @@ Pipeline for each package, stopping at the first "no":
    type, ownership, mode and link targets must match the installed package's
    recorded mtree. The new mtree must match the archive for future upgrades.
    Local edits do not count as changes. A `.INSTALL` scriptlet must be
-   **identical** to the installed one. No new `Provides`, `Conflicts With` or
+   **identical** to the installed one (for a local package also: to the script you accepted
+   with its recipe). No new `Provides`, `Conflicts With` or
    `Replaces` entries are allowed, and new dependencies must already be installed.
    The contents of other files (programs, libraries, helpers) are not compared: an
    update changes them. An unchanged `.INSTALL`, hook or unit that runs such a file
