@@ -157,8 +157,8 @@ msgstr "la versió instal·lada no té hash de commit, no es pot comparar amb l'
 msgid "cooling down"
 msgstr "període d'espera en curs"
 
-msgid "upstream commit is too new (cooling down)"
-msgstr "el commit de l'upstream és massa recent (període d'espera en curs)"
+msgid "no upstream commit is %s day(s) old yet (cooling down)"
+msgstr "encara no hi ha cap commit de l'upstream amb %s dies d'antiguitat (període d'espera en curs)"
 
 msgid "the last build failed less than 6 h ago"
 msgstr "l'última compilació ha fallat fa menys de 6 h"

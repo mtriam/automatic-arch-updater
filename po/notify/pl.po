@@ -115,8 +115,8 @@ msgstr "zainstalowana wersja nie ma skrótu commita, nie można porównać z ups
 msgid "cooling down"
 msgstr "trwa okres oczekiwania"
 
-msgid "upstream commit is too new (cooling down)"
-msgstr "commit upstream jest zbyt świeży (trwa okres oczekiwania)"
+msgid "no upstream commit is %s day(s) old yet (cooling down)"
+msgstr "żaden commit upstream nie ma jeszcze %s dni (trwa okres oczekiwania)"
 
 msgid "the last build failed less than 6 h ago"
 msgstr "ostatnia budowa nie powiodła się mniej niż 6 godz. temu"

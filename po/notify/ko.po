@@ -147,8 +147,8 @@ msgstr "설치된 버전에 커밋 해시가 없어 업스트림과 비교할 �
 msgid "cooling down"
 msgstr "대기 기간 중"
 
-msgid "upstream commit is too new (cooling down)"
-msgstr "업스트림 커밋이 너무 최근입니다 (대기 기간 중)"
+msgid "no upstream commit is %s day(s) old yet (cooling down)"
+msgstr "아직 %s일이 지난 업스트림 커밋이 없습니다 (대기 기간 중)"
 
 msgid "the last build failed less than 6 h ago"
 msgstr "마지막 빌드가 6시간 이내에 실패했습니다"

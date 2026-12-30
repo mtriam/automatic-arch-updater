@@ -147,8 +147,8 @@ msgstr "kurulu sürümün commit karması yok, upstream ile karşılaştırılam
 msgid "cooling down"
 msgstr "bekleme süresi dolmadı"
 
-msgid "upstream commit is too new (cooling down)"
-msgstr "upstream commit'i çok yeni (bekleme süresi dolmadı)"
+msgid "no upstream commit is %s day(s) old yet (cooling down)"
+msgstr "henüz %s günlük bir upstream commit'i yok (bekleme süresi dolmadı)"
 
 msgid "the last build failed less than 6 h ago"
 msgstr "son derleme 6 saatten kısa süre önce başarısız oldu"

@@ -157,8 +157,8 @@ msgstr "已安裝版本沒有提交雜湊，無法與上游比較"
 msgid "cooling down"
 msgstr "冷卻期內"
 
-msgid "upstream commit is too new (cooling down)"
-msgstr "上游提交過新（冷卻期內）"
+msgid "no upstream commit is %s day(s) old yet (cooling down)"
+msgstr "尚無滿 %s 天的上游提交（冷卻期內）"
 
 msgid "the last build failed less than 6 h ago"
 msgstr "上次建置在不到 6 小時前失敗"

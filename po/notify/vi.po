@@ -157,8 +157,8 @@ msgstr "phiên bản đã cài không có mã băm commit nên không thể so s
 msgid "cooling down"
 msgstr "đang trong thời gian chờ"
 
-msgid "upstream commit is too new (cooling down)"
-msgstr "commit upstream quá mới (đang trong thời gian chờ)"
+msgid "no upstream commit is %s day(s) old yet (cooling down)"
+msgstr "chưa có commit upstream nào đủ %s ngày (đang trong thời gian chờ)"
 
 msgid "the last build failed less than 6 h ago"
 msgstr "lần build gần nhất thất bại cách đây chưa đến 6 giờ"

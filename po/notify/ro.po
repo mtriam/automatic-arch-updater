@@ -157,8 +157,8 @@ msgstr "versiunea instalată nu are hash de commit, nu poate fi comparată cu up
 msgid "cooling down"
 msgstr "perioada de așteptare este în curs"
 
-msgid "upstream commit is too new (cooling down)"
-msgstr "commitul upstream este prea recent (perioada de așteptare este în curs)"
+msgid "no upstream commit is %s day(s) old yet (cooling down)"
+msgstr "niciun commit upstream nu are încă o vechime de %s zile (perioada de așteptare este în curs)"
 
 msgid "the last build failed less than 6 h ago"
 msgstr "ultima compilare a eșuat acum mai puțin de 6 ore"

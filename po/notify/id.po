@@ -157,8 +157,8 @@ msgstr "versi terpasang tidak memiliki hash commit, tidak dapat dibandingkan den
 msgid "cooling down"
 msgstr "masa tunggu sedang berjalan"
 
-msgid "upstream commit is too new (cooling down)"
-msgstr "commit upstream terlalu baru (masa tunggu sedang berjalan)"
+msgid "no upstream commit is %s day(s) old yet (cooling down)"
+msgstr "belum ada commit upstream yang berumur %s hari (masa tunggu sedang berjalan)"
 
 msgid "the last build failed less than 6 h ago"
 msgstr "build terakhir gagal kurang dari 6 jam yang lalu"

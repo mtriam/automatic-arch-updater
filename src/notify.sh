@@ -481,6 +481,7 @@ warn_text() {
 # (and a note cut at 300 characters) stays as it is.
 aur_note_text() {
   local s=$1 item name why out="" sep=""
+  local young='^no upstream commit is ([0-9]+) day\(s\) old yet \(cooling down\)$'
   local -a items=()
   case "$s" in
     "AUR auto-build postponed: "*)
@@ -510,11 +511,10 @@ aur_note_text() {
           why=$(T "the installed version has no commit hash, cannot compare with upstream") ;;
         "cooling down")
           why=$(T "cooling down") ;;
-        "upstream commit is too new (cooling down)")
-          why=$(T "upstream commit is too new (cooling down)") ;;
         "the last build failed less than 6 h ago")
           why=$(T "the last build failed less than 6 h ago") ;;
       esac
+      [[ $why =~ $young ]] && why=$(T "no upstream commit is %s day(s) old yet (cooling down)" "${BASH_REMATCH[1]}")
       item="$name: $why"
     fi
     out+="$sep$item"; sep="; "

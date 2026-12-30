@@ -147,8 +147,8 @@ msgstr "インストール済みバージョンにコミットハッシュがな
 msgid "cooling down"
 msgstr "待機期間中"
 
-msgid "upstream commit is too new (cooling down)"
-msgstr "アップストリームのコミットが新しすぎます (待機期間中)"
+msgid "no upstream commit is %s day(s) old yet (cooling down)"
+msgstr "%s 日以上経過したアップストリームのコミットがまだありません (待機期間中)"
 
 msgid "the last build failed less than 6 h ago"
 msgstr "前回のビルドは 6 時間以内に失敗しました"

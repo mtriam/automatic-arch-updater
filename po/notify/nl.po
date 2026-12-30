@@ -147,8 +147,8 @@ msgstr "de geïnstalleerde versie heeft geen commit-hash, vergelijken met upstre
 msgid "cooling down"
 msgstr "wachttijd loopt"
 
-msgid "upstream commit is too new (cooling down)"
-msgstr "upstream-commit is te nieuw (wachttijd loopt)"
+msgid "no upstream commit is %s day(s) old yet (cooling down)"
+msgstr "nog geen upstream-commit is %s dag(en) oud (wachttijd loopt)"
 
 msgid "the last build failed less than 6 h ago"
 msgstr "de laatste build is minder dan 6 uur geleden mislukt"

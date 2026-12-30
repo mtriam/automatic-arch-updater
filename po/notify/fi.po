@@ -157,8 +157,8 @@ msgstr "asennetulla versiolla ei ole commit-tiivistettä, ei voi verrata upstrea
 msgid "cooling down"
 msgstr "odotusaika on käynnissä"
 
-msgid "upstream commit is too new (cooling down)"
-msgstr "upstreamin commit on liian tuore (odotusaika on käynnissä)"
+msgid "no upstream commit is %s day(s) old yet (cooling down)"
+msgstr "yksikään upstreamin commit ei ole vielä %s päivää vanha (odotusaika on käynnissä)"
 
 msgid "the last build failed less than 6 h ago"
 msgstr "viimeisin rakennus epäonnistui alle 6 tunnin sisällä"

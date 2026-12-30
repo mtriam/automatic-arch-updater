@@ -281,8 +281,8 @@ if command -v msgfmt >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1; then
   msgfmt -o "$TMPD/ntloc2/pl/LC_MESSAGES/aau-notify.mo" po/notify/pl.po
   old_locale_dir=$LOCALE_DIR; LOCALE_DIR="$TMPD/ntloc2"
   eq "aur_note_text: Polish, unknown reasons stay English" \
-     "Automatyczna budowa AUR: noctalia-git: commit upstream jest zbyt świeży (trwa okres oczekiwania); x: other"$'\n-> aau-logs: AUR, Enter' \
-     "$(NT_LANGS=pl aur_note_text "AUR auto-build: noctalia-git: upstream commit is too new (cooling down); x: other")"
+     "Automatyczna budowa AUR: noctalia-git: żaden commit upstream nie ma jeszcze 3 dni (trwa okres oczekiwania); x: other"$'\n-> aau-logs: AUR, Enter' \
+     "$(NT_LANGS=pl aur_note_text "AUR auto-build: noctalia-git: no upstream commit is 3 day(s) old yet (cooling down); x: other")"
   LOCALE_DIR=$old_locale_dir
 else
   echo "skipping the aur_note_text translation test (no msgfmt or python3)"
@@ -304,6 +304,8 @@ if command -v msgfmt >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1; then
 fi
 
 # ---- the note of a postponed auto-build and the strict-mode refusal reasons are translated
+eq "aur_note_text: the engine still writes the cooldown note that is translated" 1 \
+   "$(grep -cF 'no upstream commit is $days day(s) old yet (cooling down)' src/engine.sh)"
 eq "aur_note_text: postponed, English" "AUR auto-build postponed: low battery (28%, limit 30%)" \
    "$(NT_LANGS="" aur_note_text "AUR auto-build postponed: low battery (28%, limit 30%)")"
 eq "aur_note_text: postponed, a reason that is not known stays" "AUR auto-build postponed: something else" \

@@ -147,8 +147,8 @@ msgstr "已安装版本没有提交哈希，无法与上游比较"
 msgid "cooling down"
 msgstr "冷却期内"
 
-msgid "upstream commit is too new (cooling down)"
-msgstr "上游提交过新（冷却期内）"
+msgid "no upstream commit is %s day(s) old yet (cooling down)"
+msgstr "还没有满 %s 天的上游提交（冷却期内）"
 
 msgid "the last build failed less than 6 h ago"
 msgstr "上次构建在不到 6 小时前失败"

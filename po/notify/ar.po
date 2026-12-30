@@ -157,8 +157,8 @@ msgstr "الإصدار المثبّت ليس له تجزئة إيداع، لا �
 msgid "cooling down"
 msgstr "فترة الانتظار جارية"
 
-msgid "upstream commit is too new (cooling down)"
-msgstr "إيداع المصدر الأصلي حديث جدًا (فترة الانتظار جارية)"
+msgid "no upstream commit is %s day(s) old yet (cooling down)"
+msgstr "لا يوجد بعد إيداع في المصدر الأصلي عمره %s يوم/أيام (فترة الانتظار جارية)"
 
 msgid "the last build failed less than 6 h ago"
 msgstr "فشل آخر بناء قبل أقل من 6 ساعات"

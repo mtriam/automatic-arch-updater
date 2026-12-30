@@ -110,7 +110,7 @@ msgstr ""
 msgid "cooling down"
 msgstr ""
 
-msgid "upstream commit is too new (cooling down)"
+msgid "no upstream commit is %s day(s) old yet (cooling down)"
 msgstr ""
 
 msgid "the last build failed less than 6 h ago"

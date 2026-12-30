@@ -147,8 +147,8 @@ msgstr "у установленной версии нет хеша коммит�
 msgid "cooling down"
 msgstr "идёт период ожидания"
 
-msgid "upstream commit is too new (cooling down)"
-msgstr "коммит апстрима слишком свежий (идёт период ожидания)"
+msgid "no upstream commit is %s day(s) old yet (cooling down)"
+msgstr "пока нет коммита апстрима возрастом %s дн. (идёт период ожидания)"
 
 msgid "the last build failed less than 6 h ago"
 msgstr "последняя сборка завершилась ошибкой менее 6 ч назад"

@@ -147,8 +147,8 @@ msgstr "a telepített verziónak nincs commit-hash értéke, nem hasonlítható 
 msgid "cooling down"
 msgstr "várakozási idő folyamatban"
 
-msgid "upstream commit is too new (cooling down)"
-msgstr "az upstream commit túl friss (várakozási idő folyamatban)"
+msgid "no upstream commit is %s day(s) old yet (cooling down)"
+msgstr "még egyetlen upstream commit sem %s napos (várakozási idő folyamatban)"
 
 msgid "the last build failed less than 6 h ago"
 msgstr "az utolsó fordítás kevesebb mint 6 órája hiúsult meg"

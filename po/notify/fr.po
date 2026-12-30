@@ -115,8 +115,8 @@ msgstr "la version installée n’a pas de hash de commit, comparaison avec l’
 msgid "cooling down"
 msgstr "délai d’attente en cours"
 
-msgid "upstream commit is too new (cooling down)"
-msgstr "le commit amont est trop récent (délai d’attente en cours)"
+msgid "no upstream commit is %s day(s) old yet (cooling down)"
+msgstr "aucun commit amont n’a encore %s jour(s) (délai d’attente en cours)"
 
 msgid "the last build failed less than 6 h ago"
 msgstr "la dernière compilation a échoué il y a moins de 6 h"

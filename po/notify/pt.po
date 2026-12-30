@@ -147,8 +147,8 @@ msgstr "a versão instalada não tem hash de commit, não é possível comparar 
 msgid "cooling down"
 msgstr "período de espera em andamento"
 
-msgid "upstream commit is too new (cooling down)"
-msgstr "o commit do upstream é recente demais (período de espera em andamento)"
+msgid "no upstream commit is %s day(s) old yet (cooling down)"
+msgstr "nenhum commit do upstream tem %s dia(s) ainda (período de espera em andamento)"
 
 msgid "the last build failed less than 6 h ago"
 msgstr "a última compilação falhou há menos de 6 h"

@@ -147,8 +147,8 @@ msgstr "nainstalovaná verze nemá hash commitu, nelze ji porovnat s upstreamem"
 msgid "cooling down"
 msgstr "probíhá čekací doba"
 
-msgid "upstream commit is too new (cooling down)"
-msgstr "commit upstreamu je příliš nový (probíhá čekací doba)"
+msgid "no upstream commit is %s day(s) old yet (cooling down)"
+msgstr "zatím žádný commit upstreamu není starý %s dní (probíhá čekací doba)"
 
 msgid "the last build failed less than 6 h ago"
 msgstr "poslední sestavení selhalo před méně než 6 h"

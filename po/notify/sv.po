@@ -147,8 +147,8 @@ msgstr "den installerade versionen saknar commit-hash, kan inte jämföras med u
 msgid "cooling down"
 msgstr "väntetiden pågår"
 
-msgid "upstream commit is too new (cooling down)"
-msgstr "upstream-committen är för ny (väntetiden pågår)"
+msgid "no upstream commit is %s day(s) old yet (cooling down)"
+msgstr "ingen upstream-commit är %s dag(ar) gammal ännu (väntetiden pågår)"
 
 msgid "the last build failed less than 6 h ago"
 msgstr "det senaste bygget misslyckades för mindre än 6 timmar sedan"

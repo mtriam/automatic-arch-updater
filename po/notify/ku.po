@@ -157,8 +157,8 @@ msgstr "guhertoya sazkirî hash-a commit nîne, bi upstream re nayê berhevkirin
 msgid "cooling down"
 msgstr "dema bendê berdewam e"
 
-msgid "upstream commit is too new (cooling down)"
-msgstr "commit-a upstream pir nû ye (dema bendê berdewam e)"
+msgid "no upstream commit is %s day(s) old yet (cooling down)"
+msgstr "hê tu commit-a upstream ne %s rojî ye (dema bendê berdewam e)"
 
 msgid "the last build failed less than 6 h ago"
 msgstr "çêkirina dawî kêmtir ji 6 demjimêran berê têk çû"

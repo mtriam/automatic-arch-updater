@@ -157,8 +157,8 @@ msgstr "η εγκατεστημένη έκδοση δεν έχει hash commit, 
 msgid "cooling down"
 msgstr "η περίοδος αναμονής βρίσκεται σε εξέλιξη"
 
-msgid "upstream commit is too new (cooling down)"
-msgstr "το commit του upstream είναι πολύ πρόσφατο (η περίοδος αναμονής βρίσκεται σε εξέλιξη)"
+msgid "no upstream commit is %s day(s) old yet (cooling down)"
+msgstr "κανένα commit του upstream δεν είναι ακόμη %s ημερών (η περίοδος αναμονής βρίσκεται σε εξέλιξη)"
 
 msgid "the last build failed less than 6 h ago"
 msgstr "η τελευταία μεταγλώττιση απέτυχε πριν από λιγότερο από 6 ώρες"
