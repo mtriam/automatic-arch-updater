@@ -44,6 +44,7 @@ Other : aau-logs --dump [N]  print the N newest entries as plain text (no TUI)
         aau-logs --version
         aau-logs --help
 """
+import bisect
 import copy
 import concurrent.futures
 import curses
@@ -63,6 +64,7 @@ import sys
 import tempfile
 import textwrap
 import threading
+import unicodedata
 import urllib.request
 import urllib.parse
 import json
@@ -914,11 +916,46 @@ def list_layout(vis, w):
     return mw, max(LIST_MIN, min(LIST_X + tw + 1, w // 2))
 
 
+def cells(t):
+    """columns t takes on the screen: CJK characters and most emoji take two, combining marks none"""
+    if t.isascii():
+        return len(t)
+    return sum(0 if unicodedata.category(c) in ("Mn", "Me", "Cf") else
+               2 if unicodedata.east_asian_width(c) in ("W", "F") else 1 for c in t)
+
+
+def clip(t, n):
+    """the start of t that fits into n columns"""
+    if t.isascii():
+        return t[:max(0, n)]
+    used = 0
+    for i, c in enumerate(t):
+        used += cells(c)
+        if used > n:
+            return t[:i]
+    return t
+
+
 def wrapl(t, w):
-    if len(t) <= w:
+    """t in lines of at most w columns; a continuation line starts with 4 spaces, nothing else is added or lost"""
+    if cells(t) <= w:
         return [t]
-    return textwrap.wrap(t, w, subsequent_indent="    ", break_long_words=True,
-                         break_on_hyphens=False, drop_whitespace=False) or [""]
+    if t.isascii():
+        return textwrap.wrap(t, w, subsequent_indent="    ", break_long_words=True,
+                             break_on_hyphens=False, drop_whitespace=False) or [""]
+    lines, cur = [], ""   # textwrap counts characters
+    for word in re.split(r"(\s+)", t):
+        if cells(cur + word) > w and cur.strip() and cells(word) <= w - 4:
+            lines.append(cur)
+            cur = "    "
+        while cells(cur + word) > w:
+            head = clip(word, w - cells(cur)) or ("" if cur.strip() else word[:1])
+            lines.append(cur + head)
+            cur, word = "    ", word[len(head):]
+        cur += word
+    if cur.strip() or not lines:
+        lines.append(cur)
+    return lines
 
 
 class Doc(list):
@@ -1136,6 +1173,7 @@ def visible(data, filt, query, src=0, coll=False):
 def put(win, y, x, text, attr, maxlen):
     if maxlen <= 0:
         return
+    text = clip(text, maxlen)   # addnstr counts characters: wide ones would run into the next line
     try:
         win.addnstr(y, x, text, maxlen, attr)
     except curses.error:
@@ -1184,7 +1222,7 @@ def put_segs(win, y, x, segs, limit):
         if x >= limit:
             break
         put(win, y, x, t, a, limit - x)
-        x += len(t)
+        x += cells(t)
     return x
 
 
@@ -1440,22 +1478,23 @@ def legend_line2(win, y, w):
 
 
 def read_query(win, y, x, limit):
-    """one line of search text: Enter -> the text, Esc (or a resize) -> "" (no search)"""
+    """one line of search text: Enter -> the text, Esc (or a resize) -> None (the search stays as it was)"""
     chars = []
     while True:
-        put(win, y, x, "".join(chars) + " " * (limit - len(chars)), 0, limit)
-        win.move(y, x + len(chars))
+        used = cells("".join(chars))
+        put(win, y, x, "".join(chars) + " " * (limit - used), 0, limit)
+        win.move(y, x + used)
         try:
             k = win.get_wch()
         except curses.error:
-            return ""
+            return None
         if k in ("\n", "\r", curses.KEY_ENTER):
             return "".join(chars)
         if k in ("\x1b", curses.KEY_RESIZE):
-            return ""
+            return None
         if k in ("\x7f", "\b", curses.KEY_BACKSPACE):
             del chars[-1:]
-        elif isinstance(k, str) and k.isprintable() and len(chars) < limit:
+        elif isinstance(k, str) and k.isprintable() and cells("".join(chars) + k) <= limit:
             chars.append(k)
 
 
@@ -2434,7 +2473,7 @@ def aur_view(stdscr):
                 part = wrapl(ab_reason(r, now), max(1, w - col - 1))
                 if len(part) > AB_ROW_LINES:   # the rest is in the details window
                     part = part[:AB_ROW_LINES]
-                    part[-1] = part[-1][:max(0, w - col - 2)] + "…"
+                    part[-1] = clip(part[-1], max(0, w - col - 2)) + "…"
                 if r.get("dir"):
                     part.append(lp_short(r["dir"], w - col - 1))
                 texts.append([""] * first + part)
@@ -2683,12 +2722,15 @@ def notif_doc(items, width, show_all=False):
         for ln in wrapl(empty, width):
             out.append((ln, "dim"))
         return out
+    # DATE_FMT follows the transaction list, which may not reach as far back (or is not loaded yet)
+    year = dt.datetime.now().year
+    fmt = "%m-%d %H:%M" if all(n.ts.year == year for n in items) else "%y-%m-%d %H:%M"
     for n in items:
         if out:
             out.append(("", "norm"))
         sty = "dim" if n.state == "filtered" else (
             "err" if n.urg == "critical" else ("warn" if n.state != "sent" else "sep"))
-        for ln in wrapl("%s  %-11s %s" % (n.ts.strftime(DATE_FMT), n.state, n.title), width):
+        for ln in wrapl("%s  %-11s %s" % (n.ts.strftime(fmt), n.state, n.title), width):
             out.append((ln, sty))
         for b in n.body:
             for ln in wrapl("    " + b, width):
@@ -2813,6 +2855,9 @@ def load_warnings():
     return rows, aau_warnings.newest(entries), "; ".join(errs) or None
 
 
+WARN_TAGS = {"service": "srv", "agent": "srv", "manual": "aau"}
+
+
 def warnings_doc(rows, width, spans=None, ignore=()):
     """spans (a list) gets (first, end) screen lines of every row"""
     out = []
@@ -2821,7 +2866,7 @@ def warnings_doc(rows, width, spans=None, ignore=()):
         return [(ln, "dim") for ln in wrapl("No warnings or errors recorded. Good.", width)]
     for row in rows:
         extra = "  (×%d, since %s)" % (row["count"], row["first"]) if row["count"] > 1 else ""
-        line = "%s %s  %-3s  %s%s" % ("●" if row["new"] else " ", row["date"], TAG_SHORT.get(row["mode"], row["mode"]), row["text"], extra)
+        line = "%s %s  %-3s  %s%s" % ("●" if row["new"] else " ", row["date"], WARN_TAGS.get(row["mode"], row["mode"]), row["text"], extra)
         style = "warn" if row["level"] == "warn" else "err"
         if aau_warnings.silenced(row["text"], ignore):
             line, style = line + "  [silenced]", "dim"
@@ -2847,7 +2892,7 @@ def load_rules():
 
 
 def save_ignore(rules):
-    path = aau_warnings.ignore_path()
+    path = os.path.realpath(aau_warnings.ignore_path())   # a linked file (dotfiles) stays a link
     if os.geteuid() == 0:
         return "run aau-logs as your user to change the tray rules"
     try:
@@ -2988,7 +3033,7 @@ def box_input(stdscr, box, hover):
         if target[0] == "key":
             return target[1], None, target
         if target[0] == "field":
-            return None, ("field", target[1], target[2] + mx - next(a for y, a, b, act in box.areas if act == target)), target
+            return None, ("field", target[1], target[2], mx - next(a for y, a, b, act in box.areas if act == target)), target
         return None, target, target
     return None, None, target
 
@@ -3020,6 +3065,15 @@ def preview_lines(hit, other, width):
         for text in texts:
             out += [(ln, style) for ln in wrapl(text, width)]
     return out
+
+
+def field_lines(value, width):
+    """where every screen line of an input field starts; the last one has room for the cursor"""
+    starts, at = [0], 0
+    while cells(value[at:]) >= width:
+        at += len(clip(value[at:], width)) or 1
+        starts.append(at)
+    return starts
 
 
 def rule_dialog(stdscr, rows, tray, service, silence, nostop, service_allowed, back=None):
@@ -3061,7 +3115,7 @@ def rule_dialog(stdscr, rows, tray, service, silence, nostop, service_allowed, b
                     box.text(row, 0, "* = any text, one pattern per switch", S["dim"], lw)
                     row += 2
                 # lines for one field: it wraps, and scrolls with the cursor when it is longer
-                fh = max(1, min(4, (room - row - 4) // 2))
+                fh = max(1, min(4, (room - row - (4 if side else 6)) // 2))   # narrow: the preview is below
                 for n, label in enumerate(("do not count in the tray", "do not stop the service (sudo)")):
                     if n and not service_allowed:
                         box.text(row, 0, "This entry cannot stop the service:", S["dim"], lw)
@@ -3074,15 +3128,17 @@ def rule_dialog(stdscr, rows, tray, service, silence, nostop, service_allowed, b
                         cursor = (box.top + 1 + row, box.x + 3)
                     row += 1
                     value, here = fields[n], focus == n * 2 + 1
-                    used = len(value) // lw + 1
-                    lines = min(fh, used)
-                    first = max(0, min(pos // lw - lines + 1, used - lines)) if here else 0
+                    starts = field_lines(value, lw)
+                    lines = min(fh, len(starts))
+                    at = bisect.bisect_right(starts, pos) - 1 if here else 0
+                    first = max(0, min(at - lines + 1, len(starts) - lines))
                     for r in range(lines):
-                        start = (first + r) * lw
-                        box.area(row + r, 0, lw, ("field", n, start), None, value[start:start + lw].ljust(lw),
+                        start = starts[first + r]
+                        part = clip(value[start:], lw)
+                        box.area(row + r, 0, lw, ("field", n, start), None, part + " " * (lw - cells(part)),
                                  curses.A_REVERSE if here else curses.A_UNDERLINE)
                     if here:
-                        cursor = (box.top + 1 + row + pos // lw - first, box.x + 2 + pos % lw)
+                        cursor = (box.top + 1 + row + at - first, box.x + 2 + cells(value[starts[at]:pos]))
                     row += lines + 1
                 service_side = focus >= 2
                 hit, other = rule_matches(rows, fields[service_side], service_side, english)
@@ -3115,7 +3171,7 @@ def rule_dialog(stdscr, rows, tray, service, silence, nostop, service_allowed, b
                 focus, k = click[1] * 2, " "
             elif click and click[0] == "field":
                 focus = click[1] * 2 + 1
-                pos = min(len(fields[click[1]]), click[2])
+                pos = click[2] + len(clip(fields[click[1]][click[2]:], click[3]))
                 continue
             elif click and click[0] == "wheel":
                 scroll += -WHEEL if k == curses.KEY_PPAGE else WHEEL
@@ -3127,6 +3183,8 @@ def rule_dialog(stdscr, rows, tray, service, silence, nostop, service_allowed, b
             if small:
                 continue
             msg = ""
+            if k not in ("\n", "\r", curses.KEY_ENTER):
+                confirmed = False   # an edit after the question: ask again
             i = 0 if focus < 2 else 1
             if k in ("\n", "\r", curses.KEY_ENTER):
                 a, b = (x.strip() for x in fields)
@@ -3138,8 +3196,15 @@ def rule_dialog(stdscr, rows, tray, service, silence, nostop, service_allowed, b
                     continue
                 return a, b, checks[0] and bool(a), checks[1]
             move = 1 if k in ("\t", curses.KEY_DOWN) else -1 if k in (curses.KEY_UP, curses.KEY_BTAB) else 0
-            if focus % 2 and k in (curses.KEY_UP, curses.KEY_DOWN) and 0 <= pos + move * lw <= len(fields[i]):
-                pos += move * lw
+            inside = None   # up / down inside a wrapped field: the new cursor position
+            if focus % 2 and k in (curses.KEY_UP, curses.KEY_DOWN):
+                starts = field_lines(fields[i], lw)
+                at = bisect.bisect_right(starts, pos) - 1
+                col, to = cells(fields[i][starts[at]:pos]), at + move
+                if 0 <= to < len(starts) and col <= cells(clip(fields[i][starts[to]:], lw)):
+                    inside = starts[to] + len(clip(fields[i][starts[to]:], col))
+            if inside is not None:
+                pos = inside
             elif move:
                 focus = order[(order.index(focus) + move) % len(order)]
                 pos, scroll = len(fields[0 if focus < 2 else 1]), 0
@@ -3198,6 +3263,8 @@ def add_rule(stdscr, rows, text, back=None):
     got = rule_dialog(stdscr, rows, tray, service, True, False, aau_warnings.makepkg_warning(text), back)
     if got is None:
         return ""
+    if not (got[2] or got[3]):
+        return "nothing is switched on: not saved"
     old = load_rules()
     new = merge_rule(old, *got)
     return store_rules(stdscr, old, new) if new != old else ""
@@ -3273,7 +3340,9 @@ def rules_view(stdscr, rows, back=None):
             sel = len(rules) - 1
         elif k == "a":
             got = rule_dialog(stdscr, rows, "", "==> WARNING: ", True, False, True, back)
-            if got:
+            if got and not (got[2] or got[3]):
+                msg = "nothing is switched on: not saved"
+            elif got:
                 new = merge_rule(rules, *got)
                 if new != rules:
                     msg = store_rules(stdscr, rules, new)
@@ -4099,7 +4168,8 @@ def ui(stdscr, filt, mouse=True, start_notifications=False):
         if keep is None:
             return
         for n, it_ in enumerate(view()):
-            if ident(it_) == keep:
+            # a collapsed entry also stands for the older ones: a new run with the same result keeps the selection
+            if any(ident(x) == keep for x in (it_, *it_.older)):
                 st["sel"] = n
                 return
 
@@ -4121,12 +4191,14 @@ def ui(stdscr, filt, mouse=True, start_notifications=False):
 
         if not any(map(has, data.items)):
             reload()   # the warning is newer than what was loaded
+        before = {key: st[key] for key in ("filt", "src", "query", "coll")}
         for change in ({}, {"filt": 0, "src": 0, "query": ""}, {"coll": False}):
             st.update(change)
             for n, it_ in enumerate(view()):
                 if has(it_):
                     st["sel"] = n
                     return True
+        st.update(before)
         return False
 
     while True:
@@ -4149,6 +4221,7 @@ def ui(stdscr, filt, mouse=True, start_notifications=False):
         mw, lw = list_layout(vis, w)
         rw = w - lw - 2
         st["sel"] = max(0, min(st["sel"], len(vis) - 1))
+        st["ltop"] = max(0, min(st["ltop"], len(vis) - rows))   # no empty lines below a list that fits again
         if st["sel"] < st["ltop"]:
             st["ltop"] = st["sel"]
         if st["sel"] >= st["ltop"] + rows:
@@ -4161,8 +4234,9 @@ def ui(stdscr, filt, mouse=True, start_notifications=False):
             if cur:
                 doc = build_doc(cur, rw - 1, data, st["ver"], st["script"])
             else:
-                doc = [("No entries for this filter (F = filter, M = source, Esc = clear the search)."
-                        + ("  " + "; ".join(data.errs) if data.errs else ""), "dim")]
+                empty = "No entries for this filter (F = filter, M = source, Esc = clear the search)."
+                empty += "  " + "; ".join(data.errs) if data.errs else ""
+                doc = [(ln, "dim") for ln in wrapl(empty, max(20, rw - 1))]
             if dkey is None or dkey[0] != key[0]:
                 st["top"] = 0
                 st["anchor"] = st["hl"] = -1
@@ -4394,11 +4468,16 @@ def ui(stdscr, filt, mouse=True, start_notifications=False):
             put(stdscr, h - 1, 0, " " * (w - 1), 0, w - 1)
             put(stdscr, h - 1, 0, prompt, S["warn"], w - 1)
             curses.curs_set(1)
-            q = read_query(stdscr, h - 1, len(prompt), min(40, max(1, w - len(prompt) - 1))).strip().lower()
+            q = read_query(stdscr, h - 1, len(prompt), min(40, max(1, w - len(prompt) - 1)))
             curses.curs_set(0)
+            if q is None:
+                continue
+            q, keep = q.strip().lower(), ident(cur) if cur else None
             st["query"] = q
             st["sel"] = st["ltop"] = 0
-            if q:
+            if not q:
+                reselect(keep)
+            else:
                 put(stdscr, h - 1, 0, " " * (w - 1), 0, w - 1)
                 put(stdscr, h - 1, 0, " searching...", S["warn"], w - 1)
                 stdscr.refresh()

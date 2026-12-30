@@ -1060,4 +1060,29 @@ with patch.object(sys, "argv", ["aau-logs", "--dump", "--days", "999999999"]), p
                                              (dt.datetime.now() - dt.timedelta(days=days))):
     eq("--days: clamped", 0, m.main())
 
+# columns: CJK takes two, the screen lines stay inside the pane and lose no text
+wide = "==> WARNING: " + "署名を確認できません " * 6 + "x" * 50 + " e\u0301nd"
+for width in (20, 33, 60):
+    part = m.wrapl(wide, width)
+    eq("wide text fits %d columns" % width, True, all(m.cells(x) <= width for x in part))
+    eq("wide text is whole at %d columns" % width, wide, part[0] + "".join(x[4:] for x in part[1:]))
+eq("clip does not split a wide character", "a", m.clip("a署b", 2))
+eq("combining mark takes no column", 1, m.cells("e\u0301"))
+eq("ASCII field lines as before", [0, 10, 20], m.field_lines("x" * 20, 10))
+eq("wide field lines", [0, 5], m.field_lines("署" * 7, 11))
+win = Mock()
+m.put(win, 0, 0, "署名署名", 0, 5)
+eq("put cuts by columns", "署名", win.addnstr.call_args.args[2])
+
+win = Mock()
+win.get_wch.side_effect = ["a", "\x1b"]
+eq("Esc in the search line cancels", None, m.read_query(win, 0, 0, 10))
+win.get_wch.side_effect = ["\n"]
+eq("an empty Enter clears the search", "", m.read_query(win, 0, 0, 10))
+
+doc = m.notif_doc([NS(ts=dt.datetime(2001, 2, 3, 4, 5), state="sent", urg="normal", title="t", body=[])], 60)
+eq("an old notification shows its year", True, doc[0][0].startswith("01-02-03 04:05"))
+doc = m.warnings_doc([dict(new=False, date="d", mode="manual", text="t", count=1, level="warn")], 60)
+eq("warnings name a run of yours like the logs do", True, "  aau  " in doc[0][0])
+
 sys.exit(1 if fails else 0)
