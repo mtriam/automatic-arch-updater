@@ -4476,7 +4476,7 @@ def main():
                 dump = int(args[i])
         elif a == "--days" and i + 1 < len(args) and args[i + 1].isdigit():
             i += 1
-            DAYS = int(args[i])
+            DAYS = min(int(args[i]), 36500)   # a date 100 years back is as far as it can matter
         elif a == "--all":
             filt = 0
         elif a == "--notifications":

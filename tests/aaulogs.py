@@ -1054,4 +1054,10 @@ with tempfile.TemporaryDirectory() as d, patch.object(m, "USER_STATE", d), patch
         f.write("2026-01-01 10:05:00\tservice\t3\t0\t0\t0\t0\ta\033]0;x\007b\taau-20260101-100000-1.log\t-\t0\n")
     eq("load_runs: the stop text is cleaned", "a]0;xb", m.load_runs()[0][0].stop)
 
+# ---- --days: a huge number is not a traceback
+with patch.object(sys, "argv", ["aau-logs", "--dump", "--days", "999999999"]), patch.object(m, "DAYS", m.DAYS), \
+     patch.object(m, "do_dump"), patch.object(m, "Data", side_effect=lambda days: dt.timedelta(days=days) and
+                                             (dt.datetime.now() - dt.timedelta(days=days))):
+    eq("--days: clamped", 0, m.main())
+
 sys.exit(1 if fails else 0)
