@@ -143,3 +143,17 @@ i=$(idx_of au.pacnew); eq "config without version: a service \"no\" stays no" no
 printf '# aau-config-version: %s\nNo\tau.cache\nnope\tau.pacnew@service\n' "$CONFIG_VERSION" > "$CONF"; reset_catalog; load_config
 eq "config: invalid values are named" "au.cache=No au.pacnew@service=nope" \
   "$(tr ',' '\n' <<<"$CONF_INVALID" | sed 's/^ //' | sort | paste -sd' ' -)"
+
+# ---- values of text options that are not used are reported too
+printf '# aau-config-version: %s\n' "$CONFIG_VERSION" > "$CONF"
+printf '%s\t%s\n' 14d ab.cooldown 2:00-6:00 up.hours '30%' up.minbat '6 h' nt.repeat 'foo a$(x)' au.allow '' au.keep >> "$CONF"
+reset_catalog; load_config
+eq "config: invalid text values are named" "ab.cooldown au.allow au.keep nt.repeat up.hours up.minbat" \
+  "$(grep -oE '[a-z]+\.[a-z]+=' <<<"$CONF_INVALID" | tr -d = | sort | paste -sd' ' -)"
+printf '# aau-config-version: %s\n' "$CONFIG_VERSION" > "$CONF"
+printf '%s\t%s\n' 010 ab.cooldown 48 nt.stale '  foo.service   bar@* ' au.allow '' ab.pkgs 'a$(x) b' ck.ignore >> "$CONF"
+reset_catalog; load_config
+eq "config: accepted spellings are not reported" "" "$CONF_INVALID"
+printf '# aau-config-version: %s\n%s\tau.keep\n' "$CONFIG_VERSION" "$(services_keep_old_default)" > "$CONF"
+reset_catalog; load_config
+eq "config: the migrated old default of au.keep is not reported" "" "$CONF_INVALID"

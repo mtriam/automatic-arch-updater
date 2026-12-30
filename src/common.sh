@@ -586,7 +586,8 @@ collect_extras() {
 }
 
 # ------------------------------------------------------------------- config
-# values of the file that are not allowed for their key (a typo, "No" for "no"): the default is used -> CONF_INVALID
+# values of the file that are not allowed for their key (a typo, "No" for "no", "14d" for a number of days):
+# the default is used -> CONF_INVALID
 CONF_INVALID=""
 conf_invalid() { # key value
   CONF_INVALID+="${CONF_INVALID:+, }$1=${2//[[:cntrl:]]/?}"
@@ -605,7 +606,8 @@ load_config() {
     exit 1
   }
   declare -A cfg=()
-  local a k i v o ok dom id line IX OPTS SOPTS SN CL
+  local a k i v o ok dom id line raw IX OPTS SOPTS SN CL
+  local -a words=()
   # no "read -r a k" with a tab IFS: it swallows a leading tab, so an empty value would lose its key
   while IFS= read -r line || [ -n "$line" ]; do
     case "$line" in ''|'#'*) continue ;; esac
@@ -702,7 +704,9 @@ load_config() {
     v=${cfg["${K[i]}"]}
     if [ "${T[i]}" = text ]; then
       [ "${K[i]}" != ck.ignore ] || ck_find_dropped "$v"
+      raw=$v
       clean_v "$v" "${K[i]}"; v=$CL
+      # every branch ends with status 1 when the value is not used
       case "${K[i]}" in
         svc.every)   valid_interval "$v" && V[i]=$v ;;
         ab.cooldown) [[ $v =~ ^[0-9]{1,3}$ ]] && V[i]=$((10#$v)) ;;   # decimal: "08" is no octal error, "010" is not 8
@@ -723,11 +727,16 @@ load_config() {
         ab.timeout)  valid_hours "$v" && V[i]=$v ;;
         au.keep)     # this list cannot be empty (the menu refuses it too); the old default (with .service) becomes the new one
                      if [ -n "$v" ]; then
+                       read -ra words <<<"$raw"; ok=0
+                       [ "$v" != "${words[*]}" ] || ok=1   # no entry was dropped
                        if [ "$v" = "$(services_keep_old_default)" ]; then v=$SERVICES_KEEP_DEFAULT; fi
                        V[i]=$v
+                       [ "$ok" = 1 ]
+                     else false
                      fi ;;
-        *)           V[i]=$v ;;
-      esac
+        # lists; ck.ignore reports its dropped entries itself (CK_DROPPED)
+        *)           V[i]=$v; read -ra words <<<"$raw"; [ "${K[i]}" = ck.ignore ] || [ "$v" = "${words[*]}" ] ;;
+      esac || conf_invalid "${K[i]}" "$raw"
       continue
     fi
     [ "$v" != "${V[i]}" ] || continue   # most values are the default: no subshell for them
