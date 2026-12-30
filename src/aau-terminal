@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Launch an AAU interactive command in an available terminal emulator."""
 
+import gettext
 import os
 import shlex
 import shutil
@@ -85,11 +86,22 @@ def build_command(
     raise RuntimeError("no supported terminal found; install one or set AAU_TERMINAL")
 
 
+def notify_failure() -> None:
+    """Started from the application menu nobody sees stderr: say it with a desktop notification."""
+    text = gettext.translation("aau", fallback=True).gettext("Cannot open a terminal (set AAU_TERMINAL)")
+    try:
+        subprocess.run(["notify-send", "-a", "AAU", "-i", "dialog-error", "AAU", text], timeout=10, check=False)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     args = sys.argv[1:] if argv is None else argv
     if len(args) != 1 or args[0] not in COMMANDS:
         print("usage: aau-terminal {config|logs|notifications|update|start|status|stop|warnings}", file=sys.stderr)
         return 2
+    # "0": the caller (the tray) shows the error itself
+    notify = os.environ.pop("AAU_TERMINAL_NOTIFY", "1") != "0"
     try:
         command = build_command(
             args[0],
@@ -98,6 +110,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         subprocess.Popen(command)
     except (OSError, RuntimeError, ValueError) as exc:
         print("aau-terminal: {}".format(exc), file=sys.stderr)
+        if notify and not sys.stderr.isatty():
+            notify_failure()
         return 1
     return 0
 

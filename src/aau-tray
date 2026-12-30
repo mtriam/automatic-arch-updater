@@ -871,7 +871,7 @@ class TrayApp:
 
     def _terminal(self, _item, action):
         try:
-            process = subprocess.Popen(["aau-terminal", action])
+            process = subprocess.Popen(["aau-terminal", action], env=dict(os.environ, AAU_TERMINAL_NOTIFY="0"))
         except OSError as exc:
             self._show_error(_("Cannot open a terminal: {detail}").format(detail=exc))
             return
