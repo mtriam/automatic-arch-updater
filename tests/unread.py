@@ -13,6 +13,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
+os.environ.pop("NO_COLOR", None)   # the colors are tested: the NO_COLOR of whoever runs the tests must not matter
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / "src"))
 import aau_warnings as w  # noqa: E402
