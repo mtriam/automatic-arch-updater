@@ -28,6 +28,15 @@ class TerminalCommandTests(unittest.TestCase):
             ["/usr/bin/foot", "--server", "-e", "aau-logs"],
         )
 
+    def test_separator_in_the_preference_is_not_repeated(self):
+        for preference, expected in (
+            ("foot -e", ["-e"]),
+            ("kitty --", ["--"]),
+            ("wezterm start --class aau", ["start", "--class", "aau", "--"]),
+        ):
+            command = TERMINAL["build_command"]("logs", preference, lambda name: "/usr/bin/" + name)
+            self.assertEqual(command[1:], expected + ["aau-logs"])
+
     def test_missing_terminal_is_reported(self):
         with self.assertRaisesRegex(RuntimeError, "no supported terminal"):
             TERMINAL["build_command"]("config", which=lambda _name: None)

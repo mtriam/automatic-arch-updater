@@ -72,6 +72,10 @@ def build_command(
         parts[0] = executable
         name = os.path.basename(executable)
         separator = next((args for terminal, args in TERMINALS if terminal == name), ["-e"])
+        if name == "wezterm" and "start" in parts[1:]:
+            separator = ["--"]
+        if parts[1:] and parts[-1] == separator[-1]:
+            separator = []
         return parts + separator + COMMANDS[action]
 
     for terminal, separator in TERMINALS:

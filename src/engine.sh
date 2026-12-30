@@ -3465,17 +3465,19 @@ find_terminal() {
 # "terminal [options]" command... -> TERM_ARGV (every emulator wants the command in its own way)
 term_argv() {
   local t=$1 b
-  local -a tparts=()
+  local -a tparts=() sep=(-e)
   shift
   read -ra tparts <<<"$t"
   b=${tparts[0]##*/}
   case "$b" in
-    kitty)          TERM_ARGV=("${tparts[@]}" "$@") ;;
-    wezterm)        TERM_ARGV=("${tparts[@]}" start -- "$@") ;;
-    gnome-terminal) TERM_ARGV=("${tparts[@]}" -- "$@") ;;
-    xfce4-terminal) TERM_ARGV=("${tparts[@]}" --disable-server --execute "$@") ;;
-    *)              TERM_ARGV=("${tparts[@]}" -e "$@") ;;
+    kitty)          sep=() ;;
+    wezterm)        sep=(start --); [[ " ${tparts[*]:1} " != *" start "* ]] || sep=(--) ;;
+    gnome-terminal) sep=(--) ;;
+    xfce4-terminal) sep=(--disable-server --execute) ;;
   esac
+  # a separator the preference already ends with is not repeated
+  if [ "${#tparts[@]}" -gt 1 ] && [ "${#sep[@]}" -gt 0 ] && [ "${tparts[-1]}" = "${sep[-1]}" ]; then sep=(); fi
+  TERM_ARGV=("${tparts[@]}" ${sep[@]+"${sep[@]}"} "$@")
 }
 
 # ---- safety around the pacman transaction
