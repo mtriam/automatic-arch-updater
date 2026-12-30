@@ -738,6 +738,8 @@ def last_run_icon(last_run) -> Tuple[str, ...]:
 
 
 class TrayApp:
+    _install_dialog = None   # the open "install the service?" question
+
     def __init__(self, gtk, gio_unix, glib, indicator_module):
         self.Gtk = gtk
         self.GioUnix = gio_unix
@@ -908,6 +910,9 @@ class TrayApp:
             self._run_privileged(action)
 
     def _confirm_install(self):
+        if self._install_dialog is not None:
+            self._install_dialog.present()
+            return
         dialog = self.Gtk.MessageDialog(
             transient_for=None,
             modal=False,
@@ -922,11 +927,13 @@ class TrayApp:
         )
 
         def answered(window, response):
+            self._install_dialog = None
             window.destroy()
             if response == self.Gtk.ResponseType.YES:
                 self._run_privileged("start")
 
         dialog.connect("response", answered)
+        self._install_dialog = dialog
         dialog.show()
 
     def _run_privileged(self, action):
