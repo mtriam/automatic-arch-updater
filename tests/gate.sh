@@ -133,6 +133,20 @@ eq "kept: gone after the installation" "" "$(ab_held_list)"
 cfgpkg; addf usr/bin/evil-xyz 4755
 ab_hold "$heldtest" pkg pkg "$(sha256sum < "$heldtest" | cut -d' ' -f1)" >/dev/null
 eq "kept: another objection, nothing kept" "" "$(ab_held_list)"
+# a changed config file together with an install script that was accepted with the recipe
+cfgpkg; addf .INSTALL 644 "echo new"; printf '%s' "echo hi" > "$GDB/local/pkg-1.0-1/install"
+tar -C "$PK" -cf "$heldtest" files
+heldsha=$(sha256sum < "$heldtest" | cut -d' ' -f1)
+AB_WHY="changed config file(s): ./etc/app.conf"
+ab_hold "$heldtest" pkg pkg "$heldsha" >/dev/null
+eq "kept: an install script nobody reviewed, nothing kept" "" "$(ab_held_list)"
+AB_INSTALL_OK="$(printf '%s' "echo new" | sha256sum | cut -d' ' -f1) "
+ab_hold "$heldtest" pkg pkg "$heldsha" >/dev/null
+AB_INSTALL_OK=""
+eq "kept: a reviewed install script and a changed config" pkg "$(ab_held_list)"
+: > "$TMPD/pm-calls"
+STATE_DIR="$TMPD" ab_accept_build pkg <<<"y" >/dev/null; rc=$?
+eq "kept: it is installed after yes" "0 1" "$rc $(grep -c 'pacman -U' "$TMPD/pm-calls")"
 out=$(
   manifest() {
     printf '#mtree\n./etc/tool type=link mode=777 uid=0 gid=0 link=%s\n' "$1" |

@@ -2657,7 +2657,7 @@ ab_pkg_gate() { # package-file name
 # that file (aau --accept-build). Nothing is built again. $AB_HELD/<pkg>/: the package, meta, facts (root-owned).
 AB_HELD=/var/lib/aau/held-pkgs
 AB_HELD_DAYS=7
-AB_INSTALL_OK=""      # hashes of reviewed install scripts, set only while a package is collected
+AB_INSTALL_OK=""      # hashes of reviewed install scripts, set while a package is collected or a kept one checked
 AB_CONF_OK=0          # 1: ab_pkg_gate lets changed config files pass (every other check stays)
 AB_CONF_OLD=""; AB_CONF_NEW=""
 
@@ -2694,8 +2694,7 @@ ab_hold() { # package-file name base original-sha    (called right after the ref
   local f=$1 nm=$2 why=$AB_WHY d=$AB_HELD/$2 bn=${1##*/} sha=$4 rc=0
   [[ $why == "changed config file(s): "* ]] || return 0
   [[ $sha =~ ^[0-9a-f]{64}$ ]] || return 0
-  # is it the ONLY objection? --accept-build compares .INSTALL with the installed one only
-  local AB_INSTALL_OK=""
+  # is it the ONLY objection? (AB_INSTALL_OK is the caller's: --accept-build gets it from meta)
   AB_CONF_OK=1; ab_pkg_gate "$f" "$nm" >/dev/null || rc=1; AB_CONF_OK=0
   AB_WHY=$why
   [ "$rc" = 0 ] || return 0
@@ -2708,7 +2707,7 @@ ab_hold() { # package-file name base original-sha    (called right after the ref
   printf '%s' "${AB_FACTS:-}" > "$d/facts"
   printf '%s\n' "file=$bn" "sha=$sha" "time=$(date +%s)" \
     "installed=$(pacman -Q -- "$nm" 2>/dev/null | awk '{print $2}')" "base=$3" "commit=${AB_COMMIT:-}" \
-    "build-mode=${AAU_AB_MODE:-normal}" "maint=${maint:-?}" "up=${AB_UPURL:-}${AB_UPURL:+ }${AB_UPHEAD:-}" > "$d/meta"
+    "build-mode=${AAU_AB_MODE:-normal}" "maint=${maint:-?}" "up=${AB_UPURL:-}${AB_UPURL:+ }${AB_UPHEAD:-}" "install-ok=${AB_INSTALL_OK:-}" > "$d/meta"
   chmod 644 -- "$d/meta" "$d/facts"
   cinfo "-> AUR auto-build: $nm: the built package is kept: look at the change and install it with: aau --accept-build $nm"
 }
@@ -2776,6 +2775,8 @@ ab_accept_build() {
     install -m 644 -- "$held" "$copy" && [ "$(sha256sum < "$copy" | cut -d' ' -f1)" = "$sha" ] ||
       { cerr "$n: the kept package is damaged"; ab_held_drop "$n"; rc=1; continue; }
     AB_CONF_OLD=""; AB_CONF_NEW=""; AB_CONF_OK=1
+    local AB_INSTALL_OK
+    AB_INSTALL_OK=$(ab_held_meta "$n" install-ok)
     if ! ab_pkg_gate "$copy" "$n" >/dev/null; then
       AB_CONF_OK=0; cerr "$n: not installed: $(ab_clean "$AB_WHY")"; rc=1; continue
     fi
