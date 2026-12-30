@@ -23,6 +23,7 @@ read -r -d '' AURCK_SH <<'AURCKEOF'
 #   AURCK_SCAN_TIMEOUT=S    per-package aur-scan timeout in seconds (default: 90)
 #   NO_COLOR=1              disable colors
 #   AURCK_AUR_URL=url       the real AUR, asked about foreign packages that Atoll does not have
+#   AURCK_DIRS=lines        "NAME DIRECTORY" of local packages: the recipe there is scanned
 #   AURCK_SEEN=lines        history, "aur NAME" or "local NAME" (AURCK_SEEN_FD=1: new lines go to fd 3)
 # exit: 0 all fine, 1 problems found, 2 usage/tool/RPC error,
 #       3 nothing wrong found but aur-scan could not reach AUR (packages not scanned)
@@ -368,7 +369,7 @@ bg_pids+=("$git_pid")
 fi
 
 # 4) aur-scan security scan of the SAME list (all packages at once, in the background)
-scan_pid=""
+scan_pid=""; local_pid=""
 if [ "$SCAN_ON" != 0 ]; then
   if command -v "$SCAN_BIN" >/dev/null 2>&1; then
     mkdir -p "$tmp/scan"
@@ -378,6 +379,21 @@ if [ "$SCAN_ON" != 0 ]; then
       echo "$?" > "$tmp/scan/$1.rc"' _ {} &
     scan_pid=$!
     bg_pids+=("$scan_pid")
+    # local packages with a directory: scan the recipe files there (top level only, as the auto-build copies
+    # them; never what makepkg left behind)
+    : > "$tmp/check-local"
+    while read -r n d; do
+      [ -n "$n" ] && [ -n "${is_local[$n]:-}" ] && [ -z "${noscan[$n]:-}" ] && [ -r "$d/PKGBUILD" ] || continue
+      mkdir -p "$tmp/local/$n" &&
+        find "$d" -maxdepth 1 -type f -size -257k ! -name '.*' ! -name '*.pkg.tar*' -exec cp -t "$tmp/local/$n" -- {} + &&
+        printf '%s\n' "$n" >> "$tmp/check-local"
+    done <<<"${AURCK_DIRS:-}"
+    setsid xargs -a "$tmp/check-local" -P "$SCAN_JOBS" -I{} bash -c '
+      timeout "$SCAN_TIMEOUT" "$SCAN_BIN" check --no-deps --no-confirm \
+        --fail-on "$SCAN_FAIL_ON" --local "$tmp/local/$1" > "$tmp/scan/$1.out" 2>&1 < /dev/null
+      echo "$?" > "$tmp/scan/$1.rc"' _ {} &
+    local_pid=$!
+    bg_pids+=("$local_pid")
   else
     echo "warning: '$SCAN_BIN' not found; security scan skipped (AURCK_SCAN=0 silences this)" >&2
     SCAN_ON=0
@@ -387,6 +403,7 @@ fi
 [ -n "$git_pid" ] && wait "$git_pid"
 while read -r n s; do srv[$n]=$s; done < "$tmp/srv"
 [ -n "$scan_pid" ] && wait "$scan_pid"
+[ -n "$local_pid" ] && wait "$local_pid"
 bg_pids=()
 
 # 3) results: one table row per package, problems first
@@ -394,7 +411,7 @@ src_short=${CHAOTIC_REPO%%-*}
 wn=7; wf=${#src_short}; [ "$wf" -lt 4 ] && wf=4; wa=10
 for n in "${names[@]}"; do [ "${#n}" -gt "$wn" ] && wn=${#n}; done
 
-bad=0; n_diff=0; n_local=0; n_unscanned=0; scan_failed=(); net_failed=(); rows=()
+bad=0; n_diff=0; n_local=0; n_unscanned=0; scan_failed=(); net_failed=(); local_failed=(); rows=()
 for n in "${names[@]}"; do
   note=""
   [ -z "${inst[$n]}" ] && add_note "(not installed)"
@@ -439,7 +456,7 @@ for n in "${names[@]}"; do
     fi
   fi
 
-  sc_t="-"; sc_c=""; sc_bad=0; sc_net=0
+  sc_t="-"; sc_c=""; sc_bad=0; sc_net=0; sc_local=0
   if [ "$SCAN_ON" != 0 ] && [ -n "${noscan[$n]:-}" ] && [ -z "${is_local[$n]:-}" ]; then
     sc_t="skip"; sc_c=$C_DIM
   elif [ "$SCAN_ON" != 0 ] && [ -z "${is_local[$n]:-}" ]; then
@@ -459,11 +476,26 @@ for n in "${names[@]}"; do
     esac
   fi
 
+  # a local package: shown and reported, but it never holds back the AUR updates
+  if [ "$SCAN_ON" != 0 ] && [ -n "${is_local[$n]:-}" ]; then
+    if [ -n "${noscan[$n]:-}" ]; then
+      sc_t="skip"; sc_c=$C_DIM
+    elif rc=$(cat "$tmp/scan/$n.rc" 2>/dev/null); then
+      if [ "$rc" = 0 ]; then sc_t="ok"; sc_c=$C_OK
+      elif [ "$rc" = 124 ]; then sc_t="TIMEOUT"; sc_c=$C_WARN; sc_local=1
+      elif ! grep -qF "unexpected argument '--local'" "$tmp/scan/$n.out" 2>/dev/null; then
+        sc_t="FAIL($rc)"; sc_c=$C_WARN; sc_local=1; local_failed+=("$n")
+      fi
+    fi
+  fi
+
   [ "$sc_bad" -eq 1 ] && prob=1
   if [ "$prob" -eq 1 ]; then
     bad=$((bad + 1)); mc=$C_BAD; mark="✘"; nc=$C_BAD; prio=0
   elif [ "$sc_net" -eq 1 ]; then
     n_unscanned=$((n_unscanned + 1)); mc=$C_WARN; mark="?"; nc=""; prio=1
+  elif [ "$sc_local" -eq 1 ]; then
+    mc=$C_WARN; mark="!"; nc=""; prio=1
   else
     mc=$C_OK; mark="✔"; nc=""; prio=2
   fi
@@ -504,6 +536,13 @@ fi
 # aur-scan output for packages that did not pass
 for n in ${scan_failed[@]+"${scan_failed[@]}"}; do
   printf '\n%s--- aur-scan: %s ---%s\n' "$C_BAD" "$n" "$C_OFF"
+  LC_ALL=C tr -d '\000-\010\013-\037\177' < "$tmp/scan/$n.out" 2>/dev/null |
+    LC_ALL=C sed -E 's/\xc2[\x80-\x9f]//g; s/^/  /' | colorize
+done
+
+# the marker differs from "--- aur-scan: ": that one makes aau skip the AUR updates (aurck_verdict)
+for n in ${local_failed[@]+"${local_failed[@]}"}; do
+  printf '\n%s--- local scan: %s ---%s\n' "$C_WARN" "$n" "$C_OFF"
   LC_ALL=C tr -d '\000-\010\013-\037\177' < "$tmp/scan/$n.out" 2>/dev/null |
     LC_ALL=C sed -E 's/\xc2[\x80-\x9f]//g; s/^/  /' | colorize
 done
@@ -580,19 +619,20 @@ aur_seen_add() {
 # As root (service, sudo aau) it runs in a fresh empty HOME with a clean environment: none of your
 # dotfiles (~/.gitconfig, ~/.curlrc, ...) can bend it, and it works under ProtectHome=yes.
 run_aurck() {
-  local ig sc at ch au vr home rc seen own new behind_ok=0
+  local ig sc at ch au vr home rc seen own dirs new behind_ok=0
   ! ab_vaur || behind_ok=1
   ig=$(aurck_ignore_value); sc=$(aurck_flag ck.scan); at=$(aurck_flag ck.atoll); ch=$(aurck_flag ck.chaotic); au=$(aurck_flag aur.enable); vr=$(aurck_flag ck.vaur)
   ch=${check_chaotic:-$ch}; au=${check_aur:-$au}
   seen=$(aur_seen_read)
-  own=$(awk '$1 !~ /^#/ && NF > 1 { print $1 }' "${AAU_LOCAL_CONF:-/etc/aau/local-packages}" 2>/dev/null)   # aau --local-add
+  dirs=$(awk '$1 !~ /^#/ && NF > 1' "${AAU_LOCAL_CONF:-/etc/aau/local-packages}" 2>/dev/null)   # aau --local-add
+  own=$(awk '{ print $1 }' <<<"$dirs")
   new=$(mktemp) || return 2   # ours, not in the user's HOME: the check only gets it as fd 3
   if [ "$(id -u)" = 0 ] && [ -n "$RUSER" ]; then
     home=$(mktemp -d) || { rm -f -- "$new"; return 2; }
     chown -- "$RUSER:" "$home" && chmod 700 -- "$home" || { rm -rf -- "$home" "$new"; return 2; }
     runuser -u "$RUSER" -- setsid -w env -i PATH="$PATH" HOME="$home" USER="$RUSER" LOGNAME="$RUSER" \
       AAU_AURCK_IGNORE="$ig" ATOLL_IGNORE=/dev/null AURCK_SCAN="$sc" AURCK_ATOLL="$at" AURCK_VAUR="$vr" AURCK_VAUR_BEHIND_OK="$behind_ok" ATOLL_CHAOTIC="$ch" AURCK_AUR="$au" \
-      AURCK_SEEN="$seen" AURCK_OWN="$own" AURCK_SEEN_FD=1 \
+      AURCK_SEEN="$seen" AURCK_OWN="$own" AURCK_DIRS="$dirs" AURCK_SEEN_FD=1 \
       AURCK_COLOR="${AURCK_COLOR:-}" ATOLL_CHAOTIC_REPO="${ATOLL_CHAOTIC_REPO:-chaotic-aur}" bash -c "$AURCK_SH" aurck "$@" 3>"$new"
     rc=$?
     aur_seen_add "$new"
@@ -600,7 +640,7 @@ run_aurck() {
     return $rc
   fi
   as_user env AAU_AURCK_IGNORE="$ig" ATOLL_IGNORE=/dev/null AURCK_SCAN="$sc" AURCK_ATOLL="$at" AURCK_VAUR="$vr" AURCK_VAUR_BEHIND_OK="$behind_ok" ATOLL_CHAOTIC="$ch" AURCK_AUR="$au" \
-    AURCK_SEEN="$seen" AURCK_OWN="$own" AURCK_SEEN_FD=1 AURCK_COLOR="${AURCK_COLOR:-}" bash -c "$AURCK_SH" aurck "$@" 3>"$new"
+    AURCK_SEEN="$seen" AURCK_OWN="$own" AURCK_DIRS="$dirs" AURCK_SEEN_FD=1 AURCK_COLOR="${AURCK_COLOR:-}" bash -c "$AURCK_SH" aurck "$@" 3>"$new"
   rc=$?
   aur_seen_add "$new"
   rm -f -- "$new"

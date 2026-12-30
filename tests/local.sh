@@ -33,6 +33,17 @@ M
   AURCK_OWN=mine lrun no ""
   eq "local: one with a directory is recorded, not reported" "0 0 local mine" \
     "$LRC $(grep -c '^warning' <<<"$LOUT") $(cat "$TMPD/new")"
+  mkdir -p "$TMPD/mine/src"; echo x > "$TMPD/mine/PKGBUILD"; echo y > "$TMPD/mine/src/left"
+  AURCK_DIRS="mine $TMPD/mine" lrun no "local mine"
+  eq "local: the recipe in the directory is scanned" "0 1 ok" \
+    "$LRC $(grep -c -- '--local .*/local/mine$' "$TMPD/scanned") $(awk '$2 == "mine" {print $NF}' <<<"$LOUT")"
+  printf '#!/bin/sh\necho "[CRITICAL] x"; exit 1\n' > "$LB/aur-scan"
+  AURCK_DIRS="mine $TMPD/mine" lrun no "local mine"
+  eq "local: a finding is shown and holds nothing back" "0 ! FAIL(1) 1 0" \
+    "$LRC $(awk '$2 == "mine" {print $1, $NF}' <<<"$LOUT") $(grep -c -- '--- local scan: mine' <<<"$LOUT") $(grep -c -- '--- aur-scan: ' <<<"$LOUT")"
+  AAU_AURCK_IGNORE=mine:scan AURCK_DIRS="mine $TMPD/mine" lrun no "local mine"
+  eq "local: ':scan' skips it" "0 skip" "$LRC $(awk '$2 == "mine" {print $NF}' <<<"$LOUT")"
+  printf '#!/bin/sh\necho "$*" >> "%s/scanned"\n' "$TMPD" > "$LB/aur-scan"
   lrun no "local mine"
   eq "local: known one passes quietly" "0 0" "$LRC $(grep -c '^warning' <<<"$LOUT")"
   lrun no "aur mine"

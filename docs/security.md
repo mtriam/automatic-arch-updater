@@ -218,7 +218,9 @@ in a clean environment with an empty temporary `HOME`, so your dotfiles cannot b
   a new upstream commit (`ab.cooldown` applies) or changed libraries.
 - **Local packages**: a foreign package that neither Atoll nor the AUR knows, and
   that was never seen there, is shown as `local` and is not checked (it is reported
-  once). One that disappears from the AUR, or a local name that later appears there,
+  once). If it has a directory (`aau --local-add`) and the security scan is on, the
+  recipe files there are scanned; a finding is shown in the check but does not hold
+  back the AUR updates. One that disappears from the AUR, or a local name that later appears there,
   is a problem. The history is in `/var/lib/aau-aur-seen` (service) and
   `~/.local/state/aau/aur-seen` (manual runs); delete a line to start over for that
   name. A package removed from the AUR before the first run looks local.
