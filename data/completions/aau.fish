@@ -86,6 +86,11 @@ function __aau_first # KEY... : and its first argument
     contains -- "$k[1]" $argv; and test "$k[2]" = 0
 end
 
+function __aau_second # KEY... : and its second argument
+    set -l k (__aau_key)
+    contains -- "$k[1]" $argv; and test "$k[2]" = 1
+end
+
 complete -c aau -f
 
 set -l top '__fish_is_first_arg'
@@ -134,7 +139,7 @@ complete -c aau -n '__aau_at service' -a remove -d 'stop and remove'
 
 complete -c aau -n '__aau_at "aur status" "aur accept" "aur install-kept" "aur retry" "aur check"' -a '(__aau_names foreign)'
 complete -c aau -n '__aau_first "local add"' -a '(__aau_names foreign)'
-complete -c aau -n '__aau_at "local add"; and not __aau_first "local add"' -a '(__fish_complete_directories)'
+complete -c aau -n '__aau_second "local add"' -a '(__fish_complete_directories)'
 complete -c aau -n '__aau_first "aur rebuild"' -a '(__aau_names vcs)'
 complete -c aau -n '__aau_first "local update" "local remove"' -a '(__aau_names local)'
 complete -c aau -n '__aau_first "config get"' -a '(__aau_names keys)'
