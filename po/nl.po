@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: aau\n"
 "Report-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater/issues\n"
-"POT-Creation-Date: 2026-12-30 07:55+0000\n"
+"POT-Creation-Date: 2026-12-30 19:35+0000\n"
 "PO-Revision-Date: 2026-12-18 12:00+0000\n"
 "Last-Translator: mtriam\n"
 "Language-Team: Dutch\n"
@@ -226,61 +226,57 @@ msgstr "Pauzeren voor"
 msgid "Stop auto updates"
 msgstr "Automatische updates stoppen"
 
-#: src/aau-tray:840
-msgid "application"
-msgstr "toepassing"
-
-#: src/aau-tray:844
-#, python-brace-format
-msgid "Cannot find {name}"
-msgstr "Kan {name} niet vinden"
-
-#: src/aau-tray:848
-#, python-brace-format
-msgid "Cannot open {name}"
-msgstr "Kan {name} niet openen"
-
-#: src/aau-tray:851
-#, python-brace-format
-msgid "Cannot open {name}: {detail}"
-msgstr "Kan {name} niet openen: {detail}"
-
-#: src/aau-tray:864
+#: src/aau-tray:852
 #, python-brace-format
 msgid "Cannot change the pause: {detail}"
 msgstr "Kan de pauze niet wijzigen: {detail}"
 
-#: src/aau-tray:881
+#: src/aau-tray:869
 #, python-brace-format
 msgid "Cannot request an update: {detail}"
 msgstr "Kan geen update aanvragen: {detail}"
 
-#: src/aau-tray:888
+#: src/aau-tray:876
 #, python-brace-format
 msgid "Cannot open a terminal: {detail}"
 msgstr "Kan geen terminal openen: {detail}"
 
-#: src/aau-tray:896
+#: src/aau-tray:884
 msgid "Cannot open a terminal (set AAU_TERMINAL)"
 msgstr "Kan geen terminal openen (stel AAU_TERMINAL in)"
 
-#: src/aau-tray:928
+#: src/aau-tray:916
 msgid "Install and start the background service?"
 msgstr "De achtergrondservice installeren en starten?"
 
-#: src/aau-tray:931
+#: src/aau-tray:919
 msgid "The auto-update service is not installed yet: aau --install creates and starts it."
 msgstr "De service voor automatische updates is nog niet geïnstalleerd: aau --install maakt en start die."
 
-#: src/aau-tray:933
+#: src/aau-tray:921
 msgid "Unless your config says otherwise, it installs updates on its own (check: aau --config)."
 msgstr "Tenzij uw configuratie anders aangeeft, installeert het zelf updates (controleer: aau --config)."
 
-#: src/aau-tray:993
+#: src/aau-tray:981
 #, python-brace-format
 msgid "exit code {code}"
 msgstr "afsluitcode {code}"
 
-#: src/aau-tray:1002
+#: src/aau-tray:990
 msgid "AAU Tray"
 msgstr "AAU Tray"
+
+#~ msgid "application"
+#~ msgstr "toepassing"
+
+#, python-brace-format
+#~ msgid "Cannot find {name}"
+#~ msgstr "Kan {name} niet vinden"
+
+#, python-brace-format
+#~ msgid "Cannot open {name}"
+#~ msgstr "Kan {name} niet openen"
+
+#, python-brace-format
+#~ msgid "Cannot open {name}: {detail}"
+#~ msgstr "Kan {name} niet openen: {detail}"

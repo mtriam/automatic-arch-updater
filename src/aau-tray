@@ -835,20 +835,8 @@ class TrayApp:
         self.menu.append(item)
 
     def _launch(self, _item, desktop_file):
-        # "Status" is the name of the tab, not translated there either
-        names = dict((desktop, label) for label, desktop in TRAY_ACTIONS)
-        name = names.get(desktop_file, N_("application"))
-        label = _(name)
-        app = self.GioUnix.DesktopAppInfo.new(desktop_file)
-        if app is None:
-            self._show_error(_("Cannot find {name}").format(name=label))
-            return
-        try:
-            if not app.launch([], None):
-                self._show_error(_("Cannot open {name}").format(name=label))
-        except (self.GLib.Error, OSError) as exc:
-            logging.error("Cannot open %s: %s", name, exc)
-            self._show_error(_("Cannot open {name}: {detail}").format(name=label, detail=exc))
+        # not through Gio: it reports success once aau-terminal starts, and its later error would be lost
+        self._terminal(None, "config" if desktop_file == "aau-tray-config.desktop" else "status")
 
     def _control_item(self, label, handler, argument, icon):
         item = self.Gtk.ImageMenuItem.new_with_label(label)

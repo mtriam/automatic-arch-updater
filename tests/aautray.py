@@ -350,13 +350,13 @@ class TrayStateTests(unittest.TestCase):
         line = TRAY["format_last_update"]((0, packages)).splitlines()[1]
         self.assertEqual(line, "Upgraded: " + ", ".join("p%d" % i for i in range(10)) + " +2")
 
-    def test_missing_status_entry_is_named(self):
+    def test_config_and_status_report_terminal_errors(self):
         app = TRAY["TrayApp"].__new__(TRAY["TrayApp"])
-        errors = []
-        app._show_error = errors.append
-        app.GioUnix = type("Gio", (), {"DesktopAppInfo": type("Info", (), {"new": staticmethod(lambda name: None)})})
-        app._launch(None, TRAY["STATUS_DESKTOP"])
-        self.assertEqual(errors, ["Cannot find Status"])
+        actions = []
+        app._terminal = lambda _item, action: actions.append(action)
+        for _label, desktop in TRAY["TRAY_ACTIONS"]:
+            app._launch(None, desktop)
+        self.assertEqual(actions, ["status", "config"])
 
     def test_tray_can_leave_out_what_is_only_waiting(self):
         items = [("stop",), ("aur", "a", "why"), ("aur_pending", 1, "b"), ("pacnew", 2), ("rebuild", ["c"]),

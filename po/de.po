@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: aau\n"
 "Report-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater/issues\n"
-"POT-Creation-Date: 2026-12-30 07:55+0000\n"
+"POT-Creation-Date: 2026-12-30 19:35+0000\n"
 "PO-Revision-Date: 2026-12-17 18:00+0100\n"
 "Last-Translator: AAU contributors\n"
 "Language-Team: German\n"
@@ -226,61 +226,57 @@ msgstr "Pausieren für"
 msgid "Stop auto updates"
 msgstr "Automatische Updates beenden"
 
-#: src/aau-tray:840
-msgid "application"
-msgstr "Anwendung"
-
-#: src/aau-tray:844
-#, python-brace-format
-msgid "Cannot find {name}"
-msgstr "Nicht gefunden: {name}"
-
-#: src/aau-tray:848
-#, python-brace-format
-msgid "Cannot open {name}"
-msgstr "Öffnen nicht möglich: {name}"
-
-#: src/aau-tray:851
-#, python-brace-format
-msgid "Cannot open {name}: {detail}"
-msgstr "Öffnen nicht möglich: {name} ({detail})"
-
-#: src/aau-tray:864
+#: src/aau-tray:852
 #, python-brace-format
 msgid "Cannot change the pause: {detail}"
 msgstr "Die Pause konnte nicht geändert werden: {detail}"
 
-#: src/aau-tray:881
+#: src/aau-tray:869
 #, python-brace-format
 msgid "Cannot request an update: {detail}"
 msgstr "Update kann nicht angefordert werden: {detail}"
 
-#: src/aau-tray:888
+#: src/aau-tray:876
 #, python-brace-format
 msgid "Cannot open a terminal: {detail}"
 msgstr "Das Terminal konnte nicht geöffnet werden: {detail}"
 
-#: src/aau-tray:896
+#: src/aau-tray:884
 msgid "Cannot open a terminal (set AAU_TERMINAL)"
 msgstr "Das Terminal konnte nicht geöffnet werden (AAU_TERMINAL setzen)"
 
-#: src/aau-tray:928
+#: src/aau-tray:916
 msgid "Install and start the background service?"
 msgstr "Hintergrunddienst installieren und starten?"
 
-#: src/aau-tray:931
+#: src/aau-tray:919
 msgid "The auto-update service is not installed yet: aau --install creates and starts it."
 msgstr "Der Dienst für automatische Updates ist noch nicht installiert: aau --install richtet ihn ein und startet ihn."
 
-#: src/aau-tray:933
+#: src/aau-tray:921
 msgid "Unless your config says otherwise, it installs updates on its own (check: aau --config)."
 msgstr "Sofern die Konfiguration nichts anderes vorsieht, installiert er Updates selbstständig (prüfen mit: aau --config)."
 
-#: src/aau-tray:993
+#: src/aau-tray:981
 #, python-brace-format
 msgid "exit code {code}"
 msgstr "Exit-Code {code}"
 
-#: src/aau-tray:1002
+#: src/aau-tray:990
 msgid "AAU Tray"
 msgstr "AAU Tray"
+
+#~ msgid "application"
+#~ msgstr "Anwendung"
+
+#, python-brace-format
+#~ msgid "Cannot find {name}"
+#~ msgstr "Nicht gefunden: {name}"
+
+#, python-brace-format
+#~ msgid "Cannot open {name}"
+#~ msgstr "Öffnen nicht möglich: {name}"
+
+#, python-brace-format
+#~ msgid "Cannot open {name}: {detail}"
+#~ msgstr "Öffnen nicht möglich: {name} ({detail})"

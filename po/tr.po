@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: aau\n"
 "Report-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater/issues\n"
-"POT-Creation-Date: 2026-12-30 07:55+0000\n"
+"POT-Creation-Date: 2026-12-30 19:35+0000\n"
 "PO-Revision-Date: 2026-12-18 12:00+0000\n"
 "Last-Translator: mtriam\n"
 "Language-Team: Turkish\n"
@@ -226,61 +226,57 @@ msgstr "Duraklatma süresi"
 msgid "Stop auto updates"
 msgstr "Otomatik güncellemeleri durdur"
 
-#: src/aau-tray:840
-msgid "application"
-msgstr "uygulama"
-
-#: src/aau-tray:844
-#, python-brace-format
-msgid "Cannot find {name}"
-msgstr "{name} bulunamıyor"
-
-#: src/aau-tray:848
-#, python-brace-format
-msgid "Cannot open {name}"
-msgstr "{name} açılamıyor"
-
-#: src/aau-tray:851
-#, python-brace-format
-msgid "Cannot open {name}: {detail}"
-msgstr "{name} açılamıyor: {detail}"
-
-#: src/aau-tray:864
+#: src/aau-tray:852
 #, python-brace-format
 msgid "Cannot change the pause: {detail}"
 msgstr "Duraklatma değiştirilemiyor: {detail}"
 
-#: src/aau-tray:881
+#: src/aau-tray:869
 #, python-brace-format
 msgid "Cannot request an update: {detail}"
 msgstr "Güncelleme istenemiyor: {detail}"
 
-#: src/aau-tray:888
+#: src/aau-tray:876
 #, python-brace-format
 msgid "Cannot open a terminal: {detail}"
 msgstr "Terminal açılamıyor: {detail}"
 
-#: src/aau-tray:896
+#: src/aau-tray:884
 msgid "Cannot open a terminal (set AAU_TERMINAL)"
 msgstr "Terminal açılamıyor (AAU_TERMINAL'i ayarlayın)"
 
-#: src/aau-tray:928
+#: src/aau-tray:916
 msgid "Install and start the background service?"
 msgstr "Arka plan hizmeti kurulsun ve başlatılsın mı?"
 
-#: src/aau-tray:931
+#: src/aau-tray:919
 msgid "The auto-update service is not installed yet: aau --install creates and starts it."
 msgstr "Otomatik güncelleme hizmeti henüz kurulu değil: aau --install onu oluşturur ve başlatır."
 
-#: src/aau-tray:933
+#: src/aau-tray:921
 msgid "Unless your config says otherwise, it installs updates on its own (check: aau --config)."
 msgstr "Yapılandırmanız aksi belirtmedikçe güncellemeleri kendiliğinden kurar (denetleyin: aau --config)."
 
-#: src/aau-tray:993
+#: src/aau-tray:981
 #, python-brace-format
 msgid "exit code {code}"
 msgstr "çıkış kodu {code}"
 
-#: src/aau-tray:1002
+#: src/aau-tray:990
 msgid "AAU Tray"
 msgstr "AAU Tray"
+
+#~ msgid "application"
+#~ msgstr "uygulama"
+
+#, python-brace-format
+#~ msgid "Cannot find {name}"
+#~ msgstr "{name} bulunamıyor"
+
+#, python-brace-format
+#~ msgid "Cannot open {name}"
+#~ msgstr "{name} açılamıyor"
+
+#, python-brace-format
+#~ msgid "Cannot open {name}: {detail}"
+#~ msgstr "{name} açılamıyor: {detail}"

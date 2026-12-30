@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: aau\n"
 "Report-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater/issues\n"
-"POT-Creation-Date: 2026-12-30 07:55+0000\n"
+"POT-Creation-Date: 2026-12-30 19:35+0000\n"
 "PO-Revision-Date: 2026-12-18 12:00+0000\n"
 "Last-Translator: mtriam\n"
 "Language-Team: Kurdish (Kurmanji)\n"
@@ -226,61 +226,57 @@ msgstr "Raweste ji bo"
 msgid "Stop auto updates"
 msgstr "Rojanekirinên xweber raweste"
 
-#: src/aau-tray:840
-msgid "application"
-msgstr "bername"
-
-#: src/aau-tray:844
-#, python-brace-format
-msgid "Cannot find {name}"
-msgstr "{name} nayê dîtin"
-
-#: src/aau-tray:848
-#, python-brace-format
-msgid "Cannot open {name}"
-msgstr "{name} nayê vekirin"
-
-#: src/aau-tray:851
-#, python-brace-format
-msgid "Cannot open {name}: {detail}"
-msgstr "{name} nayê vekirin: {detail}"
-
-#: src/aau-tray:864
+#: src/aau-tray:852
 #, python-brace-format
 msgid "Cannot change the pause: {detail}"
 msgstr "Rawestandin nayê guhertin: {detail}"
 
-#: src/aau-tray:881
+#: src/aau-tray:869
 #, python-brace-format
 msgid "Cannot request an update: {detail}"
 msgstr "Nikare rojanekirinê bixwaze: {detail}"
 
-#: src/aau-tray:888
+#: src/aau-tray:876
 #, python-brace-format
 msgid "Cannot open a terminal: {detail}"
 msgstr "Termînal nayê vekirin: {detail}"
 
-#: src/aau-tray:896
+#: src/aau-tray:884
 msgid "Cannot open a terminal (set AAU_TERMINAL)"
 msgstr "Termînal nayê vekirin (AAU_TERMINAL ava bike)"
 
-#: src/aau-tray:928
+#: src/aau-tray:916
 msgid "Install and start the background service?"
 msgstr "Karûbara paşperdeyê were sazkirin û destpêkirin?"
 
-#: src/aau-tray:931
+#: src/aau-tray:919
 msgid "The auto-update service is not installed yet: aau --install creates and starts it."
 msgstr "Karûbara rojanekirina xweber hê nehatiye sazkirin: aau --install wê diafirîne û dest pê dike."
 
-#: src/aau-tray:933
+#: src/aau-tray:921
 msgid "Unless your config says otherwise, it installs updates on its own (check: aau --config)."
 msgstr "Heya ku mîhenga te wiha nebêje, ew bi xwe rojanekirinan saz dike (kontrol bike: aau --config)."
 
-#: src/aau-tray:993
+#: src/aau-tray:981
 #, python-brace-format
 msgid "exit code {code}"
 msgstr "koda derketinê {code}"
 
-#: src/aau-tray:1002
+#: src/aau-tray:990
 msgid "AAU Tray"
 msgstr "AAU Tray"
+
+#~ msgid "application"
+#~ msgstr "bername"
+
+#, python-brace-format
+#~ msgid "Cannot find {name}"
+#~ msgstr "{name} nayê dîtin"
+
+#, python-brace-format
+#~ msgid "Cannot open {name}"
+#~ msgstr "{name} nayê vekirin"
+
+#, python-brace-format
+#~ msgid "Cannot open {name}: {detail}"
+#~ msgstr "{name} nayê vekirin: {detail}"

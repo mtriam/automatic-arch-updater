@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: aau\n"
 "Report-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater/issues\n"
-"POT-Creation-Date: 2026-12-30 07:55+0000\n"
+"POT-Creation-Date: 2026-12-30 19:35+0000\n"
 "PO-Revision-Date: 2026-12-18 12:00+0000\n"
 "Last-Translator: mtriam\n"
 "Language-Team: Korean\n"
@@ -226,61 +226,57 @@ msgstr "일시 중지"
 msgid "Stop auto updates"
 msgstr "자동 업데이트 중지"
 
-#: src/aau-tray:840
-msgid "application"
-msgstr "애플리케이션"
-
-#: src/aau-tray:844
-#, python-brace-format
-msgid "Cannot find {name}"
-msgstr "{name}을(를) 찾을 수 없습니다"
-
-#: src/aau-tray:848
-#, python-brace-format
-msgid "Cannot open {name}"
-msgstr "{name}을(를) 열 수 없습니다"
-
-#: src/aau-tray:851
-#, python-brace-format
-msgid "Cannot open {name}: {detail}"
-msgstr "{name}을(를) 열 수 없습니다: {detail}"
-
-#: src/aau-tray:864
+#: src/aau-tray:852
 #, python-brace-format
 msgid "Cannot change the pause: {detail}"
 msgstr "일시 중지를 변경할 수 없습니다: {detail}"
 
-#: src/aau-tray:881
+#: src/aau-tray:869
 #, python-brace-format
 msgid "Cannot request an update: {detail}"
 msgstr "업데이트를 요청할 수 없습니다: {detail}"
 
-#: src/aau-tray:888
+#: src/aau-tray:876
 #, python-brace-format
 msgid "Cannot open a terminal: {detail}"
 msgstr "터미널을 열 수 없습니다: {detail}"
 
-#: src/aau-tray:896
+#: src/aau-tray:884
 msgid "Cannot open a terminal (set AAU_TERMINAL)"
 msgstr "터미널을 열 수 없습니다 (AAU_TERMINAL을 설정하세요)"
 
-#: src/aau-tray:928
+#: src/aau-tray:916
 msgid "Install and start the background service?"
 msgstr "백그라운드 서비스를 설치하고 시작할까요?"
 
-#: src/aau-tray:931
+#: src/aau-tray:919
 msgid "The auto-update service is not installed yet: aau --install creates and starts it."
 msgstr "자동 업데이트 서비스가 아직 설치되지 않았습니다: aau --install이 서비스를 만들고 시작합니다."
 
-#: src/aau-tray:933
+#: src/aau-tray:921
 msgid "Unless your config says otherwise, it installs updates on its own (check: aau --config)."
 msgstr "설정에서 달리 지정하지 않으면 업데이트를 자동으로 설치합니다 (확인: aau --config)."
 
-#: src/aau-tray:993
+#: src/aau-tray:981
 #, python-brace-format
 msgid "exit code {code}"
 msgstr "종료 코드 {code}"
 
-#: src/aau-tray:1002
+#: src/aau-tray:990
 msgid "AAU Tray"
 msgstr "AAU Tray"
+
+#~ msgid "application"
+#~ msgstr "애플리케이션"
+
+#, python-brace-format
+#~ msgid "Cannot find {name}"
+#~ msgstr "{name}을(를) 찾을 수 없습니다"
+
+#, python-brace-format
+#~ msgid "Cannot open {name}"
+#~ msgstr "{name}을(를) 열 수 없습니다"
+
+#, python-brace-format
+#~ msgid "Cannot open {name}: {detail}"
+#~ msgstr "{name}을(를) 열 수 없습니다: {detail}"

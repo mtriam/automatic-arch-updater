@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: aau\n"
 "Report-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater/issues\n"
-"POT-Creation-Date: 2026-12-30 07:55+0000\n"
+"POT-Creation-Date: 2026-12-30 19:35+0000\n"
 "PO-Revision-Date: 2026-12-18 12:00+0000\n"
 "Last-Translator: mtriam\n"
 "Language-Team: Indonesian\n"
@@ -226,61 +226,57 @@ msgstr "Jeda selama"
 msgid "Stop auto updates"
 msgstr "Hentikan pembaruan otomatis"
 
-#: src/aau-tray:840
-msgid "application"
-msgstr "aplikasi"
-
-#: src/aau-tray:844
-#, python-brace-format
-msgid "Cannot find {name}"
-msgstr "Tidak dapat menemukan {name}"
-
-#: src/aau-tray:848
-#, python-brace-format
-msgid "Cannot open {name}"
-msgstr "Tidak dapat membuka {name}"
-
-#: src/aau-tray:851
-#, python-brace-format
-msgid "Cannot open {name}: {detail}"
-msgstr "Tidak dapat membuka {name}: {detail}"
-
-#: src/aau-tray:864
+#: src/aau-tray:852
 #, python-brace-format
 msgid "Cannot change the pause: {detail}"
 msgstr "Tidak dapat mengubah jeda: {detail}"
 
-#: src/aau-tray:881
+#: src/aau-tray:869
 #, python-brace-format
 msgid "Cannot request an update: {detail}"
 msgstr "Tidak dapat meminta pembaruan: {detail}"
 
-#: src/aau-tray:888
+#: src/aau-tray:876
 #, python-brace-format
 msgid "Cannot open a terminal: {detail}"
 msgstr "Tidak dapat membuka terminal: {detail}"
 
-#: src/aau-tray:896
+#: src/aau-tray:884
 msgid "Cannot open a terminal (set AAU_TERMINAL)"
 msgstr "Tidak dapat membuka terminal (setel AAU_TERMINAL)"
 
-#: src/aau-tray:928
+#: src/aau-tray:916
 msgid "Install and start the background service?"
 msgstr "Pasang dan mulai layanan latar belakang?"
 
-#: src/aau-tray:931
+#: src/aau-tray:919
 msgid "The auto-update service is not installed yet: aau --install creates and starts it."
 msgstr "Layanan pembaruan otomatis belum terpasang: aau --install akan membuat dan memulainya."
 
-#: src/aau-tray:933
+#: src/aau-tray:921
 msgid "Unless your config says otherwise, it installs updates on its own (check: aau --config)."
 msgstr "Kecuali konfigurasi Anda menyatakan lain, layanan ini memasang pembaruan sendiri (periksa: aau --config)."
 
-#: src/aau-tray:993
+#: src/aau-tray:981
 #, python-brace-format
 msgid "exit code {code}"
 msgstr "kode keluar {code}"
 
-#: src/aau-tray:1002
+#: src/aau-tray:990
 msgid "AAU Tray"
 msgstr "AAU Tray"
+
+#~ msgid "application"
+#~ msgstr "aplikasi"
+
+#, python-brace-format
+#~ msgid "Cannot find {name}"
+#~ msgstr "Tidak dapat menemukan {name}"
+
+#, python-brace-format
+#~ msgid "Cannot open {name}"
+#~ msgstr "Tidak dapat membuka {name}"
+
+#, python-brace-format
+#~ msgid "Cannot open {name}: {detail}"
+#~ msgstr "Tidak dapat membuka {name}: {detail}"
