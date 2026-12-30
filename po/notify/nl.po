@@ -162,6 +162,12 @@ msgstr "een andere pakketbeheerder draait"
 msgid "low battery (%s, limit %s)"
 msgstr "batterij bijna leeg (%s, limiet %s)"
 
+msgid "on battery (AC power required)"
+msgstr "werkt op de accu (netstroom vereist)"
+
+msgid "the system is going to sleep or shutting down"
+msgstr "het systeem gaat in slaapstand of wordt uitgeschakeld"
+
 msgid "recipe variable changed: %s"
 msgstr "variabele in het recept gewijzigd: %s"
 

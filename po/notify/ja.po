@@ -162,6 +162,12 @@ msgstr "別のパッケージマネージャーが実行中です"
 msgid "low battery (%s, limit %s)"
 msgstr "バッテリー残量が少ない (%s、下限 %s)"
 
+msgid "on battery (AC power required)"
+msgstr "バッテリー駆動中 (AC 電源が必要)"
+
+msgid "the system is going to sleep or shutting down"
+msgstr "システムがスリープまたはシャットダウンしようとしています"
+
 msgid "recipe variable changed: %s"
 msgstr "レシピの変数が変更されました: %s"
 

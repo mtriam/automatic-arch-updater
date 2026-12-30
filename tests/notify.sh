@@ -306,6 +306,8 @@ fi
 # ---- the note of a postponed auto-build and the strict-mode refusal reasons are translated
 eq "aur_note_text: the engine still writes the cooldown note that is translated" 1 \
    "$(grep -cF 'no upstream commit is $days day(s) old yet (cooling down)' src/engine.sh)"
+eq "postpone reason: the engine still writes the translated sentences" "1 1" \
+   "$(grep -cF 'POWER_WHY="on battery (AC power required)"' src/engine.sh) $(grep -cF 'st postpone_reason "the system is going to sleep or shutting down"' src/engine.sh)"
 eq "aur_note_text: postponed, English" "AUR auto-build postponed: low battery (28%, limit 30%)" \
    "$(NT_LANGS="" aur_note_text "AUR auto-build postponed: low battery (28%, limit 30%)")"
 eq "aur_note_text: postponed, a reason that is not known stays" "AUR auto-build postponed: something else" \
@@ -325,6 +327,12 @@ if command -v msgfmt >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1; then
   eq "aur_note_text: Polish, postponed (package manager)" \
      "Automatyczna budowa AUR odroczona: działa inny menedżer pakietów" \
      "$(NT_LANGS=pl aur_note_text "AUR auto-build postponed: another package manager is running")"
+  eq "aur_note_text: Polish, postponed (AC power)" \
+     "Automatyczna budowa AUR odroczona: zasilanie z baterii (wymagane zasilanie sieciowe)" \
+     "$(NT_LANGS=pl aur_note_text "AUR auto-build postponed: on battery (AC power required)")"
+  eq "aur_note_text: Polish, postponed (going to sleep)" \
+     "Automatyczna budowa AUR odroczona: system przechodzi w stan uśpienia lub się wyłącza" \
+     "$(NT_LANGS=pl aur_note_text "AUR auto-build postponed: the system is going to sleep or shutting down")"
   eq "refusal_text: Polish, recipe variable" \
      "umbriel-git: zmieniono zmienną receptury: depends (po przejrzeniu zaktualizuj przez aau lub użyj aau --accept-aur umbriel-git; aau-logs: AUR → a)" \
      "$(NT_LANGS=pl refusal_text "$ref_en")"

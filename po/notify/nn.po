@@ -172,6 +172,12 @@ msgstr "ein annan pakkehandterar køyrer"
 msgid "low battery (%s, limit %s)"
 msgstr "lågt batteri (%s, grense %s)"
 
+msgid "on battery (AC power required)"
+msgstr "går på batteri (straum frå nettet krevst)"
+
+msgid "the system is going to sleep or shutting down"
+msgstr "systemet går i kvilemodus eller vert slått av"
+
 msgid "recipe variable changed: %s"
 msgstr "variabel i oppskrifta endra: %s"
 

@@ -162,6 +162,12 @@ msgstr "另一个包管理器正在运行"
 msgid "low battery (%s, limit %s)"
 msgstr "电量低（%s，限制 %s）"
 
+msgid "on battery (AC power required)"
+msgstr "正在使用电池（需要接通电源）"
+
+msgid "the system is going to sleep or shutting down"
+msgstr "系统即将睡眠或关机"
+
 msgid "recipe variable changed: %s"
 msgstr "配方变量已更改：%s"
 

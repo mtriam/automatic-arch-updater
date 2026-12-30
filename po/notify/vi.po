@@ -172,6 +172,12 @@ msgstr "một trình quản lý gói khác đang chạy"
 msgid "low battery (%s, limit %s)"
 msgstr "pin yếu (%s, ngưỡng %s)"
 
+msgid "on battery (AC power required)"
+msgstr "đang chạy bằng pin (cần cắm nguồn điện)"
+
+msgid "the system is going to sleep or shutting down"
+msgstr "hệ thống sắp ngủ hoặc tắt máy"
+
 msgid "recipe variable changed: %s"
 msgstr "biến trong công thức đã thay đổi: %s"
 

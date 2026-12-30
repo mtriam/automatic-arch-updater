@@ -162,6 +162,12 @@ msgstr "başka bir paket yöneticisi çalışıyor"
 msgid "low battery (%s, limit %s)"
 msgstr "pil düşük (%s, sınır %s)"
 
+msgid "on battery (AC power required)"
+msgstr "pilde çalışıyor (şebeke gücü gerekli)"
+
+msgid "the system is going to sleep or shutting down"
+msgstr "sistem uykuya geçiyor veya kapanıyor"
+
 msgid "recipe variable changed: %s"
 msgstr "tarifteki değişken değişti: %s"
 

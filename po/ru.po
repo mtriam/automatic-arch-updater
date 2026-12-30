@@ -90,189 +90,197 @@ msgstr "Требует действий ({count})"
 msgid "another package manager is running"
 msgstr "работает другой менеджер пакетов"
 
-#: src/aau-tray:541
+#: src/aau-tray:540
+msgid "on battery (AC power required)"
+msgstr "работа от батареи (требуется питание от сети)"
+
+#: src/aau-tray:542
+msgid "the system is going to sleep or shutting down"
+msgstr "система засыпает или выключается"
+
+#: src/aau-tray:545
 #, python-brace-format
 msgid "low battery ({percent}%, limit {limit}%)"
 msgstr "низкий заряд батареи ({percent}%, предел {limit}%)"
 
-#: src/aau-tray:549
+#: src/aau-tray:553
 msgid "Last: none"
 msgstr "Последнее: нет"
 
-#: src/aau-tray:552
+#: src/aau-tray:556
 msgid "Last: unavailable"
 msgstr "Последнее: недоступно"
 
-#: src/aau-tray:554
+#: src/aau-tray:558
 msgid "OK"
 msgstr "OK"
 
-#: src/aau-tray:555
+#: src/aau-tray:559
 msgid "failed"
 msgstr "ошибка"
 
-#: src/aau-tray:556
+#: src/aau-tray:560
 msgid "warnings"
 msgstr "предупреждения"
 
-#: src/aau-tray:557
+#: src/aau-tray:561
 msgid "needs you"
 msgstr "требуется ваше участие"
 
-#: src/aau-tray:558
+#: src/aau-tray:562
 msgid "postponed"
 msgstr "отложено"
 
-#: src/aau-tray:560
+#: src/aau-tray:564
 #, python-brace-format
 msgid "exit {code}"
 msgstr "код выхода {code}"
 
-#: src/aau-tray:564
+#: src/aau-tray:568
 #, python-brace-format
 msgid "Last: {status} · {when}"
 msgstr "Последнее: {status} · {when}"
 
-#: src/aau-tray:575
+#: src/aau-tray:579
 msgid "Auto updates: not set up"
 msgstr "Автообновления: не настроены"
 
-#: src/aau-tray:577
+#: src/aau-tray:581
 msgid "Auto updates: unknown"
 msgstr "Автообновления: неизвестно"
 
-#: src/aau-tray:579
+#: src/aau-tray:583
 msgid "Auto updates: off"
 msgstr "Автообновления: выключены"
 
-#: src/aau-tray:581
+#: src/aau-tray:585
 msgid "Auto updates: on · agent stopped"
 msgstr "Автообновления: включены · агент остановлен"
 
-#: src/aau-tray:583
+#: src/aau-tray:587
 #, python-brace-format
 msgid "Auto updates: paused until {when}"
 msgstr "Автообновления: приостановлены до {when}"
 
-#: src/aau-tray:584
+#: src/aau-tray:588
 msgid "Auto updates: on"
 msgstr "Автообновления: включены"
 
-#: src/aau-tray:617
+#: src/aau-tray:621
 #, python-brace-format
 msgid "Building {name}…"
 msgstr "Сборка {name}…"
 
-#: src/aau-tray:618
+#: src/aau-tray:622
 msgid "Update running…"
 msgstr "Идёт обновление…"
 
-#: src/aau-tray:625
+#: src/aau-tray:629
 msgid "Last update"
 msgstr "Последнее обновление"
 
-#: src/aau-tray:638
+#: src/aau-tray:642
 msgid "Update: unknown"
 msgstr "Обновление: неизвестно"
 
-#: src/aau-tray:640
+#: src/aau-tray:644
 msgid "Update requested…"
 msgstr "Обновление запрошено…"
 
-#: src/aau-tray:642
+#: src/aau-tray:646
 msgid "Next check: waiting (hours or metered connection)"
 msgstr "Следующая проверка: ожидание (часы или лимитное подключение)"
 
-#: src/aau-tray:643
+#: src/aau-tray:647
 #, python-brace-format
 msgid "Next check: ~{when}"
 msgstr "Следующая проверка: ~{when}"
 
-#: src/aau-tray:716
+#: src/aau-tray:720
 #, python-brace-format
 msgid "Cannot start auto updates: {detail}"
 msgstr "Не удаётся запустить автообновления: {detail}"
 
-#: src/aau-tray:717
+#: src/aau-tray:721
 #, python-brace-format
 msgid "Cannot stop auto updates: {detail}"
 msgstr "Не удаётся остановить автообновления: {detail}"
 
-#: src/aau-tray:781
+#: src/aau-tray:785
 msgid "Update now"
 msgstr "Обновить сейчас"
 
-#: src/aau-tray:787
+#: src/aau-tray:791
 msgid "Start auto updates"
 msgstr "Запустить автообновления"
 
-#: src/aau-tray:790
+#: src/aau-tray:794
 msgid "Resume auto updates"
 msgstr "Возобновить автообновления"
 
-#: src/aau-tray:792
+#: src/aau-tray:796
 msgid "Pause for"
 msgstr "Приостановить на"
 
-#: src/aau-tray:803
+#: src/aau-tray:807
 msgid "Stop auto updates"
 msgstr "Остановить автообновления"
 
-#: src/aau-tray:836
+#: src/aau-tray:840
 msgid "application"
 msgstr "приложение"
 
-#: src/aau-tray:840
+#: src/aau-tray:844
 #, python-brace-format
 msgid "Cannot find {name}"
 msgstr "Не удаётся найти {name}"
 
-#: src/aau-tray:844
+#: src/aau-tray:848
 #, python-brace-format
 msgid "Cannot open {name}"
 msgstr "Не удаётся открыть {name}"
 
-#: src/aau-tray:847
+#: src/aau-tray:851
 #, python-brace-format
 msgid "Cannot open {name}: {detail}"
 msgstr "Не удаётся открыть {name}: {detail}"
 
-#: src/aau-tray:860
+#: src/aau-tray:864
 #, python-brace-format
 msgid "Cannot change the pause: {detail}"
 msgstr "Не удаётся изменить паузу: {detail}"
 
-#: src/aau-tray:877
+#: src/aau-tray:881
 #, python-brace-format
 msgid "Cannot request an update: {detail}"
 msgstr "Не удалось запросить обновление: {detail}"
 
-#: src/aau-tray:884
+#: src/aau-tray:888
 #, python-brace-format
 msgid "Cannot open a terminal: {detail}"
 msgstr "Не удаётся открыть терминал: {detail}"
 
-#: src/aau-tray:892
+#: src/aau-tray:896
 msgid "Cannot open a terminal (set AAU_TERMINAL)"
 msgstr "Не удаётся открыть терминал (задайте AAU_TERMINAL)"
 
-#: src/aau-tray:924
+#: src/aau-tray:928
 msgid "Install and start the background service?"
 msgstr "Установить и запустить фоновую службу?"
 
-#: src/aau-tray:927
+#: src/aau-tray:931
 msgid "The auto-update service is not installed yet: aau --install creates and starts it."
 msgstr "Служба автообновления ещё не установлена: aau --install создаёт и запускает её."
 
-#: src/aau-tray:929
+#: src/aau-tray:933
 msgid "Unless your config says otherwise, it installs updates on its own (check: aau --config)."
 msgstr "Если в конфигурации не указано иное, она устанавливает обновления самостоятельно (проверьте: aau --config)."
 
-#: src/aau-tray:989
+#: src/aau-tray:993
 #, python-brace-format
 msgid "exit code {code}"
 msgstr "код выхода {code}"
 
-#: src/aau-tray:998
+#: src/aau-tray:1002
 msgid "AAU Tray"
 msgstr "AAU Tray"

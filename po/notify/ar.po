@@ -172,6 +172,12 @@ msgstr "مدير حزم آخر قيد التشغيل"
 msgid "low battery (%s, limit %s)"
 msgstr "البطارية منخفضة (%s، الحد %s)"
 
+msgid "on battery (AC power required)"
+msgstr "على البطارية (يلزم التيار الكهربائي)"
+
+msgid "the system is going to sleep or shutting down"
+msgstr "النظام على وشك السكون أو إيقاف التشغيل"
+
 msgid "recipe variable changed: %s"
 msgstr "تغيّر متغير في الوصفة: %s"
 

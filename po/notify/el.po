@@ -172,6 +172,12 @@ msgstr "εκτελείται άλλος διαχειριστής πακέτων"
 msgid "low battery (%s, limit %s)"
 msgstr "χαμηλή μπαταρία (%s, όριο %s)"
 
+msgid "on battery (AC power required)"
+msgstr "λειτουργία με μπαταρία (απαιτείται τροφοδοσία ρεύματος)"
+
+msgid "the system is going to sleep or shutting down"
+msgstr "το σύστημα πρόκειται να τεθεί σε αναστολή ή να τερματιστεί"
+
 msgid "recipe variable changed: %s"
 msgstr "άλλαξε μεταβλητή της συνταγής: %s"
 

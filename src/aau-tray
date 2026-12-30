@@ -536,6 +536,10 @@ REASON_BATTERY = re.compile(r"low battery \((\d+)%, limit (\d+)%\)")
 def translate_reason(reason: str) -> str:
     if reason == "another package manager is running":
         return _("another package manager is running")
+    if reason == "on battery (AC power required)":
+        return _("on battery (AC power required)")
+    if reason == "the system is going to sleep or shutting down":
+        return _("the system is going to sleep or shutting down")
     match = REASON_BATTERY.fullmatch(reason)
     if match:
         return _("low battery ({percent}%, limit {limit}%)").format(

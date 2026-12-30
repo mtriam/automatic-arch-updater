@@ -125,6 +125,12 @@ msgstr ""
 msgid "low battery (%s, limit %s)"
 msgstr ""
 
+msgid "on battery (AC power required)"
+msgstr ""
+
+msgid "the system is going to sleep or shutting down"
+msgstr ""
+
 msgid "recipe variable changed: %s"
 msgstr ""
 

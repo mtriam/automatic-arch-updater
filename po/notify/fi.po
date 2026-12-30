@@ -172,6 +172,12 @@ msgstr "toinen paketinhallinta on käynnissä"
 msgid "low battery (%s, limit %s)"
 msgstr "akku vähissä (%s, raja %s)"
 
+msgid "on battery (AC power required)"
+msgstr "akkukäytössä (vaatii verkkovirran)"
+
+msgid "the system is going to sleep or shutting down"
+msgstr "järjestelmä on siirtymässä lepotilaan tai sammumassa"
+
 msgid "recipe variable changed: %s"
 msgstr "reseptin muuttuja muuttui: %s"
 

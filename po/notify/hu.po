@@ -162,6 +162,12 @@ msgstr "másik csomagkezelő fut"
 msgid "low battery (%s, limit %s)"
 msgstr "alacsony akkumulátor-töltöttség (%s, határ: %s)"
 
+msgid "on battery (AC power required)"
+msgstr "akkumulátorról üzemel (hálózati táp szükséges)"
+
+msgid "the system is going to sleep or shutting down"
+msgstr "a rendszer alvó állapotba lép vagy leáll"
+
 msgid "recipe variable changed: %s"
 msgstr "megváltozott a recept egy változója: %s"
 

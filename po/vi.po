@@ -90,189 +90,197 @@ msgstr "Cần làm ({count})"
 msgid "another package manager is running"
 msgstr "một trình quản lý gói khác đang chạy"
 
-#: src/aau-tray:541
+#: src/aau-tray:540
+msgid "on battery (AC power required)"
+msgstr "đang chạy bằng pin (cần cắm nguồn điện)"
+
+#: src/aau-tray:542
+msgid "the system is going to sleep or shutting down"
+msgstr "hệ thống sắp ngủ hoặc tắt máy"
+
+#: src/aau-tray:545
 #, python-brace-format
 msgid "low battery ({percent}%, limit {limit}%)"
 msgstr "pin yếu ({percent}%, ngưỡng {limit}%)"
 
-#: src/aau-tray:549
+#: src/aau-tray:553
 msgid "Last: none"
 msgstr "Gần nhất: không có"
 
-#: src/aau-tray:552
+#: src/aau-tray:556
 msgid "Last: unavailable"
 msgstr "Gần nhất: không khả dụng"
 
-#: src/aau-tray:554
+#: src/aau-tray:558
 msgid "OK"
 msgstr "OK"
 
-#: src/aau-tray:555
+#: src/aau-tray:559
 msgid "failed"
 msgstr "thất bại"
 
-#: src/aau-tray:556
+#: src/aau-tray:560
 msgid "warnings"
 msgstr "có cảnh báo"
 
-#: src/aau-tray:557
+#: src/aau-tray:561
 msgid "needs you"
 msgstr "cần bạn xử lý"
 
-#: src/aau-tray:558
+#: src/aau-tray:562
 msgid "postponed"
 msgstr "đã hoãn"
 
-#: src/aau-tray:560
+#: src/aau-tray:564
 #, python-brace-format
 msgid "exit {code}"
 msgstr "mã thoát {code}"
 
-#: src/aau-tray:564
+#: src/aau-tray:568
 #, python-brace-format
 msgid "Last: {status} · {when}"
 msgstr "Gần nhất: {status} · {when}"
 
-#: src/aau-tray:575
+#: src/aau-tray:579
 msgid "Auto updates: not set up"
 msgstr "Cập nhật tự động: chưa thiết lập"
 
-#: src/aau-tray:577
+#: src/aau-tray:581
 msgid "Auto updates: unknown"
 msgstr "Cập nhật tự động: không rõ"
 
-#: src/aau-tray:579
+#: src/aau-tray:583
 msgid "Auto updates: off"
 msgstr "Cập nhật tự động: tắt"
 
-#: src/aau-tray:581
+#: src/aau-tray:585
 msgid "Auto updates: on · agent stopped"
 msgstr "Cập nhật tự động: bật · tác nhân đã dừng"
 
-#: src/aau-tray:583
+#: src/aau-tray:587
 #, python-brace-format
 msgid "Auto updates: paused until {when}"
 msgstr "Cập nhật tự động: tạm dừng đến {when}"
 
-#: src/aau-tray:584
+#: src/aau-tray:588
 msgid "Auto updates: on"
 msgstr "Cập nhật tự động: bật"
 
-#: src/aau-tray:617
+#: src/aau-tray:621
 #, python-brace-format
 msgid "Building {name}…"
 msgstr "Đang biên dịch {name}…"
 
-#: src/aau-tray:618
+#: src/aau-tray:622
 msgid "Update running…"
 msgstr "Đang chạy cập nhật…"
 
-#: src/aau-tray:625
+#: src/aau-tray:629
 msgid "Last update"
 msgstr "Cập nhật gần nhất"
 
-#: src/aau-tray:638
+#: src/aau-tray:642
 msgid "Update: unknown"
 msgstr "Cập nhật: không rõ"
 
-#: src/aau-tray:640
+#: src/aau-tray:644
 msgid "Update requested…"
 msgstr "Đã yêu cầu cập nhật…"
 
-#: src/aau-tray:642
+#: src/aau-tray:646
 msgid "Next check: waiting (hours or metered connection)"
 msgstr "Lần kiểm tra tiếp theo: đang chờ (giờ hoặc kết nối tính lưu lượng)"
 
-#: src/aau-tray:643
+#: src/aau-tray:647
 #, python-brace-format
 msgid "Next check: ~{when}"
 msgstr "Lần kiểm tra tiếp theo: ~{when}"
 
-#: src/aau-tray:716
+#: src/aau-tray:720
 #, python-brace-format
 msgid "Cannot start auto updates: {detail}"
 msgstr "Không thể bắt đầu cập nhật tự động: {detail}"
 
-#: src/aau-tray:717
+#: src/aau-tray:721
 #, python-brace-format
 msgid "Cannot stop auto updates: {detail}"
 msgstr "Không thể dừng cập nhật tự động: {detail}"
 
-#: src/aau-tray:781
+#: src/aau-tray:785
 msgid "Update now"
 msgstr "Cập nhật ngay"
 
-#: src/aau-tray:787
+#: src/aau-tray:791
 msgid "Start auto updates"
 msgstr "Bắt đầu cập nhật tự động"
 
-#: src/aau-tray:790
+#: src/aau-tray:794
 msgid "Resume auto updates"
 msgstr "Tiếp tục cập nhật tự động"
 
-#: src/aau-tray:792
+#: src/aau-tray:796
 msgid "Pause for"
 msgstr "Tạm dừng trong"
 
-#: src/aau-tray:803
+#: src/aau-tray:807
 msgid "Stop auto updates"
 msgstr "Dừng cập nhật tự động"
 
-#: src/aau-tray:836
+#: src/aau-tray:840
 msgid "application"
 msgstr "ứng dụng"
 
-#: src/aau-tray:840
+#: src/aau-tray:844
 #, python-brace-format
 msgid "Cannot find {name}"
 msgstr "Không thể tìm thấy {name}"
 
-#: src/aau-tray:844
+#: src/aau-tray:848
 #, python-brace-format
 msgid "Cannot open {name}"
 msgstr "Không thể mở {name}"
 
-#: src/aau-tray:847
+#: src/aau-tray:851
 #, python-brace-format
 msgid "Cannot open {name}: {detail}"
 msgstr "Không thể mở {name}: {detail}"
 
-#: src/aau-tray:860
+#: src/aau-tray:864
 #, python-brace-format
 msgid "Cannot change the pause: {detail}"
 msgstr "Không thể thay đổi tạm dừng: {detail}"
 
-#: src/aau-tray:877
+#: src/aau-tray:881
 #, python-brace-format
 msgid "Cannot request an update: {detail}"
 msgstr "Không thể yêu cầu cập nhật: {detail}"
 
-#: src/aau-tray:884
+#: src/aau-tray:888
 #, python-brace-format
 msgid "Cannot open a terminal: {detail}"
 msgstr "Không thể mở terminal: {detail}"
 
-#: src/aau-tray:892
+#: src/aau-tray:896
 msgid "Cannot open a terminal (set AAU_TERMINAL)"
 msgstr "Không thể mở terminal (hãy đặt AAU_TERMINAL)"
 
-#: src/aau-tray:924
+#: src/aau-tray:928
 msgid "Install and start the background service?"
 msgstr "Cài đặt và khởi động dịch vụ nền?"
 
-#: src/aau-tray:927
+#: src/aau-tray:931
 msgid "The auto-update service is not installed yet: aau --install creates and starts it."
 msgstr "Dịch vụ cập nhật tự động chưa được cài đặt: aau --install sẽ tạo và khởi động nó."
 
-#: src/aau-tray:929
+#: src/aau-tray:933
 msgid "Unless your config says otherwise, it installs updates on its own (check: aau --config)."
 msgstr "Trừ khi cấu hình của bạn quy định khác, dịch vụ tự cài đặt các bản cập nhật (kiểm tra: aau --config)."
 
-#: src/aau-tray:989
+#: src/aau-tray:993
 #, python-brace-format
 msgid "exit code {code}"
 msgstr "mã thoát {code}"
 
-#: src/aau-tray:998
+#: src/aau-tray:1002
 msgid "AAU Tray"
 msgstr "AAU Tray"

@@ -172,6 +172,12 @@ msgstr "працуе іншы менеджар пакетаў"
 msgid "low battery (%s, limit %s)"
 msgstr "нізкі зарад акумулятара (%s, мяжа %s)"
 
+msgid "on battery (AC power required)"
+msgstr "праца ад акумулятара (патрэбна сеткавае сілкаванне)"
+
+msgid "the system is going to sleep or shutting down"
+msgstr "сістэма засынае або выключаецца"
+
 msgid "recipe variable changed: %s"
 msgstr "змянілася зменная рэцэпта: %s"
 

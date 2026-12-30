@@ -172,6 +172,12 @@ msgstr "מנהל חבילות אחר פועל"
 msgid "low battery (%s, limit %s)"
 msgstr "הסוללה חלשה (%s, סף %s)"
 
+msgid "on battery (AC power required)"
+msgstr "פועל על סוללה (נדרש חיבור לחשמל)"
+
+msgid "the system is going to sleep or shutting down"
+msgstr "המערכת עוברת למצב שינה או נכבית"
+
 msgid "recipe variable changed: %s"
 msgstr "משתנה במתכון השתנה: %s"
 

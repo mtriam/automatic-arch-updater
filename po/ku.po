@@ -90,189 +90,197 @@ msgstr "Divê were kirin ({count})"
 msgid "another package manager is running"
 msgstr "rêveberekî pakêtan yê din dixebite"
 
-#: src/aau-tray:541
+#: src/aau-tray:540
+msgid "on battery (AC power required)"
+msgstr "li ser bataryayê ye (elektrîk pêwîst e)"
+
+#: src/aau-tray:542
+msgid "the system is going to sleep or shutting down"
+msgstr "pergal diçe xewê an tê girtin"
+
+#: src/aau-tray:545
 #, python-brace-format
 msgid "low battery ({percent}%, limit {limit}%)"
 msgstr "bataryaya kêm ({percent}%, sînor {limit}%)"
 
-#: src/aau-tray:549
+#: src/aau-tray:553
 msgid "Last: none"
 msgstr "Dawî: tune"
 
-#: src/aau-tray:552
+#: src/aau-tray:556
 msgid "Last: unavailable"
 msgstr "Dawî: berdest nîne"
 
-#: src/aau-tray:554
+#: src/aau-tray:558
 msgid "OK"
 msgstr "Baş"
 
-#: src/aau-tray:555
+#: src/aau-tray:559
 msgid "failed"
 msgstr "têk çû"
 
-#: src/aau-tray:556
+#: src/aau-tray:560
 msgid "warnings"
 msgstr "hişyarî"
 
-#: src/aau-tray:557
+#: src/aau-tray:561
 msgid "needs you"
 msgstr "pêdiviya te heye"
 
-#: src/aau-tray:558
+#: src/aau-tray:562
 msgid "postponed"
 msgstr "hate taloqkirin"
 
-#: src/aau-tray:560
+#: src/aau-tray:564
 #, python-brace-format
 msgid "exit {code}"
 msgstr "koda derketinê {code}"
 
-#: src/aau-tray:564
+#: src/aau-tray:568
 #, python-brace-format
 msgid "Last: {status} · {when}"
 msgstr "Dawî: {status} · {when}"
 
-#: src/aau-tray:575
+#: src/aau-tray:579
 msgid "Auto updates: not set up"
 msgstr "Rojanekirinên xweber: nehatine sazkirin"
 
-#: src/aau-tray:577
+#: src/aau-tray:581
 msgid "Auto updates: unknown"
 msgstr "Rojanekirinên xweber: nayê zanîn"
 
-#: src/aau-tray:579
+#: src/aau-tray:583
 msgid "Auto updates: off"
 msgstr "Rojanekirinên xweber: girtî"
 
-#: src/aau-tray:581
+#: src/aau-tray:585
 msgid "Auto updates: on · agent stopped"
 msgstr "Rojanekirinên xweber: vekirî · ajan hat rawestandin"
 
-#: src/aau-tray:583
+#: src/aau-tray:587
 #, python-brace-format
 msgid "Auto updates: paused until {when}"
 msgstr "Rojanekirinên xweber: heta {when} hatin rawestandin"
 
-#: src/aau-tray:584
+#: src/aau-tray:588
 msgid "Auto updates: on"
 msgstr "Rojanekirinên xweber: vekirî"
 
-#: src/aau-tray:617
+#: src/aau-tray:621
 #, python-brace-format
 msgid "Building {name}…"
 msgstr "{name} tê çêkirin…"
 
-#: src/aau-tray:618
+#: src/aau-tray:622
 msgid "Update running…"
 msgstr "Rojanekirin dimeşe…"
 
-#: src/aau-tray:625
+#: src/aau-tray:629
 msgid "Last update"
 msgstr "Rojanekirina dawî"
 
-#: src/aau-tray:638
+#: src/aau-tray:642
 msgid "Update: unknown"
 msgstr "Rojanekirin: nayê zanîn"
 
-#: src/aau-tray:640
+#: src/aau-tray:644
 msgid "Update requested…"
 msgstr "Rojanekirin hat xwestin…"
 
-#: src/aau-tray:642
+#: src/aau-tray:646
 msgid "Next check: waiting (hours or metered connection)"
 msgstr "Kontrola pêş: li bendê ye (saet an girêdana bi sînor)"
 
-#: src/aau-tray:643
+#: src/aau-tray:647
 #, python-brace-format
 msgid "Next check: ~{when}"
 msgstr "Kontrola din: ~{when}"
 
-#: src/aau-tray:716
+#: src/aau-tray:720
 #, python-brace-format
 msgid "Cannot start auto updates: {detail}"
 msgstr "Rojanekirinên xweber nayên destpêkirin: {detail}"
 
-#: src/aau-tray:717
+#: src/aau-tray:721
 #, python-brace-format
 msgid "Cannot stop auto updates: {detail}"
 msgstr "Rojanekirinên xweber nayên rawestandin: {detail}"
 
-#: src/aau-tray:781
+#: src/aau-tray:785
 msgid "Update now"
 msgstr "Niha nûve bike"
 
-#: src/aau-tray:787
+#: src/aau-tray:791
 msgid "Start auto updates"
 msgstr "Rojanekirinên xweber dest pê bike"
 
-#: src/aau-tray:790
+#: src/aau-tray:794
 msgid "Resume auto updates"
 msgstr "Rojanekirinên xweber ji nû ve bidomîne"
 
-#: src/aau-tray:792
+#: src/aau-tray:796
 msgid "Pause for"
 msgstr "Raweste ji bo"
 
-#: src/aau-tray:803
+#: src/aau-tray:807
 msgid "Stop auto updates"
 msgstr "Rojanekirinên xweber raweste"
 
-#: src/aau-tray:836
+#: src/aau-tray:840
 msgid "application"
 msgstr "bername"
 
-#: src/aau-tray:840
+#: src/aau-tray:844
 #, python-brace-format
 msgid "Cannot find {name}"
 msgstr "{name} nayê dîtin"
 
-#: src/aau-tray:844
+#: src/aau-tray:848
 #, python-brace-format
 msgid "Cannot open {name}"
 msgstr "{name} nayê vekirin"
 
-#: src/aau-tray:847
+#: src/aau-tray:851
 #, python-brace-format
 msgid "Cannot open {name}: {detail}"
 msgstr "{name} nayê vekirin: {detail}"
 
-#: src/aau-tray:860
+#: src/aau-tray:864
 #, python-brace-format
 msgid "Cannot change the pause: {detail}"
 msgstr "Rawestandin nayê guhertin: {detail}"
 
-#: src/aau-tray:877
+#: src/aau-tray:881
 #, python-brace-format
 msgid "Cannot request an update: {detail}"
 msgstr "Nikare rojanekirinê bixwaze: {detail}"
 
-#: src/aau-tray:884
+#: src/aau-tray:888
 #, python-brace-format
 msgid "Cannot open a terminal: {detail}"
 msgstr "Termînal nayê vekirin: {detail}"
 
-#: src/aau-tray:892
+#: src/aau-tray:896
 msgid "Cannot open a terminal (set AAU_TERMINAL)"
 msgstr "Termînal nayê vekirin (AAU_TERMINAL ava bike)"
 
-#: src/aau-tray:924
+#: src/aau-tray:928
 msgid "Install and start the background service?"
 msgstr "Karûbara paşperdeyê were sazkirin û destpêkirin?"
 
-#: src/aau-tray:927
+#: src/aau-tray:931
 msgid "The auto-update service is not installed yet: aau --install creates and starts it."
 msgstr "Karûbara rojanekirina xweber hê nehatiye sazkirin: aau --install wê diafirîne û dest pê dike."
 
-#: src/aau-tray:929
+#: src/aau-tray:933
 msgid "Unless your config says otherwise, it installs updates on its own (check: aau --config)."
 msgstr "Heya ku mîhenga te wiha nebêje, ew bi xwe rojanekirinan saz dike (kontrol bike: aau --config)."
 
-#: src/aau-tray:989
+#: src/aau-tray:993
 #, python-brace-format
 msgid "exit code {code}"
 msgstr "koda derketinê {code}"
 
-#: src/aau-tray:998
+#: src/aau-tray:1002
 msgid "AAU Tray"
 msgstr "AAU Tray"

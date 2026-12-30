@@ -172,6 +172,12 @@ msgstr "rêveberekî pakêtan yê din dixebite"
 msgid "low battery (%s, limit %s)"
 msgstr "bataryaya kêm (%s, sînor %s)"
 
+msgid "on battery (AC power required)"
+msgstr "li ser bataryayê ye (elektrîk pêwîst e)"
+
+msgid "the system is going to sleep or shutting down"
+msgstr "pergal diçe xewê an tê girtin"
+
 msgid "recipe variable changed: %s"
 msgstr "guherbareke di reçeteyê de guherî: %s"
 

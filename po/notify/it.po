@@ -162,6 +162,12 @@ msgstr "è in esecuzione un altro gestore di pacchetti"
 msgid "low battery (%s, limit %s)"
 msgstr "batteria scarica (%s, limite %s)"
 
+msgid "on battery (AC power required)"
+msgstr "alimentazione a batteria (richiesta l'alimentazione di rete)"
+
+msgid "the system is going to sleep or shutting down"
+msgstr "il sistema sta per sospendersi o spegnersi"
+
 msgid "recipe variable changed: %s"
 msgstr "variabile della ricetta modificata: %s"
 

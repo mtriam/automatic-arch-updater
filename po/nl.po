@@ -90,189 +90,197 @@ msgstr "Te doen ({count})"
 msgid "another package manager is running"
 msgstr "een andere pakketbeheerder draait"
 
-#: src/aau-tray:541
+#: src/aau-tray:540
+msgid "on battery (AC power required)"
+msgstr "werkt op de accu (netstroom vereist)"
+
+#: src/aau-tray:542
+msgid "the system is going to sleep or shutting down"
+msgstr "het systeem gaat in slaapstand of wordt uitgeschakeld"
+
+#: src/aau-tray:545
 #, python-brace-format
 msgid "low battery ({percent}%, limit {limit}%)"
 msgstr "batterij bijna leeg ({percent}%, limiet {limit}%)"
 
-#: src/aau-tray:549
+#: src/aau-tray:553
 msgid "Last: none"
 msgstr "Laatste: geen"
 
-#: src/aau-tray:552
+#: src/aau-tray:556
 msgid "Last: unavailable"
 msgstr "Laatste: niet beschikbaar"
 
-#: src/aau-tray:554
+#: src/aau-tray:558
 msgid "OK"
 msgstr "OK"
 
-#: src/aau-tray:555
+#: src/aau-tray:559
 msgid "failed"
 msgstr "mislukt"
 
-#: src/aau-tray:556
+#: src/aau-tray:560
 msgid "warnings"
 msgstr "waarschuwingen"
 
-#: src/aau-tray:557
+#: src/aau-tray:561
 msgid "needs you"
 msgstr "heeft u nodig"
 
-#: src/aau-tray:558
+#: src/aau-tray:562
 msgid "postponed"
 msgstr "uitgesteld"
 
-#: src/aau-tray:560
+#: src/aau-tray:564
 #, python-brace-format
 msgid "exit {code}"
 msgstr "afsluitcode {code}"
 
-#: src/aau-tray:564
+#: src/aau-tray:568
 #, python-brace-format
 msgid "Last: {status} · {when}"
 msgstr "Laatste: {status} · {when}"
 
-#: src/aau-tray:575
+#: src/aau-tray:579
 msgid "Auto updates: not set up"
 msgstr "Automatische updates: niet ingesteld"
 
-#: src/aau-tray:577
+#: src/aau-tray:581
 msgid "Auto updates: unknown"
 msgstr "Automatische updates: onbekend"
 
-#: src/aau-tray:579
+#: src/aau-tray:583
 msgid "Auto updates: off"
 msgstr "Automatische updates: uit"
 
-#: src/aau-tray:581
+#: src/aau-tray:585
 msgid "Auto updates: on · agent stopped"
 msgstr "Automatische updates: aan · agent gestopt"
 
-#: src/aau-tray:583
+#: src/aau-tray:587
 #, python-brace-format
 msgid "Auto updates: paused until {when}"
 msgstr "Automatische updates: gepauzeerd tot {when}"
 
-#: src/aau-tray:584
+#: src/aau-tray:588
 msgid "Auto updates: on"
 msgstr "Automatische updates: aan"
 
-#: src/aau-tray:617
+#: src/aau-tray:621
 #, python-brace-format
 msgid "Building {name}…"
 msgstr "{name} wordt gebouwd…"
 
-#: src/aau-tray:618
+#: src/aau-tray:622
 msgid "Update running…"
 msgstr "Update wordt uitgevoerd…"
 
-#: src/aau-tray:625
+#: src/aau-tray:629
 msgid "Last update"
 msgstr "Laatste update"
 
-#: src/aau-tray:638
+#: src/aau-tray:642
 msgid "Update: unknown"
 msgstr "Update: onbekend"
 
-#: src/aau-tray:640
+#: src/aau-tray:644
 msgid "Update requested…"
 msgstr "Update aangevraagd…"
 
-#: src/aau-tray:642
+#: src/aau-tray:646
 msgid "Next check: waiting (hours or metered connection)"
 msgstr "Volgende controle: wacht (tijdvak of verbinding met datalimiet)"
 
-#: src/aau-tray:643
+#: src/aau-tray:647
 #, python-brace-format
 msgid "Next check: ~{when}"
 msgstr "Volgende controle: ~{when}"
 
-#: src/aau-tray:716
+#: src/aau-tray:720
 #, python-brace-format
 msgid "Cannot start auto updates: {detail}"
 msgstr "Kan automatische updates niet starten: {detail}"
 
-#: src/aau-tray:717
+#: src/aau-tray:721
 #, python-brace-format
 msgid "Cannot stop auto updates: {detail}"
 msgstr "Kan automatische updates niet stoppen: {detail}"
 
-#: src/aau-tray:781
+#: src/aau-tray:785
 msgid "Update now"
 msgstr "Nu bijwerken"
 
-#: src/aau-tray:787
+#: src/aau-tray:791
 msgid "Start auto updates"
 msgstr "Automatische updates starten"
 
-#: src/aau-tray:790
+#: src/aau-tray:794
 msgid "Resume auto updates"
 msgstr "Automatische updates hervatten"
 
-#: src/aau-tray:792
+#: src/aau-tray:796
 msgid "Pause for"
 msgstr "Pauzeren voor"
 
-#: src/aau-tray:803
+#: src/aau-tray:807
 msgid "Stop auto updates"
 msgstr "Automatische updates stoppen"
 
-#: src/aau-tray:836
+#: src/aau-tray:840
 msgid "application"
 msgstr "toepassing"
 
-#: src/aau-tray:840
+#: src/aau-tray:844
 #, python-brace-format
 msgid "Cannot find {name}"
 msgstr "Kan {name} niet vinden"
 
-#: src/aau-tray:844
+#: src/aau-tray:848
 #, python-brace-format
 msgid "Cannot open {name}"
 msgstr "Kan {name} niet openen"
 
-#: src/aau-tray:847
+#: src/aau-tray:851
 #, python-brace-format
 msgid "Cannot open {name}: {detail}"
 msgstr "Kan {name} niet openen: {detail}"
 
-#: src/aau-tray:860
+#: src/aau-tray:864
 #, python-brace-format
 msgid "Cannot change the pause: {detail}"
 msgstr "Kan de pauze niet wijzigen: {detail}"
 
-#: src/aau-tray:877
+#: src/aau-tray:881
 #, python-brace-format
 msgid "Cannot request an update: {detail}"
 msgstr "Kan geen update aanvragen: {detail}"
 
-#: src/aau-tray:884
+#: src/aau-tray:888
 #, python-brace-format
 msgid "Cannot open a terminal: {detail}"
 msgstr "Kan geen terminal openen: {detail}"
 
-#: src/aau-tray:892
+#: src/aau-tray:896
 msgid "Cannot open a terminal (set AAU_TERMINAL)"
 msgstr "Kan geen terminal openen (stel AAU_TERMINAL in)"
 
-#: src/aau-tray:924
+#: src/aau-tray:928
 msgid "Install and start the background service?"
 msgstr "De achtergrondservice installeren en starten?"
 
-#: src/aau-tray:927
+#: src/aau-tray:931
 msgid "The auto-update service is not installed yet: aau --install creates and starts it."
 msgstr "De service voor automatische updates is nog niet geïnstalleerd: aau --install maakt en start die."
 
-#: src/aau-tray:929
+#: src/aau-tray:933
 msgid "Unless your config says otherwise, it installs updates on its own (check: aau --config)."
 msgstr "Tenzij uw configuratie anders aangeeft, installeert het zelf updates (controleer: aau --config)."
 
-#: src/aau-tray:989
+#: src/aau-tray:993
 #, python-brace-format
 msgid "exit code {code}"
 msgstr "afsluitcode {code}"
 
-#: src/aau-tray:998
+#: src/aau-tray:1002
 msgid "AAU Tray"
 msgstr "AAU Tray"

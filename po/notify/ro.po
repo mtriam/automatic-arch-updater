@@ -172,6 +172,12 @@ msgstr "rulează un alt manager de pachete"
 msgid "low battery (%s, limit %s)"
 msgstr "baterie scăzută (%s, limită %s)"
 
+msgid "on battery (AC power required)"
+msgstr "alimentare de la baterie (este necesară alimentarea de la rețea)"
+
+msgid "the system is going to sleep or shutting down"
+msgstr "sistemul intră în suspendare sau se oprește"
+
 msgid "recipe variable changed: %s"
 msgstr "variabila rețetei s-a modificat: %s"
 

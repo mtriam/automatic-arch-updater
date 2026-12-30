@@ -162,6 +162,12 @@ msgstr "běží jiný správce balíčků"
 msgid "low battery (%s, limit %s)"
 msgstr "nízký stav baterie (%s, limit %s)"
 
+msgid "on battery (AC power required)"
+msgstr "provoz na baterii (vyžadováno napájení ze sítě)"
+
+msgid "the system is going to sleep or shutting down"
+msgstr "systém se uspává nebo vypíná"
+
 msgid "recipe variable changed: %s"
 msgstr "změnila se proměnná receptu: %s"
 

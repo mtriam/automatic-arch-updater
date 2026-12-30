@@ -172,6 +172,12 @@ msgstr "另一個套件管理員正在執行"
 msgid "low battery (%s, limit %s)"
 msgstr "電量過低（%s，下限 %s）"
 
+msgid "on battery (AC power required)"
+msgstr "正在使用電池（需要接上電源）"
+
+msgid "the system is going to sleep or shutting down"
+msgstr "系統即將睡眠或關機"
+
 msgid "recipe variable changed: %s"
 msgstr "配方變數已變更：%s"
 

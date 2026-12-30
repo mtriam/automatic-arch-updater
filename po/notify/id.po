@@ -172,6 +172,12 @@ msgstr "pengelola paket lain sedang berjalan"
 msgid "low battery (%s, limit %s)"
 msgstr "baterai lemah (%s, batas %s)"
 
+msgid "on battery (AC power required)"
+msgstr "memakai baterai (perlu daya AC)"
+
+msgid "the system is going to sleep or shutting down"
+msgstr "sistem akan tidur atau dimatikan"
+
 msgid "recipe variable changed: %s"
 msgstr "variabel resep berubah: %s"
 

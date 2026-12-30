@@ -529,6 +529,10 @@ postpone_reason_text() {
   local r=$1 re='^low battery \(([0-9]+)%, limit ([0-9]+)%\)$'
   if [ "$r" = "another package manager is running" ]; then
     T "another package manager is running"
+  elif [ "$r" = "on battery (AC power required)" ]; then
+    T "on battery (AC power required)"
+  elif [ "$r" = "the system is going to sleep or shutting down" ]; then
+    T "the system is going to sleep or shutting down"
   elif [[ $r =~ $re ]]; then
     T "low battery (%s, limit %s)" "${BASH_REMATCH[1]}%" "${BASH_REMATCH[2]}%"
   else

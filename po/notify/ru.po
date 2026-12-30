@@ -162,6 +162,12 @@ msgstr "работает другой менеджер пакетов"
 msgid "low battery (%s, limit %s)"
 msgstr "низкий заряд батареи (%s, предел %s)"
 
+msgid "on battery (AC power required)"
+msgstr "работа от батареи (требуется питание от сети)"
+
+msgid "the system is going to sleep or shutting down"
+msgstr "система засыпает или выключается"
+
 msgid "recipe variable changed: %s"
 msgstr "изменена переменная рецепта: %s"
 

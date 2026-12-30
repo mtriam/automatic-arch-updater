@@ -130,6 +130,12 @@ msgstr "działa inny menedżer pakietów"
 msgid "low battery (%s, limit %s)"
 msgstr "niski poziom baterii (%s, limit %s)"
 
+msgid "on battery (AC power required)"
+msgstr "zasilanie z baterii (wymagane zasilanie sieciowe)"
+
+msgid "the system is going to sleep or shutting down"
+msgstr "system przechodzi w stan uśpienia lub się wyłącza"
+
 msgid "recipe variable changed: %s"
 msgstr "zmieniono zmienną receptury: %s"
 

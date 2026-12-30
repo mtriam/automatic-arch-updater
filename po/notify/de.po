@@ -130,6 +130,12 @@ msgstr "ein anderer Paketmanager läuft"
 msgid "low battery (%s, limit %s)"
 msgstr "Akku schwach (%s, Grenze %s)"
 
+msgid "on battery (AC power required)"
+msgstr "Akkubetrieb (Netzstrom erforderlich)"
+
+msgid "the system is going to sleep or shutting down"
+msgstr "das System geht in den Ruhezustand oder wird heruntergefahren"
+
 msgid "recipe variable changed: %s"
 msgstr "Variable des Build-Rezepts geändert: %s"
 

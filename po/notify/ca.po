@@ -172,6 +172,12 @@ msgstr "s'està executant un altre gestor de paquets"
 msgid "low battery (%s, limit %s)"
 msgstr "bateria baixa (%s, límit %s)"
 
+msgid "on battery (AC power required)"
+msgstr "funciona amb bateria (cal corrent altern)"
+
+msgid "the system is going to sleep or shutting down"
+msgstr "el sistema se suspendrà o s'apagarà"
+
 msgid "recipe variable changed: %s"
 msgstr "ha canviat una variable de la recepta: %s"
 

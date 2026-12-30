@@ -162,6 +162,12 @@ msgstr "працює інший менеджер пакунків"
 msgid "low battery (%s, limit %s)"
 msgstr "низький заряд акумулятора (%s, межа %s)"
 
+msgid "on battery (AC power required)"
+msgstr "робота від акумулятора (потрібне живлення від мережі)"
+
+msgid "the system is going to sleep or shutting down"
+msgstr "система засинає або вимикається"
+
 msgid "recipe variable changed: %s"
 msgstr "змінено змінну рецепта: %s"
 

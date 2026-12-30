@@ -162,6 +162,12 @@ msgstr "다른 패키지 관리자가 실행 중입니다"
 msgid "low battery (%s, limit %s)"
 msgstr "배터리 부족 (%s, 기준 %s)"
 
+msgid "on battery (AC power required)"
+msgstr "배터리 사용 중 (AC 전원 필요)"
+
+msgid "the system is going to sleep or shutting down"
+msgstr "시스템이 절전 모드로 전환되거나 종료되는 중"
+
 msgid "recipe variable changed: %s"
 msgstr "레시피 변수가 변경됨: %s"
 

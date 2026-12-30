@@ -162,6 +162,12 @@ msgstr "en annan pakethanterare körs"
 msgid "low battery (%s, limit %s)"
 msgstr "lågt batteri (%s, gräns %s)"
 
+msgid "on battery (AC power required)"
+msgstr "drivs med batteri (nätström krävs)"
+
+msgid "the system is going to sleep or shutting down"
+msgstr "systemet försätts i viloläge eller stängs av"
+
 msgid "recipe variable changed: %s"
 msgstr "variabel i receptet ändrad: %s"
 

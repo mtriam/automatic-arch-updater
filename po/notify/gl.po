@@ -172,6 +172,12 @@ msgstr "outro xestor de paquetes está en execución"
 msgid "low battery (%s, limit %s)"
 msgstr "batería baixa (%s, límite %s)"
 
+msgid "on battery (AC power required)"
+msgstr "funcionando con batería (requírese corrente)"
+
+msgid "the system is going to sleep or shutting down"
+msgstr "o sistema vaise suspender ou apagar"
+
 msgid "recipe variable changed: %s"
 msgstr "cambiou unha variable da receita: %s"
 
