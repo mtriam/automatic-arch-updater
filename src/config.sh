@@ -2550,6 +2550,18 @@ tui_pkgs() {
 # ---- what of "Packages to build" waits for a review? Read as your user from the hints root leaves (ab_hint_put);
 # aau --accept-aur --pending asks root's own record again, so a wrong guess costs one line of text only.
 # -> RV = new | changed | "" ; $3 = online: also ask whether the AUR recipe of a strict package moved
+review_bump() { # url hint -> 0 = the recipe there differs from the accepted one by a version bump at most
+  local tmp old new rc=1
+  old=$(sed -n 's/^r //p' "$2")
+  [ -n "$old" ] && tmp=$(mktemp -d) || return 1
+  # umask and no user git config: the files as the service sees them (their modes are part of the facts)
+  if (umask 022; GIT_TERMINAL_PROMPT=0 GIT_CONFIG_GLOBAL=/dev/null timeout 30 git clone -q "$1" "$tmp/r") </dev/null >/dev/null 2>&1 &&
+     new=$(timeout 30 python3 -I -c "$AB_RECIPE_PY" "$tmp/r" "" 2>/dev/null); then
+    ! { ab_recipe_same "$old" "$new" || ab_recipe_bump "$old" "$new"; } || rc=0
+  fi
+  rm -rf -- "$tmp"
+  return "$rc"
+}
 review_state() { # name mode [online]
   local n=$1 base dir="" key f want file url head
   local hints=${AAU_REVIEWED_DIR:-/var/lib/aau/reviewed} lpc=${AAU_LOCAL_CONF:-/etc/aau/local-packages} hist
@@ -2579,9 +2591,10 @@ review_state() { # name mode [online]
   elif [ "$2" = strict ] && [ "${3:-}" = online ]; then
     url=https://vaur.butterfly.so
     [ -z "${KIDX[ab.source]-}" ] || [ "${V[KIDX[ab.source]]}" != aur ] || url=https://aur.archlinux.org
+    url=${AAU_REVIEW_URL:-$url}
     head=$(GIT_TERMINAL_PROMPT=0 timeout 20 git ls-remote "$url/$key.git" HEAD </dev/null 2>/dev/null |
       awk '$2 == "HEAD" { print $1; exit }')
-    [ -z "$head" ] || [ "$head" = "$(awk '$1 == "c" { print $2 }' "$f")" ] || RV=changed
+    [ -z "$head" ] || [ "$head" = "$(awk '$1 == "c" { print $2 }' "$f")" ] || review_bump "$url/$key.git" "$f" || RV=changed
   fi
   return 0
 }

@@ -163,6 +163,28 @@ eval "$(sed -n '/^# ---- what of "Packages to build" waits/,/^# path_tab TEXT:/p
   echo "migrated $(q other strict)"
   ls -A "$d/state/reviewed" | LC_ALL=C sort | paste -sd' ' -
 ) > "$TMPD/review-result" 2>&1
+# online, strict: a new commit that only bumps the version is not worth a question
+(
+  d=$TMPD/rvb; mkdir -p "$d/state/aur" "$d/url/bump.git"
+  unset KIDX; declare -A KIDX=()
+  AB_STATE=$d/state/aur; AAU_REVIEWED_DIR=$d/state/reviewed; AAU_LOCAL_CONF=$d/none; AAU_AUR_SEEN=$d/seen
+  AAU_REVIEW_URL=$d/url
+  ab_base_of() { printf '%s' "$1"; }
+  r=$d/url/bump.git
+  g() { git -C "$r" -c user.name=t -c user.email=t@t "$@"; }
+  put() { # pkgver [extra line]
+    printf 'pkgname=bump\npkgver=%s\npkgrel=1\n%s\n' "$1" "${2:-}" > "$r/PKGBUILD"
+    printf 'pkgbase = bump\n\tpkgver = %s\n\tpkgrel = 1\n\npkgname = bump\n' "$1" > "$r/.SRCINFO"
+    g add . && g commit -qm "$1"
+  }
+  g init -q; put 1.0
+  { echo "z:recipe-static-v1"; (umask 022; python3 -I -c "$AB_RECIPE_PY" "$r" "" | grep -v '^z:'); } |
+    ab_rec_put bump "$(g rev-parse HEAD)" alice
+  q() { review_state bump strict online; echo "${RV:-ok}"; }
+  put 1.1; one=$(q)
+  put 1.2 'build() { true; }'; echo "$one $(q)"
+) > "$TMPD/review-bump" 2>&1
+eq "aau-config: a version bump is not offered for review" "ok changed" "$(cat "$TMPD/review-bump")"
 eq "aau-config: which recipes need a review" 'new ok new ok
 ok new
 no paths: 0

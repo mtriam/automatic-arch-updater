@@ -907,3 +907,158 @@ hwin_open() {
   else [ "$h" -ge "$a" ] || [ "$h" -lt "$b" ]; fi
 }
 valid_hours() { [[ $1 =~ ^([1-9]|1[0-9]|2[0-4])$ ]]; }                  # 1-24
+
+# ---- the recipe facts of strict mode (the service decides by them; aau-config asks about a review by them)
+# Measure tracked working-tree files without sourcing the recipe or using file filters.
+# After prepare(), makepkg can rewrite the literal pkgver/pkgrel assignments of a VCS recipe.
+# Accept only that exact rewrite, using the original bytes from the previously checked commit.
+read -r -d '' AB_RECIPE_PY <<'PYEOF'
+import hashlib, os, re, stat, subprocess, sys
+
+os.chdir(sys.argv[1])
+commit = sys.argv[2]
+
+def git(*args):
+    return subprocess.check_output(["git", "--no-optional-locks", *args])
+
+entries = {}
+for entry in git("ls-tree", "-rz", "--full-tree", "HEAD").split(b"\0")[:-1]:
+    metadata, name = entry.split(b"\t", 1)
+    mode, kind, oid = metadata.split()
+    if name in entries or kind != b"blob" or mode not in (b"100644", b"100755"):
+        sys.exit(1)
+    entries[name] = (mode, oid)
+if not {b"PKGBUILD", b".SRCINFO"} <= entries.keys():
+    sys.exit(1)
+if not commit and git("ls-files", "--others", "-z"):
+    sys.exit(1)
+
+SUMS = rb"(?:md5|sha1|sha224|sha256|sha384|sha512|b2)sums(?:_[a-z0-9_]+)?"
+HEX = rb"[0-9a-f]{32,128}"
+
+# Extra facts that let strict mode pass a plain version bump. Only literal assignments are masked, the recipe is
+# never run; anything else that differs still needs a review. A new pkgver may come with new checksums.
+# None = this recipe cannot be judged that way.
+def masked(pkgbuild, srcinfo):
+    ver = re.findall(rb"(?m)^pkgver=([A-Za-z0-9._+~]+)$", pkgbuild)
+    rel = re.findall(rb"(?m)^pkgrel=([0-9]+(?:\.[0-9]+)?)$", pkgbuild)
+    # one assignment each: a second one (not literal) would be masked with it
+    if (len(ver) != 1 or len(rel) != 1 or not re.search(rb"[0-9]", ver[0])
+            or len(re.findall(rb"(?m)^pkg(?:ver|rel)=", pkgbuild)) != 2):
+        return None
+    ver, rel = ver[0], rel[0]
+    if re.findall(rb"(?m)^\tpkgver = (.*)$", srcinfo) != [ver] or re.findall(rb"(?m)^\tpkgrel = (.*)$", srcinfo) != [rel]:
+        return None
+    sums = []
+
+    def value(v):
+        sums.append(v)
+        return b"\0H"
+
+    def array(m):
+        tokens = []
+        for t in m[2].split():
+            if re.fullmatch(rb"""'(%s|SKIP)'|"(%s|SKIP)"|%s|SKIP""" % (HEX, HEX, HEX), t):
+                t = re.sub(HEX, lambda h: value(h[0]), t)
+            else:
+                return m[0]
+            tokens.append(t)
+        return m[1] + b"=(" + b" ".join(tokens) + b")"
+
+    build = re.sub(rb"(?m)^pkgver=.*$", b"pkgver=\0V", pkgbuild)
+    build = re.sub(rb"(?m)^pkgrel=.*$", b"pkgrel=\0R", build)
+    build = re.sub(rb"(?m)^(" + SUMS + rb")=\(([^()]*)\)$", array, build)
+    lines = []
+    for line in srcinfo.split(b"\n"):
+        m = re.fullmatch(rb"(\t?)([a-z0-9_]+) = (.*)", line)
+        if m:
+            key, text = m[2], m[3]
+            if key == b"pkgver":
+                text = b"\0V"
+            elif key == b"pkgrel":
+                text = b"\0R"
+            elif re.fullmatch(SUMS, key) and re.fullmatch(HEX, text):
+                text = value(text)
+            elif re.match(rb"(source|noextract)(_|$)", key):
+                text = re.sub(rb"(?<![0-9])" + re.escape(ver) + rb"(?![0-9])", b"\0V", text)
+            elif re.match(rb"(provides|conflicts|replaces|(make|check|opt)?depends)(_|$)", key):
+                text = re.sub(rb"([<>]?=)" + re.escape(ver) + rb"(-" + re.escape(rel) + rb")?$", b"\\1\0V", text)
+            line = m[1] + key + b" = " + text
+        lines.append(line)
+    return ver, {"PKGBUILD": build, ".SRCINFO": b"\n".join(lines)}, b"\n".join(sums)
+
+object_format = git("rev-parse", "--show-object-format").decode().strip()
+texts = {}
+print("z:recipe-static-v1")
+for name, (git_mode, oid) in sorted(entries.items()):
+    if not re.fullmatch(rb"[A-Za-z0-9@._+/-]+", name):
+        sys.exit(1)
+    if any(part in (b"", b".", b"..") for part in name.split(b"/")) or os.path.realpath(name) != os.path.abspath(name):
+        sys.exit(1)
+    with os.fdopen(os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as file:
+        info = os.fstat(file.fileno())
+        mode = info.st_mode
+        if not stat.S_ISREG(mode) or bool(mode & stat.S_IXUSR) != (git_mode == b"100755"):
+            sys.exit(1)
+        blob = hashlib.new(object_format)
+        digest = hashlib.sha256()
+        if name == b"PKGBUILD":
+            contents = file.read(262145)
+            if len(contents) > 262144 or b"\0" in contents:
+                sys.exit(1)
+            if commit and commit != "prepared":
+                original = git("show", commit + ":PKGBUILD")
+                if contents != original:
+                    version = re.findall(rb"(?m)^pkgver=([A-Za-z0-9._+~]+)$", contents)
+                    if len(version) != 1:
+                        sys.exit(1)
+                    expected, nv = re.subn(rb"(?m)^pkgver=[^ \n]*$", b"pkgver=" + version[0], original)
+                    expected, nr = re.subn(rb"(?m)^pkgrel=[^ \n]*$", b"pkgrel=1", expected)
+                    if not expected.endswith(b"\n"):
+                        expected += b"\n"
+                    if nv != 1 or nr != 1 or expected != contents:
+                        sys.exit(1)
+                contents = original
+            texts[name] = contents
+            blob.update(f"blob {len(contents)}\0".encode())
+            blob.update(contents)
+            digest.update(contents)
+        else:
+            blob.update(f"blob {info.st_size}\0".encode())
+            for block in iter(lambda: file.read(65536), b""):
+                if name == b".SRCINFO" and len(texts.get(name, b"")) <= 1048576:
+                    texts[name] = texts.get(name, b"") + block
+                blob.update(block)
+                digest.update(block)
+    if blob.hexdigest().encode() != oid:
+        sys.exit(1)
+    path = name.decode("ascii")
+    print(f"p:{path}:{digest.hexdigest()}")
+    print(f"q:{path}:{stat.S_IMODE(mode):04o}")
+
+result = masked(texts.get(b"PKGBUILD", b""), texts.get(b".SRCINFO", b""))
+if result:
+    ver, files, sums = result
+    print("n:" + ver.decode("ascii"))
+    for path, text in files.items():
+        print(f"w:{path}:{hashlib.sha256(text).hexdigest()}")
+    print("k:" + hashlib.sha256(sums).hexdigest())
+PYEOF
+
+# exactly the same files and modes
+ab_recipe_same() { # facts facts
+  local old new
+  old=$(grep -E '^[pq]:' <<<"$1" | LC_ALL=C sort)
+  new=$(grep -E '^[pq]:' <<<"$2" | LC_ALL=C sort)
+  [ -n "$old" ] && [ "$old" = "$new" ]
+}
+
+# the same recipe except for a version bump (see masked() in AB_RECIPE_PY)
+ab_recipe_bump() { # accepted new
+  local re='^(q:|w:|p:)' own='^p:(PKGBUILD|\.SRCINFO):' old new
+  old=$(grep -E "$re" <<<"$1" | grep -Ev "$own" | LC_ALL=C sort)
+  new=$(grep -E "$re" <<<"$2" | grep -Ev "$own" | LC_ALL=C sort)
+  grep -q '^w:' <<<"$old" && [ "$old" = "$new" ] || return 1
+  # new checksums come only with a new pkgver
+  [ "$(grep '^n:' <<<"$1")" != "$(grep '^n:' <<<"$2")" ] || [ "$(grep '^k:' <<<"$1")" = "$(grep '^k:' <<<"$2")" ]
+}
