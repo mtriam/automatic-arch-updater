@@ -3465,8 +3465,8 @@ devel_sync_pending() {
   return 0
 }
 
-# Terminal emulator for the notification buttons: AAU_TERMINAL ("foot --app-id aau"), else TERMINAL, else the first
-# one found. Same variables and the same list/order as src/aau-terminal (tests/aaterminal.py compares the lists).
+# Terminal emulator for the notification buttons: AAU_TERMINAL ("foot --app-id aau"), else TERMINAL, else
+# xdg-terminal-exec, else the first one found. Same variables and the same list/order as src/aau-terminal (tests/aaterminal.py compares the lists).
 # Prints the ABSOLUTE path of the program (systemd-run does not search the caller's PATH) plus the given options.
 find_terminal() {
   local t p pref=${AAU_TERMINAL:-${TERMINAL:-}}
@@ -3477,6 +3477,11 @@ find_terminal() {
     printf '%s' "$p"
     [ "${#parts[@]}" -le 1 ] || printf ' %s' "${parts[@]:1}"
     return 0
+  fi
+  # the user's default terminal, when xdg-terminal-exec finds one that is not a flatpak (as src/aau-terminal)
+  if p=$(command -v xdg-terminal-exec 2>/dev/null) && t=$("$p" --print-path 2>/dev/null </dev/null) \
+     && [[ $t != */flatpak/exports/* ]]; then
+    printf '%s' "$p"; return 0
   fi
   for t in foot kitty alacritty wezterm konsole xfce4-terminal gnome-terminal xterm urxvt x-terminal-emulator; do
     p=$(command -v "$t" 2>/dev/null) && { printf '%s' "$p"; return 0; }
@@ -3492,7 +3497,7 @@ term_argv() {
   read -ra tparts <<<"$t"
   b=${tparts[0]##*/}
   case "$b" in
-    kitty)          sep=() ;;
+    kitty|xdg-terminal-exec) sep=() ;;
     wezterm)        sep=(start --); [[ " ${tparts[*]:1} " != *" start "* ]] || sep=(--) ;;
     gnome-terminal) sep=(--) ;;
     xfce4-terminal) sep=(--disable-server --execute) ;;

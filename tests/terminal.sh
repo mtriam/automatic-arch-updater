@@ -27,4 +27,9 @@ eq "term_argv: absolute path"         "/usr/bin/kitty a"          "$(ta /usr/bin
 mk xterm; mk kitty
 eq "terminal: TERMINAL is used when AAU_TERMINAL is not set" "$TMPD/tbin/xterm" "$(TERMINAL=xterm ft)"
 eq "terminal: AAU_TERMINAL wins over TERMINAL" "$TMPD/tbin/kitty" "$(AAU_TERMINAL=kitty TERMINAL=xterm ft)"
+printf '#!/bin/sh\necho /usr/share/applications/foot.desktop\n' > "$TMPD/tbin/xdg-terminal-exec"
+chmod +x "$TMPD/tbin/xdg-terminal-exec"
+eq "terminal: xdg-terminal-exec before the list" "$TMPD/tbin/xdg-terminal-exec" "$(AAU_TERMINAL= TERMINAL= ft)"
+eq "term_argv: xdg-terminal-exec" "xdg-terminal-exec a b" "$(ta xdg-terminal-exec a b)"
+rm -f -- "$TMPD/tbin/xdg-terminal-exec"
 eq "term_argv: xfce4-terminal" "xfce4-terminal --disable-server --execute a b" "$(ta xfce4-terminal a b)"

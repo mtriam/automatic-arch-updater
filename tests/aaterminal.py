@@ -37,6 +37,18 @@ class TerminalCommandTests(unittest.TestCase):
             command = TERMINAL["build_command"]("logs", preference, lambda name: "/usr/bin/" + name)
             self.assertEqual(command[1:], expected + ["aau-logs"])
 
+    def test_xdg_terminal_exec_comes_before_the_list(self):
+        def which(name):
+            return "/usr/bin/" + name
+
+        build = TERMINAL["build_command"]
+        self.assertEqual(build("config", which=which, usable=lambda _p: True),
+                         ["/usr/bin/xdg-terminal-exec", "aau-config"])
+        self.assertEqual(build("config", which=which, usable=lambda _p: False),
+                         ["/usr/bin/foot", "-e", "aau-config"])
+        self.assertEqual(build("logs", "kitty", which, lambda _p: True), ["/usr/bin/kitty", "--", "aau-logs"])
+        self.assertEqual(build("logs", "xdg-terminal-exec", which), ["/usr/bin/xdg-terminal-exec", "aau-logs"])
+
     def test_missing_terminal_is_reported(self):
         with self.assertRaisesRegex(RuntimeError, "no supported terminal"):
             TERMINAL["build_command"]("config", which=lambda _name: None)

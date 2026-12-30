@@ -55,10 +55,21 @@ TERMINALS = (
 )
 
 
+def xdg_terminal_usable(executable: str) -> bool:
+    """True when xdg-terminal-exec finds a terminal. A flatpak one is refused: the sandbox has no aau."""
+    try:
+        done = subprocess.run([executable, "--print-path"], stdin=subprocess.DEVNULL, capture_output=True,
+                              text=True, errors="replace", timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return done.returncode == 0 and "/flatpak/exports/" not in done.stdout
+
+
 def build_command(
     action: str,
     configured_terminal: Optional[str] = None,
     which: Callable[[str], Optional[str]] = shutil.which,
+    usable: Callable[[str], bool] = xdg_terminal_usable,
 ) -> List[str]:
     if action not in COMMANDS:
         raise ValueError("choose one of: config, logs, notifications, update, start, status, stop, warnings")
@@ -75,9 +86,16 @@ def build_command(
         separator = next((args for terminal, args in TERMINALS if terminal == name), ["-e"])
         if name == "wezterm" and "start" in parts[1:]:
             separator = ["--"]
-        if parts[1:] and parts[-1] == separator[-1]:
+        if name == "xdg-terminal-exec":
+            separator = []
+        if separator and parts[1:] and parts[-1] == separator[-1]:
             separator = []
         return parts + separator + COMMANDS[action]
+
+    # the user's default terminal (xdg-terminals.list); without it, or when it finds none, the list above
+    executable = which("xdg-terminal-exec")
+    if executable and usable(executable):
+        return [executable] + COMMANDS[action]
 
     for terminal, separator in TERMINALS:
         executable = which(terminal)
