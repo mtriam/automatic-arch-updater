@@ -157,6 +157,8 @@ notify_detect_langs() {
       case ":$NT_LANGS:" in *":$c:"*) continue ;; esac
       NT_LANGS+="${NT_LANGS:+:}$c"
     done
+    # the texts are English already (there is no "en" catalog): a language listed after it must not win
+    case ${name%%_*} in en|C|POSIX) break ;; esac
   done
   nt_load_catalog
   return 0

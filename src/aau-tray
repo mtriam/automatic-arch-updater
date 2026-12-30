@@ -49,6 +49,9 @@ def ui_languages(env=None):
         for candidate in (name, name.split("_")[0]):
             if candidate and candidate not in ("C", "POSIX") and candidate not in result:
                 result.append(candidate)
+        # the texts are English already (there is no "en" catalog): a language listed after it must not win
+        if name.split("_")[0] in ("en", "C", "POSIX"):
+            break
     return result
 
 

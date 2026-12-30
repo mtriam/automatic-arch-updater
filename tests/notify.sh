@@ -237,11 +237,15 @@ NT_FAILED=yes
 eq "T: English when no language is set" "Updated 3 repo package(s): a b" "$(NT_LANGS="" T "Updated %s repo package(s): %s" 3 "a b")"
 eq "notify_detect_langs: AAU_LANG with an encoding" "de_DE:de" "$(AAU_LANG=de_DE.UTF-8; notify_detect_langs; printf '%s' "$NT_LANGS")"
 eq "notify_detect_langs: AAU_LANG=C is English" "" "$(AAU_LANG=C; notify_detect_langs; printf '%s' "$NT_LANGS")"
-eq "notify_detect_langs: the user session, LANGUAGE first" "fr:en:fr_FR" "$(
+eq "notify_detect_langs: the user session, LANGUAGE first" "fr:en" "$(
   unset AAU_LANG; AAU_LOCALE_CONF=/nonexistent
   systemctl() { printf 'LANG=fr_FR.UTF-8\nLANGUAGE=fr:en\n'; }
   notify_detect_langs; printf '%s' "$NT_LANGS")"
 printf 'LANG="pl_PL.UTF-8"\n' > "$TMPD/locale.conf"
+eq "notify_detect_langs: English first in LANGUAGE stays English" "en_US:en" "$(
+  unset AAU_LANG
+  systemctl() { printf 'LANG=pl_PL.UTF-8\nLANGUAGE=en_US:pl\n'; }
+  notify_detect_langs; printf '%s' "$NT_LANGS")"
 eq "notify_detect_langs: /etc/locale.conf when the session has nothing" "pl_PL:pl" "$(
   unset AAU_LANG; AAU_LOCALE_CONF="$TMPD/locale.conf"
   systemctl() { :; }

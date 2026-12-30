@@ -188,6 +188,8 @@ def main():
     ]
     assert choose({"AAU_LANG": "fr_CA.UTF-8", "LANG": "de"}) == ["fr_CA", "fr"]
     assert choose({"AAU_LANG": "C"}) == []
+    assert choose({"LANG": "pl_PL.UTF-8", "LANGUAGE": "en_US:pl"}) == ["en_US", "en"]
+    assert choose({"LANG": "pl_PL.UTF-8", "LANGUAGE": "de:en:fr"}) == ["de", "en"]
     check_notify_catalogs()
     print(f"i18n: {len(expected)} strings, {len(catalogs)} catalogs")
 
