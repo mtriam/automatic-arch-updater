@@ -1015,4 +1015,15 @@ with patch.dict(os.environ, {"AAU_CONFIG_MOUSE": "0", "AAU_ONE_WINDOW": "0"}), \
      patch.object(sys, "argv", ["aau-logs"]), patch.object(m.curses, "wrapper", side_effect=KeyboardInterrupt):
     eq("Ctrl-C: exit status", 130, m.main())
 
+# ---- Ctrl-C while a command has the terminal: aau-logs must not kill it in the middle of its cleanup
+with tempfile.TemporaryDirectory() as d, patch.object(m, "curses"), patch.object(m, "mouse_track"), \
+     patch.object(sys, "stdout", io.StringIO()):
+    done = os.path.join(d, "done")
+    try:
+        m.run_outside(Mock(), ["sh", "-c", 'kill -INT "$PPID"; sleep 0.6; : > "$1"', "sh", done], quiet=True)
+    except KeyboardInterrupt:
+        pass
+    survived = os.path.exists(done)
+eq("run_outside: Ctrl-C leaves the command to finish", True, survived)
+
 sys.exit(1 if fails else 0)

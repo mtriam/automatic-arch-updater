@@ -1530,7 +1530,7 @@ def run_rollback(stdscr, timestamp):
     curses.endwin()
     try:
         print("aau-logs: %s --rollback %s\n" % (exe, timestamp))
-        subprocess.run([exe, "--rollback", timestamp])
+        run_foreground([exe, "--rollback", timestamp])
         input("\nEnter = back to aau-logs ")
     except (OSError, EOFError, KeyboardInterrupt):
         pass
@@ -2060,6 +2060,17 @@ def request_service_run():
     return service_start()[1]
 
 
+def run_foreground(argv, **kwargs):
+    """subprocess.run of a command that owns the terminal: Ctrl-C is for the command. Without the handler Python gets
+    it too and SIGKILLs the command a quarter of a second later, before it has cleaned up. A handler, not SIG_IGN:
+    the command gets the default back."""
+    old = signal.signal(signal.SIGINT, lambda *_: None)
+    try:
+        return subprocess.run(argv, **kwargs)
+    finally:
+        signal.signal(signal.SIGINT, old)
+
+
 def run_outside(stdscr, argv, quiet=False):
     """leave curses, run a command on the normal screen, come back; quiet: at once when it succeeds"""
     mouse_track(False)
@@ -2067,7 +2078,7 @@ def run_outside(stdscr, argv, quiet=False):
     curses.endwin()
     try:
         print("aau-logs: %s\n" % " ".join(argv))
-        if subprocess.run(argv).returncode or not quiet:
+        if run_foreground(argv).returncode or not quiet:
             input("\nEnter = back to aau-logs ")
     except (OSError, EOFError, KeyboardInterrupt) as e:
         print(e)
