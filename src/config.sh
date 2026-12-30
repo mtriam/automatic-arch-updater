@@ -3517,7 +3517,7 @@ cli_get() { # key[@service]
 }
 
 cli_set() { # key=value[@service form: key@service=value] ...
-  local a k v i s oi po
+  local a k v i s oi po done_=""
   [ $# -gt 0 ] || { echo "usage: aau-config --set key=value [key@service=value ...]" >&2; return 1; }
   setup_colors; set_flags
   for a in "$@"; do
@@ -3543,13 +3543,14 @@ cli_set() { # key=value[@service form: key@service=value] ...
     po=; [ "$oi" -ge 0 ] && po="${V[oi]}|${VS[oi]}"
     if [ "$s" = 1 ]; then VS[i]=$v; else V[i]=$v; fi
     MSG=""; sync_orphans "$po"
-    echo "set $k$([ "$s" = 1 ] && echo @service)=$v"
-    [ -z "$MSG" ] || echo "  $MSG"
+    done_+="set $k$([ "$s" = 1 ] && echo @service)=$v"$'\n'
+    [ -z "$MSG" ] || done_+="  $MSG"$'\n'
   done
   local rc=0
   save_config || rc=$?
   [ "$rc" != 3 ] || { echo "aau-config: $CONF was saved by someone else meanwhile, nothing was changed: run the command again" >&2; return 1; }
   [ "$rc" = 0 ] || { echo "aau-config: could not save $CONF" >&2; return 1; }
+  printf '%s' "$done_"   # only now: a later value may be refused, or the save may fail
   sync_desktop_entries || { echo "aau-config: settings were saved, but desktop entries could not be updated" >&2; return 1; }
   echo "Saved: $CONF"
 }
