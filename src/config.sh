@@ -3327,8 +3327,13 @@ find_goto() { # position in FOUND
 }
 
 find_step() { # +1 / -1
-  local n=${#FOUND[@]}
-  if [ "$n" -eq 0 ]; then MSG="${DIM}no search yet (/ = find)${R}"; return 0; fi
+  local n p last=${FOUND[FPOS]-}
+  if [ -z "$SEARCH_Q" ]; then MSG="${DIM}no search yet (/ = find)${R}"; return 0; fi
+  # changed values may have hidden a tab or an option of the old matches
+  find_collect "$SEARCH_Q"
+  n=${#FOUND[@]}
+  if [ "$n" -eq 0 ]; then MSG="${YEL}nothing matches \"$SEARCH_Q\"${R}"; return 0; fi
+  for ((p = 0; p < n; p++)); do [ "${FOUND[p]}" != "$last" ] || FPOS=$p; done
   FPOS=$(( (FPOS + $1 + n) % n ))
   find_goto "$FPOS"
   MSG="${DIM}match $((FPOS + 1))/$n of \"$SEARCH_Q\"${R}"
