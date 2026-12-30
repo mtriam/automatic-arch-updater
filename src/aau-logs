@@ -2860,28 +2860,30 @@ def save_ignore(rules):
     return None
 
 
+# run by root: the text comes through a pipe into a new file next to the target, never from a file that you can write
+NOSTOP_WRITE = ('set -e; install -d -m 755 -- "${1%/*}"; t=$(mktemp -- "$1.XXXXXX"); trap \'rm -f -- "$t"\' EXIT; '
+                'cat > "$t"; chmod 644 -- "$t"; mv -f -- "$t" "$1"')
+
+
 def save_nostop(stdscr, rules):
     """write /etc/aau/warn-nostop with sudo on the normal screen (it may ask for the password)"""
     try:
         old = aau_warnings.old_rules(aau_warnings.NOSTOP_PATH)
     except OSError as e:
         return "the no-stop rule was not saved: %s" % e
-    with tempfile.NamedTemporaryFile("w", encoding="utf-8") as f:
-        f.write(aau_warnings.rules_text(rules, old))
-        f.flush()
-        cmd = ["install", "-D", "-m", "644", "-o", "root", "-g", "root", f.name, aau_warnings.NOSTOP_PATH]
-        if os.geteuid() != 0:
-            cmd = ["sudo"] + cmd
-        mouse_track(False)
-        curses.def_prog_mode()
-        curses.endwin()
-        try:
-            ok = subprocess.run(cmd).returncode == 0
-        except (OSError, KeyboardInterrupt):
-            ok = False
-        curses.reset_prog_mode()
-        stdscr.clear()
-        mouse_track(True)
+    cmd = ["sh", "-c", NOSTOP_WRITE, "sh", aau_warnings.NOSTOP_PATH]
+    if os.geteuid() != 0:
+        cmd = ["sudo"] + cmd
+    mouse_track(False)
+    curses.def_prog_mode()
+    curses.endwin()
+    try:
+        ok = run_foreground(cmd, input=aau_warnings.rules_text(rules, old).encode("utf-8")).returncode == 0
+    except OSError:
+        ok = False
+    curses.reset_prog_mode()
+    stdscr.clear()
+    mouse_track(True)
     return None if ok else "the no-stop rule was not saved (sudo failed)"
 
 

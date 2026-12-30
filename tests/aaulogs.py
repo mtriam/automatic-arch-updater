@@ -1026,4 +1026,13 @@ with tempfile.TemporaryDirectory() as d, patch.object(m, "curses"), patch.object
     survived = os.path.exists(done)
 eq("run_outside: Ctrl-C leaves the command to finish", True, survived)
 
+# ---- the no-stop rules: written by root from a pipe (the script is run here as the test user, without sudo)
+with tempfile.TemporaryDirectory() as d:
+    target = os.path.join(d, "etc", "warn-nostop")
+    for text in ("first\n", "second\n"):
+        m.subprocess.run(["sh", "-c", m.NOSTOP_WRITE, "sh", target], input=text.encode(), check=True)
+    with open(target) as f:
+        eq("save_nostop: the script replaces the file", ("second\n", 0o644, ["warn-nostop"]),
+           (f.read(), os.stat(target).st_mode & 0o777, os.listdir(os.path.dirname(target))))
+
 sys.exit(1 if fails else 0)
