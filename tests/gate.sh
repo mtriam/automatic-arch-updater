@@ -269,10 +269,10 @@ mkpkg; addf .INSTALL 644 "echo hi"
 refuse ".INSTALL new (the installed version had none)" ".INSTALL"
 h=$(printf '%s' "echo new" | sha256sum | cut -d' ' -f1)
 mkpkg; addf .INSTALL 644 "echo new"
-AB_LR_INSTALL="$h " ; accept ".INSTALL as reviewed with a local recipe"
+AB_INSTALL_OK="$h " ; accept ".INSTALL as reviewed with a local recipe"
 mkpkg; addf .INSTALL 644 "echo evil"
 refuse ".INSTALL other than the reviewed one" ".INSTALL"
-AB_LR_INSTALL=""
+AB_INSTALL_OK=""
 
 # --- package relations
 mkpkg; Q_OP="libx"; Q_NP="libx"; accept "Provides unchanged"

@@ -24,6 +24,10 @@ put() { [ -e "$TMPD/acc.put" ] && echo yes || echo no; }
 acc i pkg.install
 eq "accept-aur: the .install is on the screen" 1 "$(grep -c HELLO-INSTALL "$TMPD/acc.out")"
 eq "accept-aur: a shown .install is recorded" yes "$(put)"
+h=$(sha256sum < "$TMPD/acc/src/pkg/pkg.install" | cut -d' ' -f1)
+( AB_STATE=$TMPD/accstate
+  echo "$(ab_install_ok pkg "i:pkg.install:$h")|$(ab_install_ok pkg "i:pkg.install:$(printf x | sha256sum | cut -d' ' -f1)")|$(ab_install_ok other "i:pkg.install:$h")" ) > "$TMPD/iok"
+eq "accept-aur: the shown script may be installed, a later change not" "$h ||" "$(cat "$TMPD/iok")"
 acc changed pkg.install
 eq "accept-aur: .install changed after it was shown: not recorded" no "$(put)"
 acc i extra.install

@@ -1875,6 +1875,22 @@ ab_rec_put() { # base commit maintainer   (facts on stdin)
   ab_hint_put "$1"
 }
 
+# The install scripts you said yes to in --accept-aur. A file of its own: the service rewrites the record on its
+# own (ab_refresh, after a build), and what nobody reviewed must not pass the .INSTALL check of ab_pkg_gate.
+ab_install_ok_put() { # base facts
+  local tmp
+  tmp=$(mktemp "$AB_STATE/.new.XXXXXX") || return 1
+  awk -F: '$1 == "i" { print $3 }' <<<"$2" > "$tmp" && mv -f -- "$tmp" "$AB_STATE/.install-ok-$1"
+}
+# of those, the ones the recipe being built names
+ab_install_ok() { # base facts
+  local h
+  while IFS= read -r h; do
+    [[ $h =~ ^[0-9a-f]{64}$ ]] && grep -qE "^i:[^:]+:$h$" <<<"$2" && printf '%s ' "$h"
+  done < <(cat -- "$AB_STATE/.install-ok-$1" 2>/dev/null)
+  return 0
+}
+
 # A readable copy of what was accepted (commit, file hashes; no paths, no recipe text), so that aau-config knows
 # what to ask about without sudo. Only a hint: a build is decided by the record in AB_STATE alone.
 ab_hint_put() { # record name
@@ -2614,8 +2630,8 @@ ab_pkg_gate() { # package-file name
     ni=$(ab_run bsdtar -xOf "$f" .INSTALL </dev/null 2>/dev/null | sha256sum | cut -d' ' -f1)
     iv=$(pacman -Q -- "$nm" 2>/dev/null | awk '{print $2}')
     oi=$(sha256sum 2>/dev/null < "$(pacman-conf DBPath 2>/dev/null)local/$nm-$iv/install" | cut -d' ' -f1)
-    # AB_LR_INSTALL (local packages): the install scripts you accepted with the recipe pass as well
-    [ -n "$oi" ] && [ "$ni" = "$oi" ] || [[ -n $ni && " ${AB_LR_INSTALL:-} " == *" $ni "* ]] ||
+    # AB_INSTALL_OK: the install scripts you accepted with the recipe pass as well
+    [ -n "$oi" ] && [ "$ni" = "$oi" ] || [[ -n $ni && " ${AB_INSTALL_OK:-} " == *" $ni "* ]] ||
       { AB_WHY="new or changed .INSTALL scriptlet"; return 1; }
   fi
   # package relations
@@ -2641,7 +2657,7 @@ ab_pkg_gate() { # package-file name
 # that file (aau --accept-build). Nothing is built again. $AB_HELD/<pkg>/: the package, meta, facts (root-owned).
 AB_HELD=/var/lib/aau/held-pkgs
 AB_HELD_DAYS=7
-AB_LR_INSTALL=""      # hashes of reviewed install scripts, set only while a local package is collected
+AB_INSTALL_OK=""      # hashes of reviewed install scripts, set only while a package is collected
 AB_CONF_OK=0          # 1: ab_pkg_gate lets changed config files pass (every other check stays)
 AB_CONF_OLD=""; AB_CONF_NEW=""
 
@@ -2679,7 +2695,7 @@ ab_hold() { # package-file name base original-sha    (called right after the ref
   [[ $why == "changed config file(s): "* ]] || return 0
   [[ $sha =~ ^[0-9a-f]{64}$ ]] || return 0
   # is it the ONLY objection? --accept-build compares .INSTALL with the installed one only
-  local AB_LR_INSTALL=""
+  local AB_INSTALL_OK=""
   AB_CONF_OK=1; ab_pkg_gate "$f" "$nm" >/dev/null || rc=1; AB_CONF_OK=0
   AB_WHY=$why
   [ "$rc" = 0 ] || return 0
@@ -3264,7 +3280,9 @@ step_autobuild_run() {
     ab_showlog "$base" "$bok"
     if [ "$bok" = 0 ]; then
       before=${#AB_FILES[@]}
+      AB_INSTALL_OK=$(ab_install_ok "$base" "$AB_FACTS")
       ab_collect "$base" "$aver" "$outputs"
+      AB_INSTALL_OK=""
       if [ "${#AB_FILES[@]}" -gt "$before" ]; then
         [ "$AB_REBUILD" != 1 ] || cinfo "-> AUR auto-build: $n was built again against the current libraries (same version)"
         okb+=("$base"); NB_COMMIT[$base]=$AB_COMMIT; NB_MAINT[$base]=$maint; NB_FACTS[$base]=$AB_FACTS
@@ -4283,7 +4301,7 @@ ab_lr_done() { # name
 # rc: 0 = go on, 2 = stop the round (machine busy), other = update_preflight stopped the run
 ab_lr_round() { # name
   local n=$1 base inst newer ver outputs moving="" why="" pf bok before dyn=0 head=""
-  local AB_LR_INSTALL=""
+  local AB_INSTALL_OK=""
   local AAU_AB_MODE=strict
   base=$(ab_base_of "$n")
   [ -z "${seen[$base]-}" ] || return 0   # the AUR loop has this base already
@@ -4375,7 +4393,7 @@ ab_lr_round() { # name
   AB_ISVCS=0; AB_FACTS=""; AB_COMMIT=""; AB_UPURL=""; AB_UPHEAD=""
   before=${#AB_FILES[@]}
   [ "$dyn" != 1 ] || ver=$inst
-  AB_LR_INSTALL=$(ab_lr_install "$n" "$AB_LR_INFO")
+  AB_INSTALL_OK=$(ab_lr_install "$n" "$AB_LR_INFO")
   ab_collect "$base" "$ver" "$outputs"
   if [ "${#AB_FILES[@]}" = "$before" ]; then
     [ "${AB_REFUSED:-0}" = 1 ] || [ "${AB_REPORTED:-0}" = 1 ] || ab_note "$n: the build produced no matching package"
@@ -4625,6 +4643,8 @@ ab_accept_aur() {
       rc=1
     elif [ -n "$f" ] && ab_rec_put "$base" "$c" "$maint" <<<"$f"; then
       accepted=$((accepted + 1))
+      ab_install_ok_put "$base" "$f" || { cerr "$base: could not record the install script"; rc=1; }
+      rm -f -- "$AB_STATE/.fail-$base"   # a build refused before this review must not wait 6 h
       cinfo "Accepted AUR recipe: $base ($c)"
       ab_status_mark "$base" "recipe accepted: waits for the service"
     else

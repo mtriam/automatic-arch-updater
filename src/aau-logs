@@ -1838,6 +1838,7 @@ def ab_press(row):
 
 # reasons that an accepted recipe removes (ab_gate, ab_gate_recipe and ab_prepare in the engine)
 AB_ACCEPTABLE = ("local recipe", "maintainer ", "new source host ", "source without checksum", "new or changed install script ",
+                 "new or changed .INSTALL scriptlet",
                  "recipe files changed", "recipe variable changed", "recipe function changed", "source list changed",
                  "local source file (patch) changed", "top-level commands of the PKGBUILD",
                  "checksum changed without", "commit hash in ", "no baseline", "strict: the baseline has no recipe")

@@ -775,6 +775,8 @@ eq("status: services on old code take one line",
 local = m.status_parse("local\tmine\tcommits\tnew commits in the source\nend\n")
 shown = "\n".join(t for t, _, _ in m.status_items(local, now, [("aur", "mine", "aur-scan did not pass (log: x)")]))
 eq("status: a refused local package is listed once", (1, False), (shown.count("mine"), "local mine" in shown))
+eq("AUR tab: a reviews a refused .INSTALL", "a",
+   m.ab_can({"code": "refused", "reason": "new or changed .INSTALL scriptlet", "name": "x", "version": "1-1"}))
 eq("status: only protected services",
    "! 2 services run old code, protected: a restart may log you out or cut the network (Enter = choose): a, b",
    m.stale_line([("a.service", "1"), ("b.service", "1")]))
