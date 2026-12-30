@@ -616,14 +616,14 @@ pk + l i b '*' "" ""
 eq "packages: + adds a pattern" "aa:atoll cc lib*|" "$(getv ck.ignore)"
 pk "$DOWN" "$DOWN" "$DOWN" a ""
 eq "packages: a local package without a folder has no check" "aa:atoll cc lib*|" "$(getv ck.ignore)"
-case $TBOX in *PACKAGE*ATOLL*VAUR*SCAN*"PATTERNS AND NOT INSTALLED"*) ok ;; *) bad "packages: the table" "header and pattern rows" "$TBOX" ;; esac
+case $TBOX in *PACKAGE*FROM*AUTO*AUTO/MANUAL\ CHECK*$'\n'*BUILD*MODE*ATOLL*VAUR*SCAN*NOTE*"PATTERNS AND NOT INSTALLED"*) ok ;; *) bad "packages: the table" "two-line header and pattern rows" "$TBOX" ;; esac
 case $TBOX in *"unreviewed source"*|*"set a folder"*) bad "packages: no source or folder notes" "none" "$TBOX" ;; *) ok ;; esac
-case $TBOX in *"red -git, source not reviewed"*"yellow local"*) ok ;; *) bad "packages: the colour legend" "legend" "$TBOX" ;; esac
+case $TBOX in *"red -git, local"*"source not reviewed"*"green"*"other"*) ok ;; *) bad "packages: the colour legend" "legend" "$TBOX" ;; esac
 pk " " $'\e'
 eq "packages: Esc changes nothing" "0 aa:strict|" "$DIRTY $(getv ab.pkgs)"
 # a click: x = box + 3 + name width (14 here) + 12 is the first column of BUILD
 setv ab.pkgs ""; setv ck.ignore ""; BOXX=1 BOXY=1
-clk() { printf '\e[<0;%s;3M' $((BOXX + 3 + 14 + 12 + $1)); }
+clk() { printf '\e[<0;%s;4M' $((BOXX + 3 + 14 + 12 + $1)); }
 pk "$(clk 0)" "$(clk 9)" "$(clk 19)" ""
 eq "packages: clicks on BUILD, MODE and the first check" "aa:strict|aa:atoll|" "$(getv ab.pkgs)$(getv ck.ignore)"
 unset -f clk

@@ -2177,6 +2177,7 @@ skip_cover() { # name -> SKC: what the patterns already skip for it
 tui_pkgs() {
   local i=$1 ci=${KIDX[ck.ignore]} n t k d j m b x y s cx key bit title kind cur=0 col=0 top=0 vh wn iw line mark cell note="" redraw=1
   local orig skorig new hidden="" all=0 ncol=0 ncell adding=0 edit=0 buf="" can todo p avail used total state nw rowstate=""
+  local auto_group check_group check_group_width check_group_pad
   local lpc=${AAU_LOCAL_CONF:-/etc/aau/local-packages} aau=${AAU_BIN:-aau} out
   local -a a=() rn=() box=() rowof=() first=() bits=() heads=() dl=() pats=()
   local -A on=() md=() inst=() cha=() hist=() ldir=() need=()
@@ -2279,7 +2280,7 @@ tui_pkgs() {
       (( SK_M[k] == 0 || (SK_M[k] & all) != 0 )) || hidden+=" ${SK_N[k]}"
     done
     # lines of the list: a package with a folder takes two, the folder is below its name
-    avail=$((ROWS - 8 - 2 * edit)); [ -z "$hidden" ] || avail=$((avail - 1))
+    avail=$((ROWS - 9 - 2 * edit)); [ -z "$hidden" ] || avail=$((avail - 1))
     [ "$avail" -ge 3 ] || avail=3
     dl=(); for ((j = 0; j < ${#rn[@]}; j++)); do [ "$j" != "$npk" ] || dl+=(-1); dl+=("$j"); done
     d=0
@@ -2297,10 +2298,18 @@ tui_pkgs() {
     while [ "$top" -lt "$cur" ]; do pkgs_lines "$top" "$cur"; [ "$used" -gt "$avail" ] || break; top=$((top + 1)); done
     while [ "$top" -gt 0 ]; do pkgs_lines $((top - 1)) $((${#rn[@]} - 1)); [ "$used" -le "$avail" ] || break; top=$((top - 1)); done
 
-    printf -v line '  %-*s  %-7s %-7s %-10s' "$wn" PACKAGE FROM BUILD MODE
-    for s in ${heads[@]+"${heads[@]}"}; do printf -v cell ' %-5s' "$s"; line+=$cell; done
-    [ "$nw" -lt 8 ] || line+="  NOTE"
+    printf -v auto_group '%6sAUTO%8s' '' ''
+    check_group_width=$((ncol * 6)); [ "$check_group_width" -ge 18 ] || check_group_width=18
+    check_group_pad=$(((check_group_width - 18) / 2))
+    printf -v check_group '%*sAUTO/MANUAL CHECK%*s' "$check_group_pad" '' "$((check_group_width - 18 - check_group_pad))" ''
+    printf -v line '  %-*s  %-7s %s%s' "$wn" PACKAGE FROM "$auto_group" "$check_group"
     box=("${DIM}${line}${R}")
+    printf -v line '  %-*s  %-7s' "$wn" "" ""
+    line+=" "; cell_put BUILD 7 0
+    line+=" "; cell_put MODE 10 0
+    for s in ${heads[@]+"${heads[@]}"}; do line+=" "; cell_put "$s" 5 0; done
+    [ "$nw" -lt 8 ] || line+="  NOTE"
+    box+=("${DIM}${line}${R}")
     rowof=(); first=(); vh=0; todo=""; rowstate=""
     for ((j = top; j < ${#rn[@]}; j++)); do
       pkgs_lines "$j" "$j"
@@ -2320,7 +2329,7 @@ tui_pkgs() {
       printf -v line '%-*s' "$wn" "${n:0:wn}"
       # the colour of the name says where the package comes from (the legend is below the table)
       p=""
-      if skip_is_glob "$n"; then :; elif is_local "$n"; then p=$YEL; elif [[ $n == *-git ]]; then p=$RED; else p=$GRN; fi
+      if skip_is_glob "$n"; then :; elif is_local "$n" || [[ $n == *-git ]]; then p=$RED; else p=$GRN; fi
       if [ "$j" = "$cur" ]; then line="${GRN}${B}${mark}${R} ${B}${p}${line}${R}  "; else line="$mark ${p}${line}${R}  "; fi
       printf -v line '%s%-7s ' "$line" "$t"
       d=0; [ "$j" != "$cur" ] || d=1
@@ -2392,7 +2401,7 @@ tui_pkgs() {
       [ "${#s}" -le $((iw - 2)) ] || s="${s:0:iw - 3}…"
       box+=("${YEL}${s}${R}")
     fi
-    box+=("Name: ${RED}red${R} -git, source not reviewed · ${YEL}yellow${R} local · ${GRN}green${R} other")
+    box+=("Name: ${RED}red${R} -git, local · source not reviewed · ${GRN}green${R} other")
     box_draw "Packages" "$foot" "$iw" "${box[@]}"
     # one package at a time, without the network, and a waiting key goes first
     if [ -n "$todo" ] && ! read -t 0; then
@@ -2459,7 +2468,7 @@ tui_pkgs() {
     # a click on a cell selects and changes it
     if [[ $KEY == $'\e[<0;'*M ]]; then
       s=${KEY#*<}; IFS=';' read -r b x y <<<"${s%M}"
-      KEY=__none; j=$((y - BOXY - 2)); cx=$((x - BOXX - 3 - wn - 12))   # 0 = the first column of BUILD
+      KEY=__none; j=$((y - BOXY - 3)); cx=$((x - BOXX - 3 - wn - 12))   # 0 = the first column of BUILD
       if [ "$j" -ge 0 ] && [ "$j" -lt "${#rowof[@]}" ]; then
         cur=${rowof[j]}
         if [ -n "${first[j]-}" ] && [ "$cx" -ge 0 ]; then   # the folder line only selects
