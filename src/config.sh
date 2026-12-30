@@ -2206,7 +2206,7 @@ tui_skip() {
       dl+=("${#rn[@]}"); rn+=("$n"); rf+=("($m)"); rg+=(1)
     done
     for n in ${rn[@]+"${rn[@]}"}; do [ "${#n}" -le "$wn" ] || wn=${#n}; done
-    [ "$wn" -le $((COLS - 36)) ] || wn=$((COLS - 36))
+    [ "$wn" -le $((COLS - 17 - 7 * ncol)) ] || wn=$((COLS - 17 - 7 * ncol))
     [ "$wn" -ge 10 ] || wn=10
     iw=$((wn + 11 + 7 * ncol)); [ "$iw" -ge 62 ] || iw=62
     [ "$iw" -le $((COLS - 6)) ] || iw=$((COLS - 6))
