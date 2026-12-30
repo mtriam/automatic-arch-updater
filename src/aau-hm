@@ -1200,6 +1200,7 @@ for mirrorlist in "${MIRRORLISTS[@]}"; do
     # Match literal URL prefixes in Bash; API data is never executable syntax.
     # healthy -> active; known but unhealthy -> disabled; not known -> left as it is.
     while IFS= read -r line || [[ -n "$line" ]]; do
+        original=$line
         if [[ "$line" == "$MARK"Server\ =\ * ]]; then
             line="${line#"$MARK"}"
         fi
@@ -1216,7 +1217,7 @@ for mirrorlist in "${MIRRORLISTS[@]}"; do
             else
                 other_count=$((other_count + 1))
                 OTHER_SERVERS+=("$mirrorlist: $server")
-                printf '%s\n' "$line"
+                printf '%s\n' "$original"
             fi
         else
             printf '%s\n' "$line"

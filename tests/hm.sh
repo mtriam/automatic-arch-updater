@@ -35,6 +35,19 @@ eq "hm: the warning names the reason" "hm: mirror lists left unchanged (exit 2):
 : > "$AAU_STATUS"
 restore_fn as_root; restore_fn ask_yn; restore_fn hm_trusted
 
+# ---- aau-hm itself, on a temporary pacman.conf with a stub curl
+HMT="$TMPD/hmrun"; mkdir -p "$HMT/bin"
+printf '[core]\nInclude = %s/mirrorlist\n' "$HMT" > "$HMT/pacman.conf"
+sed "s#/etc/pacman.conf#$HMT/pacman.conf#g" src/aau-hm > "$HMT/hm"
+printf '%s\n' '{"urls":[{"url":"https://good/","protocol":"https","active":true,"last_sync":"x","completion_pct":1.0,"delay":1}]}' > "$HMT/api"
+printf '#!/bin/sh\nwhile [ $# -gt 0 ]; do [ "$1" != -o ] || { cp "%s/api" "$2"; exit 0; }; shift; done\n' "$HMT" > "$HMT/bin/curl"
+chmod +x "$HMT/bin/curl"
+hmrun() { printf '%s\n' "$@" > "$HMT/mirrorlist"; PATH="$HMT/bin:$PATH" HM_NOTIFY=never bash "$HMT/hm" >/dev/null 2>&1; echo $?; }
+if command -v jq >/dev/null 2>&1; then
+  eq "aau-hm: run with a disabled mirror the API dropped" 0 "$(hmrun 'Server = https://good/$repo' '#UH#Server = https://gone/$repo')"
+  eq "aau-hm: that mirror stays disabled" '#UH#Server = https://gone/$repo' "$(tail -n 1 "$HMT/mirrorlist")"
+fi
+
 # ---- preflight (df, mountpoint, pgrep, pacman-conf, fstab and the battery directory are stubs or temp files)
 df() { printf 'Filesystem 1M-blocks Used Available Use%% Mounted on\nx 9999 1 %s 1%% /\n' "${MOCK_FREE:-9000}"; }
 mountpoint() { return "${MOCK_MP:-0}"; }
