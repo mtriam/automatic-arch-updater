@@ -2246,7 +2246,8 @@ tui_skip() {
       box+=("$line")
     done
     [ "${#rn[@]}" -gt 0 ] || box+=("${DIM}  no packages: + adds a name or pattern${R}")
-    if [ "$adding" = 1 ]; then box+=("New name or pattern: ${buf}_  ${DIM}(Enter add, Esc back)${R}")
+    s=$buf; [ "${#s}" -le $((iw - 22)) ] || s=…${s: -$((iw - 23))}   # the end, where the typing is
+    if [ "$adding" = 1 ]; then box+=("New name or pattern: ${s}_  ${DIM}(Enter add, Esc back)${R}")
     else box+=("${note:-${DIM}[x] = skip the check   [*] = set by a pattern below${R}}"); fi
 
     [ "$redraw" = 0 ] || { INBOX=0; render; redraw=0; }
@@ -2440,7 +2441,8 @@ tui_pkgs() {
     # a folder can be set for an installed package that did not come from the AUR
     n=${rn[cur]-}; can=0
     [ -z "$n" ] || [ -z "${inst[$n]-}" ] || [ "${hist[$n]-}" = aur ] || can=1
-    [ "$edit" = 0 ] || box+=("Folder with the PKGBUILD of ${B}$n${R}:" "> ${buf}_")
+    s=$buf; [ "${#s}" -le $((iw - 3)) ] || s=…${s: -$((iw - 4))}
+    [ "$edit" = 0 ] || box+=("Folder with the PKGBUILD of ${B}$n${R}:" "> ${s}_")
     if [ -n "$note" ]; then box+=("$note")
     elif [ "$edit" = 1 ]; then box+=("${DIM}saved at once (sudo), not with W · empty = forget the folder${R}")
     else box+=("${GRN}${B}[x]${R}${DIM} = the service builds it · ${R}${YEL}${B}← →${R}${DIM} = mode · ${R}${YEL}${B}I${R}${DIM} = about modes${R}"); fi
