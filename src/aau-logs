@@ -3604,6 +3604,26 @@ def status_when(epoch, now):
     return time.strftime("%H:%M" if t[:3] == time.localtime(now)[:3] else "%d.%m.%Y %H:%M", t)
 
 
+def services(number):
+    return "%d service%s" % (number, "" if number == 1 else "s")
+
+
+def unit_names(units):
+    return ", ".join(u[:-len(".service")] if u.endswith(".service") else u for u in units)
+
+
+def stale_line(stale):
+    """one "To do" line for all the services on old code; stale = [(unit, "1" when protected)]"""
+    free = [unit for unit, protected in stale if protected != "1"]
+    kept = [unit for unit, protected in stale if protected == "1"]
+    head = "! %s %s old code" % (services(len(stale)), "runs" if len(stale) == 1 else "run")
+    # Enter in "aau --restart-services" restarts only what is not protected
+    if not free:
+        return "%s, protected: a restart may log you out or cut the network (Enter = choose): %s" % (head, unit_names(kept))
+    text = "%s (Enter = restart): %s" % (head, unit_names(free))
+    return text + ("; protected: " + unit_names(kept) if kept else "")
+
+
 def status_items(data, now, todo=(), found=None):
     """[(text, style, action)], one per entry of the list; action = None or (kind, ...) of what a key can do there.
     What needs the user is listed once, under "To do". todo = aau_warnings.todo(): what the last run knows, shown
@@ -3735,11 +3755,12 @@ def status_items(data, now, todo=(), found=None):
     if "stale" in used:
         cached.pop("stale", None)
         stale = found["stale"][1]
-    for unit, protected in stale:
-        add("! %s runs old code%s (Enter = restart)" % (unit, " (protected: a restart may log you out or cut the "
-            "network)" if protected == "1" else ""), "warn", ("stale",))
-    for unit in ([] if stale else cached.get("stale", [[]])[0]):
-        add("! %s ran old code at the last run" % unit, "warn", ("sudo",))
+    if stale:
+        add(stale_line(stale), "warn", ("stale",))
+    else:
+        old = cached.get("stale", [[]])[0]
+        if old:
+            add("! %s ran old code at the last run: %s" % (services(len(old)), unit_names(old)), "warn", ("sudo",))
 
     if get("orphan") and "orphans" in cached:
         add("! orphans: %s (Enter = remove)" % ", ".join("%s %s" % (r[0], r[1]) for r in get("orphan")), "warn",

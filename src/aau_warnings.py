@@ -583,8 +583,8 @@ def todo(user_state=None, svc_state="/var/lib/aau", modules="/usr/lib/modules", 
 
 
 def todo_count(items):
-    """lines of "To do": one per file, package or service"""
-    return sum(i[1] if i[0] == "pacnew" else len(i[1]) if i[0] in ("rebuild", "libs", "stale", "after_boot", "failed_units") else 1
+    """lines of "To do": one per file or package, one for all the services on old code"""
+    return sum(i[1] if i[0] == "pacnew" else len(i[1]) if i[0] in ("rebuild", "libs", "after_boot", "failed_units") else 1
                for i in items)
 
 

@@ -450,7 +450,7 @@ class TrayStateTests(unittest.TestCase):
             (root / "user" / "run.status").write_text("aur_pending=1\naur_pending_names=foo\n")
             found = warnings.todo(**args)
             self.assertEqual(found, [("aur_pending", 1, "foo"), ("pacnew", 2), ("stale", ["a.service", "b.service"])])
-            self.assertEqual(warnings.todo_count(found), 5)
+            self.assertEqual(warnings.todo_count(found), 4)
             warnings.write_checked(str(root / "user"), {"stale-state": [["noroot"]]})
             self.assertEqual(warnings.todo(**args), [("aur_pending", 1, "foo"), ("stale", ["a.service", "b.service"])])
 

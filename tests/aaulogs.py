@@ -767,11 +767,18 @@ eq("status: what can be acted on", [("run",), ("pacnew", "/etc/a.pacnew"), ("run
    [a for _, _, a in items if a])
 for title in ("Restart", ".pacnew / .pacsave files (d = diff, Enter = pacdiff)"):
     eq("status: no second section " + title, False, title in [t for t, _, _ in items])
-eq("status: listed once", 1, text.count("sshd.service"))
+eq("status: listed once", 1, text.count("sshd"))
+eq("status: services on old code take one line",
+   ["  ! 3 services run old code (Enter = restart): a, c; protected: b"],
+   [t for t, _, _ in m.status_items(m.status_parse(
+       "stale\ta.service\t0\nstale\tb.service\t1\nstale\tc.service\t0\nend\n"), now) if "old code" in t])
+eq("status: only protected services",
+   "! 2 services run old code, protected: a restart may log you out or cut the network (Enter = choose): a, b",
+   m.stale_line([("a.service", "1"), ("b.service", "1")]))
 known = [("pacnew", 2), ("stale", ["cups.service"])]
 text2 = "\n".join(t for t, _, _ in m.status_items(m.status_parse("stale-state\tnoroot\nend\n"), now, known))
 eq("status: an unchecked section keeps what the run knew", (True, False, True),
-   ("cups.service ran old code" in text2, "Nothing to do" in text2, "needs root" in text2))
+   ("1 service ran old code at the last run: cups" in text2, "Nothing to do" in text2, "needs root" in text2))
 text3 = "\n".join(t for t, _, _ in m.status_items(m.status_parse("orphan\tlonely\t1-1\nend\n"), now,
                                                  [("orphans", 1), ("failed_units", ["x.service"])]))
 eq("status: orphans and failed units are to do", (1, True), (text3.count("lonely"), "x.service failed" in text3))
@@ -791,7 +798,7 @@ with tempfile.TemporaryDirectory() as seen_dir:
     shown = "\n".join(t for t, _, _ in m.status_items(
         m.status_parse("pacnew-state\tpartial\nstale-state\tnoroot\nend\n"), at, found=state))
     eq("status: shown without sudo", (True, True, False),
-       ("2 .pacnew/.pacsave file(s) in closed" in shown, "b.service runs old code" in shown, "not checked" in shown))
+       ("2 .pacnew/.pacsave file(s) in closed" in shown, "1 service runs old code, protected" in shown, "not checked" in shown))
 with tempfile.TemporaryDirectory() as dirs:
     os.chmod(dirs, 0o755)
     for name, mode in (("open", 0o755), ("closed", 0o700)):
