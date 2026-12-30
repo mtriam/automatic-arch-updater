@@ -1,4 +1,10 @@
 
+# load_config for the command line: say what of the file is not used (a save writes the defaults there)
+load_config_told() {
+  load_config || return
+  [ -z "$CONF_INVALID" ] || echo "aau-config: $(conf_invalid_text)" >&2
+}
+
 # ===================================================================== main (aau-config)
 usage() {
   cat <<'EOT'
@@ -56,13 +62,13 @@ case "${1:-}" in
     load_catalog; collect_extras
     if conf_exists; then load_config; else init_svc_item; fi
     sync_desktop_entries; exit $? ;;
-  -l|--list) load_catalog; collect_extras; load_config; init_svc_item; list_items; exit 0 ;;
+  -l|--list) load_catalog; collect_extras; load_config_told; init_svc_item; list_items; exit 0 ;;
   --get)  load_catalog
           # reading the translations of pacman and paru takes most of the time: only their questions need it
           [[ ${2:-} != x.* ]] || collect_extras
-          load_config; init_svc_item; cli_get "${2:-}"; exit $? ;;
-  --set)  shift; load_catalog; collect_extras; conf_stamp; CONF_STAMP=$CONF_NOW; load_config; init_svc_item; cli_set "$@"; exit $? ;;
-  --diff) load_catalog; collect_extras; load_config; init_svc_item; cli_diff; exit $? ;;
+          load_config_told; init_svc_item; cli_get "${2:-}"; exit $? ;;
+  --set)  shift; load_catalog; collect_extras; conf_stamp; CONF_STAMP=$CONF_NOW; load_config_told; init_svc_item; cli_set "$@"; exit $? ;;
+  --diff) load_catalog; collect_extras; load_config_told; init_svc_item; cli_diff; exit $? ;;
   --check|--undescribed)
     load_catalog
     if [ "${2:-}" != --catalog ]; then collect_extras; load_config; fi

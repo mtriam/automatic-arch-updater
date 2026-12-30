@@ -2805,12 +2805,14 @@ tui() {
     load_foreign_package_names
   fi
   STAGES=0
-  if [ -n "$CK_DROPPED" ]; then
+  if [ -n "$CONF_INVALID" ]; then
+    MSG="${YEL}invalid values, defaults shown (a save writes them): $CONF_INVALID${R}"
+  elif [ -n "$CK_DROPPED" ]; then
     MSG="${YEL}invalid in 'Packages not to check' (a save removes them): $CK_DROPPED${R}"
   elif [ "${#CONF_NEW[@]}" -gt 0 ]; then
     MSG="${YEL}${#CONF_NEW[@]} new option(s) since this file was written (defaults shown, W saves them)${R}"
   fi
-  if [ "${#CONF_UNKNOWN[@]}" -gt 0 ]; then
+  if [ "${#CONF_UNKNOWN[@]}" -gt 0 ] && [ -z "$CONF_INVALID" ]; then
     MSG="${YEL}${#CONF_UNKNOWN[@]} key(s) this aau does not know are dropped on save (kept in aau.conf.bak): ${CONF_UNKNOWN[*]}${R}"
   fi
   if [ -n "$DETECTED" ]; then
