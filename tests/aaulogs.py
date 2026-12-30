@@ -1035,4 +1035,17 @@ with tempfile.TemporaryDirectory() as d:
         eq("save_nostop: the script replaces the file", ("second\n", 0o644, ["warn-nostop"]),
            (f.read(), os.stat(target).st_mode & 0o777, os.listdir(os.path.dirname(target))))
 
+# ---- --dump into a pipe that closes early
+r_, w_ = os.pipe()
+os.close(r_)
+env_ = dict(os.environ, AAU_LOGS_PACLOG="/dev/null")
+with tempfile.TemporaryDirectory() as d:
+    env_.update(AAU_LOGS_USER_STATE=d, AAU_LOGS_SVC_STATE=d)
+    with open(os.path.join(d, "history.log"), "w") as f:
+        f.write("%s\tmanual\t1\t0\t0\t0\t0\t-\taau-20260101-000000-1.log\t-\t0\n"
+                % dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
+    p_ = m.subprocess.run([sys.executable, "src/aau-logs", "--dump"], stdout=w_, stderr=m.subprocess.PIPE, env=env_)
+os.close(w_)
+eq("--dump: a closed pipe is no error", (0, b""), (p_.returncode, p_.stderr))
+
 sys.exit(1 if fails else 0)

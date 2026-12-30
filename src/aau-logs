@@ -4493,7 +4493,12 @@ def main():
             return 2
         i += 1
     if dump is not None:
-        do_dump(Data(DAYS), dump, filt, color)
+        try:
+            do_dump(Data(DAYS), dump, filt, color)
+            sys.stdout.flush()
+        except BrokenPipeError:   # "aau-logs --dump | head": the reader has what it wanted
+            # the interpreter flushes stdout once more at exit
+            os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
         return 0
     if not (sys.stdin.isatty() and sys.stdout.isatty()):
         print("aau-logs: needs a terminal (use --dump for plain text)", file=sys.stderr)
