@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: aau\n"
 "Report-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater/issues\n"
-"POT-Creation-Date: 2026-12-17 18:18+0100\n"
+"POT-Creation-Date: 2026-12-30 07:55+0000\n"
 "PO-Revision-Date: 2026-12-18 12:00+0000\n"
 "Last-Translator: mtriam\n"
 "Language-Team: Norwegian Nynorsk\n"
@@ -12,265 +12,267 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#: src/aau-tray:82
+#: src/aau-tray:94
 msgid "1 hour"
 msgstr "1 time"
 
-#: src/aau-tray:83
+#: src/aau-tray:95
 msgid "8 hours"
 msgstr "8 timar"
 
-#: src/aau-tray:84
+#: src/aau-tray:96
 msgid "1 day"
 msgstr "1 dag"
 
-#: src/aau-tray:85
+#: src/aau-tray:97
 msgid "3 days"
 msgstr "3 dagar"
 
-#: src/aau-tray:86
+#: src/aau-tray:98
 msgid "7 days"
 msgstr "7 dagar"
 
-#: src/aau-tray:103
+#: src/aau-tray:115
+msgid "Status"
+msgstr "Status"
+
+#: src/aau-tray:116
 msgid "Config"
 msgstr "Oppsett"
 
-#: src/aau-tray:104
-msgid "Update now"
-msgstr "Oppdater no"
-
-#: src/aau-tray:365
+#: src/aau-tray:386
 msgid "No completed package-changing transaction found"
 msgstr "Fann inga fullført transaksjon som endrar pakkar"
 
-#: src/aau-tray:365
+#: src/aau-tray:386
 msgid "Unavailable"
 msgstr "Ikkje tilgjengeleg"
 
-#: src/aau-tray:370
+#: src/aau-tray:391
 #, python-brace-format
 msgid "Installed: {names}"
 msgstr "Installerte: {names}"
 
-#: src/aau-tray:371
+#: src/aau-tray:392
 #, python-brace-format
 msgid "Upgraded: {names}"
 msgstr "Oppgraderte: {names}"
 
-#: src/aau-tray:372
+#: src/aau-tray:393
 #, python-brace-format
 msgid "Downgraded: {names}"
 msgstr "Nedgraderte: {names}"
 
-#: src/aau-tray:373
+#: src/aau-tray:394
 #, python-brace-format
 msgid "Reinstalled: {names}"
 msgstr "Installerte på nytt: {names}"
 
-#: src/aau-tray:374
+#: src/aau-tray:395
 #, python-brace-format
 msgid "Removed: {names}"
 msgstr "Fjerna: {names}"
 
-#: src/aau-tray:381
+#: src/aau-tray:405
 msgid "No packages changed"
 msgstr "Ingen pakkar vart endra"
 
-#: src/aau-tray:465
+#: src/aau-tray:516
+msgid "Update stopped: needs you"
+msgstr "Oppdateringa stoppa: krev handling"
+
+#: src/aau-tray:517
+#, python-brace-format
+msgid "To do ({count})"
+msgstr "Å gjere ({count})"
+
+#: src/aau-tray:538
 msgid "another package manager is running"
 msgstr "ein annan pakkehandterar køyrer"
 
-#: src/aau-tray:468
+#: src/aau-tray:541
 #, python-brace-format
 msgid "low battery ({percent}%, limit {limit}%)"
 msgstr "lågt batteri ({percent}%, grense {limit}%)"
 
-#: src/aau-tray:476
+#: src/aau-tray:549
 msgid "Last: none"
 msgstr "Sist: ingen"
 
-#: src/aau-tray:479
+#: src/aau-tray:552
 msgid "Last: unavailable"
 msgstr "Sist: ikkje tilgjengeleg"
 
-#: src/aau-tray:481
+#: src/aau-tray:554
 msgid "OK"
 msgstr "OK"
 
-#: src/aau-tray:482
+#: src/aau-tray:555
 msgid "failed"
 msgstr "mislykkast"
 
-#: src/aau-tray:483
+#: src/aau-tray:556
 msgid "warnings"
 msgstr "åtvaringar"
 
-#: src/aau-tray:484
+#: src/aau-tray:557
 msgid "needs you"
 msgstr "treng deg"
 
-#: src/aau-tray:485
+#: src/aau-tray:558
 msgid "postponed"
 msgstr "utsett"
 
-#: src/aau-tray:487
+#: src/aau-tray:560
 #, python-brace-format
 msgid "exit {code}"
 msgstr "avslutningskode {code}"
 
-#: src/aau-tray:491
+#: src/aau-tray:564
 #, python-brace-format
 msgid "Last: {status} · {when}"
 msgstr "Sist: {status} · {when}"
 
-#: src/aau-tray:502
+#: src/aau-tray:575
 msgid "Auto updates: not set up"
 msgstr "Automatiske oppdateringar: ikkje sett opp"
 
-#: src/aau-tray:504
+#: src/aau-tray:577
 msgid "Auto updates: unknown"
 msgstr "Automatiske oppdateringar: ukjent"
 
-#: src/aau-tray:506
+#: src/aau-tray:579
 msgid "Auto updates: off"
 msgstr "Automatiske oppdateringar: av"
 
-#: src/aau-tray:508
+#: src/aau-tray:581
 msgid "Auto updates: on · agent stopped"
 msgstr "Automatiske oppdateringar: på · agenten er stansa"
 
-#: src/aau-tray:510
+#: src/aau-tray:583
 #, python-brace-format
 msgid "Auto updates: paused until {when}"
 msgstr "Automatiske oppdateringar: sett på pause til {when}"
 
-#: src/aau-tray:511
+#: src/aau-tray:584
 msgid "Auto updates: on"
 msgstr "Automatiske oppdateringar: på"
 
-#: src/aau-tray:544
-msgid "Update running…"
-msgstr "Oppdatering køyrer…"
-
-#: src/aau-tray
+#: src/aau-tray:617
 #, python-brace-format
 msgid "Building {name}…"
 msgstr "Byggjer {name}…"
 
-#: src/aau-tray:546
+#: src/aau-tray:618
+msgid "Update running…"
+msgstr "Oppdatering køyrer…"
+
+#: src/aau-tray:625
+msgid "Last update"
+msgstr "Siste oppdatering"
+
+#: src/aau-tray:638
 msgid "Update: unknown"
 msgstr "Oppdatering: ukjent"
 
-#: src/aau-tray:547
+#: src/aau-tray:640
+msgid "Update requested…"
+msgstr "Oppdatering etterspurd…"
+
+#: src/aau-tray:642
+msgid "Next check: waiting (hours or metered connection)"
+msgstr "Neste sjekk: ventar (tidsrom eller målt tilkopling)"
+
+#: src/aau-tray:643
 #, python-brace-format
 msgid "Next check: ~{when}"
 msgstr "Neste kontroll: ~{when}"
 
-#: src/aau-tray:605
+#: src/aau-tray:716
 #, python-brace-format
 msgid "Cannot start auto updates: {detail}"
 msgstr "Kan ikkje starte automatiske oppdateringar: {detail}"
 
-#: src/aau-tray:606
+#: src/aau-tray:717
 #, python-brace-format
 msgid "Cannot stop auto updates: {detail}"
 msgstr "Kan ikkje stanse automatiske oppdateringar: {detail}"
 
-#: src/aau-tray:661
+#: src/aau-tray:781
+msgid "Update now"
+msgstr "Oppdater no"
+
+#: src/aau-tray:787
 msgid "Start auto updates"
 msgstr "Start automatiske oppdateringar"
 
-#: src/aau-tray:664
+#: src/aau-tray:790
 msgid "Resume auto updates"
 msgstr "Gjenoppta automatiske oppdateringar"
 
-#: src/aau-tray:666
+#: src/aau-tray:792
 msgid "Pause for"
 msgstr "Pause i"
 
-#: src/aau-tray:677
+#: src/aau-tray:803
 msgid "Stop auto updates"
 msgstr "Stans automatiske oppdateringar"
 
-#: src/aau-tray:700
+#: src/aau-tray:836
 msgid "application"
 msgstr "programmet"
 
-#: src/aau-tray:704
+#: src/aau-tray:840
 #, python-brace-format
 msgid "Cannot find {name}"
 msgstr "Finn ikkje {name}"
 
-#: src/aau-tray:708
+#: src/aau-tray:844
 #, python-brace-format
 msgid "Cannot open {name}"
 msgstr "Kan ikkje opne {name}"
 
-#: src/aau-tray:711
+#: src/aau-tray:847
 #, python-brace-format
 msgid "Cannot open {name}: {detail}"
 msgstr "Kan ikkje opne {name}: {detail}"
 
-#: src/aau-tray:724
+#: src/aau-tray:860
 #, python-brace-format
 msgid "Cannot change the pause: {detail}"
 msgstr "Kan ikkje endre pausen: {detail}"
 
-#: src/aau-tray:731
+#: src/aau-tray:877
+#, python-brace-format
+msgid "Cannot request an update: {detail}"
+msgstr "Kan ikkje be om oppdatering: {detail}"
+
+#: src/aau-tray:884
 #, python-brace-format
 msgid "Cannot open a terminal: {detail}"
 msgstr "Kan ikkje opne ein terminal: {detail}"
 
-#: src/aau-tray:739
+#: src/aau-tray:892
 msgid "Cannot open a terminal (set AAU_TERMINAL)"
 msgstr "Kan ikkje opne ein terminal (set AAU_TERMINAL)"
 
-#: src/aau-tray:768
+#: src/aau-tray:924
 msgid "Install and start the background service?"
 msgstr "Installere og starte bakgrunnstenesta?"
 
-#: src/aau-tray:771
+#: src/aau-tray:927
 msgid "The auto-update service is not installed yet: aau --install creates and starts it."
 msgstr "Tenesta for automatiske oppdateringar er ikkje installert enno: aau --install lagar og startar ho."
 
-#: src/aau-tray:773
+#: src/aau-tray:929
 msgid "Unless your config says otherwise, it installs updates on its own (check: aau --config)."
 msgstr "Med mindre oppsettet ditt seier noko anna, installerer han oppdateringar på eiga hand (sjekk: aau --config)."
 
-#: src/aau-tray:831
+#: src/aau-tray:989
 #, python-brace-format
 msgid "exit code {code}"
 msgstr "avslutningskode {code}"
 
-#: src/aau-tray:840
+#: src/aau-tray:998
 msgid "AAU Tray"
 msgstr "AAU Tray"
-
-#: src/aau-tray:877
-msgid "Last update"
-msgstr "Siste oppdatering"
-
-#: src/aau-tray
-msgid "Next check: waiting (hours or metered connection)"
-msgstr "Neste sjekk: ventar (tidsrom eller målt tilkopling)"
-
-#: src/aau-tray
-msgid "To do ({count})"
-msgstr "Å gjere ({count})"
-
-#: src/aau-tray
-msgid "Update stopped: needs you"
-msgstr "Oppdateringa stoppa: krev handling"
-
-#: src/aau-tray
-msgid "Update requested…"
-msgstr "Oppdatering etterspurd…"
-
-#: src/aau-tray
-msgid "Cannot request an update: {detail}"
-msgstr "Kan ikkje be om oppdatering: {detail}"
-
-#: src/aau-tray
-msgid "Status"
-msgstr "Status"

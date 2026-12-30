@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: aau\n"
 "Report-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater/issues\n"
-"POT-Creation-Date: 2026-12-17 18:18+0100\n"
+"POT-Creation-Date: 2026-12-30 07:55+0000\n"
 "PO-Revision-Date: 2026-12-18 12:00+0000\n"
 "Last-Translator: mtriam\n"
 "Language-Team: Hebrew\n"
@@ -12,265 +12,267 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#: src/aau-tray:82
+#: src/aau-tray:94
 msgid "1 hour"
 msgstr "שעה אחת"
 
-#: src/aau-tray:83
+#: src/aau-tray:95
 msgid "8 hours"
 msgstr "8 שעות"
 
-#: src/aau-tray:84
+#: src/aau-tray:96
 msgid "1 day"
 msgstr "יום אחד"
 
-#: src/aau-tray:85
+#: src/aau-tray:97
 msgid "3 days"
 msgstr "3 ימים"
 
-#: src/aau-tray:86
+#: src/aau-tray:98
 msgid "7 days"
 msgstr "7 ימים"
 
-#: src/aau-tray:103
+#: src/aau-tray:115
+msgid "Status"
+msgstr "מצב"
+
+#: src/aau-tray:116
 msgid "Config"
 msgstr "הגדרות"
 
-#: src/aau-tray:104
-msgid "Update now"
-msgstr "עדכן עכשיו"
-
-#: src/aau-tray:365
+#: src/aau-tray:386
 msgid "No completed package-changing transaction found"
 msgstr "לא נמצאה עסקה שהושלמה ששינתה חבילות"
 
-#: src/aau-tray:365
+#: src/aau-tray:386
 msgid "Unavailable"
 msgstr "לא זמין"
 
-#: src/aau-tray:370
+#: src/aau-tray:391
 #, python-brace-format
 msgid "Installed: {names}"
 msgstr "הותקנו: {names}"
 
-#: src/aau-tray:371
+#: src/aau-tray:392
 #, python-brace-format
 msgid "Upgraded: {names}"
 msgstr "שודרגו: {names}"
 
-#: src/aau-tray:372
+#: src/aau-tray:393
 #, python-brace-format
 msgid "Downgraded: {names}"
 msgstr "שודרגו לאחור: {names}"
 
-#: src/aau-tray:373
+#: src/aau-tray:394
 #, python-brace-format
 msgid "Reinstalled: {names}"
 msgstr "הותקנו מחדש: {names}"
 
-#: src/aau-tray:374
+#: src/aau-tray:395
 #, python-brace-format
 msgid "Removed: {names}"
 msgstr "הוסרו: {names}"
 
-#: src/aau-tray:381
+#: src/aau-tray:405
 msgid "No packages changed"
 msgstr "לא השתנו חבילות"
 
-#: src/aau-tray:465
+#: src/aau-tray:516
+msgid "Update stopped: needs you"
+msgstr "העדכון נעצר: נדרשת התערבותך"
+
+#: src/aau-tray:517
+#, python-brace-format
+msgid "To do ({count})"
+msgstr "לטיפול ({count})"
+
+#: src/aau-tray:538
 msgid "another package manager is running"
 msgstr "מנהל חבילות אחר פועל"
 
-#: src/aau-tray:468
+#: src/aau-tray:541
 #, python-brace-format
 msgid "low battery ({percent}%, limit {limit}%)"
 msgstr "הסוללה חלשה ({percent}%, סף {limit}%)"
 
-#: src/aau-tray:476
+#: src/aau-tray:549
 msgid "Last: none"
 msgstr "אחרון: אין"
 
-#: src/aau-tray:479
+#: src/aau-tray:552
 msgid "Last: unavailable"
 msgstr "אחרון: לא זמין"
 
-#: src/aau-tray:481
+#: src/aau-tray:554
 msgid "OK"
 msgstr "תקין"
 
-#: src/aau-tray:482
+#: src/aau-tray:555
 msgid "failed"
 msgstr "נכשל"
 
-#: src/aau-tray:483
+#: src/aau-tray:556
 msgid "warnings"
 msgstr "אזהרות"
 
-#: src/aau-tray:484
+#: src/aau-tray:557
 msgid "needs you"
 msgstr "דורש את תשומת לבך"
 
-#: src/aau-tray:485
+#: src/aau-tray:558
 msgid "postponed"
 msgstr "נדחה"
 
-#: src/aau-tray:487
+#: src/aau-tray:560
 #, python-brace-format
 msgid "exit {code}"
 msgstr "קוד יציאה {code}"
 
-#: src/aau-tray:491
+#: src/aau-tray:564
 #, python-brace-format
 msgid "Last: {status} · {when}"
 msgstr "אחרון: {status} · {when}"
 
-#: src/aau-tray:502
+#: src/aau-tray:575
 msgid "Auto updates: not set up"
 msgstr "עדכונים אוטומטיים: לא הוגדרו"
 
-#: src/aau-tray:504
+#: src/aau-tray:577
 msgid "Auto updates: unknown"
 msgstr "עדכונים אוטומטיים: לא ידוע"
 
-#: src/aau-tray:506
+#: src/aau-tray:579
 msgid "Auto updates: off"
 msgstr "עדכונים אוטומטיים: כבויים"
 
-#: src/aau-tray:508
+#: src/aau-tray:581
 msgid "Auto updates: on · agent stopped"
 msgstr "עדכונים אוטומטיים: פועלים · הסוכן נעצר"
 
-#: src/aau-tray:510
+#: src/aau-tray:583
 #, python-brace-format
 msgid "Auto updates: paused until {when}"
 msgstr "עדכונים אוטומטיים: מושהים עד {when}"
 
-#: src/aau-tray:511
+#: src/aau-tray:584
 msgid "Auto updates: on"
 msgstr "עדכונים אוטומטיים: פועלים"
 
-#: src/aau-tray:544
-msgid "Update running…"
-msgstr "העדכון רץ…"
-
-#: src/aau-tray
+#: src/aau-tray:617
 #, python-brace-format
 msgid "Building {name}…"
 msgstr "בונה את {name}…"
 
-#: src/aau-tray:546
+#: src/aau-tray:618
+msgid "Update running…"
+msgstr "העדכון רץ…"
+
+#: src/aau-tray:625
+msgid "Last update"
+msgstr "עדכון אחרון"
+
+#: src/aau-tray:638
 msgid "Update: unknown"
 msgstr "עדכון: לא ידוע"
 
-#: src/aau-tray:547
+#: src/aau-tray:640
+msgid "Update requested…"
+msgstr "התבקש עדכון…"
+
+#: src/aau-tray:642
+msgid "Next check: waiting (hours or metered connection)"
+msgstr "הבדיקה הבאה: בהמתנה (שעות או חיבור מוגבל)"
+
+#: src/aau-tray:643
 #, python-brace-format
 msgid "Next check: ~{when}"
 msgstr "הבדיקה הבאה: ~{when}"
 
-#: src/aau-tray:605
+#: src/aau-tray:716
 #, python-brace-format
 msgid "Cannot start auto updates: {detail}"
 msgstr "לא ניתן להתחיל עדכונים אוטומטיים: {detail}"
 
-#: src/aau-tray:606
+#: src/aau-tray:717
 #, python-brace-format
 msgid "Cannot stop auto updates: {detail}"
 msgstr "לא ניתן לעצור עדכונים אוטומטיים: {detail}"
 
-#: src/aau-tray:661
+#: src/aau-tray:781
+msgid "Update now"
+msgstr "עדכן עכשיו"
+
+#: src/aau-tray:787
 msgid "Start auto updates"
 msgstr "התחל עדכונים אוטומטיים"
 
-#: src/aau-tray:664
+#: src/aau-tray:790
 msgid "Resume auto updates"
 msgstr "חדש עדכונים אוטומטיים"
 
-#: src/aau-tray:666
+#: src/aau-tray:792
 msgid "Pause for"
 msgstr "השהה למשך"
 
-#: src/aau-tray:677
+#: src/aau-tray:803
 msgid "Stop auto updates"
 msgstr "עצור עדכונים אוטומטיים"
 
-#: src/aau-tray:700
+#: src/aau-tray:836
 msgid "application"
 msgstr "היישום"
 
-#: src/aau-tray:704
+#: src/aau-tray:840
 #, python-brace-format
 msgid "Cannot find {name}"
 msgstr "לא ניתן למצוא את {name}"
 
-#: src/aau-tray:708
+#: src/aau-tray:844
 #, python-brace-format
 msgid "Cannot open {name}"
 msgstr "לא ניתן לפתוח את {name}"
 
-#: src/aau-tray:711
+#: src/aau-tray:847
 #, python-brace-format
 msgid "Cannot open {name}: {detail}"
 msgstr "לא ניתן לפתוח את {name}: {detail}"
 
-#: src/aau-tray:724
+#: src/aau-tray:860
 #, python-brace-format
 msgid "Cannot change the pause: {detail}"
 msgstr "לא ניתן לשנות את ההשהיה: {detail}"
 
-#: src/aau-tray:731
+#: src/aau-tray:877
+#, python-brace-format
+msgid "Cannot request an update: {detail}"
+msgstr "לא ניתן לבקש עדכון: {detail}"
+
+#: src/aau-tray:884
 #, python-brace-format
 msgid "Cannot open a terminal: {detail}"
 msgstr "לא ניתן לפתוח מסוף: {detail}"
 
-#: src/aau-tray:739
+#: src/aau-tray:892
 msgid "Cannot open a terminal (set AAU_TERMINAL)"
 msgstr "לא ניתן לפתוח מסוף (הגדר את AAU_TERMINAL)"
 
-#: src/aau-tray:768
+#: src/aau-tray:924
 msgid "Install and start the background service?"
 msgstr "להתקין ולהפעיל את שירות הרקע?"
 
-#: src/aau-tray:771
+#: src/aau-tray:927
 msgid "The auto-update service is not installed yet: aau --install creates and starts it."
 msgstr "שירות העדכון האוטומטי עדיין לא מותקן: aau --install יוצר ומפעיל אותו."
 
-#: src/aau-tray:773
+#: src/aau-tray:929
 msgid "Unless your config says otherwise, it installs updates on its own (check: aau --config)."
 msgstr "אלא אם התצורה שלך קובעת אחרת, השירות מתקין עדכונים בעצמו (בדוק: aau --config)."
 
-#: src/aau-tray:831
+#: src/aau-tray:989
 #, python-brace-format
 msgid "exit code {code}"
 msgstr "קוד יציאה {code}"
 
-#: src/aau-tray:840
+#: src/aau-tray:998
 msgid "AAU Tray"
 msgstr "AAU Tray"
-
-#: src/aau-tray:877
-msgid "Last update"
-msgstr "עדכון אחרון"
-
-#: src/aau-tray
-msgid "Next check: waiting (hours or metered connection)"
-msgstr "הבדיקה הבאה: בהמתנה (שעות או חיבור מוגבל)"
-
-#: src/aau-tray
-msgid "To do ({count})"
-msgstr "לטיפול ({count})"
-
-#: src/aau-tray
-msgid "Update stopped: needs you"
-msgstr "העדכון נעצר: נדרשת התערבותך"
-
-#: src/aau-tray
-msgid "Update requested…"
-msgstr "התבקש עדכון…"
-
-#: src/aau-tray
-msgid "Cannot request an update: {detail}"
-msgstr "לא ניתן לבקש עדכון: {detail}"
-
-#: src/aau-tray
-msgid "Status"
-msgstr "מצב"

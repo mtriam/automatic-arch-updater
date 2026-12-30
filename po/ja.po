@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: aau\n"
 "Report-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater/issues\n"
-"POT-Creation-Date: 2026-12-17 18:18+0100\n"
+"POT-Creation-Date: 2026-12-30 07:55+0000\n"
 "PO-Revision-Date: 2026-12-18 12:00+0000\n"
 "Last-Translator: mtriam\n"
 "Language-Team: Japanese\n"
@@ -12,265 +12,267 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-#: src/aau-tray:82
+#: src/aau-tray:94
 msgid "1 hour"
 msgstr "1 時間"
 
-#: src/aau-tray:83
+#: src/aau-tray:95
 msgid "8 hours"
 msgstr "8 時間"
 
-#: src/aau-tray:84
+#: src/aau-tray:96
 msgid "1 day"
 msgstr "1 日"
 
-#: src/aau-tray:85
+#: src/aau-tray:97
 msgid "3 days"
 msgstr "3 日"
 
-#: src/aau-tray:86
+#: src/aau-tray:98
 msgid "7 days"
 msgstr "7 日"
 
-#: src/aau-tray:103
+#: src/aau-tray:115
+msgid "Status"
+msgstr "状態"
+
+#: src/aau-tray:116
 msgid "Config"
 msgstr "設定"
 
-#: src/aau-tray:104
-msgid "Update now"
-msgstr "今すぐ更新"
-
-#: src/aau-tray:365
+#: src/aau-tray:386
 msgid "No completed package-changing transaction found"
 msgstr "パッケージを変更した完了済みのトランザクションが見つかりません"
 
-#: src/aau-tray:365
+#: src/aau-tray:386
 msgid "Unavailable"
 msgstr "利用不可"
 
-#: src/aau-tray:370
+#: src/aau-tray:391
 #, python-brace-format
 msgid "Installed: {names}"
 msgstr "インストール済み: {names}"
 
-#: src/aau-tray:371
+#: src/aau-tray:392
 #, python-brace-format
 msgid "Upgraded: {names}"
 msgstr "アップグレード: {names}"
 
-#: src/aau-tray:372
+#: src/aau-tray:393
 #, python-brace-format
 msgid "Downgraded: {names}"
 msgstr "ダウングレード: {names}"
 
-#: src/aau-tray:373
+#: src/aau-tray:394
 #, python-brace-format
 msgid "Reinstalled: {names}"
 msgstr "再インストール: {names}"
 
-#: src/aau-tray:374
+#: src/aau-tray:395
 #, python-brace-format
 msgid "Removed: {names}"
 msgstr "削除: {names}"
 
-#: src/aau-tray:381
+#: src/aau-tray:405
 msgid "No packages changed"
 msgstr "変更されたパッケージはありません"
 
-#: src/aau-tray:465
+#: src/aau-tray:516
+msgid "Update stopped: needs you"
+msgstr "更新が停止しました: 対応が必要です"
+
+#: src/aau-tray:517
+#, python-brace-format
+msgid "To do ({count})"
+msgstr "要対応 ({count})"
+
+#: src/aau-tray:538
 msgid "another package manager is running"
 msgstr "別のパッケージマネージャーが実行中です"
 
-#: src/aau-tray:468
+#: src/aau-tray:541
 #, python-brace-format
 msgid "low battery ({percent}%, limit {limit}%)"
 msgstr "バッテリー残量が少ない ({percent}%、下限 {limit}%)"
 
-#: src/aau-tray:476
+#: src/aau-tray:549
 msgid "Last: none"
 msgstr "前回: なし"
 
-#: src/aau-tray:479
+#: src/aau-tray:552
 msgid "Last: unavailable"
 msgstr "前回: 利用不可"
 
-#: src/aau-tray:481
+#: src/aau-tray:554
 msgid "OK"
 msgstr "OK"
 
-#: src/aau-tray:482
+#: src/aau-tray:555
 msgid "failed"
 msgstr "失敗"
 
-#: src/aau-tray:483
+#: src/aau-tray:556
 msgid "warnings"
 msgstr "警告あり"
 
-#: src/aau-tray:484
+#: src/aau-tray:557
 msgid "needs you"
 msgstr "対応が必要"
 
-#: src/aau-tray:485
+#: src/aau-tray:558
 msgid "postponed"
 msgstr "延期"
 
-#: src/aau-tray:487
+#: src/aau-tray:560
 #, python-brace-format
 msgid "exit {code}"
 msgstr "終了コード {code}"
 
-#: src/aau-tray:491
+#: src/aau-tray:564
 #, python-brace-format
 msgid "Last: {status} · {when}"
 msgstr "前回: {status} · {when}"
 
-#: src/aau-tray:502
+#: src/aau-tray:575
 msgid "Auto updates: not set up"
 msgstr "自動更新: 未設定"
 
-#: src/aau-tray:504
+#: src/aau-tray:577
 msgid "Auto updates: unknown"
 msgstr "自動更新: 不明"
 
-#: src/aau-tray:506
+#: src/aau-tray:579
 msgid "Auto updates: off"
 msgstr "自動更新: オフ"
 
-#: src/aau-tray:508
+#: src/aau-tray:581
 msgid "Auto updates: on · agent stopped"
 msgstr "自動更新: オン · エージェント停止中"
 
-#: src/aau-tray:510
+#: src/aau-tray:583
 #, python-brace-format
 msgid "Auto updates: paused until {when}"
 msgstr "自動更新: {when} まで一時停止中"
 
-#: src/aau-tray:511
+#: src/aau-tray:584
 msgid "Auto updates: on"
 msgstr "自動更新: オン"
 
-#: src/aau-tray:544
-msgid "Update running…"
-msgstr "更新を実行中…"
-
-#: src/aau-tray
+#: src/aau-tray:617
 #, python-brace-format
 msgid "Building {name}…"
 msgstr "{name} をビルド中…"
 
-#: src/aau-tray:546
+#: src/aau-tray:618
+msgid "Update running…"
+msgstr "更新を実行中…"
+
+#: src/aau-tray:625
+msgid "Last update"
+msgstr "最終更新"
+
+#: src/aau-tray:638
 msgid "Update: unknown"
 msgstr "更新: 不明"
 
-#: src/aau-tray:547
+#: src/aau-tray:640
+msgid "Update requested…"
+msgstr "更新を要求しました…"
+
+#: src/aau-tray:642
+msgid "Next check: waiting (hours or metered connection)"
+msgstr "次の確認: 待機中（時間帯または従量制接続）"
+
+#: src/aau-tray:643
 #, python-brace-format
 msgid "Next check: ~{when}"
 msgstr "次回の確認: 約 {when}"
 
-#: src/aau-tray:605
+#: src/aau-tray:716
 #, python-brace-format
 msgid "Cannot start auto updates: {detail}"
 msgstr "自動更新を開始できません: {detail}"
 
-#: src/aau-tray:606
+#: src/aau-tray:717
 #, python-brace-format
 msgid "Cannot stop auto updates: {detail}"
 msgstr "自動更新を停止できません: {detail}"
 
-#: src/aau-tray:661
+#: src/aau-tray:781
+msgid "Update now"
+msgstr "今すぐ更新"
+
+#: src/aau-tray:787
 msgid "Start auto updates"
 msgstr "自動更新を開始"
 
-#: src/aau-tray:664
+#: src/aau-tray:790
 msgid "Resume auto updates"
 msgstr "自動更新を再開"
 
-#: src/aau-tray:666
+#: src/aau-tray:792
 msgid "Pause for"
 msgstr "一時停止"
 
-#: src/aau-tray:677
+#: src/aau-tray:803
 msgid "Stop auto updates"
 msgstr "自動更新を停止"
 
-#: src/aau-tray:700
+#: src/aau-tray:836
 msgid "application"
 msgstr "アプリケーション"
 
-#: src/aau-tray:704
+#: src/aau-tray:840
 #, python-brace-format
 msgid "Cannot find {name}"
 msgstr "{name} が見つかりません"
 
-#: src/aau-tray:708
+#: src/aau-tray:844
 #, python-brace-format
 msgid "Cannot open {name}"
 msgstr "{name} を開けません"
 
-#: src/aau-tray:711
+#: src/aau-tray:847
 #, python-brace-format
 msgid "Cannot open {name}: {detail}"
 msgstr "{name} を開けません: {detail}"
 
-#: src/aau-tray:724
+#: src/aau-tray:860
 #, python-brace-format
 msgid "Cannot change the pause: {detail}"
 msgstr "一時停止を変更できません: {detail}"
 
-#: src/aau-tray:731
+#: src/aau-tray:877
+#, python-brace-format
+msgid "Cannot request an update: {detail}"
+msgstr "更新を要求できません: {detail}"
+
+#: src/aau-tray:884
 #, python-brace-format
 msgid "Cannot open a terminal: {detail}"
 msgstr "ターミナルを開けません: {detail}"
 
-#: src/aau-tray:739
+#: src/aau-tray:892
 msgid "Cannot open a terminal (set AAU_TERMINAL)"
 msgstr "ターミナルを開けません (AAU_TERMINAL を設定してください)"
 
-#: src/aau-tray:768
+#: src/aau-tray:924
 msgid "Install and start the background service?"
 msgstr "バックグラウンドサービスをインストールして開始しますか?"
 
-#: src/aau-tray:771
+#: src/aau-tray:927
 msgid "The auto-update service is not installed yet: aau --install creates and starts it."
 msgstr "自動更新サービスはまだインストールされていません: aau --install で作成して開始します。"
 
-#: src/aau-tray:773
+#: src/aau-tray:929
 msgid "Unless your config says otherwise, it installs updates on its own (check: aau --config)."
 msgstr "設定で別途指定しない限り、更新は自動的にインストールされます (確認: aau --config)。"
 
-#: src/aau-tray:831
+#: src/aau-tray:989
 #, python-brace-format
 msgid "exit code {code}"
 msgstr "終了コード {code}"
 
-#: src/aau-tray:840
+#: src/aau-tray:998
 msgid "AAU Tray"
 msgstr "AAU Tray"
-
-#: src/aau-tray:877
-msgid "Last update"
-msgstr "最終更新"
-
-#: src/aau-tray
-msgid "Next check: waiting (hours or metered connection)"
-msgstr "次の確認: 待機中（時間帯または従量制接続）"
-
-#: src/aau-tray
-msgid "To do ({count})"
-msgstr "要対応 ({count})"
-
-#: src/aau-tray
-msgid "Update stopped: needs you"
-msgstr "更新が停止しました: 対応が必要です"
-
-#: src/aau-tray
-msgid "Update requested…"
-msgstr "更新を要求しました…"
-
-#: src/aau-tray
-msgid "Cannot request an update: {detail}"
-msgstr "更新を要求できません: {detail}"
-
-#: src/aau-tray
-msgid "Status"
-msgstr "状態"

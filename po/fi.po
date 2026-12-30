@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: aau\n"
 "Report-Msgid-Bugs-To: https://github.com/mtriam/automatic-arch-updater/issues\n"
-"POT-Creation-Date: 2026-12-17 18:18+0100\n"
+"POT-Creation-Date: 2026-12-30 07:55+0000\n"
 "PO-Revision-Date: 2026-12-18 12:00+0000\n"
 "Last-Translator: AAU contributors\n"
 "Language-Team: Finnish\n"
@@ -12,265 +12,267 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#: src/aau-tray:82
+#: src/aau-tray:94
 msgid "1 hour"
 msgstr "1 tunti"
 
-#: src/aau-tray:83
+#: src/aau-tray:95
 msgid "8 hours"
 msgstr "8 tuntia"
 
-#: src/aau-tray:84
+#: src/aau-tray:96
 msgid "1 day"
 msgstr "1 päivä"
 
-#: src/aau-tray:85
+#: src/aau-tray:97
 msgid "3 days"
 msgstr "3 päivää"
 
-#: src/aau-tray:86
+#: src/aau-tray:98
 msgid "7 days"
 msgstr "7 päivää"
 
-#: src/aau-tray:103
+#: src/aau-tray:115
+msgid "Status"
+msgstr "Tila"
+
+#: src/aau-tray:116
 msgid "Config"
 msgstr "Asetukset"
 
-#: src/aau-tray:104
-msgid "Update now"
-msgstr "Päivitä nyt"
-
-#: src/aau-tray:365
+#: src/aau-tray:386
 msgid "No completed package-changing transaction found"
 msgstr "Pakettejä muuttanutta valmistunutta tapahtumaa ei löytynyt"
 
-#: src/aau-tray:365
+#: src/aau-tray:386
 msgid "Unavailable"
 msgstr "Ei saatavilla"
 
-#: src/aau-tray:370
+#: src/aau-tray:391
 #, python-brace-format
 msgid "Installed: {names}"
 msgstr "Asennettu: {names}"
 
-#: src/aau-tray:371
+#: src/aau-tray:392
 #, python-brace-format
 msgid "Upgraded: {names}"
 msgstr "Päivitetty: {names}"
 
-#: src/aau-tray:372
+#: src/aau-tray:393
 #, python-brace-format
 msgid "Downgraded: {names}"
 msgstr "Palautettu vanhempaan versioon: {names}"
 
-#: src/aau-tray:373
+#: src/aau-tray:394
 #, python-brace-format
 msgid "Reinstalled: {names}"
 msgstr "Asennettu uudelleen: {names}"
 
-#: src/aau-tray:374
+#: src/aau-tray:395
 #, python-brace-format
 msgid "Removed: {names}"
 msgstr "Poistettu: {names}"
 
-#: src/aau-tray:381
+#: src/aau-tray:405
 msgid "No packages changed"
 msgstr "Ei muuttuneita paketteja"
 
-#: src/aau-tray:465
+#: src/aau-tray:516
+msgid "Update stopped: needs you"
+msgstr "Päivitys pysähtyi: tarvitsee sinua"
+
+#: src/aau-tray:517
+#, python-brace-format
+msgid "To do ({count})"
+msgstr "Tehtävää ({count})"
+
+#: src/aau-tray:538
 msgid "another package manager is running"
 msgstr "toinen paketinhallinta on käynnissä"
 
-#: src/aau-tray:468
+#: src/aau-tray:541
 #, python-brace-format
 msgid "low battery ({percent}%, limit {limit}%)"
 msgstr "akku vähissä ({percent} %, raja {limit} %)"
 
-#: src/aau-tray:476
+#: src/aau-tray:549
 msgid "Last: none"
 msgstr "Viimeisin: ei mitään"
 
-#: src/aau-tray:479
+#: src/aau-tray:552
 msgid "Last: unavailable"
 msgstr "Viimeisin: ei saatavilla"
 
-#: src/aau-tray:481
+#: src/aau-tray:554
 msgid "OK"
 msgstr "OK"
 
-#: src/aau-tray:482
+#: src/aau-tray:555
 msgid "failed"
 msgstr "epäonnistui"
 
-#: src/aau-tray:483
+#: src/aau-tray:556
 msgid "warnings"
 msgstr "varoituksia"
 
-#: src/aau-tray:484
+#: src/aau-tray:557
 msgid "needs you"
 msgstr "tarvitsee sinua"
 
-#: src/aau-tray:485
+#: src/aau-tray:558
 msgid "postponed"
 msgstr "lykätty"
 
-#: src/aau-tray:487
+#: src/aau-tray:560
 #, python-brace-format
 msgid "exit {code}"
 msgstr "poistumiskoodi {code}"
 
-#: src/aau-tray:491
+#: src/aau-tray:564
 #, python-brace-format
 msgid "Last: {status} · {when}"
 msgstr "Viimeisin: {status} · {when}"
 
-#: src/aau-tray:502
+#: src/aau-tray:575
 msgid "Auto updates: not set up"
 msgstr "Automaattiset päivitykset: ei määritetty"
 
-#: src/aau-tray:504
+#: src/aau-tray:577
 msgid "Auto updates: unknown"
 msgstr "Automaattiset päivitykset: tuntematon"
 
-#: src/aau-tray:506
+#: src/aau-tray:579
 msgid "Auto updates: off"
 msgstr "Automaattiset päivitykset: pois päältä"
 
-#: src/aau-tray:508
+#: src/aau-tray:581
 msgid "Auto updates: on · agent stopped"
 msgstr "Automaattiset päivitykset: päällä · agentti pysäytetty"
 
-#: src/aau-tray:510
+#: src/aau-tray:583
 #, python-brace-format
 msgid "Auto updates: paused until {when}"
 msgstr "Automaattiset päivitykset: keskeytetty {when} asti"
 
-#: src/aau-tray:511
+#: src/aau-tray:584
 msgid "Auto updates: on"
 msgstr "Automaattiset päivitykset: päällä"
 
-#: src/aau-tray:544
-msgid "Update running…"
-msgstr "Päivitys käynnissä…"
-
-#: src/aau-tray
+#: src/aau-tray:617
 #, python-brace-format
 msgid "Building {name}…"
 msgstr "Rakennetaan {name}…"
 
-#: src/aau-tray:546
+#: src/aau-tray:618
+msgid "Update running…"
+msgstr "Päivitys käynnissä…"
+
+#: src/aau-tray:625
+msgid "Last update"
+msgstr "Viimeisin päivitys"
+
+#: src/aau-tray:638
 msgid "Update: unknown"
 msgstr "Päivitys: tuntematon"
 
-#: src/aau-tray:547
+#: src/aau-tray:640
+msgid "Update requested…"
+msgstr "Päivitystä pyydetty…"
+
+#: src/aau-tray:642
+msgid "Next check: waiting (hours or metered connection)"
+msgstr "Seuraava tarkistus: odottaa (kellonaika tai käytön mukaan laskutettava yhteys)"
+
+#: src/aau-tray:643
 #, python-brace-format
 msgid "Next check: ~{when}"
 msgstr "Seuraava tarkistus: ~{when}"
 
-#: src/aau-tray:605
+#: src/aau-tray:716
 #, python-brace-format
 msgid "Cannot start auto updates: {detail}"
 msgstr "Automaattisia päivityksiä ei voi käynnistää: {detail}"
 
-#: src/aau-tray:606
+#: src/aau-tray:717
 #, python-brace-format
 msgid "Cannot stop auto updates: {detail}"
 msgstr "Automaattisia päivityksiä ei voi pysäyttää: {detail}"
 
-#: src/aau-tray:661
+#: src/aau-tray:781
+msgid "Update now"
+msgstr "Päivitä nyt"
+
+#: src/aau-tray:787
 msgid "Start auto updates"
 msgstr "Käynnistä automaattiset päivitykset"
 
-#: src/aau-tray:664
+#: src/aau-tray:790
 msgid "Resume auto updates"
 msgstr "Jatka automaattisia päivityksiä"
 
-#: src/aau-tray:666
+#: src/aau-tray:792
 msgid "Pause for"
 msgstr "Keskeytä"
 
-#: src/aau-tray:677
+#: src/aau-tray:803
 msgid "Stop auto updates"
 msgstr "Pysäytä automaattiset päivitykset"
 
-#: src/aau-tray:700
+#: src/aau-tray:836
 msgid "application"
 msgstr "sovellus"
 
-#: src/aau-tray:704
+#: src/aau-tray:840
 #, python-brace-format
 msgid "Cannot find {name}"
 msgstr "Kohdetta {name} ei löydy"
 
-#: src/aau-tray:708
+#: src/aau-tray:844
 #, python-brace-format
 msgid "Cannot open {name}"
 msgstr "Kohdetta {name} ei voi avata"
 
-#: src/aau-tray:711
+#: src/aau-tray:847
 #, python-brace-format
 msgid "Cannot open {name}: {detail}"
 msgstr "Kohdetta {name} ei voi avata: {detail}"
 
-#: src/aau-tray:724
+#: src/aau-tray:860
 #, python-brace-format
 msgid "Cannot change the pause: {detail}"
 msgstr "Keskeytystä ei voi muuttaa: {detail}"
 
-#: src/aau-tray:731
+#: src/aau-tray:877
+#, python-brace-format
+msgid "Cannot request an update: {detail}"
+msgstr "Päivitystä ei voi pyytää: {detail}"
+
+#: src/aau-tray:884
 #, python-brace-format
 msgid "Cannot open a terminal: {detail}"
 msgstr "Päätettä ei voi avata: {detail}"
 
-#: src/aau-tray:739
+#: src/aau-tray:892
 msgid "Cannot open a terminal (set AAU_TERMINAL)"
 msgstr "Päätettä ei voi avata (aseta AAU_TERMINAL)"
 
-#: src/aau-tray:768
+#: src/aau-tray:924
 msgid "Install and start the background service?"
 msgstr "Asennetaanko ja käynnistetäänkö taustapalvelu?"
 
-#: src/aau-tray:771
+#: src/aau-tray:927
 msgid "The auto-update service is not installed yet: aau --install creates and starts it."
 msgstr "Automaattisten päivitysten palvelua ei ole vielä asennettu: aau --install luo ja käynnistää sen."
 
-#: src/aau-tray:773
+#: src/aau-tray:929
 msgid "Unless your config says otherwise, it installs updates on its own (check: aau --config)."
 msgstr "Ellei asetuksissasi toisin määritetä, se asentaa päivitykset itse (tarkista: aau --config)."
 
-#: src/aau-tray:831
+#: src/aau-tray:989
 #, python-brace-format
 msgid "exit code {code}"
 msgstr "poistumiskoodi {code}"
 
-#: src/aau-tray:840
+#: src/aau-tray:998
 msgid "AAU Tray"
 msgstr "AAU Tray"
-
-#: src/aau-tray:877
-msgid "Last update"
-msgstr "Viimeisin päivitys"
-
-#: src/aau-tray
-msgid "Next check: waiting (hours or metered connection)"
-msgstr "Seuraava tarkistus: odottaa (kellonaika tai käytön mukaan laskutettava yhteys)"
-
-#: src/aau-tray
-msgid "To do ({count})"
-msgstr "Tehtävää ({count})"
-
-#: src/aau-tray
-msgid "Update stopped: needs you"
-msgstr "Päivitys pysähtyi: tarvitsee sinua"
-
-#: src/aau-tray
-msgid "Update requested…"
-msgstr "Päivitystä pyydetty…"
-
-#: src/aau-tray
-msgid "Cannot request an update: {detail}"
-msgstr "Päivitystä ei voi pyytää: {detail}"
-
-#: src/aau-tray
-msgid "Status"
-msgstr "Tila"
