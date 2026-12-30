@@ -605,6 +605,11 @@ load_config() {
     echo "     fix:  sudo chown root:root /etc/aau /etc/aau/aau.conf && sudo chmod 755 /etc/aau && sudo chmod 644 /etc/aau/aau.conf" >&2
     exit 1
   }
+  # unreadable is not empty: going on would use the defaults, and a save would write them over the file
+  [ -r "$CONF" ] || {
+    echo "aau: cannot read $CONF. fix:  sudo chmod 644 $CONF" >&2
+    exit 1
+  }
   declare -A cfg=()
   local a k i v o ok dom id line raw IX OPTS SOPTS SN CL
   local -a words=()

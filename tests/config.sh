@@ -157,3 +157,8 @@ eq "config: accepted spellings are not reported" "" "$CONF_INVALID"
 printf '# aau-config-version: %s\n%s\tau.keep\n' "$CONFIG_VERSION" "$(services_keep_old_default)" > "$CONF"
 reset_catalog; load_config
 eq "config: the migrated old default of au.keep is not reported" "" "$CONF_INVALID"
+
+# ---- a file that cannot be read is an error, not a file full of defaults (the tests never run as root)
+chmod 000 "$CONF"
+rc_is "config: an unreadable file stops the load" 1 eval '(load_config)'
+chmod 644 "$CONF"

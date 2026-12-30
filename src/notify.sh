@@ -59,10 +59,10 @@ notify_apply_config() {
 notify_load_config() {
   load_catalog
   if conf_exists; then
-    if conf_trusted; then
+    if conf_trusted && [ -r "$CONF" ]; then
       load_config || return 1
     else
-      printf '%s aau --agent: refusing untrusted config; using notification defaults\n' "$(date '+%F %T')" >&2
+      printf '%s aau --agent: refusing untrusted or unreadable config; using notification defaults\n' "$(date '+%F %T')" >&2
     fi
   fi
   notify_apply_config

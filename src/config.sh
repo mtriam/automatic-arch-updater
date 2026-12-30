@@ -1818,7 +1818,7 @@ handoff_take() {
 # the file was saved by someone else since it was read: load it again and put our changes on top (not saved)
 conf_merge() {
   local tmp
-  if conf_exists && ! conf_trusted; then return 1; fi
+  if conf_exists && ! { conf_trusted && [ -r "$CONF" ]; }; then return 1; fi
   tmp=$(mktemp) || return 1
   handoff_dump 0 >"$tmp"
   K=(); S=(); L=(); D=(); T=(); DOM=(); IDS=(); TI=(); DE=(); V=(); VS=(); HAVE=(); SD=()
