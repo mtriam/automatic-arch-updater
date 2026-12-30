@@ -171,7 +171,7 @@ ask_save() {
     ask_msg; render
     HOVERABLE=1; read_key || KEY=c; HOVERABLE=0
     case "$KEY" in
-      __hover) ;;
+      __hover|__resize) ;;
       $'\e[<0;'*M)
         s=${KEY#*<}; IFS=';' read -r b x y <<<"${s%M}"
         if ask_hit "$x" "$y"; then KEY=$HITKEY; break; fi ;;
@@ -1363,6 +1363,8 @@ render() {
   maxw=$((COLS - 1))
   if [ "$ROWS" -lt 24 ] || [ "$COLS" -lt 50 ]; then
     printf '\e[H\e[J%s' "Terminal too small (need at least 50x24, now ${COLS}x${ROWS}). Enlarge it, or press Q."
+    PY=0
+    [ "${PROMPT:-0}" != 1 ] || printf '\r\n%s' "$ASK_TEXT ${ASK_WORDS[*]}"
     return
   fi
   if [ "$RULEW" != "$maxw" ]; then printf -v RULE '%*s' "$maxw" ''; RULE=${RULE// /─}; RULEW=$maxw; fi
@@ -2837,6 +2839,11 @@ tui() {
       if one_handoff; then moved=1; break; fi
       MSG="${YEL}the other window did not take over: still here${R}"; SKIP=0
       continue
+    fi
+    # nothing is visible on a too small terminal: only leaving works, no value changes unseen
+    if [ "$ROWS" -lt 24 ] || [ "$COLS" -lt 50 ]; then
+      fold_key
+      case "$KEY" in q|$'\e'|__resize) ;; *) continue ;; esac
     fi
     n=${#ITEMROWS[@]}
     crow_=${ITEMROWS[CUR]}; idx=${RREF[crow_]}; rk=i$idx
