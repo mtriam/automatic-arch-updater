@@ -346,8 +346,11 @@ pkgbase are built together and use the strictest of their modes.
   can be refused until you have reviewed it.
 - **strict**: everything in normal, plus an exact comparison of the reviewed
   recipe files, including `.SRCINFO`. The service reads the files as data and
-  checks them before starting the build and again after preparation. Any recipe
-  edit, including a version bump, needs a new review. For VCS packages, makepkg
+  checks them before starting the build and again after preparation. A plain
+  version bump passes without a new review: literal `pkgver=` / `pkgrel=` lines,
+  the same values in `.SRCINFO` (also inside sources and version relations) and,
+  only with a new `pkgver`, new hex checksums. Any other recipe edit needs a
+  review. For VCS packages, makepkg
   can still update its generated package version during preparation. Use
   `aau --accept-aur PACKAGE` to review a recipe, or review and install it manually
   with `aau`. The manual review marker is valid for two days and used once. Strict

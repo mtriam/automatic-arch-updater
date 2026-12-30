@@ -52,9 +52,44 @@ gstrict restore PKGBUILD
 rm "$AB_DIR/src/pkg/fix.patch"
 rc_is "recipe: a missing tracked file fails closed" 1 ab_recipe_facts pkg
 
+# ---- a plain version bump needs no new review
+BD="$AB_DIR/src/bump"; mkdir -p "$BD"
+gbump() { git -C "$BD" -c user.name=t -c user.email=t@t "$@"; }
+h1=$(printf '%064d' 1); h2=$(printf '%064d' 2)
+bump() { # pkgver pkgrel sum [extra PKGBUILD line] [dependency]
+  printf 'pkgname=bump\npkgver=%s\npkgrel=%s\nsource=("https://example.org/bump-$pkgver.tar.gz")\nsha256sums=(%s)\n%s\n' \
+    "$1" "$2" "'$3'" "${4:-}" > "$BD/PKGBUILD"
+  printf 'pkgbase = bump\n\tpkgver = %s\n\tpkgrel = %s\n\tprovides = x=%s\n\tdepends = %s\n\tsource = https://example.org/bump-%s.tar.gz\n\tsha256sums = %s\n\npkgname = bump\n' \
+    "$1" "$2" "$1" "${5:-glibc}" "$1" "$3" > "$BD/.SRCINFO"
+  gbump add . && gbump commit -qm "$1-$2" --allow-empty
+}
+gbump init -q
+bump 1.0 1 "$h1"; B1=$(ab_recipe_facts bump)
+bump 1.1 1 "$h2"; rc_is "bump: new version and checksum pass" 0 ab_gate_recipe "$B1" "$(ab_recipe_facts bump)"
+bump 1.0 2 "$h1"; rc_is "bump: new pkgrel passes" 0 ab_gate_recipe "$B1" "$(ab_recipe_facts bump)"
+bump 1.0 1 "$h2"; rc_is "bump: a checksum without a new version is refused" 1 ab_gate_recipe "$B1" "$(ab_recipe_facts bump)"
+bump 1.1 1 SKIP; rc_is "bump: a checksum replaced by SKIP is refused" 1 ab_gate_recipe "$B1" "$(ab_recipe_facts bump)"
+bump 1.1 1 "$h2" 'build() { true; }'; rc_is "bump: another PKGBUILD edit is refused" 1 ab_gate_recipe "$B1" "$(ab_recipe_facts bump)"
+bump 1.1 1 "$h2" '' curl; rc_is "bump: another .SRCINFO edit is refused" 1 ab_gate_recipe "$B1" "$(ab_recipe_facts bump)"
+bump '1.1$(id)' 1 "$h2"; rc_is "bump: a pkgver that is not literal is refused" 1 ab_gate_recipe "$B1" "$(ab_recipe_facts bump)"
+bump 1.0 1 "$h1" 'pkgver=$(echo 1)'; B2=$(ab_recipe_facts bump)
+bump 1.0 1 "$h1" 'pkgver=$(id)'; rc_is "bump: a second pkgver line is never masked" 1 ab_gate_recipe "$B2" "$(ab_recipe_facts bump)"
+
 AB_STATE="$TMPD/strict-state"; mkdir -p "$AB_STATE"
 printf 'c:abc\nm:alice\n' > "$AB_STATE/pkg2"
 rc_is "ab_gate: recipe lines are not install-script facts" 0 ab_gate pkg2 alice "$R1"
+rc_is "ab_gate: version-bump lines are not install-script facts" 0 ab_gate pkg2 alice "$B1"
+# a record without the version-bump lines gets them while its commit is still the current one
+bump 1.0 1 "$h1"; BC=$(gbump rev-parse HEAD)
+OLD=$(printf 'c:%s\nm:alice\n' "$BC"; ab_recipe_facts bump | grep -Ev '^(n|w|k):')
+save_fn ab_sync; save_fn ab_facts
+ab_sync() { echo "$BC"; }; ab_facts() { ab_recipe_facts "$1"; }
+printf '%s\n' "$OLD" > "$AB_STATE/bump"; ab_rec_upgrade bump "$OLD"
+eq "upgrade: the version-bump lines are added" 2 "$(grep -c '^w:' "$AB_STATE/bump")"
+ab_sync() { echo "$h1"; }
+printf '%s\n' "$OLD" > "$AB_STATE/bump"; ab_rec_upgrade bump "$OLD"
+eq "upgrade: not from another commit" 0 "$(grep -c '^w:' "$AB_STATE/bump")"
+restore_fn ab_sync; restore_fn ab_facts
 AB_STATE="$TMPD/state"
 
 # ---- strict: a state you installed by hand (manual aau, reviewed in paru) replaces the baseline

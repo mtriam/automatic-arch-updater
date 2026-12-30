@@ -1797,7 +1797,62 @@ if not {b"PKGBUILD", b".SRCINFO"} <= entries.keys():
 if not commit and git("ls-files", "--others", "-z"):
     sys.exit(1)
 
+SUMS = rb"(?:md5|sha1|sha224|sha256|sha384|sha512|b2)sums(?:_[a-z0-9_]+)?"
+HEX = rb"[0-9a-f]{32,128}"
+
+# Extra facts that let strict mode pass a plain version bump. Only literal assignments are masked, the recipe is
+# never run; anything else that differs still needs a review. A new pkgver may come with new checksums.
+# None = this recipe cannot be judged that way.
+def masked(pkgbuild, srcinfo):
+    ver = re.findall(rb"(?m)^pkgver=([A-Za-z0-9._+~]+)$", pkgbuild)
+    rel = re.findall(rb"(?m)^pkgrel=([0-9]+(?:\.[0-9]+)?)$", pkgbuild)
+    # one assignment each: a second one (not literal) would be masked with it
+    if (len(ver) != 1 or len(rel) != 1 or not re.search(rb"[0-9]", ver[0])
+            or len(re.findall(rb"(?m)^pkg(?:ver|rel)=", pkgbuild)) != 2):
+        return None
+    ver, rel = ver[0], rel[0]
+    if re.findall(rb"(?m)^\tpkgver = (.*)$", srcinfo) != [ver] or re.findall(rb"(?m)^\tpkgrel = (.*)$", srcinfo) != [rel]:
+        return None
+    sums = []
+
+    def value(v):
+        sums.append(v)
+        return b"\0H"
+
+    def array(m):
+        tokens = []
+        for t in m[2].split():
+            if re.fullmatch(rb"""'(%s|SKIP)'|"(%s|SKIP)"|%s|SKIP""" % (HEX, HEX, HEX), t):
+                t = re.sub(HEX, lambda h: value(h[0]), t)
+            else:
+                return m[0]
+            tokens.append(t)
+        return m[1] + b"=(" + b" ".join(tokens) + b")"
+
+    build = re.sub(rb"(?m)^pkgver=.*$", b"pkgver=\0V", pkgbuild)
+    build = re.sub(rb"(?m)^pkgrel=.*$", b"pkgrel=\0R", build)
+    build = re.sub(rb"(?m)^(" + SUMS + rb")=\(([^()]*)\)$", array, build)
+    lines = []
+    for line in srcinfo.split(b"\n"):
+        m = re.fullmatch(rb"(\t?)([a-z0-9_]+) = (.*)", line)
+        if m:
+            key, text = m[2], m[3]
+            if key == b"pkgver":
+                text = b"\0V"
+            elif key == b"pkgrel":
+                text = b"\0R"
+            elif re.fullmatch(SUMS, key) and re.fullmatch(HEX, text):
+                text = value(text)
+            elif re.match(rb"(source|noextract)(_|$)", key):
+                text = re.sub(rb"(?<![0-9])" + re.escape(ver) + rb"(?![0-9])", b"\0V", text)
+            elif re.match(rb"(provides|conflicts|replaces|(make|check|opt)?depends)(_|$)", key):
+                text = re.sub(rb"([<>]?=)" + re.escape(ver) + rb"(-" + re.escape(rel) + rb")?$", b"\\1\0V", text)
+            line = m[1] + key + b" = " + text
+        lines.append(line)
+    return ver, {"PKGBUILD": build, ".SRCINFO": b"\n".join(lines)}, b"\n".join(sums)
+
 object_format = git("rev-parse", "--show-object-format").decode().strip()
+texts = {}
 print("z:recipe-static-v1")
 for name, (git_mode, oid) in sorted(entries.items()):
     if not re.fullmatch(rb"[A-Za-z0-9@._+/-]+", name):
@@ -1828,12 +1883,15 @@ for name, (git_mode, oid) in sorted(entries.items()):
                     if nv != 1 or nr != 1 or expected != contents:
                         sys.exit(1)
                 contents = original
+            texts[name] = contents
             blob.update(f"blob {len(contents)}\0".encode())
             blob.update(contents)
             digest.update(contents)
         else:
             blob.update(f"blob {info.st_size}\0".encode())
             for block in iter(lambda: file.read(65536), b""):
+                if name == b".SRCINFO" and len(texts.get(name, b"")) <= 1048576:
+                    texts[name] = texts.get(name, b"") + block
                 blob.update(block)
                 digest.update(block)
     if blob.hexdigest().encode() != oid:
@@ -1841,6 +1899,14 @@ for name, (git_mode, oid) in sorted(entries.items()):
     path = name.decode("ascii")
     print(f"p:{path}:{digest.hexdigest()}")
     print(f"q:{path}:{stat.S_IMODE(mode):04o}")
+
+result = masked(texts.get(b"PKGBUILD", b""), texts.get(b".SRCINFO", b""))
+if result:
+    ver, files, sums = result
+    print("n:" + ver.decode("ascii"))
+    for path, text in files.items():
+        print(f"w:{path}:{hashlib.sha256(text).hexdigest()}")
+    print("k:" + hashlib.sha256(sums).hexdigest())
 PYEOF
 
 ab_recipe_facts() { # base
@@ -1856,14 +1922,29 @@ ab_recipe_facts() { # base
   ab_run -n timeout 60 python3 -I -c "$AB_RECIPE_PY" "$AB_DIR/src/$1" "$commit" </dev/null 2>/dev/null
 }
 
-# Old dynamic records cannot authorize a build. Compare the complete approved file manifest.
-ab_gate_recipe() {
+# exactly the same files and modes
+ab_recipe_same() { # facts facts
   local old new
-  grep -qxF -- 'z:recipe-static-v1' <<<"$1" || return 2
-  grep -qxF -- 'z:recipe-static-v1' <<<"$2" || { echo "the recipe could not be fingerprinted"; return 1; }
   old=$(grep -E '^[pq]:' <<<"$1" | LC_ALL=C sort)
   new=$(grep -E '^[pq]:' <<<"$2" | LC_ALL=C sort)
-  [ -n "$old" ] && [ "$old" = "$new" ] || { echo "recipe files changed"; return 1; }
+  [ -n "$old" ] && [ "$old" = "$new" ]
+}
+
+# the same recipe except for a version bump (see masked() in AB_RECIPE_PY)
+ab_recipe_bump() { # accepted new
+  local re='^(q:|w:|p:)' own='^p:(PKGBUILD|\.SRCINFO):' old new
+  old=$(grep -E "$re" <<<"$1" | grep -Ev "$own" | LC_ALL=C sort)
+  new=$(grep -E "$re" <<<"$2" | grep -Ev "$own" | LC_ALL=C sort)
+  grep -q '^w:' <<<"$old" && [ "$old" = "$new" ] || return 1
+  # new checksums come only with a new pkgver
+  [ "$(grep '^n:' <<<"$1")" != "$(grep '^n:' <<<"$2")" ] || [ "$(grep '^k:' <<<"$1")" = "$(grep '^k:' <<<"$2")" ]
+}
+
+# Old dynamic records cannot authorize a build. Compare the complete approved file manifest.
+ab_gate_recipe() {
+  grep -qxF -- 'z:recipe-static-v1' <<<"$1" || return 2
+  grep -qxF -- 'z:recipe-static-v1' <<<"$2" || { echo "the recipe could not be fingerprinted"; return 1; }
+  ab_recipe_same "$1" "$2" || ab_recipe_bump "$1" "$2" || { echo "recipe files changed"; return 1; }
 }
 
 ab_rec_get() { [ -f "$AB_STATE/$1" ] && [ ! -L "$AB_STATE/$1" ] && cat -- "$AB_STATE/$1"; }
@@ -1927,7 +2008,7 @@ ab_gate() { # base maintainer facts
   [ "$rm" = "$2" ] || { echo "maintainer $rm -> $2"; return 1; }
   while IFS= read -r l; do
     [ -n "$l" ] || continue
-    case "$l" in v:*|z:*|p:*|q:*) continue ;; esac
+    case "$l" in v:*|z:*|p:*|q:*|n:*|w:*|k:*) continue ;; esac
     grep -qxF -- "$l" <<<"$rec" && continue
     case "$l" in
       h:*) echo "new source host ${l#h:}" ;;
@@ -2009,6 +2090,16 @@ ab_reviewed_ok() {
 
 ab_reviewed_drop() { [[ ${1:-} =~ $AB_NAME_RE ]] && rm -f -- "$AB_STATE/.reviewed-$1"; return 0; }
 
+# A strict record from before the version-bump facts gets them while the accepted commit is still the current one.
+ab_rec_upgrade() { # base record
+  local c f
+  grep -qxF -- 'z:recipe-static-v1' <<<"$2" && ! grep -q '^w:' <<<"$2" || return 0
+  c=$(sed -n 's/^c://p' <<<"$2" | head -n 1)
+  [ -n "$c" ] && [ "$(ab_sync "$1")" = "$c" ] && f=$(ab_facts "$1") && ab_recipe_same "$2" "$f" || return 0
+  ab_rec_put "$1" "$c" "$(sed -n 's/^m://p' <<<"$2" | head -n 1)" <<<"$f"
+  return 0
+}
+
 # installed == AUR: keep the baseline current (a changed maintainer or new facts are NOT accepted silently).
 # $3 (strict, optional) = the package name: a valid "reviewed" marker of it lets the state you installed by hand
 # replace the baseline (no gates: you reviewed it).
@@ -2018,7 +2109,7 @@ ab_refresh() { # base maintainer [pkgname]
   [ "${AAU_AB_MODE:-normal}" != relaxed ] || return 0
   rec=$(ab_rec_get "$1") || rec=""
   if [ "${AAU_AB_MODE:-normal}" = strict ]; then
-    [ -n "${3:-}" ] && ab_reviewed_ok "$3" || return 0
+    [ -n "${3:-}" ] && ab_reviewed_ok "$3" || { ab_rec_upgrade "$1" "$rec"; return 0; }
     rv=1
   fi
   recorded=$(sed -n 's/^c://p' <<<"$rec" | head -1)
@@ -2394,7 +2485,7 @@ ab_build() { # base -> 0 = built; AB_TIMED_OUT=1: stopped by the time limit
   AB_TIMED_OUT=0
   if [ "${AAU_AB_MODE:-normal}" = strict ]; then
     f2=$(ab_recipe_facts "$1") || f2=""
-    if ! ab_gate_recipe "$AB_FACTS" "$f2" >/dev/null; then
+    if ! ab_recipe_same "$AB_FACTS" "$f2"; then
       ab_refuse "$1" "tracked recipe files changed before the build"
       AB_REFUSED=1
       return 1
@@ -4296,7 +4387,7 @@ ab_lr_stage() { # name base
   AB_COMMIT=$(ab_lr_commit "$base" "$info") && [[ $AB_COMMIT =~ ^[0-9a-f]{40,64}$ ]] ||
     { AB_WHY="could not copy the recipe"; return 2; }
   AB_FACTS=$(ab_facts "$base") || { AB_WHY="could not read the recipe"; return 2; }
-  ab_gate_recipe "$rec" "$AB_FACTS" >/dev/null ||
+  ab_recipe_same "$rec" "$AB_FACTS" ||
     { AB_WHY="local recipe changed since your review (aau --accept-aur $n)"; return 1; }
   AB_LR_INFO=$info
 }
