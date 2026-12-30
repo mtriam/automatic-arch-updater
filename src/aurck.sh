@@ -368,6 +368,29 @@ git_pid=$!
 bg_pids+=("$git_pid")
 fi
 
+# the files of a local recipe that the scan needs -> one name per line, read from the PKGBUILD without running it.
+# 1 = cannot tell (a name built from variables, or code that can reach other files of the folder): scan them all.
+local_recipe_files() { # directory
+  local code list s f
+  code=$(sed -E 's/(^|[[:space:]])#.*//' "$1/PKGBUILD") || return 1
+  ! grep -qE 'startdir|BASH_SOURCE|\.\./|cd +\.\.|(^|[^A-Za-z0-9_])eval([^A-Za-z0-9_]|$)|source(_[a-z0-9_]+)?\[|(^|[;&|{(])[[:space:]]*(\.|source)[[:space:]]' <<<"$code" || return 1
+  # the words of source=( ... ) and source_<arch>+=( ... ), and the value of changelog=
+  list=$(awk '
+    /^[[:space:]]*source(_[a-z0-9_]+)?\+?=/ { if (!sub(/^[^=]*=\(/, "")) exit 1; a = 1 }
+    a { e = index($0, ")"); print e ? substr($0, 1, e - 1) : $0; if (e) a = 0; next }
+    sub(/^[[:space:]]*changelog=/, "")' <<<"$code") || return 1
+  printf 'PKGBUILD\n'
+  for f in "$1"/*.install; do [ ! -f "$f" ] || printf '%s\n' "${f##*/}"; done
+  while read -r s; do
+    s=${s//[\"\']/}; s=${s#*::}
+    [ -n "$s" ] || continue
+    # downloaded, not a file of the folder
+    [[ $s == *://* || $s =~ ^(git|svn|hg|bzr|fossil)\+ || $s =~ ^\$\{?url\}?([./]|$) ]] && continue
+    [[ $s =~ ^[A-Za-z0-9_+][A-Za-z0-9@._+-]*$ ]] || return 1
+    printf '%s\n' "$s"
+  done < <(tr -s '[:space:]' '\n' <<<"$list")
+}
+
 # 4) aur-scan security scan of the SAME list (all packages at once, in the background)
 scan_pid=""; local_pid=""
 if [ "$SCAN_ON" != 0 ]; then
@@ -379,14 +402,20 @@ if [ "$SCAN_ON" != 0 ]; then
       echo "$?" > "$tmp/scan/$1.rc"' _ {} &
     scan_pid=$!
     bg_pids+=("$scan_pid")
-    # local packages with a directory: scan the recipe files there (top level only, as the auto-build copies
-    # them; never what makepkg left behind)
+    # local packages with a directory: scan the recipe files there, as the auto-build copies them. A README or a test
+    # script next to the PKGBUILD is not part of the recipe, and its examples would count as findings.
     : > "$tmp/check-local"
     while read -r n d; do
       [ -n "$n" ] && [ -n "${is_local[$n]:-}" ] && [ -z "${noscan[$n]:-}" ] && [ -r "$d/PKGBUILD" ] || continue
-      mkdir -p "$tmp/local/$n" &&
-        find "$d" -maxdepth 1 -type f -size -257k ! -name '.*' ! -name '*.pkg.tar*' -exec cp -t "$tmp/local/$n" -- {} + &&
-        printf '%s\n' "$n" >> "$tmp/check-local"
+      mkdir -p "$tmp/local/$n" || continue
+      if files=$(local_recipe_files "$d"); then
+        while read -r f; do
+          [ ! -f "$d/$f" ] || cp -t "$tmp/local/$n" -- "$d/$f" || continue 2
+        done <<<"$files"
+      else
+        find "$d" -maxdepth 1 -type f -size -257k ! -name '.*' ! -name '*.pkg.tar*' -exec cp -t "$tmp/local/$n" -- {} + || continue
+      fi
+      printf '%s\n' "$n" >> "$tmp/check-local"
     done <<<"${AURCK_DIRS:-}"
     setsid xargs -a "$tmp/check-local" -P "$SCAN_JOBS" -I{} bash -c '
       timeout "$SCAN_TIMEOUT" "$SCAN_BIN" check --no-deps --no-confirm \

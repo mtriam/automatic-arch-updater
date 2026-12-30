@@ -37,6 +37,18 @@ M
   AURCK_DIRS="mine $TMPD/mine" lrun no "local mine"
   eq "local: the recipe in the directory is scanned" "0 1 ok" \
     "$LRC $(grep -c -- '--local .*/local/mine$' "$TMPD/scanned") $(awk '$2 == "mine" {print $NF}' <<<"$LOUT")"
+  # which files reach the scanner: the recipe, and everything when that cannot be told
+  printf '#!/bin/sh\nfor d; do :; done\nls "$d" | tr "\\n" " " > "%s/scanned"\n' "$TMPD" > "$LB/aur-scan"
+  mkdir -p "$TMPD/rec"; for f in mine.install fix.patch README.md test.sh; do echo y > "$TMPD/rec/$f"; done
+  printf '%s\n' '_n=mine' 'url=https://x.test/m' 'install="$_n.install"' 'source=("git+$url.git" # (main)' \
+    '        fix.patch)' 'package() { install -Dm644 README.md "$pkgdir/r"; }' > "$TMPD/rec/PKGBUILD"
+  AURCK_DIRS="mine $TMPD/rec" lrun no "local mine"
+  eq "local: only the recipe files are scanned" "PKGBUILD fix.patch mine.install" "$(j <"$TMPD/scanned")"
+  for l in 'source=("$pkgname.sh")' '. ./test.sh' 'build() { sh "$startdir/test.sh"; }'; do
+    printf '%s\n' "$l" > "$TMPD/rec/PKGBUILD"
+    AURCK_DIRS="mine $TMPD/rec" lrun no "local mine"
+    eq "local: everything is scanned for: $l" "PKGBUILD README.md fix.patch mine.install test.sh" "$(j <"$TMPD/scanned")"
+  done
   printf '#!/bin/sh\necho "[CRITICAL] x"; exit 1\n' > "$LB/aur-scan"
   AURCK_DIRS="mine $TMPD/mine" lrun no "local mine"
   eq "local: a finding is shown and holds nothing back" "0 ! FAIL(1) 1 0" \
