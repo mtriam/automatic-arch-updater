@@ -1237,7 +1237,12 @@ for mirrorlist in "${MIRRORLISTS[@]}"; do
             skip_reason='none of the mirrors listed by the API is healthy (only mirrors unknown to the API would stay active)'
         fi
     elif [[ "$active_count" -eq 0 ]]; then
-        skip_reason='no active mirror'
+        # pacman also accepts "Server=URL": such lines are left alone, but the list is not empty
+        if grep -qE '^[[:space:]]*Server[[:space:]]*=' "$candidate"; then
+            printf 'hm: warning: %s: Server lines not written as "Server = URL" are not checked\n' "$name" >&2
+        else
+            skip_reason='no active mirror'
+        fi
     fi
 
     skip_note=''

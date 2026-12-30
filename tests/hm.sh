@@ -46,6 +46,7 @@ hmrun() { printf '%s\n' "$@" > "$HMT/mirrorlist"; PATH="$HMT/bin:$PATH" HM_NOTIF
 if command -v jq >/dev/null 2>&1; then
   eq "aau-hm: run with a disabled mirror the API dropped" 0 "$(hmrun 'Server = https://good/$repo' '#UH#Server = https://gone/$repo')"
   eq "aau-hm: that mirror stays disabled" '#UH#Server = https://gone/$repo' "$(tail -n 1 "$HMT/mirrorlist")"
+  eq "aau-hm: Server=URL is not an empty list" 0 "$(hmrun 'Server=https://good/$repo')"
 fi
 
 # ---- preflight (df, mountpoint, pgrep, pacman-conf, fstab and the battery directory are stubs or temp files)
