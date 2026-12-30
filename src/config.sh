@@ -1432,8 +1432,7 @@ render() {
             if [ "$LM_COUNT" = "?" ]; then LM_NAMES="unavailable"
             elif [ -z "$LM_NAMES" ]; then LM_NAMES="none"
             fi
-            printf -v pad '%*s' $((26 - ${#TI[idx]})) ''
-            [ "$r" = "$crow" ] || pad=" $pad"
+            pad=""; [ "$r" = "$crow" ] || pad=" "   # no value column here: the list follows its name
             line+="${R}:${pad}${DIM}${LM_NAMES}${R}" ;;
         esac
         fit "$line" "$maxw"; out+=$FIT$'\e[K\n'
