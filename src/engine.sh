@@ -3950,6 +3950,16 @@ ab_show_files() { # base
   return 0
 }
 
+# the install scripts the facts name, whole (they run as root)
+ab_show_install() { # base facts
+  local f
+  while IFS= read -r f; do
+    [ -n "$f" ] && [ -n "${AB_SEEN[$f]-}" ] || continue   # not shown by ab_show_files: ab_facts_shown refuses it
+    ab_head "--- $1/$(ab_clean "$f") (install script, runs as root) ---"
+    ab_run cat -- "$AB_DIR/src/$1/$f" </dev/null | ab_text | ab_paint "$f"
+  done < <(sed -nE 's/^i:([^:]+):.*/\1/p' <<<"$2")
+}
+
 # 1 = the facts record an .install or local file that was not on the screen as it is now (names on stdout)
 ab_facts_shown() { # facts
   local kind f h bad=""
@@ -4134,7 +4144,7 @@ ab_maint_line() { # base maintainer
 
 # accept-aur: show one recipe and ask; 0 = yes, 1 = no, 2 = no answer (EOF), 3 = it could not be shown.
 # The diff comes first. The whole recipe is shown unasked unless the diff holds every change.
-ab_review() { # base commit recipe maintainer
+ab_review() { # base commit recipe maintainer facts
   local base=$1 c=$2 full=$AB_VIEW/full diff=$AB_VIEW/diff brief=0 keys="" answer who changed=0
   AB_COLOR=0
   if ab_tty && [ -z "${NO_COLOR:-}" ]; then AB_COLOR=1; fi
@@ -4150,7 +4160,9 @@ ab_review() { # base commit recipe maintainer
   if [ -s "$diff" ] && [ "$AB_DIFF_FULL" = 1 ] && ! ab_binary_changed "$base" "$c"; then brief=1; fi
   if [ -s "$diff" ]; then
     echo "(compared with the recorded recipe; the service may have recorded it without you reading it)" >>"$diff"
-    { printf '%s\n' "$who"; cat -- "$diff"; } >"$diff.new" && mv -f -- "$diff.new" "$diff"
+    # with the diff alone, an unchanged install script would be approved without having been on the screen
+    { printf '%s\n' "$who"; [ "$brief" != 1 ] || ab_show_install "$base" "${5:-}"; cat -- "$diff"; } >"$diff.new" &&
+      mv -f -- "$diff.new" "$diff" || return 3
     ab_page "$diff"
   fi
   if ab_tty; then
@@ -4619,7 +4631,7 @@ ab_accept_aur() {
       continue
     fi
     shown[$base]=1
-    ab_review "$base" "$c" "${recipe%x}" "$maint"; verdict=$?
+    ab_review "$base" "$c" "${recipe%x}" "$maint" "$before"; verdict=$?
     case "$verdict" in
       0) ;;
       1) cinfo "Skipped AUR recipe: $base"; continue ;;

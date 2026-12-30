@@ -39,6 +39,19 @@ eq "accept-aur: a binary local source listed with its hash: recorded" yes "$(put
 acc i link
 eq "accept-aur: a symlinked .install: not recorded" no "$(put)"
 
+brief() ( # a review that shows only the changes: the unchanged install script must be on the screen
+  AB_DIR="$TMPD/brief"; AB_STATE="$TMPD/briefstate"; AB_VIEW="$TMPD/briefview"; d="$AB_DIR/src/pkg"
+  mkdir -p "$d" "$AB_STATE" "$AB_VIEW"; declare -A AB_SEEN=()
+  g() { git -C "$d" -c user.name=t -c user.email=t@t -c commit.gpgsign=false "$@"; }
+  echo 'pkgrel=1' > "$d/PKGBUILD"; echo 'post_install() { echo HELLO-BRIEF; }' > "$d/pkg.install"
+  g init -q; g add .; g commit -qm 1; printf 'c:%s\n' "$(g rev-parse HEAD)" > "$AB_STATE/pkg"
+  echo 'pkgrel=2' > "$d/PKGBUILD"; g commit -qam 2
+  ab_run() { "$@"; }; ab_tty() { :; }; ab_page() { cat -- "$1"; }; ab_maint_line() { echo alice; }
+  NO_COLOR=1
+  ab_review pkg "$(g rev-parse HEAD)" 'pkgrel=2' alice "i:pkg.install:x" <<<y 2>&1 | grep -c HELLO-BRIEF
+)
+eq "accept-aur: the install script is on the screen with the changes only" 1 "$(brief)"
+
 cycle() ( # held(0/1)
   AAU_STATE_DIR="$TMPD/cyc"; SVC_STATE="$TMPD/cycsvc"; AAU_LOCK="$TMPD/cyc.lock"; : > "$AAU_LOCK"
   held=$1; notify_load_config() { :; }; systemctl() { :; }; flock() { [ "$held" = 0 ]; }
