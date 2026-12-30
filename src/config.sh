@@ -2355,6 +2355,7 @@ tui_pkgs() {
     done < <(cat -- "$lpc" 2>/dev/null)
     need=()
     ABLC=()   # the risk of a package depends on whether it has a folder
+    RHDR_OK=0
   }
   pkgs_dirs
   read -ra a <<<"${V[i]}"
