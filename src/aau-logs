@@ -3737,8 +3737,9 @@ def status_items(data, now, todo=(), found=None):
     for name in [r[0] for r in get("rebuild")] or cached.get("rebuild", [[]])[0]:
         add("! rebuild %s (missing libraries; U = run aau)" % name, "warn", ("run",))
 
+    refused = {t[1] for t in todo if t[0] == "aur"}   # listed above with the reason
     for name, lpstate, detail, *_ in get("local"):
-        if lpstate in LP_STATES and lpstate not in ("ok", "wait", "unknown", "gone"):
+        if name not in refused and lpstate in LP_STATES and lpstate not in ("ok", "wait", "unknown", "gone"):
             how = "Enter = AUR/Local tab" if AUR_TAB["on"] else "aau --local-update " + name
             add("! local %s: %s (%s)" % (name, detail, how), "warn", ("goto", "aur"))
 

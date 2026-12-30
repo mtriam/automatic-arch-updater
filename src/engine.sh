@@ -4329,9 +4329,16 @@ ab_lr_round() { # name
     return 2
   fi
   if [ "${AAU_AB_SCAN:-1}" = 1 ] && ! ab_scan_ignored "$n"; then
-    if ! ab_run timeout 180 aur-scan check --no-deps --no-confirm --fail-on high --local "$AB_DIR/src/$base" \
-           </dev/null >"$STATE_DIR/ab-scan-$base.log" 2>&1; then
-      ab_note "$n: aur-scan did not pass (log: $STATE_DIR/ab-scan-$base.log)"; return 0
+    local sc=0
+    ab_run timeout 180 aur-scan check --no-deps --no-confirm --fail-on high --local "$AB_DIR/src/$base" \
+      </dev/null >"$STATE_DIR/ab-scan-$base.log" 2>&1 || sc=$?
+    if [ "$sc" != 0 ]; then
+      # a timeout or a scanner without --local is no finding about the package (as for the AUR ones)
+      if [ "$sc" = 124 ]; then ab_note "$n: aur-scan timed out (checked again next round)"
+      elif grep -qF -- "unexpected argument '--local'" "$STATE_DIR/ab-scan-$base.log" 2>/dev/null; then
+        ab_note "$n: this aur-scan cannot scan local files: update aur-scanner"
+      else ab_refuse "$n" "aur-scan did not pass (log: $STATE_DIR/ab-scan-$base.log)"; fi
+      return 0
     fi
   fi
   update_preflight; pf=$?

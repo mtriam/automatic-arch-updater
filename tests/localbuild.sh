@@ -93,6 +93,14 @@ SH
   ab_lr_done mine; echo "installed: $(round)"
   HEAD1=2222222222222222222222222222222222222222; echo "new commit: $(round)"
   date +%s > "$AB_STATE/.fail-mine"; echo "after a failure: $(round)"
+
+  # aur-scan: a finding refuses the package, a timeout only postpones it
+  rm -f "$AB_STATE/.fail-mine"; HEAD1=3333333333333333333333333333333333333333
+  AAU_AB_SCAN=1; STATE_DIR=$d/state; ab_scan_ignored() { return 1; }
+  save() { ab_run() { case " $* " in *" aur-scan "*) return "$SCAN_RC" ;; esac; saved_ab_run "$@"; }; }
+  eval "$(declare -f ab_run | sed '1s/^ab_run /saved_ab_run /')"; save
+  SCAN_RC=1; echo "finding: $(round)"
+  SCAN_RC=124; echo "timeout: $(round)"
 ) > "$TMPD/localbuild-result" 2>&1
 eq "local build: review, comparison, triggers" 'want yes
 relaxed no
@@ -122,7 +130,9 @@ reviewed: build rebuild=0 collect 1.0-2 rebuild=0
 commit unknown: build rebuild=0 collect 1.0-2 rebuild=1
 installed: nothing
 new commit: build rebuild=0 collect 1.0-2 rebuild=1
-after a failure: nothing' "$(cat "$TMPD/localbuild-result")"
+after a failure: nothing
+finding: REFUSED mine
+timeout: nothing' "$(cat "$TMPD/localbuild-result")"
 
 # the hints aau-config reads, and what it then asks about
 eval "$(sed -n '/^# ---- what of "Packages to build" waits/,/^# path_tab TEXT:/p' src/config.sh)"
