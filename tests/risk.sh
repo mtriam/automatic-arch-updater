@@ -594,10 +594,11 @@ eval "$(declare -f load_foreign_package_names chaotic_installed_names read_key b
 load_foreign_package_names() { FOREIGN_PACKAGE_QUERY=ok; FOREIGN_PACKAGE_NAMES=(aa bb-git mine); }
 chaotic_installed_names() { echo cc; }
 read_key() { [ "${#TKEYS[@]}" -gt 0 ] || return 1; KEY=${TKEYS[0]}; TKEYS=("${TKEYS[@]:1}"); }
-box_draw() { TBOX=$(printf '%s\n' "${@:4}" | sed 's/\x1b\[[0-9;]*m//g'); }
+box_draw() { printf -v TBOX_COLOR '%s\n' "${@:4}"; TBOX=$(sed 's/\x1b\[[0-9;]*m//g' <<<"$TBOX_COLOR"); }
 render() { :; }
 review_state() { RV=""; }
 pk() { # keys... : open the table, send the keys
+  local RED=$'\e[31m' BLU=$'\e[34m'
   TKEYS=("$@"); DIRTY=0; COLS=100 ROWS=30 AAU_AUR_SEEN=$TMPD/pkseen AAU_LOCAL_CONF=$TMPD/nolocal tui_pkgs "$(idx_of ab.pkgs)" >/dev/null
 }
 UP=$'\e[A' DOWN=$'\e[B' RIGHT=$'\e[C'
@@ -618,7 +619,11 @@ pk "$DOWN" "$DOWN" "$DOWN" a ""
 eq "packages: a local package without a folder has no check" "aa:atoll cc lib*|" "$(getv ck.ignore)"
 case $TBOX in *PACKAGE*FROM*AUTO*AUTO/MANUAL\ CHECK*$'\n'*BUILD*MODE*ATOLL*VAUR*SCAN*NOTE*"PATTERNS AND NOT INSTALLED"*) ok ;; *) bad "packages: the table" "two-line header and pattern rows" "$TBOX" ;; esac
 case $TBOX in *"unreviewed source"*|*"set a folder"*) bad "packages: no source or folder notes" "none" "$TBOX" ;; *) ok ;; esac
-case $TBOX in *"red -git, local"*"source not reviewed"*"green"*"other"*) ok ;; *) bad "packages: the colour legend" "legend" "$TBOX" ;; esac
+case $TBOX in *"Name: "*) bad "packages: old colour legend removed" "none" "$TBOX" ;; *) ok ;; esac
+case $TBOX_COLOR in
+  *$'\e[34maa '*$'\e[31mbb-git '*$'\e[31mmine '*) ok ;;
+  *) bad "packages: build risk colours" "AUR blue, -git and local red" "$TBOX_COLOR" ;;
+esac
 pk " " $'\e'
 eq "packages: Esc changes nothing" "0 aa:strict|" "$DIRTY $(getv ab.pkgs)"
 # a click: x = box + 3 + name width (14 here) + 12 is the first column of BUILD

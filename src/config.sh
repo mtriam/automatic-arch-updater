@@ -2280,7 +2280,7 @@ tui_pkgs() {
       (( SK_M[k] == 0 || (SK_M[k] & all) != 0 )) || hidden+=" ${SK_N[k]}"
     done
     # lines of the list: a package with a folder takes two, the folder is below its name
-    avail=$((ROWS - 9 - 2 * edit)); [ -z "$hidden" ] || avail=$((avail - 1))
+    avail=$((ROWS - 8 - 2 * edit)); [ -z "$hidden" ] || avail=$((avail - 1))
     [ "$avail" -ge 3 ] || avail=3
     dl=(); for ((j = 0; j < ${#rn[@]}; j++)); do [ "$j" != "$npk" ] || dl+=(-1); dl+=("$j"); done
     d=0
@@ -2327,9 +2327,12 @@ tui_pkgs() {
       else t=-; s="not installed"
       fi
       printf -v line '%-*s' "$wn" "${n:0:wn}"
-      # the colour of the name says where the package comes from (the legend is below the table)
+      # Flag local recipes and unreviewed -git upstream sources.
       p=""
-      if skip_is_glob "$n"; then :; elif is_local "$n" || [[ $n == *-git ]]; then p=$RED; else p=$GRN; fi
+      if ! skip_is_glob "$n"; then
+        if is_local "$n" || [[ -n ${ldir[$n]-} || $n == *-git ]]; then p=$RED
+        elif [ "$t" = aur ]; then p=$BLU; fi
+      fi
       if [ "$j" = "$cur" ]; then line="${GRN}${B}${mark}${R} ${B}${p}${line}${R}  "; else line="$mark ${p}${line}${R}  "; fi
       printf -v line '%s%-7s ' "$line" "$t"
       d=0; [ "$j" != "$cur" ] || d=1
@@ -2401,7 +2404,6 @@ tui_pkgs() {
       [ "${#s}" -le $((iw - 2)) ] || s="${s:0:iw - 3}…"
       box+=("${YEL}${s}${R}")
     fi
-    box+=("Name: ${RED}red${R} -git, local · source not reviewed · ${GRN}green${R} other")
     box_draw "Packages" "$foot" "$iw" "${box[@]}"
     # one package at a time, without the network, and a waiting key goes first
     if [ -n "$todo" ] && ! read -t 0; then
