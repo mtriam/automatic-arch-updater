@@ -3528,7 +3528,11 @@ cli_set() { # key=value[@service form: key@service=value] ...
     [ "$i" -ge 0 ] || { echo "aau-config: unknown key: $k" >&2; return 1; }
     if [ "$s" = 1 ]; then
       is_split "$i" || { echo "aau-config: $k has no separate service value" >&2; return 1; }
-      v=$(svc_norm "$k" "$v")
+      # "ask" and the like are translated; anything else stays as typed and is refused below
+      case " $(opts_of "$i") $(sopts_of "$i") " in
+        *" $v "*) v=$(svc_norm "$k" "$v") ;;
+        *) [ "$k:$v" != au.orphans:stop ] || v=notify ;;
+      esac
     fi
     if [ "$k" = svc.enable ]; then
       echo "aau-config: svc.enable is the state of the systemd service, not a value of the config file: use aau --install / aau --remove (or the Automatic updates switch in aau --config)" >&2
