@@ -9,10 +9,12 @@
 
 file=${XDG_CONFIG_HOME:-$HOME/.config}/aau/mail-to
 read -r to < "$file" || [ -n "$to" ] || { echo "notify-hook: no recipient in $file" >&2; exit 1; }
-subject=$(printf '%s: %s' "${HOSTNAME:-host}" "$2" | base64 -w0)
+# RFC 2047: one encoded word is at most 75 characters, so a long (translated) title has to be split and folded
+subject=$(python3 -I -X utf8 -c 'import sys; from email.header import Header
+print(Header(sys.argv[1], "utf-8", header_name="Subject").encode())' "${HOSTNAME:-host}: $2") || exit 1
 
 {
-  printf 'To: %s\nSubject: =?UTF-8?B?%s?=\n' "$to" "$subject"
+  printf 'To: %s\nSubject: %s\n' "$to" "$subject"
   printf 'MIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\n\n'
   cat
 } | msmtp -- "$to"
