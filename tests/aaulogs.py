@@ -1048,4 +1048,10 @@ with tempfile.TemporaryDirectory() as d:
 os.close(w_)
 eq("--dump: a closed pipe is no error", (0, b""), (p_.returncode, p_.stderr))
 
+# ---- history.log: no control characters reach the screen
+with tempfile.TemporaryDirectory() as d, patch.object(m, "USER_STATE", d), patch.object(m, "SVC_STATE", d):
+    with open(os.path.join(d, "history.log"), "w") as f:
+        f.write("2026-01-01 10:05:00\tservice\t3\t0\t0\t0\t0\ta\033]0;x\007b\taau-20260101-100000-1.log\t-\t0\n")
+    eq("load_runs: the stop text is cleaned", "a]0;xb", m.load_runs()[0][0].stop)
+
 sys.exit(1 if fails else 0)

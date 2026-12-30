@@ -571,7 +571,8 @@ def load_runs():
                 errs.append("aau history: " + err)
             continue
         for line in text.split("\n"):
-            p = line.split("\t")
+            # the fields are shown as they are (--dump prints them to the terminal): no control characters
+            p = [CTRL_RE.sub("", ANSI_RE.sub("", x)) for x in line.split("\t")]
             if len(p) < 9:
                 continue
             try:
