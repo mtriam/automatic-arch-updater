@@ -63,8 +63,8 @@ Unattended means "answer what the config says, stop on everything else". The
 service exits with code 3 ("needs you") and sends a notification when:
 
 - a question is configured as `ask`/`stop` (PGP key import, package replacement,
-  removal, corrupt-file deletion, provider choice, `.pacnew` merge, ... all default
-  to stopping);
+  removal, corrupt-file deletion, provider choice; all default to stopping.
+  `.pacnew` files default to `notify`: they are left for you and reported);
 - pacman or paru asks a question that is **not in the config** (always a stop);
 - a `==> WARNING:` / `==> ERROR:` line or pacman `error:` line appears. From that
   moment **no further question is answered** (plain `warning:` lines are recorded
@@ -106,11 +106,14 @@ not an average, so one red option is never diluted by many safe ones.
   prompt is defused, and no answering rule is ever matched against it. Notification
   text is escaped, so it cannot inject markup.
 - **Reboots.** Automatic reboot is off by default. With `au.reboot = yes` for the
-  service, a notification with Restart now / Postpone / Cancel is shown and the
-  reboot is scheduled only after a countdown; without working buttons it does not
-  reboot.
-- **Service restarts** after an update use a protected list (display manager,
-  login, network, ssh, ...) in `smart` mode; `all` is flagged as high risk.
+  service, a logged-in user gets a notification with Restart now / Postpone /
+  Cancel and the reboot is scheduled only after a countdown; if the buttons cannot
+  be shown it does not reboot. With nobody logged in it restarts after a short
+  delay (20 s).
+- **Service restarts.** By default the service restarts nothing and reports the
+  services still running old code (`au.services = skip`). `smart` restarts them
+  except those on a protected list (display manager, login, network, ssh, ...);
+  `all` is flagged as high risk.
 - **Pausing.** The tray can pause the service for at most 7 days; a value further
   in the future in the user-owned pause file is ignored.
 - **Logs** are private (`0700`/`0600`); the service logs are readable by your group.
@@ -187,14 +190,15 @@ repository packages. Everything below can be turned off completely with
 |---|---|---|
 | 0 | `aur.master = no` | No paru, no AUR check, no auto-build, no AUR notices. |
 | 1 | default for AUR | The service never builds AUR packages. It only reports "N AUR updates waiting". You run `aau`; paru shows you the build files and you accept them. With **Build AUR updates without review** (`pr.noreview = yes`, off by default) your manual runs build them unread; AAU then does not count them as reviewed for strict mode. |
-| 2 | + package check (`ck.scan`, `ck.atoll`, `ck.chaotic`) | Before an update, installed AUR and chaotic-aur packages are checked; problems hold packages back. Applies to manual and service runs. |
+| 2 | + package check (`ck.atoll`, `ck.vaur`, `ck.scan`, `ck.chaotic`) | Before an update, installed AUR and chaotic-aur packages are checked; problems hold packages back. Applies to manual and service runs. |
 | 3 | `ab.enable = yes`, package in `strict` mode | The service builds allowlisted updates itself, and the recipe must be the one you last accepted. |
 | 4 | `ab.enable = yes`, package in `normal` mode | The same, with all gates, but a changed recipe is not refused as such. |
 | 5 | `ab.enable = yes`, package in `relaxed` mode | Baseline comparison and the check of the built package are skipped. Shown in the menu as **high** risk with builds from the AUR, **medium** with builds from VAUR. |
 
-Auto-build is **off by default**. The package checks are off in a new config unless
-`aau --config` / `aau-config --defaults` finds the tools (paru, aur-scan, curl+jq+git,
-a `[chaotic-aur]` repository) and switches them on.
+Auto-build is **off by default**, and so is AUR support. The Atoll, VAUR and
+aur-scanner checks are on by default and take effect once AUR support or the
+chaotic-aur check is on. A new config switches those two on when it finds paru or
+a `[chaotic-aur]` repository.
 
 ### The package check (levels 1-2)
 
@@ -224,15 +228,18 @@ in a clean environment with an empty temporary `HOME`, so your dotfiles cannot b
   is a problem. The history is in `/var/lib/aau-aur-seen` (service) and
   `~/.local/state/aau/aur-seen` (manual runs); delete a line to start over for that
   name. A package removed from the AUR before the first run looks local.
+- **VAUR check** (`ck.vaur`): a package that VAUR lists as unsafe or held, or does
+  not have, is a problem.
 - **aur-scanner** (`ck.scan`, command `aur-scan`, fails on `high` findings): scans
-  the package.
+  the package. If `aur-scan` is not installed, the scan is skipped with a warning,
+  here and in the auto-build.
 - **chaotic-aur** (`ck.chaotic`): installed chaotic-aur packages are included.
-- `ck.ignore` lists packages that skip both checks (they still pass the other
-  auto-build gates).
+- `ck.ignore` lists packages that skip these checks, all of them or the named ones
+  (`foo:scan,vaur`). They still pass the other auto-build gates.
 
 A package with a problem is **held back** (chaotic-aur: `pacman -Syu --ignore ...`,
 with a warning about partial upgrades; AUR: not updated in that run). If the check
-itself cannot run (missing tool, no network, scanner timeout on everything), the
+itself cannot run (curl, jq or git missing, no network, scanner timeout on everything), the
 chaotic-aur update does not run at all rather than going on unverified. A timeout or
 network error of the scanner is reported as "not scanned", not as a finding.
 
