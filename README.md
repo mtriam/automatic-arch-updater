@@ -96,6 +96,8 @@ aau --config
 
 The menu separates **General**, **Automatic**, **Alerts**, **Manual**, and **Rare** settings. It lets you configure update behavior, package-manager answers, AUR, Flatpak and AppImage, mirror checks, service restarts, cleanup, notifications, and desktop shortcuts. Values can differ between manual and automatic runs where that distinction matters. Saving asks for sudo because the service uses this configuration.
 
+For a searchable reference to the settings and their defaults, see [Configuration reference](docs/configuration.md). The [CLI reference](docs/cli.md) lists commands, aliases, and environment-variable overrides.
+
 Keys in **AAU Config** and **AAU Logs** are shown in upper case and work in either case; none needs Shift. (`K`, `J`, `H` and `L` in the log view are the one exception: in upper case they stand in for Shift+arrows.) In AAU Config, `D` sets the default of an option, `Z` pressed twice all defaults and `C` compares with the values from the opening of the menu; the values `all`, `notify` and `warn` are on `L`, `T` and `V`. In AAU Logs, `F` opens the warning rules, and on the AUR/Local tab `T` retries and `R` reloads.
 
 You can also configure AAU without the menu:
