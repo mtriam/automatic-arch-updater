@@ -500,8 +500,6 @@ aur_note_text() {
     "AUR auto-build postponed: "*)
       T "AUR auto-build postponed: %s" "$(postpone_reason_text "${s#"AUR auto-build postponed: "}")"
       return 0 ;;
-    "AUR auto-build skipped: aur-scan is missing")
-      T "AUR auto-build skipped: '%s' is missing" aur-scan; return 0 ;;
     "AUR auto-build skipped: '"*"' is missing")
       name=${s#*\'}; T "AUR auto-build skipped: '%s' is missing" "${name%%\'*}"; return 0 ;;
     "AUR auto-build skipped: run aau --install")

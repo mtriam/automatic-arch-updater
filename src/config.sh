@@ -586,6 +586,7 @@ abr_scanned() {
   local t=$1 p
   local -a pats=()
   abv ck.scan; [ "$AV" = yes ] || return 1
+  command -v "${AURCK_SCAN_BIN:-aur-scan}" >/dev/null 2>&1 || return 1   # not installed = built unscanned
   abv ck.ignore
   read -ra pats <<<"$AV"
   for p in "${pats[@]}"; do
@@ -1435,6 +1436,9 @@ render() {
             pad=""; [ "$r" = "$crow" ] || pad=" "   # no value column here: the list follows its name
             line+="${R}:${pad}${DIM}${LM_NAMES}${R}" ;;
         esac
+        if [ "${K[idx]}" = ck.scan ] && [ -n "$R" ] && ! command -v "${AURCK_SCAN_BIN:-aur-scan}" >/dev/null 2>&1; then
+          plain "$line"; line=$'\e[90m'$PLAIN$R
+        fi
         fit "$line" "$maxw"; out+=$FIT$'\e[K\n'
         ;;
     esac

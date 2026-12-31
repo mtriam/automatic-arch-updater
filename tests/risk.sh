@@ -86,6 +86,8 @@ eq "risk: a default config has no high-risk option" 0 "${RT[3]}"
 fresh; i=$(idx_of ck.chaotic)
 HAS_CHAOTIC=1; risk_of "$i"; eq "risk: ck.chaotic=no is medium when chaotic-aur is configured" 2 "$RISK"
 HAS_CHAOTIC=0; risk_of "$i"; eq "risk: ck.chaotic=no is harmless without chaotic-aur" 0 "$RISK"
+aur-scan() { :; }   # an installed scanner, whatever this machine has
+setv ck.scan no; setv ck.atoll no; setv ck.vaur no
 i=$(idx_of ck.scan); risk_of "$i"; eq "risk: ck.scan=no is harmless while AUR is off" 0 "$RISK"
 setv aur.master yes; set_flags; risk_of "$i"; eq "risk: ck.scan=no is medium once AUR is on" 2 "$RISK"
 i=$(idx_of ck.vaur); risk_of "$i" no;  eq "risk: ck.vaur=no is medium once AUR is on" 2 "$RISK"
@@ -231,7 +233,7 @@ warn_has "nothing checked" ab.enable "no package is checked"
 setv ab.pkgs "foo-svn"; warn_has "unsupported VCS package" ab.pkgs "only -git VCS"
 fresh; setv aur.master yes; setv ab.enable yes; setv ab.pkgs foo; VS[$(idx_of aur.enable)]=no; set_flags
 warn_has "auto-build with AUR off in the service" aur.enable "AUR is off in the service"
-fresh; setv aur.master yes; set_flags
+fresh; setv aur.master yes; setv ck.scan no; setv ck.atoll no; setv ck.vaur no; set_flags
 warn_has "both checks off" ck.scan "does nothing"
 
 # ---- dirty counter, search, sections
@@ -558,7 +560,7 @@ abfresh; setv ab.pkgs baz-git; setv ck.scan no; eq "risk: -git from VAUR with co
 setv ab.cooldown 0; eq "risk: -git from VAUR without cooldown is high" 3 "$(lv ab.pkgs)"
 eq "risk: cooldown 0 with VAUR is low" 1 "$(lv ab.cooldown)"
 setv ab.deps yes; eq "risk: ab.deps with VAUR is low" 1 "$(lv ab.deps)"
-abfresh; setv ab.pkgs 'foo-bin bar baz-git'; setv ck.scan no
+abfresh; setv ab.pkgs 'foo-bin bar baz-git'; setv ck.scan no; setv ck.vaur no
 eq "risk: ck.scan=no is low when all is built from VAUR" 1 "$(lv ck.scan)"
 eq "risk: ck.vaur=no is low when all is built from VAUR" 1 "$(lv ck.vaur)"
 setv ab.pkgs 'bar baz-git'
@@ -644,3 +646,4 @@ for f in load_foreign_package_names chaotic_installed_names read_key box_draw re
   unset -f "$f"; eval "$(declare -f "saved_$f" | sed "1s/^saved_//")"; unset -f "saved_$f"
 done
 unset -f pk
+unset -f aur-scan

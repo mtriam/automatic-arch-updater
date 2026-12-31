@@ -657,6 +657,10 @@ step_orphans() {
     esac
   fi
   st orphans "$n"
+  if [ "${AAU_ORPHANS:-}" = yes ] && up_power_wait; then
+    cinfo "-> orphan removal postponed: $POWER_WHY"
+    return 0
+  fi
   cinfo "Orphan package(s):"; sed 's/^/  /' <<<"$o"
   if [ "$n" -eq 1 ]; then q="Would you like to remove this orphan package (and its potential dependencies) now?"
   else q="Would you like to remove these orphan packages (and their potential dependencies) now?"; fi
@@ -2020,6 +2024,14 @@ ab_scan_ignored() {
   return 1
 }
 
+# the scan is on but aur-scanner is not installed: say so (once in the report), the build goes on without it
+ab_scan_missing() {
+  command -v aur-scan >/dev/null 2>&1 && return 1
+  cinfo "-> AUR auto-build: aur-scan is not installed: $1 is built without the security scan"
+  st warn "aur-scan is not installed: automatic AUR builds run without the security scan"
+  return 0
+}
+
 # commit hash at the end of a version ("0.17.4.r2.ge979638-2" -> e979638); it must contain a letter a-f
 # (otherwise it may be a date). Prints nothing when there is none.
 ab_hex_of() {
@@ -2248,7 +2260,7 @@ ab_prepare() { # base maintainer pkgname
   [ "$c2" = "$c" ] || { AB_WHY="could not fetch the same commit again (checked again next round)"; return 1; }
   if [ "${AAU_AB_SCAN:-1}" = 1 ] && ab_scan_ignored "$3"; then
     cinfo "-> AUR auto-build: aur-scan skipped for $3 (switched off in 'Packages')"
-  elif [ "${AAU_AB_SCAN:-1}" = 1 ]; then
+  elif [ "${AAU_AB_SCAN:-1}" = 1 ] && ! ab_scan_missing "$3"; then
     # VAUR: scan the files that will be built; by name aur-scan would fetch the AUR recipe
     local -a scan=("$3")
     ! ab_vaur || scan=(--local "$AB_DIR/src/$1")
@@ -3016,11 +3028,6 @@ step_autobuild_run() {
   for t in git curl jq makepkg fakeroot systemd-run runuser timeout vercmp pkill pgrep nice ionice chrt; do
     command -v "$t" >/dev/null 2>&1 || { cinfo "-> AUR auto-build skipped: '$t' is missing"; st aur_note "AUR auto-build skipped: '$t' is missing"; return 0; }
   done
-  if [ "${AAU_AB_SCAN:-1}" = 1 ] && ! command -v aur-scan >/dev/null 2>&1; then
-    cinfo "-> AUR auto-build skipped: aur-scan is missing (or switch the scan off in the config)"
-    st aur_note "AUR auto-build skipped: aur-scan is missing"
-    return 0
-  fi
   if ! getent passwd "$AB_USER" >/dev/null 2>&1 || [ ! -d "$AB_DIR" ] || [ ! -d "$AB_STATE" ] || [ ! -d "$AB_PKGS" ]; then
     cinfo "-> AUR auto-build skipped: build user or directories missing (run: aau --install)"
     st aur_note "AUR auto-build skipped: run aau --install"
@@ -3529,6 +3536,11 @@ power_wait() {
     fi
   done
   return 1
+}
+
+# the service on battery: 0 = up.ac / up.minbat hold back changes (POWER_WHY says why). Manual runs are never held.
+up_power_wait() {
+  [ "${AAU_AUTO:-0}" = 1 ] && power_wait "${AAU_MIN_BATTERY:-${AAU_UP_MINBAT:-30}}" "${AAU_UP_AC:-0}"
 }
 
 # before pacman -Syu: 0 = go on, 1 = stop (error), 2 = postpone quietly
@@ -4322,7 +4334,7 @@ ab_lr_round() { # name
     ab_st "$n" note "waiting for a quiet machine: $AB_WHY"
     return 2
   fi
-  if [ "${AAU_AB_SCAN:-1}" = 1 ] && ! ab_scan_ignored "$n"; then
+  if [ "${AAU_AB_SCAN:-1}" = 1 ] && ! ab_scan_ignored "$n" && ! ab_scan_missing "$n"; then
     local sc=0
     ab_run timeout 180 aur-scan check --no-deps --no-confirm --fail-on high --local "$AB_DIR/src/$base" \
       </dev/null >"$STATE_DIR/ab-scan-$base.log" 2>&1 || sc=$?
@@ -4848,6 +4860,11 @@ core_main_run() {
       aur=$(printf '%s\n' "$aur" | awk -v h="$hb" 'NF && $1 != h')
     done
   fi
+  # repository updates are held back by preflight; this covers what does not go through it
+  if [ "$do_user" = 1 ] && up_power_wait; then
+    cinfo "-> Flatpak and AppImage updates postponed: $POWER_WHY"
+    fp=""; ai=""; ai_chk=1
+  fi
   nrepo=$(count "$repo"); naur=$(count "$aur"); nfp=$(count "$fp"); nai=$(count "$ai")
   # like Flatpak: nothing pending = no call; a failed check does not say, so then the step still runs
   if [ "$nai" -gt 0 ] || [ "$ai_chk" = 0 ]; then ai_run=run; else ai_run=skip; fi
@@ -5001,7 +5018,7 @@ core_main_run() {
     # another package manager is running: no removals, no merges, no reboot
     if [ "$busy" = 0 ]; then step_orphans; step_cache; step_pacnew; fi
   fi
-  if [ "$do_user" = 1 ]; then step_flatpak_unused; [ "$ai_run" != run ] || step_appimage || final=1; fi
+  if [ "$do_user" = 1 ]; then up_power_wait || step_flatpak_unused; [ "$ai_run" != run ] || step_appimage || final=1; fi
   if [ "$do_root" = 1 ]; then
     st_found
     if [ "$busy" = 0 ]; then step_reboot; elif reboot_pending; then st reboot 1; fi

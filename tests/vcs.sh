@@ -86,6 +86,7 @@ ab_run() {
   return 0
 }
 AAU_AB_DAYS=0; AAU_AB_SCAN=1; AB_ISVCS=0
+aur-scan() { :; }   # installed; the calls themselves go through the mocked ab_run
 sc_case() { # label scan-rc scan-output want-rc want-refuse
   MOCK_SCAN_RC=$2; MOCK_SCAN_OUT=$3
   ab_prepare pkg maint pkg >/dev/null 2>&1; local rc=$?
@@ -150,6 +151,14 @@ ab_prepare pkg maint pkg >/dev/null 2>&1; rc=$?
 eq "ab_prepare strict: a changed recipe is a security refusal" "1 1" "$rc $AB_REFUSE"
 case "$AB_WHY" in *"recipe files changed"*) ok ;; *) bad "ab_prepare strict: refusal reason" "contains 'recipe files changed'" "$AB_WHY" ;; esac
 unset AAU_AB_MODE MOCK_FACT
+# no aur-scan installed: not run, not a refusal, the build goes on
+unset -f aur-scan
+AAU_AB_MODE=relaxed; AB_STATE="$TMPD/state-empty"
+command() { [ "${1:-} ${2:-}" != "-v aur-scan" ] || return 1; builtin command "$@"; }
+MOCK_SCAN_CALLS=0; MOCK_SCAN_RC=1; MOCK_MISS=""
+ab_prepare foo me foo >/dev/null 2>&1; rc=$?
+eq "ab_prepare without aur-scan: goes on" "0 0 0" "$rc $AB_REFUSE $MOCK_SCAN_CALLS"
+unset -f command; unset AAU_AB_MODE
 AB_STATE="$TMPD/state"
 restore_fn ab_missing_deps
 unset MOCK_MISS MOCK_SCAN_CALLS AAU_AB_DEPS

@@ -9,7 +9,7 @@ load_config_told() {
 usage() {
   cat <<'EOT'
 aau-config             menu: choose what aau answers for every question (same as: aau --config)
-aau-config --defaults  write the recommended defaults, no menu (switches on what it finds here: paru, chaotic-aur, aur-scan)
+aau-config --defaults  write the recommended defaults, no menu (switches on AUR and chaotic-aur if found here; the package checks are on)
 aau-config --list      show every question with its current setting
 aau-config --get KEY[@service]            print one value
 aau-config --set KEY=VALUE [KEY@service=VALUE ...]   change values and save (asks for sudo)

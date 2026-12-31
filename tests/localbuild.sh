@@ -97,6 +97,7 @@ SH
   # aur-scan: a finding refuses the package, a timeout only postpones it
   rm -f "$AB_STATE/.fail-mine"; HEAD1=3333333333333333333333333333333333333333
   AAU_AB_SCAN=1; STATE_DIR=$d/state; ab_scan_ignored() { return 1; }
+  aur-scan() { :; }   # installed; the calls themselves go through the mocked ab_run
   save() { ab_run() { case " $* " in *" aur-scan "*) return "$SCAN_RC" ;; esac; saved_ab_run "$@"; }; }
   eval "$(declare -f ab_run | sed '1s/^ab_run /saved_ab_run /')"; save
   SCAN_RC=1; echo "finding: $(round)"
