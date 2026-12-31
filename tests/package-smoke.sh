@@ -61,10 +61,14 @@ done
 diff -u <(printf '%s\n' "$version") <(/usr/bin/aau --version)
 
 for artifact in /etc/xdg/autostart/aau-tray.desktop /usr/share/applications/aau-logs.desktop \
-                /usr/share/icons/hicolor/scalable/apps/aau-tray-paused.svg /usr/share/licenses/aau/LICENSE \
-                /usr/share/locale/pl/LC_MESSAGES/aau.mo /usr/share/locale/pl/LC_MESSAGES/aau-notify.mo; do
+                /usr/share/icons/hicolor/scalable/apps/aau-tray-paused.svg /usr/share/licenses/aau/LICENSE; do
   [ -f "$artifact" ]
   [ "$(pacman -Qqo -- "$artifact")" = aau ]
+done
+# the archlinux container image does not extract translations (NoExtract): look for them in the package's file list
+files=$(pacman -Qlq aau)
+for artifact in /usr/share/locale/pl/LC_MESSAGES/aau.mo /usr/share/locale/pl/LC_MESSAGES/aau-notify.mo; do
+  grep -Fxq -- "$artifact" <<<"$files"
 done
 grep -Fx 'ExecStart=/usr/lib/aau/aau-root --auto --once' /etc/systemd/system/aau-run.service
 grep -Eq '^ExecStart=/usr/bin/aau --agent --every [^ ]+$' /etc/systemd/system/aau-agent.service
