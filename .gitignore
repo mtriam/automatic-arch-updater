@@ -15,3 +15,7 @@ packaging/src/
 packaging/pkg/
 packaging/*.pkg.tar.*
 packaging/*.tar.gz
+packaging-git/src/
+packaging-git/pkg/
+packaging-git/*.pkg.tar.*
+packaging-git/automatic-arch-updater/

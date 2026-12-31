@@ -234,3 +234,6 @@ eq "completion: no keys right after =" "" "$(comp config set pm.install =)"
 eq "completion: no keys as the value"  "" "$(comp config set pm.install = n)"
 eq "completion: no keys as the value of --set" "" "$(comp --set pm.install = n)"
 for f in _aau aau.bash aau.fish; do eq "completion: PKGBUILD installs $f" 1 "$(grep -c "data/completions/$f " packaging/PKGBUILD)"; done
+pkg_funcs() { sed -n '/^package() {/,/^}/p' "$1"; }
+eq "packaging-git: package() as in packaging" "$(pkg_funcs packaging/PKGBUILD)" "$(pkg_funcs packaging-git/PKGBUILD)"
+rc_is "packaging-git: the same install script" 0 cmp -s packaging/aau.install packaging-git/aau.install
