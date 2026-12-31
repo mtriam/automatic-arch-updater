@@ -1299,6 +1299,30 @@ lp_review() { # name
     echo "aau: $1 is installed, but its recipe was not reviewed: aau --accept-aur $1" >&2
 }
 
+# makepkg writes the result of pkgver() into the PKGBUILD (and sets pkgrel=1), so a build leaves it modified and
+# git refuses a pull that changes it. True when that is the only change: the committed file with these two lines
+# rewritten is the file on disk. Any other edit of yours is kept.
+lp_bumped() { # directory
+  local v
+  ! git -C "$1" diff --quiet HEAD -- PKGBUILD 2>/dev/null || return 1
+  git -C "$1" show HEAD:./PKGBUILD 2>/dev/null | grep -qE '^[[:space:]]*(function[[:space:]]+)?pkgver[[:space:]]*\(\)' || return 1
+  v=$(sed -n 's/^pkgver=\([^ ]*\).*/\1/p' "$1/PKGBUILD" | head -n 1)
+  [[ $v =~ ^[A-Za-z0-9._+~]+$ ]] || return 1
+  git -C "$1" show HEAD:./PKGBUILD | sed "s/^pkgver=[^ ]*/pkgver=$v/; s/^pkgrel=[^ ]*/pkgrel=1/" | cmp -s - "$1/PKGBUILD"
+}
+
+# fast-forward to the reviewed commit; the pkgver() bump of an earlier build is taken back first (the next build
+# writes it again), and put back if git does not merge
+lp_merge() { # directory, commit
+  local keep=""
+  if lp_bumped "$1"; then
+    keep=$(cat -- "$1/PKGBUILD") && git -C "$1" checkout -q HEAD -- PKGBUILD || return 1
+  fi
+  git -C "$1" merge --ff-only "$2" && return 0
+  [ -z "$keep" ] || printf '%s\n' "$keep" > "$1/PKGBUILD"
+  return 1
+}
+
 lp_update() { # name
   local n=${1:-} dir info target heads rec have new ask prefix other tmp
   [ "$(id -u)" != 0 ] || { echo "aau: run it as your user, not root" >&2; return 1; }
@@ -1326,7 +1350,7 @@ lp_update() { # name
         [ -z "$other" ] || printf '\nAlso changed outside this directory:\n%s\n' "$(ab_text <<<"$other")"
       fi
       if lp_yes "$ask"; then
-        git -C "$dir" merge --ff-only "$target" || { echo "aau: not a fast-forward: nothing was built, sort it out by hand" >&2; return 1; }
+        lp_merge "$dir" "$target" || { echo "aau: git did not merge (see above): nothing was built, sort it out by hand" >&2; return 1; }
       else
         lp_yes "Build the files you have now?" || return 1
       fi

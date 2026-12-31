@@ -156,6 +156,31 @@ declined 1' "$(cat "$TMPD/split-result")"
 ) > "$TMPD/hide-result" 2>&1
 eq "local update: a change cannot be hidden from the review" 1 "$(cat "$TMPD/hide-result")"
 
+# --local-update pulls over the pkgver() bump that makepkg left, and over nothing else
+(
+  d=$TMPD/bump; mkdir -p "$d/up/sub"
+  g() { git -c user.name=t -c user.email=t@t "$@"; }
+  g init -q "$d/up"; printf 'pkgver=1.1\npkgrel=2\npkgver() { :; }\n' > "$d/up/sub/PKGBUILD"
+  g -C "$d/up" add .; g -C "$d/up" commit -qm one
+  g clone -q "$d/up" "$d/pkg" 2>/dev/null
+  echo '# two' >> "$d/up/sub/PKGBUILD"; g -C "$d/up" commit -qam two
+  printf 'mine %s\n' "$d/pkg/sub" > "$d/list"; LP_CONF=$d/list; export AAU_STATE_DIR=$d/state
+  AAU_AURCK=0
+  makepkg() {
+    case "$1" in
+      --printsrcinfo) printf 'pkgbase = mine\n\tpkgver = 1\n\tpkgrel = 1\n\npkgname = mine\n' ;;
+      *) : ;;
+    esac
+  }
+  lp_install() { :; }; pacman() { return 1; }
+  run() { printf 'y\n' | lp_update mine >/dev/null 2>&1; echo "$? $(tr '\n' ' ' < "$d/pkg/sub/PKGBUILD")"; }
+  printf 'pkgver=1.1.r3.gabc1234\npkgrel=1\npkgver() { :; }\n# mine\n' > "$d/pkg/sub/PKGBUILD"; run
+  printf 'pkgver=1.1.r3.gabc1234\npkgrel=1\npkgver() { :; }\n' > "$d/pkg/sub/PKGBUILD"; run
+) > "$TMPD/bump-result" 2>&1
+eq "local update: the pkgver() bump does not stop the pull, your edit does" \
+  $'1 pkgver=1.1.r3.gabc1234 pkgrel=1 pkgver() { :; } # mine \n0 pkgver=1.1 pkgrel=2 pkgver() { :; } # two ' \
+  "$(cat "$TMPD/bump-result")"
+
 # after --local-update: the review of the auto-build is asked for, only for a package it handles
 (
   d=$TMPD/lprev; mkdir -p "$d/pkg"; echo 'pkgname=mine' > "$d/pkg/PKGBUILD"
