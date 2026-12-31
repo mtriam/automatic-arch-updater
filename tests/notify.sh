@@ -408,6 +408,22 @@ eq "hook both" "0 1 1" "$(hook_case both 0)"
 eq "hook both: desktop fails, the hook counts" "0 1 1" "$(hook_case both 1)"
 eq "hook only" "0 0 1" "$(hook_case only 0)"
 eq "hook off" "1 1 0" "$(hook_case off 1)"
+# the desktop with buttons runs in the background: its late failure still reaches the hook of "fallback"
+bg_case() { # mode notify-send-exit-status -> hook calls
+  : > "$hlog"
+  (
+    timeout() { if [ "$2" = notify-send ]; then return "$BG_RC"; else command timeout "$@"; fi; }
+    NT_HOOK=$1 BG_RC=$2 notify_deliver critical title body notify_wait_background x >/dev/null
+    wait
+  )
+  wc -l < "$hlog"
+}
+eq "hook fallback: background desktop fails" 1 "$(bg_case fallback 1)"
+eq "hook fallback: background desktop works" 0 "$(bg_case fallback 0)"
+eq "hook fallback: no button pressed in time is delivered" 0 "$(bg_case fallback 124)"
+eq "hook both: a background failure does not send twice" 1 "$(bg_case both 1)"
+eq "hook off: a background failure sends nothing" 0 "$(bg_case off 1)"
+unset -f bg_case
 : > "$hlog"; NT_HOOK=only notify_deliver normal $'a\nb' $'l1\nl2\x1b[0m $(id)' desk >/dev/null
 eq "hook: arguments and text, as data" 'normal|a b|l1 l2[0m $(id)' "$(j < "$hlog")"
 

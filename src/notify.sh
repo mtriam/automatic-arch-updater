@@ -289,6 +289,7 @@ notify_hook_only() { [ "${NT_HOOK:-fallback}" = only ] && hook_check; }
 # Send one notification the way nt.hook says. CMD [ARGS...] is the desktop way. 0 = at least one way delivered it.
 notify_deliver() { # urgency title body CMD [ARGS...]
   local u=$1 t=$2 b=$3 mode=${NT_HOOK:-fallback} rc=1
+  local -a NOTIFY_FALLBACK=()   # for notify_wait_background: the hook to run when the desktop fails later
   shift 3
   if [ "$mode" != off ]; then
     if hook_check; then
@@ -297,7 +298,8 @@ notify_deliver() { # urgency title body CMD [ARGS...]
         both) "$@" && rc=0
               notify_hook "$u" "$t" "$b" && rc=0
               return "$rc" ;;
-        *) "$@" && return 0
+        *) NOTIFY_FALLBACK=("$u" "$t" "$b")
+           "$@" && return 0
            notify_hook "$u" "$t" "$b"; return ;;
       esac
     elif [ "$HOOK_STATE" = bad ]; then
@@ -341,8 +343,17 @@ notify_has_actions() {
   return 1
 }
 
-# the report with buttons waits for the click in the background: it counts as delivered
-notify_wait_background() { notify_wait_action "$@" & return 0; }
+# the report with buttons waits for the click in the background: it counts as delivered. When notify-send then
+# fails after all, the hook of "fallback" is still run.
+notify_wait_background() {
+  {
+    notify_wait_action "$@" || {
+      printf '%s aau: desktop notification failed\n' "$(date '+%F %T')"
+      [ "${#NOTIFY_FALLBACK[@]}" = 0 ] || notify_hook "${NOTIFY_FALLBACK[@]}"
+    }
+  } &
+  return 0
+}
 
 gui_env() {
   local v s
@@ -372,9 +383,11 @@ launch_gui() {
 }
 
 notify_wait_action() {
-  local out c w=${AAU_NOTIFY_WAIT:-43200}
+  local out c rc w=${AAU_NOTIFY_WAIT:-43200}
   [[ $w =~ ^[0-9]+$ ]] || w=43200
-  out=$(timeout "$w" notify-send "$@" 2>/dev/null </dev/null)
+  out=$(timeout "$w" notify-send "$@" 2>/dev/null </dev/null); rc=$?
+  # 124 = shown, nobody pressed a button in time; anything else but 0 = not delivered
+  [ "$rc" = 0 ] || [ "$rc" = 124 ] || return 1
   c=$(printf '%s\n' "$out" | head -n 1 | tr -cd 'a-z')
   case "$c" in
     status) launch_gui /usr/bin/aau-logs --status ;;
