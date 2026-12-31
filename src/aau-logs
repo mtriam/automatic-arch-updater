@@ -3706,7 +3706,7 @@ def status_items(data, now, todo=(), found=None):
     for name, reason in (t[1:] for t in todo if t[0] == "aur"):
         add("✗ AUR: %s refused: %s (Enter = AUR/Local tab)" % (name, ab_why(reason)), "err", ("goto", "aur"))
     for name, reason in (t[1:] for t in todo if t[0] == "aur_failed"):   # the keys first: a long reason is cut
-        add("✗ AUR: %s not built (Enter = AUR/Local tab: L = log, T = retry, B = run): %s" % (name, ab_why(reason)),
+        add("✗ AUR: %s not built (Enter = AUR/Local tab): %s" % (name, ab_why(reason)),
             "err", ("goto", "aur"))
     if "aur_pending" in cached:
         number, names = cached["aur_pending"]

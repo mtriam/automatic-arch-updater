@@ -825,6 +825,23 @@ with tempfile.TemporaryDirectory() as user:
         state = m.aau_warnings.found_state(user, user, current=lambda units, since: set(units))
         eq("status: protected " + label, [("dbus.service", "1"), ("sshd.service", "0")], state["stale"][1])
         m.aau_warnings.write_checked(user, {"stale-state": [["noroot"]]}, user)
+with tempfile.TemporaryDirectory() as user:
+    before = m.aau_warnings.boot_time() - 60
+    with patch.object(m.aau_warnings.time, "time", lambda: before):
+        m.aau_warnings.write_checked(user, {"stale": [["dbus.service", "1"]]}, user)
+    m.aau_warnings.write_checked(user, {"stale-state": [["noroot"]]}, user)
+    state = m.aau_warnings.found_state(user, user, current=lambda units, since: set(units))
+    eq("status: a list carried over a boot is over", [], state["stale"][1])
+    eq("status: and not to do", [], [i for i in m.aau_warnings.todo(user, user) if i[0] == "stale"])
+    with open(user + "/status.checked", "w") as f:   # written by an older aau: no time of its own
+        f.write("stale=dbus.service\n")
+    eq("status: a list without a time is left out", {}, m.aau_warnings.found_state(user, user))
+    with open(user + "/last.status", "w") as f:
+        f.write("stale=dbus.service\n")
+    os.utime(user + "/last.status", (before, before))
+    os.remove(user + "/status.checked")
+    eq("status: a run before the boot lists no services", [],
+       [i for i in m.aau_warnings.todo(user, user) if i[0] == "stale"])
 shown = "\n".join(t for t, _, _ in m.status_items(m.status_parse(
     "auto-block\tthe last run stopped and needs you: -> Select the news to read\nnews\t2026-01-02\tStep\nend\n"),
     now, [("stop",)]))

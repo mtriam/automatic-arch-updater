@@ -331,6 +331,12 @@ def write_checked(user_state, data, svc_state="/var/lib/aau"):
             out.append("%s=%s\n" % (key, " ".join(r[0] for r in data.get(record, ()) if r)))
         elif key in old:
             out.append("%s=%s\n" % (key, old[key]))
+    # the list of services holds for one boot: a list carried over keeps the time it was seen, not the time of
+    # this write (found_state drops it after a boot, and a unit restarted since)
+    seen = str(int(time.time())) if not data.get("stale-state") else old.get("stale_at", "")
+    out = [ln for ln in out if seen or not ln.startswith("stale=")]
+    if seen:
+        out.append("stale_at=%s\n" % seen)
     # which of the stale units are protected: without sudo this cannot be asked again
     protected = old.get("protected", "") if data.get("stale-state") else \
         " ".join(r[0] for r in data.get("stale", ()) if r[1:2] == ["1"])
@@ -385,6 +391,20 @@ def units_since(units, since):
     return set(units) - gone
 
 
+def _checked(lines):
+    """the records of CHECKED_NAME; a list of services without its own time cannot be dated: left out"""
+    checked = dict(ln.split("=", 1) for ln in lines if "=" in ln)
+    if not re.fullmatch("[0-9]{1,12}", checked.get("stale_at", "")):
+        checked.pop("stale", None)
+    return checked
+
+
+def boot_time():
+    """when the computer booted; 0 when unknown"""
+    up = _read("/proc/uptime")[0]
+    return time.time() - float(up[0].split()[0]) if up and up[0] else 0
+
+
 def found_state(user_state=None, svc_state="/var/lib/aau", current=None):
     """What the newest check with root saw and what may still hold:
     {"pacnew": (time, [paths], hidden number), "stale": (time, [(unit, protected)])}"""
@@ -405,20 +425,22 @@ def found_state(user_state=None, svc_state="/var/lib/aau", current=None):
     lines, mtime = _read(os.path.join(user_state, CHECKED_NAME))
     last_run = max(_read(os.path.join(svc_state, "last.status"))[1], _read(os.path.join(user_state, "run.status"))[1])
     if mtime >= last_run:
-        checked = dict(ln.split("=", 1) for ln in lines if "=" in ln)
+        checked = _checked(lines)
         protected = set(checked.get("protected", "").split())
         protected.update(u for u, k in best.get("stale", (0, []))[1] if k == "1")
         for key in ("pacnew", "stale"):
-            if key in checked and (key not in best or mtime >= best[key][0]):
+            if key not in checked:
+                continue
+            at = int(checked["stale_at"]) if key == "stale" else int(mtime)
+            if key not in best or at >= best[key][0]:
                 names = checked[key].split()
-                best[key] = (int(mtime), names, 0) if key == "pacnew" else (int(mtime), [(n, "1" if n in protected else "0") for n in names])
+                best[key] = (at, names, 0) if key == "pacnew" else (at, [(n, "1" if n in protected else "0") for n in names])
     if "pacnew" in best:
         at, paths, hidden = best["pacnew"]
         best["pacnew"] = (at, [p for p in paths if not _gone(p)], hidden)
     if "stale" in best:
         at, units = best["stale"]
-        up = _read("/proc/uptime")[0]
-        if up and up[0] and at < time.time() - float(up[0].split()[0]):
+        if at < boot_time():
             units = []   # booted since
         if units:
             still = (current or units_since)([u for u, _ in units], at)
@@ -559,9 +581,11 @@ def todo(user_state=None, svc_state="/var/lib/aau", modules="/usr/lib/modules", 
     for path in (os.path.join(svc_state, "last.status"), os.path.join(user_state, "run.status")):
         lines, mtime = _read(path)
         when = max(when, mtime)
-        found.update(CTRL_RE.sub("", ln).split("=", 1) for ln in lines if "=" in ln)
+        found.update(CTRL_RE.sub("", ln).split("=", 1) for ln in lines if "=" in ln
+                     # services on old code of a run before this boot run the new code now
+                     and not (ln.startswith("stale=") and mtime < boot_time()))
     lines, mtime = _read(os.path.join(user_state, CHECKED_NAME))
-    checked = dict(ln.split("=", 1) for ln in lines if "=" in ln) if mtime >= when else {}
+    checked = _checked(lines) if mtime >= when else {}
 
     if found.get("libs_would"):
         out = [("stop", found["libs_would"].split(";")) if i == ("stop",) else i for i in out]
