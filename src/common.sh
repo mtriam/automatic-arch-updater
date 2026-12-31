@@ -411,11 +411,13 @@ svc_matches() {
 }
 
 # the service value of a split question that has no line of its own: what a fresh config should get
-# (au.pacnew: the service cannot merge files, so the recommended value is notify, not stop)
+# (au.pacnew: the service cannot merge files, so the recommended value is notify, not stop. au.services: a stop at
+# this question would skip the rest of the run, so skip and report the services)
 svc_default() { # key manual-value
   case "$1:$2" in
     au.pacnew:no) echo no ;;
     au.pacnew:*)  echo notify ;;
+    au.services:ask) echo skip ;;
     *)            svc_norm "$1" "$2" ;;
   esac
 }
@@ -423,6 +425,7 @@ svc_default_v() { # as svc_default, but -> SN without a subshell
   case "$1:$2" in
     au.pacnew:no) SN=no ;;
     au.pacnew:*)  SN=notify ;;
+    au.services:ask) SN=skip ;;
     *)            svc_v "$1" "$2" ;;
   esac
 }
@@ -750,6 +753,9 @@ load_config() {
     for o in $OPTS; do [ "$o" = "$v" ] && ok=1; done
     if [ "$ok" = 1 ]; then V[i]=$v; else conf_invalid "${K[i]}" "$v"; fi
   done
+  # no au.services@service line and the manual value "ask": the service skips it too (a saved "stop" stays)
+  idx_v au.services; i=$IX
+  if [ "$i" -ge 0 ] && [ -z "${VS[i]-}" ] && [ "${V[i]}" = ask ]; then VS[i]=skip; fi
   return 0
 }
 

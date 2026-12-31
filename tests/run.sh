@@ -182,6 +182,12 @@ for c in "au.reboot yes yes" "au.reboot no warn" "au.reboot ask warn" \
   eq "svc_norm $k $v" "$want" "$(svc_norm "$k" "$v")"
 done
 
+for c in "au.services ask skip" "au.services smart smart" "au.services all all" "au.pacnew ask notify"; do
+  read -r k v want <<<"$c"
+  eq "svc_default $k $v" "$want" "$(svc_default "$k" "$v")"
+  svc_default_v "$k" "$v"; eq "svc_default_v $k $v" "$want" "$SN"
+done
+
 # ---------------------------------------------------------------- ab_hex_of
 eq "hex git"          "e979638"  "$(ab_hex_of 0.17.4.r2.ge979638-2)"
 eq "hex none"         ""         "$(ab_hex_of 1.0-1)"
