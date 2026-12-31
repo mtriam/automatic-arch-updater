@@ -4841,6 +4841,9 @@ core_main_run() {
     held_prune
     held_split "$repo"; repo=$HV_KEEP; vheld=$HV_SKIP
   fi
+  # Arch news first, also with nothing to update: the user has time to read them before an update comes. Only after
+  # checkupdates, which waits for the network: offline the news could not be checked (au.newsfail = stop)
+  if [ "$do_root" = 1 ]; then step_news || return 1; fi
   if [ "$do_user" = 1 ]; then
     if [ "$aur_ok" = 1 ]; then
       if ! aur=$(aur_update_list "${devel[@]}"); then
@@ -4938,7 +4941,6 @@ core_main_run() {
     [ "$nfp" -gt 0 ] && { cinfo "Flatpak ($nfp):"; sed 's/^/  /' <<<"$fp"; }
     [ "$nai" -gt 0 ] && { cinfo "AppImage ($nai):"; printf '\002'; awk 'NF { v = $NF; $NF = ""; sub(/ +$/, ""); printf "  %s -> %s\n", $0, v }' <<<"$ai"; printf '\003'; }
     if [ "$do_root" = 1 ]; then
-      step_news || return 1
       # manual runs only: the service never asks (au.update has no effect there)
       if [ "${AAU_AUTO:-0}" != 1 ]; then
         ask_yn "Proceed with update?" || { cinfo "Update cancelled"; return 0; }

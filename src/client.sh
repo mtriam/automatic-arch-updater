@@ -1484,21 +1484,22 @@ aau_plan() {
     notes+=("held back from pacman -Syu (partial upgrade): $held")
   fi
 
+  if command -v python3 >/dev/null 2>&1 && tdir=$(mktemp -d); then
+    last=0; [ -r "$NEWS_LAST" ] && last=$(<"$NEWS_LAST")
+    case "$last" in ''|*[!0-9]*) last=0 ;; esac
+    out=$(python3 -I -c "$NEWS_PY" list "${AAU_NEWS_NUM:-5}" "$last" "$tdir/news.json" 2>&1); rc=$?
+    rm -rf -- "$tdir"
+    case "$rc" in
+      0) v=$(pl_val au.news)
+         if pl_asks "$v"; then stops+=("new Arch news (Select the news to read = $v)")
+         elif [ "$prof" = service ]; then notes+=("new Arch news would be skipped and stay unread for your next manual run")
+         else notes+=("new Arch news would be skipped and marked as seen"); fi ;;
+      10) ;;
+      *) notes+=("could not read the Arch news: $(printf '%s' "${out##*$'\n'}" | news_clean)") ;;
+    esac
+  fi
+
   if [ "$nupd" -gt 0 ]; then
-    if command -v python3 >/dev/null 2>&1 && tdir=$(mktemp -d); then
-      last=0; [ -r "$NEWS_LAST" ] && last=$(<"$NEWS_LAST")
-      case "$last" in ''|*[!0-9]*) last=0 ;; esac
-      out=$(python3 -I -c "$NEWS_PY" list "${AAU_NEWS_NUM:-5}" "$last" "$tdir/news.json" 2>&1); rc=$?
-      rm -rf -- "$tdir"
-      case "$rc" in
-        0) v=$(pl_val au.news)
-           if pl_asks "$v"; then stops+=("new Arch news (Select the news to read = $v)")
-           elif [ "$prof" = service ]; then notes+=("new Arch news would be skipped and stay unread for your next manual run")
-           else notes+=("new Arch news would be skipped and marked as seen"); fi ;;
-        10) ;;
-        *) notes+=("could not read the Arch news: $(printf '%s' "${out##*$'\n'}" | news_clean)") ;;
-      esac
-    fi
     if [ "$prof" = manual ] && [ "$(pl_val au.update)" = ask ]; then stops+=("Proceed with update?"); fi
     if [ "$nrepo" -gt 0 ]; then
       if [ "${AAU_HM:-0}" = 1 ]; then

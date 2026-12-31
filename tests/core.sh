@@ -15,7 +15,7 @@ core_run() ( # pending-repo-updates(may be empty) package-manager-busy(0/1)
   checkupdates() { :; }
   as_user() { [ -n "$mock_repo" ] || return 2; printf '%s\n' "$mock_repo"; }
   failed_units() { :; }
-  step_news() { :; }
+  step_news() { [ -z "${NEWS_CALL:-}" ] || call news; }
   update_preflight() { return 0; }
   held_back() { :; }
   hm_before() { HM_DIRTY=1; call hm; }
@@ -56,6 +56,9 @@ eq "no repository updates: mirrors checked first, chaotic check skipped" "hm aut
 core_run 'foo 1 -> 2' 0 1
 eq "new chaotic update is checked against the synchronized databases" \
   "hm pacman -Sy aurck 0 1 pacman -Su autobuild clean rebuild failed orphans cache pacnew reboot" "$(j < "$TMPD/core.calls")"
+
+NEWS_CALL=1 core_run '' 0
+eq "Arch news are asked first, also with no repository update" "hm news autobuild clean" "$(j < "$TMPD/core.calls")"
 
 # ---- the run marker: left behind by a run that was cut off, reported by the next one
 eq "core_main: marker removed after a finished run" "no" "$([ -e "$TMPD/core/running" ] && echo yes || echo no)"
