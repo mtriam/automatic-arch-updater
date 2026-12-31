@@ -744,6 +744,15 @@ eq("local: a directory has its row even when the list has not", [("gone", "lp-er
 lines = [t for t, _, _ in m.status_items(m.status_parse("local\tmine\trebuild\tlibraries changed\nlocal\tok\tok\t\nend\n"), 1)
          if t.strip().startswith("! local")]
 eq("status: only local packages that need something", 1, len(lines))
+records = m.status_parse("local\tmine\tcommits\tnew commits in the source\nend\n")
+for until, want in ((200, ["  local mine: new commits in the source, cooling down"]), (0, ["  ! local mine: new commits in the source"])):
+    with patch.object(m.aau_warnings, "cooldown_until", return_value=until):
+        got = [t for t, _, _ in m.status_items(records, 100) if "local mine" in t]
+    eq("status: local commits, cooling down until %d" % until, want, [t[:len(want[0])] for t in got])
+with tempfile.TemporaryDirectory() as d:
+    with open(os.path.join(d, "ab-status.tsv"), "w") as f:
+        f.write("mine\tmine\t1\t1-1\tok\tx\t200\nbad\tbad\t1\t1-1\trefused\tx\t200\n")
+    eq("cooldown of a package", [200, 0, 0], [m.aau_warnings.cooldown_until(n, d) for n in ("mine", "bad", "other")])
 
 # ---- tab Status
 with patch.dict(m.AUR_TAB, on=True):   # an earlier UI run may have read aur.master = no of an installed aau

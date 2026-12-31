@@ -3747,7 +3747,12 @@ def status_items(data, now, todo=(), found=None):
         add("! rebuild %s (missing libraries; U = run aau)" % name, "warn", ("run",))
 
     refused = {t[1] for t in todo if t[0] in ("aur", "aur_failed")}   # listed above with the reason
+    cooling = []   # new commits the service builds by itself later: nothing to do, said under "Info"
     for name, lpstate, detail, *_ in get("local"):
+        until = aau_warnings.cooldown_until(name, SVC_STATE) if lpstate == "commits" else 0
+        if name not in refused and until > now:
+            cooling.append((name, detail, until))
+            continue
         if name not in refused and lpstate in LP_STATES and lpstate not in ("ok", "wait", "unknown", "gone"):
             how = "Enter = AUR/Local tab" if AUR_TAB["on"] else "aau --local-update " + name
             add("! local %s: %s (%s)" % (name, detail, how), "warn", ("goto", "aur"))
@@ -3833,6 +3838,9 @@ def status_items(data, now, todo=(), found=None):
         clean[:] = [c for c in clean if "libraries" not in c]
     info = len(items)
     head("Info")
+    for name, detail, until in cooling:
+        add("local %s: %s, cooling down: the service can build from %s" % (name, detail, status_when(until, now)),
+            "dim", ("goto", "aur"))
     for name, ver, at, why, cur, *_ in get("held"):
         since = "since " + status_when(at, now) if at else "date and reason not recorded (older hold)"
         add("held: %s %s · installed: %s · %s%s (X = release)"

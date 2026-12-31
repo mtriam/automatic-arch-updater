@@ -2177,7 +2177,16 @@ ab_vcs_age() { # base [pkgname]
   [ -z "$hex" ] || full=$(ab_run git --git-dir="$d" rev-parse --verify -q "$hex^{commit}" </dev/null 2>/dev/null)
   if [ -n "$full" ] && ab_run git --git-dir="$d" merge-base --is-ancestor "$pick" "$full" </dev/null >/dev/null 2>&1; then
     # a rebuild against changed libraries uses the installed commit again
-    [ "${AB_REBUILD:-0}" = 1 ] || { AB_WHY="the installed commit already includes the newest one that is $days day(s) old"; return 1; }
+    if [ "${AB_REBUILD:-0}" != 1 ]; then
+      AB_WHY="the installed commit already includes the newest one that is $days day(s) old"
+      # newer commits are cooling down: when the first of them can be built
+      while read -r h t; do
+        [ "$t" -gt "$cut" ] || continue
+        ab_run git --git-dir="$d" merge-base --is-ancestor "$h" "$full" </dev/null >/dev/null 2>&1 && continue
+        AB_READY=$((t + days * 86400)); break
+      done <<<"$hist"
+      return 1
+    fi
     pick=$full
   fi
   AB_UPHEAD=$pick; AB_PIN=$pick
@@ -4405,7 +4414,11 @@ ab_lr_round() { # name
     [ -z "$why" ] || AB_REBUILD=1   # there is a reason to build: the installed commit may be used again
     if ! ab_vcs_age "$base" "$n"; then
       cinfo "-> AUR auto-build: $n: $AB_WHY"
-      if [ -n "$AB_READY" ]; then ab_note "$n: $AB_WHY"; AB_UNTIL[$n]=$AB_READY; fi
+      # nothing ripe at all is noted; an up to date build with younger commits only records when they are ripe
+      if [ -n "$AB_READY" ]; then
+        [[ $AB_WHY != "no upstream commit"* ]] || ab_note "$n: $AB_WHY"
+        AB_UNTIL[$n]=$AB_READY
+      fi
       return 0
     fi
     head=$AB_UPHEAD

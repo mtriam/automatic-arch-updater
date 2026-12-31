@@ -572,6 +572,15 @@ AB_FAILED = ("build failed", "the last build failed", "stopped by the build time
              "dependencies not in the repositories", "installing the dependencies failed")
 
 
+def cooldown_until(name, svc_state="/var/lib/aau"):
+    """epoch from which the service can build the new commits of this package; 0 = it is not cooling down"""
+    for line in _read(os.path.join(svc_state, "ab-status.tsv"))[0]:
+        f = line.split("\t")
+        if len(f) == 7 and f[0] == name and f[4] in ("ok", "note") and re.fullmatch("[0-9]{1,12}", f[6]):
+            return int(f[6])
+    return 0
+
+
 def todo(user_state=None, svc_state="/var/lib/aau", modules="/usr/lib/modules", release=None, counter=None, failed=None):
     """What the user can act on, shared by the tray and the tab Status: ("stop",), ("failed", exit), ("overdue",),
     ("aur", name, reason), ("aur_failed", name, reason), ("aur_pending", n, names), ("pacnew", n), ("rebuild", [names]), ("libs", [names]),

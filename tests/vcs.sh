@@ -194,6 +194,7 @@ unset AAU_AB_DAYS AAU_AB_SCAN AB_ISVCS MOCK_SCAN_RC MOCK_SCAN_OUT
   printf '%s %s\n%s %s\n' "$old" $((now - 800000)) "$mid" $((now - 400000)) > "$G/state/.hist-x"
   run > "$G/r2"
   INST="r2.g${mid:0:12}-1"; run > "$G/r3"
+  run >/dev/null; [ "${AB_READY:-0}" -ge $((now + 3 * 86400 - 60)) ] && echo later > "$G/ready"
   AB_REBUILD=1; run > "$G/r4"; AB_REBUILD=0
   INST="r1.g${old:0:12}-1"; run > "$G/r5"
   AB_UPDIR=x-git; AB_PIN=$mid; ab_pin_source "$G/dir/src" >/dev/null 2>&1
@@ -205,6 +206,7 @@ M=$(cat "$TMPD/pin/mid")
 eq "cooldown: nothing seen long enough ago" "1 " "$(cat "$TMPD/pin/r1")"
 eq "cooldown: the newest ripe commit, not HEAD" "0 $M" "$(cat "$TMPD/pin/r2")"
 eq "cooldown: never goes back behind the installed commit" "1 " "$(cat "$TMPD/pin/r3")"
+eq "cooldown: younger commits say when they can be built" "later" "$(cat "$TMPD/pin/ready" 2>/dev/null)"
 eq "cooldown: a rebuild uses the installed commit" "0 $M" "$(cat "$TMPD/pin/r4")"
 eq "cooldown: an older installed commit is updated" "0 $M" "$(cat "$TMPD/pin/r5")"
 eq "pin: a clone of the prepared source checks out the pinned commit" "$M" "$(cat "$TMPD/pin/r6")"
