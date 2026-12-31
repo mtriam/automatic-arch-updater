@@ -36,7 +36,10 @@ pkgver() {
 
 build() {
   cd "$_srcdir"
-  bash ./build.sh package   # build and tests: a commit that fails them is not installed
+  case "${AAU_INSTALL_MODE:-}" in
+    test) bash ./build.sh install ;;  # install.sh --test: tests if needed, plus optional ShellCheck
+    *)    bash ./build.sh quick ;;    # makepkg, install.sh: no tests, no ShellCheck (GitHub runs them)
+  esac
   # stamp the package version into the built files
   local -a files=(build/aau build/aau-root build/aau-config build/aau-logs build/aau-tray build/aau-terminal build/aau_warnings.py)
   # aau-hm is optional: without src/aau-hm there is no build/aau-hm

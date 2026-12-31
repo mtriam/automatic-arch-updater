@@ -48,7 +48,7 @@ cd automatic-arch-updater
 
 The installer builds a package from the checked-out source and installs it with pacman. It does not run the tests or ShellCheck (the syntax checks and code guards of the build still run); if `./build.sh` has already passed for the same source, that build is reused. When you work on the code, use `./install.sh --test` to run the tests and ShellCheck before installing, or run `./build.sh` to test without installing. It may ask for your sudo password. It does not enable scheduled updates automatically; configure AAU first.
 
-`packaging-git/PKGBUILD` builds the head of `main` instead of a release, for your own machines: `aau --local-add aau /path/to/packaging-git`, then `aau --local-update aau`. With the AUR auto-build (`strict` mode) the service then builds new commits after the cooldown; their code is not reviewed, only the tests of the build run. `makepkg` rewrites `pkgver` in that `PKGBUILD`, so use a clone that you do not commit from.
+`packaging-git/PKGBUILD` builds the head of `main` instead of a release, for your own machines: `aau --local-add aau /path/to/packaging-git`, then `aau --local-update aau`. With the AUR auto-build (`strict` mode) the service then builds new commits after the cooldown; their code is not reviewed and the build runs no tests (only the syntax checks and code guards), so look at the GitHub checks of `main`, or build with `AAU_INSTALL_MODE=test makepkg` to run them. `makepkg` rewrites `pkgver` in that `PKGBUILD`, so use a clone that you do not commit from.
 
 To also install and start the scheduled service immediately:
 

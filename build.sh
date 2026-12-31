@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # build.sh              assemble, check and test; optionally shellcheck in parallel; nothing is installed
-# build.sh package      assemble, check and test without shellcheck (for package builds)
+# build.sh package      assemble, check and test without shellcheck (used by "lint")
 # build.sh install       build if needed; otherwise run only ShellCheck when available
-# build.sh quick         assemble and check, no tests and no ShellCheck (install.sh); writes no build/.ok
+# build.sh quick         assemble and check, no tests and no ShellCheck (both PKGBUILDs, install.sh); no build/.ok
 # build.sh lint         shellcheck of the assembled files (builds first if needed); exit 1 on findings
 #
 # Installing is done by install.sh (package from this tree + pacman -U); package builds do not require shellcheck.

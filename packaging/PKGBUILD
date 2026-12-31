@@ -29,9 +29,8 @@ sha256sums=('fbd02beb85ff0b8279d02222b3fe681bbba25bd30f229ba07171150638dc1675')
 build() {
   cd "$_srcdir"
   case "${AAU_INSTALL_MODE:-}" in
-    quick) bash ./build.sh quick ;;    # install.sh: no tests, no ShellCheck
-    test)  bash ./build.sh install ;;  # install.sh --test: tests if needed, plus optional ShellCheck
-    *)     bash ./build.sh package ;;  # plain makepkg: reuses a verified build, otherwise builds and tests
+    test) bash ./build.sh install ;;  # install.sh --test: tests if needed, plus optional ShellCheck
+    *)    bash ./build.sh quick ;;    # makepkg, install.sh: no tests, no ShellCheck (GitHub runs them)
   esac
   # stamp the package version into the built files
   local -a files=(build/aau build/aau-root build/aau-config build/aau-logs build/aau-tray build/aau-terminal build/aau_warnings.py)
