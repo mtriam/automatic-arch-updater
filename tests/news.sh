@@ -23,7 +23,7 @@ No unread Arch news." "$(sed '/^$/d' "$TMPD/news-result")"
   launch_gui() { echo "$*"; }
   notify_wait_action x
 ) > "$TMPD/news-button" 2>&1
-eq "notification button: read news opens aau news" 1 "$(grep -c '/usr/bin/aau --news' "$TMPD/news-button")"
+eq "notification button: read news opens the news window of aau logs" 1 "$(grep -c '/usr/bin/aau-logs --news' "$TMPD/news-button")"
 (
   d=$TMPD/newsstop; mkdir -p "$d"
   echo "x 3 $(( $(date +%s) - 60 )) y" > "$d/last-run"

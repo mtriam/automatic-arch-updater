@@ -31,6 +31,7 @@ eval "$(sed -n '/^# =* aau --status-data/,/^# =* aau --plan/p' src/client.sh)"
 
   printf '1234567890123 0 4000\n' > "$SVC_STATE/last-run"
   status_can_root() { return 1; }
+  as_user() { case "$1" in mktemp) echo "$TMPD/nd" ;; python3) return 10 ;; *) "$@" ;; esac; }   # no unread news
   echo "== no root"; rows
   status_can_root() { return 0; }
   echo "== root"; rows | grep '^stale'
@@ -54,6 +55,7 @@ done|orphans
 pacnew-state|partial
 pacnew|/etc/a.pacnew
 done|pacnew
+news-state|read
 done|news
 kernel|6.0|0
 stale-state|noroot

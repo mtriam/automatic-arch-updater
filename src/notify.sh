@@ -391,7 +391,7 @@ notify_wait_action() {
   c=$(printf '%s\n' "$out" | head -n 1 | tr -cd 'a-z')
   case "$c" in
     status) launch_gui /usr/bin/aau-logs --status ;;
-    news) launch_gui bash -c '/usr/bin/aau --news; read -r -p "Enter closes this window " _' aau-news ;;
+    news) launch_gui /usr/bin/aau-logs --news ;;
     update) ask_service_run || printf '%s aau: could not ask the service for an update\n' "$(date '+%F %T')" ;;
   esac
   return 0

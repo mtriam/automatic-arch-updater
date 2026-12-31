@@ -37,6 +37,7 @@ Other : aau-logs --dump [N]  print the N newest entries as plain text (no TUI)
         rollback (X releases), IgnorePkg / IgnoreGroup, restart needs (S restarts services), .pacnew / .pacsave
         files (D: $DIFFPROG, else diff in $VIEWER / $PAGER; Enter: pacdiff, which goes through all of them), foreign packages to rebuild, broken repository packages, orphans. U runs aau, P checks with sudo, R reloads.
         aau-logs --status  open the tab Status
+        aau-logs --news    the tab Status with the window of the unread Arch news (m marks them as read)
         aau-logs --no-color  --dump without colors
         aau-logs --no-mouse  do not grab the mouse (the terminal keeps its text selection)
         One window: a new aau-logs takes the place of the open one (opt.onelogs; AAU_ONE_WINDOW=0 for this run).
@@ -3680,16 +3681,19 @@ def status_items(data, now, todo=(), found=None):
     would = (cached.get("stop") or [[]])[0]
     # a stop because of the news is said by the news lines alone
     news_read = any(kind == "read" for kind, *_ in get("news-state"))   # read since that stop (aau news)
-    by_news = (bool(news) or news_read) and not would and any("Select the news to read" in why for why in stop_why)
+    news_stop = any("Select the news to read" in why for why in stop_why)
+    by_news = (bool(news) or news_read) and not would and news_stop
     if ("stop" in cached or stop_why) and not by_news:
         add("✗ the update stopped: libraries would break (U = run aau)" if would else
             "✗ " + (stop_why[0] if stop_why else "the update stopped and needs you (U = run aau)"), "stop", ("run",))
         for entry in would:
             add("  would break: " + entry, "warn")
+    mark_news, style = ("✗", "stop") if news_stop else ("!", "warn")
     if len(news) == 1:
-        add("✗ unread Arch news stops the update: %s (Enter = read it)" % news[0], "stop", ("news",))
+        add("%s unread Arch news%s: %s (Enter = read it)" % (mark_news, " stops the update" * news_stop, news[0]),
+            style, ("news",))
     elif news:
-        add("✗ unread Arch news stop the update (Enter = read them):", "stop", ("news",))
+        add("%s unread Arch news%s (Enter = read them):" % (mark_news, " stop the update" * news_stop), style, ("news",))
         for line in news:
             add("  " + line, "warn", ("news",))
     for kind, why, *_ in get("news-state"):
@@ -3802,7 +3806,7 @@ def status_items(data, now, todo=(), found=None):
             {"on": "ok", "paused": "warn", "stopped": "stop"}.get(name, "dim"))
         if get("auto-run"):
             add("an aau run is going right now", "warn")
-        if any(kind == "read" for kind, *_ in get("news-state")):
+        if news_read and news_stop:
             add("Arch news already read: the next run goes on", "dim")
         for epoch, rc, *_ in get("auto-last"):
             label, style = RUN_RESULT.get(rc, ("exit " + rc, "err"))
@@ -3966,6 +3970,77 @@ def status_confirm_release(stdscr, back, name, ver):
             return False
 
 
+NEWS_OPEN = {"on": False}   # --news: the window opens with the tab
+
+
+def news_load(exe):
+    """(time of the newest unread one, their text, "") or ("", "", why not)"""
+    try:
+        p = subprocess.run([exe, "--news", "peek"], stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                           errors="replace", timeout=60)
+    except (OSError, subprocess.SubprocessError) as e:
+        return "", "", "Arch news: %s" % e
+    ts, _, body = p.stdout.partition("\n")
+    if p.returncode == 0 and ts.isdigit():
+        return ts, plain(body).strip("\n"), ""
+    if p.returncode == 10:
+        return "", "", "No unread Arch news."
+    return "", "", CTRL_RE.sub("", (p.stderr.strip().split("\n")[-1] or "Arch news: exit %d" % p.returncode))
+
+
+def news_window(stdscr, exe, back):
+    """the unread news over the tab Status -> (marked as seen, message for the status line)"""
+    hover, scroll = None, 0
+    stdscr.erase()
+    back()
+    Box(stdscr, "Arch news", 1).text(0, 0, "loading...", S["dim"])
+    stdscr.refresh()
+    ts, body, why = news_load(exe)
+    if why:
+        return False, why
+    while True:
+        h, w = stdscr.getmaxyx()
+        stdscr.erase()
+        back()
+        iw = max(1, w - 8)
+        buttons = button_rows([("m", "mark as read", ("key", "m")), ("PgUp", "up", ("key", curses.KEY_PPAGE)),
+                               ("PgDn", "down", ("key", curses.KEY_NPAGE)), ("Esc", "later", ("key", "\x1b"))], iw)
+        doc = [part for ln in body.split("\n") for part in wrapl(ln, max(iw, 20))]
+        fixed = 1 + len(buttons)   # position line, buttons
+        page = max(1, min(len(doc), h - 2 - fixed))
+        scroll = max(0, min(scroll, len(doc) - page))
+        box = Box(stdscr, "Unread Arch news", page + fixed)
+        for y, t in enumerate(doc[scroll:scroll + page]):
+            box.text(y, 0, t, S["title"] if t.startswith("== ") else 0)
+        if len(doc) > page:
+            box.text(page, 0, "↑ ↓, wheel: lines %d-%d of %d" % (scroll + 1, scroll + page, len(doc)), S["dim"])
+        draw_buttons(box, page + 1, buttons, hover)
+        stdscr.refresh()
+        stdscr.timeout(-1)
+        k, click, hover = box_input(stdscr, box, hover)
+        if click and click[0] == "wheel":
+            scroll += -WHEEL if k == curses.KEY_PPAGE else WHEEL
+            continue
+        k = fold(k)
+        if click == ("outside",) or k in ("\x1b", "q", "\n", "\r", curses.KEY_ENTER):
+            return False, "the news stay unread"
+        if k == "m":   # sudo may ask for the password: outside curses; it stays there only when it fails
+            run_outside(stdscr, [exe, "--news", "seen", ts], quiet=True)
+            return True, ""
+        if k == curses.KEY_UP:
+            scroll -= 1
+        elif k == curses.KEY_DOWN:
+            scroll += 1
+        elif k == curses.KEY_PPAGE:
+            scroll -= page
+        elif k == curses.KEY_NPAGE:
+            scroll += page
+        elif k == curses.KEY_HOME:
+            scroll = 0
+        elif k == curses.KEY_END:
+            scroll = len(doc)
+
+
 def status_view(stdscr):
     """Returns "quit", "logs", "notices", "warnings" or "aur"."""
     exe = shutil.which("aau") or "/usr/bin/aau"
@@ -4038,6 +4113,12 @@ def status_view(stdscr):
                 loading, msg = None, err or msg
         h, w, spans, page, shown = paint()
         stdscr.refresh()
+        if NEWS_OPEN["on"] and shown:
+            NEWS_OPEN["on"] = False
+            marked, msg = news_window(stdscr, exe, paint)
+            if marked:
+                loading, todo["at"] = status_start(), 0.0
+            continue
         k = fold(read_key(stdscr, 150 if loading is not None else -1))
         if k == -1:
             continue
@@ -4058,8 +4139,9 @@ def status_view(stdscr):
         if enter and kind == "goto":
             return action[1]
         if enter and kind == "news":
-            run_outside(stdscr, [exe, "--news"])
-            loading, todo["at"] = status_start(), 0.0
+            marked, msg = news_window(stdscr, exe, paint)
+            if marked:
+                loading, todo["at"] = status_start(), 0.0
             continue
         if enter and kind == "pacnew":
             argv = pacdiff_argv()
@@ -4595,6 +4677,8 @@ def main():
             start_notifications = "warnings"
         elif a == "--status":
             start_notifications = "status"
+        elif a == "--news":
+            start_notifications, NEWS_OPEN["on"] = "status", True
         elif a == "--no-color":
             color = False
         elif a == "--no-mouse":

@@ -1000,9 +1000,8 @@ news_cmd() {
   esac
 }
 
-# unread Arch news, only when they are what stopped the service. Looking does not mark them as seen.
+# unread Arch news. Looking does not mark them as seen.
 status_news() {
-  case "$STATUS_STOP" in *"Select the news to read"*) ;; *) return 0 ;; esac
   command -v python3 >/dev/null 2>&1 || { srow news-state error "python3 is missing"; return 0; }
   local last=0 tdir out rc line re='^ *[0-9]+\) \[NEW\] ([0-9-]+)  (.*)$'
   [ -r "$NEWS_LAST" ] && last=$(<"$NEWS_LAST")
