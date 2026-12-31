@@ -2773,7 +2773,8 @@ held_offer() { # name ...
   if [ "${#done_[@]}" -gt 0 ]; then
     total=$(st_get aur_updated); [[ $total =~ ^[0-9]+$ ]] || total=0
     st aur_updated $((total + ${#done_[@]}))
-    st aur_names "$(names_of "$(printf '%s\n' "${done_[@]}")")"
+    # the last aur_names record counts: keep the names paru has already updated
+    st aur_names "$(names_of "$({ st_get aur_names | tr ' ' '\n'; printf '%s\n' "${done_[@]}"; })")"
   fi
   case "$rc" in 0|10) return 0 ;; *) return 1 ;; esac
 }

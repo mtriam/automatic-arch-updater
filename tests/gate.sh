@@ -373,3 +373,13 @@ rm -f "$PK/_caps.tar"; unset -f ent entf ab_ldcache; AB_ROOT=""
 
 unset -f bsdtar pacman-conf pacman
 restore_fn ab_run
+
+# the report names what paru updated and the kept builds installed after it
+(
+  AAU_STATUS=$TMPD/held-status; : > "$AAU_STATUS"; V=1
+  pacman() { echo "$3 $V"; }; as_root() { V=2; }; cinfo() { :; }
+  st aur_updated 2; st aur_names "aaa bbb"
+  held_offer kept-pkg
+  echo "$(st_get aur_updated) $(st_get aur_names)"
+) > "$TMPD/held-report" 2>&1
+eq "kept: the report keeps the names of the other AUR updates" "3 aaa bbb kept-pkg" "$(cat "$TMPD/held-report")"
