@@ -81,8 +81,8 @@ msgstr "Interrompido: %s - execute 'aau'"
 msgid "aau: needs you"
 msgstr "aau: precisa de você"
 
-msgid "New Arch Linux news: read them with 'aau' (updates wait until then)"
-msgstr "Novas notícias do Arch Linux: leia-as com 'aau' (as atualizações aguardam até lá)"
+msgid "New Arch Linux news: read them with 'aau news' (updates wait until then)"
+msgstr "Novas notícias do Arch Linux: leia-as com 'aau news' (as atualizações aguardam até lá)"
 
 msgid "aau: failed (exit %s)"
 msgstr "aau: falhou (código %s)"
@@ -238,3 +238,6 @@ msgstr "aau: avisos"
 
 msgid "Show status"
 msgstr "Ver status"
+
+msgid "Read news"
+msgstr "Ler notícias"

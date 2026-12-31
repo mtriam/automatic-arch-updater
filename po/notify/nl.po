@@ -81,8 +81,8 @@ msgstr "Gestopt: %s - voer 'aau' uit"
 msgid "aau: needs you"
 msgstr "aau: heeft u nodig"
 
-msgid "New Arch Linux news: read them with 'aau' (updates wait until then)"
-msgstr "Nieuw Arch Linux-nieuws: lees het met 'aau' (updates wachten tot dan)"
+msgid "New Arch Linux news: read them with 'aau news' (updates wait until then)"
+msgstr "Nieuw Arch Linux-nieuws: lees het met 'aau news' (updates wachten tot dan)"
 
 msgid "aau: failed (exit %s)"
 msgstr "aau: mislukt (afsluitcode %s)"
@@ -238,3 +238,6 @@ msgstr "aau: waarschuwingen"
 
 msgid "Show status"
 msgstr "Status tonen"
+
+msgid "Read news"
+msgstr "Nieuws lezen"

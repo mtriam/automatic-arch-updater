@@ -391,6 +391,7 @@ notify_wait_action() {
   c=$(printf '%s\n' "$out" | head -n 1 | tr -cd 'a-z')
   case "$c" in
     status) launch_gui /usr/bin/aau-logs --status ;;
+    news) launch_gui bash -c '/usr/bin/aau --news; read -r -p "Enter closes this window " _' aau-news ;;
     update) ask_service_run || printf '%s aau: could not ask the service for an update\n' "$(date '+%F %T')" ;;
   esac
   return 0
@@ -668,7 +669,7 @@ auto_notify() {
       urgency=critical; title=$(T "aau: needs you")
       case "$stop" in
         *"Mirror check: "*) NL=("$(T "Update paused by the mirror check: it is retried on the next run, or run 'aau'")" "${NL[@]}") ;;
-        *"Select the news"*) NL=("$(T "New Arch Linux news: read them with 'aau' (updates wait until then)")" "${NL[@]}") ;;
+        *"Select the news"*) NL=("$(T "New Arch Linux news: read them with 'aau news' (updates wait until then)")" "${NL[@]}") ;;
         *) NL=("$(T "Stopped: %s - run 'aau'" "${stop:0:200}")" "${NL[@]}") ;;
       esac ;;
     1|*)
@@ -743,6 +744,7 @@ auto_notify() {
   done
   # every button leads to the tab Status. A service run is offered only where it can help without an answer: after a
   # failure, or a pause by the mirror check alone. A manual "aau" (also key u of the tab) works as before.
+  if [ "$rc" = 3 ] && [[ $stop == *"Select the news"* ]]; then acts+=("news=$(T "Read news")"); fi
   [ "$uptodate" = 1 ] || acts+=("status=$(T "Show status")")
   if { [ "$rc" = 3 ] && [[ $stop == *"Mirror check: "* ]] && [ "$waits" = 0 ]; } \
       || { [ "$rc" != 0 ] && [ "$rc" != 2 ] && [ "$rc" != 3 ]; }; then acts+=("update=$(T "Run update")"); fi

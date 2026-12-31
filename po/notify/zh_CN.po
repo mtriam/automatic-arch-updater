@@ -81,8 +81,8 @@ msgstr "已停止：%s - 请运行 'aau'"
 msgid "aau: needs you"
 msgstr "aau：需要您处理"
 
-msgid "New Arch Linux news: read them with 'aau' (updates wait until then)"
-msgstr "Arch Linux 有新闻：请用 'aau' 阅读（在此之前更新会等待）"
+msgid "New Arch Linux news: read them with 'aau news' (updates wait until then)"
+msgstr "Arch Linux 有新闻：请用 'aau news' 阅读（在此之前更新会等待）"
 
 msgid "aau: failed (exit %s)"
 msgstr "aau：失败（退出码 %s）"
@@ -238,3 +238,6 @@ msgstr "aau：警告"
 
 msgid "Show status"
 msgstr "查看状态"
+
+msgid "Read news"
+msgstr "阅读新闻"

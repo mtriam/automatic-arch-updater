@@ -23,6 +23,7 @@ aau --log [-s|-m] [-k] [-f] [N]  open the N-th newest run log (default 1) in a p
 aau --history [-q] [N]   one line per run (last 30); -q hides runs where nothing happened
 aau --warnings [-a] [--no-mark] [N]  short log: last warnings/errors/stops, repeats merged (-a = every one);
                      unread ones (●) are always all shown; on a terminal they then count as read (--no-mark: not)
+aau --news           read the unread Arch news and mark them as seen; nothing is updated
 aau --refused [N]    what the AUR auto-build refused and why (each refusal also sends its own critical notification)
 aau --notifications [N]  the last N notification events (including ones hidden by settings; default 10)
 aau --notify-test    send a test notification: desktop (with buttons) and the notify hook, if installed
@@ -49,6 +50,7 @@ aau --version        versions of the installed AAU programs (differences = parti
 aau --help           this text
 
 The same commands by group; the options above keep working.
+aau news                             --news
 aau aur status [PKG...]              --ab-status
 aau aur accept [PKG...]              --accept-aur
 aau aur install-kept [PKG...]        --accept-build
@@ -949,6 +951,18 @@ status_auto() {
       elif boot_wait; then next=$((now + BOOT_LEFT))
       elif [ -n "$ep" ]; then next=$((ep + secs)); fi
       srow auto-next "$next" "$CONF_EVERY" ;;
+  esac
+}
+
+# aau news: only the news and the "last seen" time of a run, nothing is updated
+news_cmd() {
+  local NEWS_RESULT=failed
+  step_news direct
+  case $NEWS_RESULT in
+    none) echo "No unread Arch news." ;;
+    read) echo "Marked as seen. The service goes on at its next run (update now: aau)." ;;
+    unsaved) echo "aau: could not record the news as seen ($NEWS_LAST)" >&2; return 1 ;;
+    *) return 1 ;;
   esac
 }
 
@@ -2071,7 +2085,7 @@ words_to_options() {
     case $a in -h|--help) group_usage "$group"; return 3 ;; esac
   done
   case $group in
-    plan|rollback|held|unhold|doctor|version|help) opt=--$group ;;
+    news|plan|rollback|held|unhold|doctor|version|help) opt=--$group ;;
     restart) opt=--restart-services ;;
     config)
       case $verb in
@@ -2144,6 +2158,8 @@ case "${1:-}" in
   --history)     shift; show_history "$@"; exit $? ;;
   --warnings)    shift; show_warnings "$@"; exit $? ;;
   --refused)     shift; show_refused "$@"; exit $? ;;
+  --news)        [ "$#" = 1 ] || { echo "usage: aau news" >&2; exit 1; }
+                 news_cmd; exit $? ;;
   --notifications) shift; show_notifications "$@"; exit $? ;;
   --notify-test) notify_test; exit $? ;;
   --restart-services)

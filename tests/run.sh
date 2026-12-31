@@ -614,6 +614,7 @@ source tests/onewindow.sh
 source tests/mouse.sh
 source tests/appimage.sh
 source tests/notify.sh
+source tests/news.sh
 
 # ---------------------------------------------------------------- report of the auto-build (AUR tab)
 fg=$(mktemp -d)

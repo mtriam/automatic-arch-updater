@@ -81,8 +81,8 @@ msgstr "Зупинено: %s - запустіть 'aau'"
 msgid "aau: needs you"
 msgstr "aau: потрібна ваша участь"
 
-msgid "New Arch Linux news: read them with 'aau' (updates wait until then)"
-msgstr "Нові новини Arch Linux: прочитайте їх через 'aau' (до того часу оновлення чекають)"
+msgid "New Arch Linux news: read them with 'aau news' (updates wait until then)"
+msgstr "Нові новини Arch Linux: прочитайте їх через 'aau news' (до того часу оновлення чекають)"
 
 msgid "aau: failed (exit %s)"
 msgstr "aau: помилка (код завершення %s)"
@@ -238,3 +238,6 @@ msgstr "aau: попередження"
 
 msgid "Show status"
 msgstr "Показати стан"
+
+msgid "Read news"
+msgstr "Читати новини"

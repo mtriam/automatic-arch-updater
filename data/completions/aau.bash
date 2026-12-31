@@ -30,10 +30,10 @@ _aau() {
     if [[ $cur == -* ]]; then
       words="--ab-retry --ab-status --accept-aur --accept-build --aur-commits --aur-rebuild --aurck --check --config --defaults
              --diff --doctor --get --held --help --history --install --list --local-add --local-list --local-remove
-             --local-status --local-update --log --notifications --notify-test --plan --refused --remove
+             --local-status --local-update --log --news --notifications --notify-test --plan --refused --remove
              --restart-services --rollback --set --status --undescribed --unhold --version --warnings"
     else
-      words="aur local config log notify service restart plan rollback held unhold doctor version help"
+      words="aur local config log notify service restart plan rollback held unhold doctor version help news"
     fi
   else
     case $group in

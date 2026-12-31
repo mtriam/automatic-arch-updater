@@ -91,8 +91,8 @@ msgstr "Hat rawestandin: %s - 'aau' bimeşîne"
 msgid "aau: needs you"
 msgstr "aau: pêdiviya te heye"
 
-msgid "New Arch Linux news: read them with 'aau' (updates wait until then)"
-msgstr "Nûçeyên nû yên Arch Linux: bi 'aau' bixwîne (rojanekirin heta wê demê li bendê ne)"
+msgid "New Arch Linux news: read them with 'aau news' (updates wait until then)"
+msgstr "Nûçeyên nû yên Arch Linux: bi 'aau news' bixwîne (rojanekirin heta wê demê li bendê ne)"
 
 msgid "Details: aau --log"
 msgstr "Hûrgilî: aau --log"
@@ -248,3 +248,6 @@ msgstr "aau: hişyarî"
 
 msgid "Show status"
 msgstr "Rewşê nîşan bide"
+
+msgid "Read news"
+msgstr "Nûçeyan bixwîne"

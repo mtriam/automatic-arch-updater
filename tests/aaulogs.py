@@ -764,7 +764,7 @@ full = m.status_parse("auto\tpaused\t%d\nheld\tfoo\t2-1\t\t\t1-1\nstale\tsshd.se
                       "news\t2026-01-02\tManual step\nend\n" % (now + 60))
 items = m.status_items(full, now)
 text = "\n".join(t for t, _, _ in items)
-eq("status: what can be acted on", [("run",), ("pacnew", "/etc/a.pacnew"), ("run",), ("stale",), ("held", "foo", "2-1"), ("orphans", ["lonely"])],
+eq("status: what can be acted on", [("news",), ("pacnew", "/etc/a.pacnew"), ("run",), ("stale",), ("held", "foo", "2-1"), ("orphans", ["lonely"])],
    [a for _, _, a in items if a])
 for title in ("Restart", ".pacnew / .pacsave files (d = diff, Enter = pacdiff)"):
     eq("status: no second section " + title, False, title in [t for t, _, _ in items])

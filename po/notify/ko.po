@@ -81,8 +81,8 @@ msgstr "중지됨: %s - 'aau'를 실행하세요"
 msgid "aau: needs you"
 msgstr "aau: 사용자 확인 필요"
 
-msgid "New Arch Linux news: read them with 'aau' (updates wait until then)"
-msgstr "새 Arch Linux 뉴스: 'aau'로 읽어 보세요 (그때까지 업데이트는 대기합니다)"
+msgid "New Arch Linux news: read them with 'aau news' (updates wait until then)"
+msgstr "새 Arch Linux 뉴스: 'aau news'로 읽어 보세요 (그때까지 업데이트는 대기합니다)"
 
 msgid "aau: failed (exit %s)"
 msgstr "aau: 실패 (종료 코드 %s)"
@@ -238,3 +238,6 @@ msgstr "aau: 경고"
 
 msgid "Show status"
 msgstr "상태 보기"
+
+msgid "Read news"
+msgstr "뉴스 읽기"

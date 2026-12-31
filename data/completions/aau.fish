@@ -107,9 +107,10 @@ complete -c aau -n $top -a held -d 'versions held after a rollback'
 complete -c aau -n $top -a unhold -d 'release held versions'
 complete -c aau -n $top -a doctor -d 'check the installation'
 complete -c aau -n $top -a version -d 'installed versions'
+complete -c aau -n $top -a news -d 'unread Arch news'
 complete -c aau -n $top -a help -d 'all commands'
 for o in ab-retry ab-status accept-aur accept-build aur-commits aur-rebuild aurck check config defaults diff doctor get held help \
-        history install list local-add local-list local-remove local-status local-update log notifications \
+        history install list local-add local-list local-remove local-status local-update log news notifications \
         notify-test plan refused remove restart-services rollback set status undescribed unhold version warnings
     complete -c aau -n $top -l $o
 end

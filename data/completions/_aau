@@ -21,7 +21,7 @@ _aau() {
     if [[ $PREFIX == -* ]]; then
       compadd -- --ab-retry --ab-status --accept-aur --accept-build --aur-commits --aur-rebuild --aurck --check --config --defaults \
         --diff --doctor --get --held --help --history --install --list --local-add --local-list --local-remove \
-        --local-status --local-update --log --notifications --notify-test --plan --refused --remove \
+        --local-status --local-update --log --news --notifications --notify-test --plan --refused --remove \
         --restart-services --rollback --set --status --undescribed --unhold --version --warnings
       return
     fi
@@ -29,7 +29,7 @@ _aau() {
           'config:settings' 'log:run logs, history, warnings' 'notify:notifications' 'service:the background service'
           'restart:restart services running old code' 'plan:what a run would do' 'rollback:undo a transaction'
           'held:versions held after a rollback' 'unhold:release held versions' 'doctor:check the installation'
-          'version:installed versions' 'help:all commands')
+          'version:installed versions' 'news:unread Arch news' 'help:all commands')
     _describe command list
     return
   fi

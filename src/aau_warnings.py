@@ -503,13 +503,20 @@ def libs_broken(user_state, svc_state, sysdir="/usr/lib", local="/var/lib/pacman
     return names, newest
 
 
-def stop_expired(svc_state="/var/lib/aau", uptime="/proc/uptime"):
+def stop_expired(svc_state="/var/lib/aau", uptime="/proc/uptime", news_last=None):
     """True = the last service run stopped only at the question which services to restart, and the computer has
-    booted since. Every other stop stays: a restart does not answer it."""
+    booted since; or it stopped at unread Arch news and they were read since (the file of "last seen" is newer).
+    Every other stop stays."""
     last = (_read(os.path.join(svc_state, "last-run"))[0] or [""])[0].split()
     if len(last) < 3 or last[1] != "3" or not re.fullmatch("[0-9]{1,12}", last[2]):
         return False
     why = [ln[5:] for ln in _read(os.path.join(svc_state, "last.status"))[0] if ln.startswith("stop=")]
+    if why and "Select the news to read" in why[-1]:
+        try:
+            read = os.stat(news_last or os.environ.get("AAU_NEWS_LAST") or "/var/lib/aau-news-last").st_mtime
+        except OSError:
+            return False
+        return read >= int(last[2])
     if not why or not why[-1].startswith("a choice needs you: ") or "Select the service(s) to restart" not in why[-1]:
         return False
     up = _read(uptime)[0]

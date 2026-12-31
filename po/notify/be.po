@@ -91,8 +91,8 @@ msgstr "Спынена: %s - запусціце 'aau'"
 msgid "aau: needs you"
 msgstr "aau: патрабуе вашай увагі"
 
-msgid "New Arch Linux news: read them with 'aau' (updates wait until then)"
-msgstr "Новыя навіны Arch Linux: прачытайце іх праз 'aau' (абнаўленні чакаюць)"
+msgid "New Arch Linux news: read them with 'aau news' (updates wait until then)"
+msgstr "Новыя навіны Arch Linux: прачытайце іх праз 'aau news' (абнаўленні чакаюць)"
 
 msgid "Details: aau --log"
 msgstr "Падрабязнасці: aau --log"
@@ -248,3 +248,6 @@ msgstr "aau: папярэджанні"
 
 msgid "Show status"
 msgstr "Паказаць стан"
+
+msgid "Read news"
+msgstr "Чытаць навіны"

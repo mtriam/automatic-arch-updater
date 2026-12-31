@@ -1,0 +1,36 @@
+# tests/news.sh - sourced by tests/run.sh: aau news, the button of the notification, a stop answered by reading
+eval "$(sed -n '/^news_cmd() {/,/^}/p' src/client.sh)"
+(
+  d=$TMPD/news; mkdir -p "$d"; NEWS_LAST=$d/last
+  have_user() { :; }
+  as_user() { case "$1" in mktemp) mkdir -p "$d/t"; echo "$d/t" ;; *) "$@" ;; esac; }
+  as_root() { [ "${FAIL_ROOT:-0}" = 0 ] || return 1; cp "${@: -2:1}" "${@: -1}"; }
+  python3() { case "$4" in list) [ "${NEWS_NONE:-0}" = 0 ] || return 10; echo '  1) [NEW] 2026-01-02  Step' ;; ts) echo 1000 ;; show) echo TEXT ;; esac; }
+  news_cmd <<<1; echo "rc $? $(cat "$NEWS_LAST")"
+  rm "$NEWS_LAST"; FAIL_ROOT=1; news_cmd <<<"" >/dev/null 2>&1; echo "unsaved $?"
+  NEWS_NONE=1; news_cmd
+) > "$TMPD/news-result" 2>&1
+eq "aau news: shows, marks as seen, no expect markers" "Arch Linux news (1 newest, [NEW] = not seen yet):
+  1) [NEW] 2026-01-02  Step
+TEXT
+Marked as seen. The service goes on at its next run (update now: aau).
+rc 0 1000
+unsaved 1
+No unread Arch news." "$(sed '/^$/d' "$TMPD/news-result")"
+(
+  eval "$(sed -n '/^notify_wait_action() {/,/^}/p' src/notify.sh)"
+  timeout() { echo news; }
+  launch_gui() { echo "$*"; }
+  notify_wait_action x
+) > "$TMPD/news-button" 2>&1
+eq "notification button: read news opens aau news" 1 "$(grep -c '/usr/bin/aau --news' "$TMPD/news-button")"
+(
+  d=$TMPD/newsstop; mkdir -p "$d"
+  echo "x 3 $(( $(date +%s) - 60 )) y" > "$d/last-run"
+  echo 'stop=a choice needs you: -> Select the news to read' > "$d/last.status"
+  q() { PYTHONPATH=src command python3 -B -c 'import sys, aau_warnings as w; print(w.stop_expired(sys.argv[1], news_last=sys.argv[2]))' "$d" "$d/seen"; }
+  q; : > "$d/seen"; q; touch -d '2000-01-01' "$d/seen"; q
+) > "$TMPD/news-stop" 2>&1
+eq "a news stop ends once the news are read" 'False
+True
+False' "$(cat "$TMPD/news-stop")"

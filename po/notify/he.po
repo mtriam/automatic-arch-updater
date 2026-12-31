@@ -91,8 +91,8 @@ msgstr "נעצר: %s - הרץ 'aau'"
 msgid "aau: needs you"
 msgstr "aau: דרושה התערבותך"
 
-msgid "New Arch Linux news: read them with 'aau' (updates wait until then)"
-msgstr "חדשות Arch Linux חדשות: קרא אותן באמצעות 'aau' (העדכונים ימתינו עד אז)"
+msgid "New Arch Linux news: read them with 'aau news' (updates wait until then)"
+msgstr "חדשות Arch Linux חדשות: קרא אותן באמצעות 'aau news' (העדכונים ימתינו עד אז)"
 
 msgid "Details: aau --log"
 msgstr "פרטים: aau --log"
@@ -248,3 +248,6 @@ msgstr "aau: אזהרות"
 
 msgid "Show status"
 msgstr "הצג מצב"
+
+msgid "Read news"
+msgstr "קריאת חדשות"

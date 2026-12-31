@@ -525,7 +525,11 @@ news_failed() {
   return 0
 }
 
+# $1 = direct: not under expect (aau news), no \002 \003 markers. NEWS_RESULT = none, read, unsaved or failed.
 step_news() {
+  local o=$'\002' c=$'\003'
+  [ "${1:-}" != direct ] || { o=""; c=""; }
+  NEWS_RESULT=failed
   command -v python3 >/dev/null 2>&1 || { news_failed cinfo "-> Arch news skipped (python3 missing)"; return; }
   have_user || { news_failed cinfo "-> Arch news skipped (no normal user to fetch them as)"; return; }
   local last=0 num=${AAU_NEWS_NUM:-5} out rc n sel ids tmp tdir cache ts
@@ -538,7 +542,7 @@ step_news() {
   out=$(printf '%s\n' "$out" | news_clean)
   case "$rc" in
     0) ;;
-    10) as_user rm -rf -- "$tdir"; return 0 ;;
+    10) as_user rm -rf -- "$tdir"; NEWS_RESULT=none; return 0 ;;
     *) as_user rm -rf -- "$tdir"; news_failed cwarn "could not read the Arch Linux news: ${out##*$'\n'}"; return ;;
   esac
   # text from the network goes between \002 and \003: the expect part shows and logs it but matches NO rule
@@ -547,23 +551,24 @@ step_news() {
   n=$(printf '%s\n' "$out" | grep -cE '^ *[0-9]+\)')
   printf '\n'
   cinfo "Arch Linux news ($n newest, [NEW] = not seen yet):"
-  printf '\002%s\n\003' "$out"
+  printf '%s%s\n%s' "$o" "$out" "$c"
   IFS= read -r -p "-> Select the news to read (e.g. 1 3 5, 0 = all, Enter = continue): " sel || sel=""
   ids=$(pick "$n" "$sel" | sort -nu | tr '\n' ' ')
   # shellcheck disable=SC2086
   if [ -n "$ids" ]; then
-    printf '\002'
+    printf '%s' "$o"
     as_user python3 -I -c "$NEWS_PY" show "$cache" $ids 2>&1 | news_clean
-    printf '\003'
+    printf '%s' "$c"
   fi
   # remember them (shared root-owned file): only a validated number crosses from user to root
   ts=$(as_user python3 -I -c "$NEWS_PY" ts "$cache" 2>/dev/null)
   case "$ts" in ''|*[!0-9]*) ts="" ;; esac
   # the service with au.news = skip only presses Enter: nobody has seen these news, a manual run must still show them
   if [ "${AAU_AUTO:-0}" = 1 ] && [ "${AAU_NEWS_MODE:-ask}" = skip ] && [ -z "$ids" ]; then ts=""; fi
+  NEWS_RESULT=unsaved
   if [ -n "$ts" ] && [ "${#ts}" -le 12 ] && [ $((10#$ts)) -le $(( $(date +%s) + 3600 )) ]; then
     tmp=$(mktemp) && printf '%s\n' "$ts" > "$tmp" \
-      && as_root install -m 644 -o root -g root -- "$tmp" "$NEWS_LAST"
+      && as_root install -m 644 -o root -g root -- "$tmp" "$NEWS_LAST" && NEWS_RESULT="read"
     rm -f "$tmp"
   fi
   as_user rm -rf -- "$tdir"

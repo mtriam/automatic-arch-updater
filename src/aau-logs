@@ -3679,18 +3679,19 @@ def status_items(data, now, todo=(), found=None):
     news = ["%s  %s" % (day, title) for day, title, *_ in get("news")]
     would = (cached.get("stop") or [[]])[0]
     # a stop because of the news is said by the news lines alone
-    by_news = bool(news) and not would and any("Select the news to read" in why for why in stop_why)
+    news_read = any(kind == "read" for kind, *_ in get("news-state"))   # read since that stop (aau news)
+    by_news = (bool(news) or news_read) and not would and any("Select the news to read" in why for why in stop_why)
     if ("stop" in cached or stop_why) and not by_news:
         add("✗ the update stopped: libraries would break (U = run aau)" if would else
             "✗ " + (stop_why[0] if stop_why else "the update stopped and needs you (U = run aau)"), "stop", ("run",))
         for entry in would:
             add("  would break: " + entry, "warn")
     if len(news) == 1:
-        add("✗ unread Arch news stops the update: %s (U = read it in aau)" % news[0], "stop", ("run",))
+        add("✗ unread Arch news stops the update: %s (Enter = read it)" % news[0], "stop", ("news",))
     elif news:
-        add("✗ unread Arch news stop the update (U = read them in aau):", "stop", ("run",))
+        add("✗ unread Arch news stop the update (Enter = read them):", "stop", ("news",))
         for line in news:
-            add("  " + line, "warn", ("run",))
+            add("  " + line, "warn", ("news",))
     for kind, why, *_ in get("news-state"):
         if kind != "read":
             add("? Arch news not fetched: " + why, "warn")
@@ -4053,6 +4054,10 @@ def status_view(stdscr):
         enter = k in (10, 13, curses.KEY_ENTER)
         if enter and kind == "goto":
             return action[1]
+        if enter and kind == "news":
+            run_outside(stdscr, [exe, "--news"])
+            loading, todo["at"] = status_start(), 0.0
+            continue
         if enter and kind == "pacnew":
             argv = pacdiff_argv()
             if argv:
