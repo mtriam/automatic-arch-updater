@@ -1305,7 +1305,7 @@ lp_review() { # name
 lp_bumped() { # directory
   local v
   ! git -C "$1" diff --quiet HEAD -- PKGBUILD 2>/dev/null || return 1
-  git -C "$1" show HEAD:./PKGBUILD 2>/dev/null | grep -qE '^[[:space:]]*(function[[:space:]]+)?pkgver[[:space:]]*\(\)' || return 1
+  grep -qE '^[[:space:]]*(function[[:space:]]+)?pkgver[[:space:]]*\(\)' < <(git -C "$1" show HEAD:./PKGBUILD 2>/dev/null) || return 1
   v=$(sed -n 's/^pkgver=\([^ ]*\).*/\1/p' "$1/PKGBUILD" | head -n 1)
   [[ $v =~ ^[A-Za-z0-9._+~]+$ ]] || return 1
   git -C "$1" show HEAD:./PKGBUILD | sed "s/^pkgver=[^ ]*/pkgver=$v/; s/^pkgrel=[^ ]*/pkgrel=1/" | cmp -s - "$1/PKGBUILD"
