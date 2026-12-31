@@ -4271,6 +4271,33 @@ ab_lr_done() { # name
   [ ! -f "$AB_STATE/.ltry-$1" ] || mv -f -- "$AB_STATE/.ltry-$1" "$AB_STATE/.ldone-$1"
 }
 
+# A changed recipe with nothing to build is a review that waits, not a refused build. The changed recipe is not run:
+# only literal epoch/pkgver/pkgrel lines are read. Anything less certain (a computed or repeated assignment, pkgver(),
+# a git source, a rebuild for changed libraries) = 1, and the refusal stays.
+ab_lr_idle() { # name installed-version
+  local tmp ver=""
+  [ -z "${NEEDRB[$1]-}" ] || return 1
+  tmp=$(mktemp) || return 1
+  if ab_lr_read "$(ab_lr_dir "$1")" PKGBUILD "$tmp"; then
+    ver=$(awk '
+      /^[[:space:]]*#/ { next }
+      /git\+|pkgver[[:space:]]*\(\)/ { bad = 1 }
+      /(^|[;&|{(]|[[:space:]])(epoch|pkgver|pkgrel)\+?=/ {
+        if ($0 !~ /^(epoch|pkgver|pkgrel)=["\047]?[A-Za-z0-9._+]+["\047]?[[:space:]]*(#.*)?$/) { bad = 1; next }
+        k = substr($0, 1, index($0, "=") - 1); v = substr($0, index($0, "=") + 1)
+        sub(/[[:space:]]*(#.*)?$/, "", v); gsub(/["\047]/, "", v)
+        if (k in val) bad = 1
+        val[k] = v
+      }
+      END {
+        if (bad || !("pkgver" in val) || !("pkgrel" in val)) exit 1
+        print ("epoch" in val ? val["epoch"] ":" : "") val["pkgver"] "-" val["pkgrel"]
+      }' "$tmp") || ver=""
+  fi
+  rm -f -- "$tmp"
+  [[ $ver =~ $AB_VER_RE ]] && [ "$(vercmp "$ver" "$2")" -le 0 ]
+}
+
 # one local package in a service round; uses NEEDRB, seen and AB_FILES of step_autobuild_run.
 # rc: 0 = go on, 2 = stop the round (machine busy), other = update_preflight stopped the run
 ab_lr_round() { # name
@@ -4286,7 +4313,9 @@ ab_lr_round() { # name
   ab_lr_stage "$n" "$base"
   case $? in
     0) ;;
-    1) if ab_rec_get ".local-$n" >/dev/null; then ab_refuse "$n" "$AB_WHY"
+    1) if ab_rec_get ".local-$n" >/dev/null &&
+          ! { [[ $AB_WHY == "local recipe changed since your review"* ]] && ab_lr_idle "$n" "$inst"; }; then
+         ab_refuse "$n" "$AB_WHY"
        else cinfo "-> AUR auto-build: $n: $AB_WHY"; ab_note "$n: $AB_WHY"; fi
        return 0 ;;
     *) cinfo "-> AUR auto-build: $n not checked ($AB_WHY)"; ab_note "$n: $AB_WHY"; return 0 ;;

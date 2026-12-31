@@ -84,6 +84,17 @@ SH
   recipe 2; echo "edited, not reviewed: $(round)"
   acc y >/dev/null; echo "reviewed: $(round)"
 
+  # a changed recipe with nothing to build waits for the review; anything uncertain is still refused
+  cp "$d/pkg/PKGBUILD" "$d/keep"; INST=1.0-2
+  note() { local -A seen=() NEEDRB=(); local -a AB_FILES=(); local AB_NOTE=""; rm -f "$d/built"
+    ab_lr_round mine >/dev/null; [ -f "$d/built" ] && paste -sd' ' "$d/built" || echo "${AB_NOTE%% (*}"; }
+  echo '# x' >> "$d/pkg/PKGBUILD"; echo "idle: $(note)"
+  echo "idle, libs: $(round libs)"
+  for bad in 'pkgver() { :; }' 'pkgrel=$((1 + 2))' 'true; pkgrel=3' 'source+=(git+https://example.org/x)'; do
+    cp "$d/keep" "$d/pkg/PKGBUILD"; echo "$bad" >> "$d/pkg/PKGBUILD"; echo "uncertain: $(round)"
+  done
+  cp "$d/keep" "$d/pkg/PKGBUILD"; INST=1.0-1
+
   # a git source: a new commit builds, the installed one does not
   recipe 2 'source+=(git+https://example.org/x)'; acc y >/dev/null
   HEAD1=1111111111111111111111111111111111111111
@@ -133,6 +144,12 @@ libs: build rebuild=0 collect 1.0-1 rebuild=1
 newer: build rebuild=0 collect 1.0-1 rebuild=0
 edited, not reviewed: REFUSED mine
 reviewed: build rebuild=0 collect 1.0-2 rebuild=0
+idle: mine: local recipe changed since your review: PKGBUILD
+idle, libs: REFUSED mine
+uncertain: REFUSED mine
+uncertain: REFUSED mine
+uncertain: REFUSED mine
+uncertain: REFUSED mine
 commit unknown: build rebuild=0 collect 1.0-2 rebuild=1
 installed: nothing
 new commit: build rebuild=0 collect 1.0-2 rebuild=1

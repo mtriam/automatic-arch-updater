@@ -39,6 +39,7 @@ aau --local-add PKG [DIR]   build the local package PKG from the PKGBUILD in DIR
 aau --local-check PKG DIR   only check that DIR builds PKG (the "set directory" window of aau logs)
 aau --local-status          local packages with a directory: rebuild needed, new commits, newer PKGBUILD
 aau --local-update PKG      show and pull new PKGBUILD changes, scan (aur-scan), build and install PKG
+                             (if the auto-build handles PKG, a changed recipe is then shown for review)
 aau --aur-commits           AUR -git packages: has the source new commits since the installed build
 aau --aur-rebuild PKG       rebuild one AUR -git package with paru (AUR check and recipe review first)
 aau --held                  versions held after a rollback (aau --unhold PACKAGE...|all releases them)
@@ -1239,6 +1240,18 @@ lp_scan() { # directory name
   lp_yes "aur-scan did not pass for $2 (exit $rc). Build it anyway?"
 }
 
+# The service builds a local package only from the recipe you accepted. After an update by hand, ask for that review
+# right away if the folder differs from it (--pending asks nothing when it does not). Never recorded without your yes:
+# the diff of the pull does not show your own edits.
+lp_review() { # name
+  local -a opt=()
+  [ "${AAU_AB:-0}" = 1 ] && ab_lr_want "$1" && [ -x "$ROOT_BIN" ] || return 0
+  [ -z "${NO_COLOR:-}" ] || opt=(--no-color)   # sudo drops NO_COLOR
+  echo "aau: the auto-build builds $1 too: checking its recipe against your review"
+  as_root "$ROOT_BIN" --accept-aur ${opt[@]+"${opt[@]}"} --pending "$1" ||
+    echo "aau: $1 is installed, but its recipe was not reviewed: aau --accept-aur $1" >&2
+}
+
 lp_update() { # name
   local n=${1:-} dir info target heads rec have new ask prefix other tmp
   [ "$(id -u)" != 0 ] || { echo "aau: run it as your user, not root" >&2; return 1; }
@@ -1286,6 +1299,7 @@ lp_update() { # name
   lp_install "$dir" "$n" || return 1
   rec=$(state_dir)/local/$n
   if [ -n "$heads" ]; then mkdir -p -- "${rec%/*}" && printf '%s\n' "$heads" > "$rec"; else rm -f -- "$rec"; fi
+  lp_review "$n"
 }
 
 # -git packages from the AUR that you build yourself: is the source past the commit the installed version names?
@@ -2149,6 +2163,7 @@ case "${1:-}" in
   --local-status) lp_status; exit 0 ;;
   --local-update) shift; load_catalog
                   if conf_exists; then load_config >/dev/null || true; fi
+                  apply_opts
                   lp_update "$@"; exit $? ;;
   --local-add)   shift; lp_add "$@"; exit $? ;;
   --local-check) shift; lp_check "$@"; exit $? ;;
