@@ -161,6 +161,7 @@ apply_opts() {
 #   list N LAST CACHE   print the N newest news, [NEW] = newer than LAST (epoch);
 #                       exit 10 = nothing new, 11 = could not fetch
 #   show CACHE N...     print the chosen news (numbers from "list")
+#   full N LAST         print the unread ones of the N newest in full (exit codes as "list")
 #   seen CACHE FILE     store the newest timestamp of CACHE in FILE
 read -r -d '' NEWS_PY <<'PYEOF'
 import json, os, re, sys, time, urllib.request
@@ -228,6 +229,19 @@ def main():
             return 10
         for k, (t, ti, l, d) in enumerate(items, 1):
             print("  %d) %s %s  %s" % (k, "[NEW]" if t > last else "     ", day(t), ti))
+        return 0
+    if cmd == "full":   # the news newer than LAST in full; the first line is the time of the newest one
+        n, last = int(sys.argv[2]), int(sys.argv[3])
+        try:
+            new = [i for i in fetch()[:n] if i[0] > last]
+        except Exception as e:
+            print("%s: %s" % (type(e).__name__, e))
+            return 11
+        if not new:
+            return 10
+        print(new[0][0])
+        for t, ti, l, d in new:
+            print("\n== %s (%s) ==\n%s\n\n%s" % (ti, day(t), l, to_text(d)))
         return 0
     if cmd == "show":
         with open(sys.argv[2]) as f:
@@ -525,6 +539,16 @@ news_failed() {
   return 0
 }
 
+# record the news up to this time as seen (shared root-owned file): only a validated number crosses to root
+news_mark() { # epoch
+  local tmp rc=1
+  [[ $1 =~ ^[0-9]{1,12}$ ]] && [ $((10#$1)) -le $(( $(date +%s) + 3600 )) ] || return 1
+  tmp=$(mktemp) || return 1
+  printf '%s\n' "$1" > "$tmp" && as_root install -m 644 -o root -g root -- "$tmp" "$NEWS_LAST" && rc=0
+  rm -f -- "$tmp"
+  return $rc
+}
+
 # $1 = direct: not under expect (aau news), no \002 \003 markers. NEWS_RESULT = none, read, unsaved or failed.
 step_news() {
   local o=$'\002' c=$'\003'
@@ -532,7 +556,7 @@ step_news() {
   NEWS_RESULT=failed
   command -v python3 >/dev/null 2>&1 || { news_failed cinfo "-> Arch news skipped (python3 missing)"; return; }
   have_user || { news_failed cinfo "-> Arch news skipped (no normal user to fetch them as)"; return; }
-  local last=0 num=${AAU_NEWS_NUM:-5} out rc n sel ids tmp tdir cache ts
+  local last=0 num=${AAU_NEWS_NUM:-5} out rc n sel ids tdir cache ts
   # fetching and parsing happen as the normal user, in its own temp dir; root only gets a number back
   tdir=$(as_user mktemp -d 2>/dev/null) || { news_failed cwarn "could not create a temp directory for the Arch news"; return; }
   cache="$tdir/news.json"
@@ -560,17 +584,13 @@ step_news() {
     as_user python3 -I -c "$NEWS_PY" show "$cache" $ids 2>&1 | news_clean
     printf '%s' "$c"
   fi
-  # remember them (shared root-owned file): only a validated number crosses from user to root
+  # remember them
   ts=$(as_user python3 -I -c "$NEWS_PY" ts "$cache" 2>/dev/null)
   case "$ts" in ''|*[!0-9]*) ts="" ;; esac
   # the service with au.news = skip only presses Enter: nobody has seen these news, a manual run must still show them
   if [ "${AAU_AUTO:-0}" = 1 ] && [ "${AAU_NEWS_MODE:-ask}" = skip ] && [ -z "$ids" ]; then ts=""; fi
   NEWS_RESULT=unsaved
-  if [ -n "$ts" ] && [ "${#ts}" -le 12 ] && [ $((10#$ts)) -le $(( $(date +%s) + 3600 )) ]; then
-    tmp=$(mktemp) && printf '%s\n' "$ts" > "$tmp" \
-      && as_root install -m 644 -o root -g root -- "$tmp" "$NEWS_LAST" && NEWS_RESULT="read"
-    rm -f "$tmp"
-  fi
+  if news_mark "$ts"; then NEWS_RESULT="read"; fi
   as_user rm -rf -- "$tdir"
   return 0
 }

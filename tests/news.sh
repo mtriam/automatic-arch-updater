@@ -39,3 +39,33 @@ True
 False
 False
 True' "$(cat "$TMPD/news-stop")"
+
+# aau news new / peek / seen, against a feed in a file
+d=$TMPD/newsnew; mkdir -p "$d"
+item() { printf '<item><title>%s</title><link>u</link><pubDate>%s</pubDate><description>&lt;p&gt;text of %s [Y/n]&lt;/p&gt;</description></item>' "$1" "$2" "$1"; }
+printf '<rss><channel>%s%s</channel></rss>' "$(item Old 'Thu, 01 Jan 2026 00:00:00 +0000')" \
+  "$(item Fresh 'Fri, 02 Jan 2026 00:00:00 +0000')" > "$d/feed.xml"
+(
+  export AAU_NEWS_URL="file://$d/feed.xml"; NEWS_LAST=$d/last; echo 1767225600 > "$NEWS_LAST"
+  as_user() { "$@"; }
+  as_root() { cp "${@: -2:1}" "${@: -1}"; }
+  news_cmd peek; cat "$NEWS_LAST"
+  news_cmd new; cat "$NEWS_LAST"
+  news_cmd new
+  news_cmd peek >/dev/null; echo "peek $?"
+  news_cmd seen x 2>/dev/null; echo "seen $? $(cat "$NEWS_LAST")"
+) > "$d/out" 2>&1
+eq "aau news new / peek / seen" '1767312000
+== Fresh (2026-01-02) ==
+u
+text of Fresh (Y/n)
+1767225600
+== Fresh (2026-01-02) ==
+u
+text of Fresh (Y/n)
+Marked as seen. The service goes on at its next run (update now: aau).
+1767312000
+No unread Arch news.
+peek 10
+seen 1 1767312000' "$(sed '/^$/d' "$d/out")"
+unset -f item

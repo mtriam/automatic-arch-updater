@@ -24,6 +24,7 @@ aau --history [-q] [N]   one line per run (last 30); -q hides runs where nothing
 aau --warnings [-a] [--no-mark] [N]  short log: last warnings/errors/stops, repeats merged (-a = every one);
                      unread ones (●) are always all shown; on a terminal they then count as read (--no-mark: not)
 aau --news           read the unread Arch news and mark them as seen; nothing is updated
+aau --news new       print only the unread news in full (no question) and mark them as seen
 aau --refused [N]    what the AUR auto-build refused and why (each refusal also sends its own critical notification)
 aau --notifications [N]  the last N notification events (including ones hidden by settings; default 10)
 aau --notify-test    send a test notification: desktop (with buttons) and the notify hook, if installed
@@ -954,13 +955,46 @@ status_auto() {
   esac
 }
 
+# the unread news in full, nothing is marked: NEWS_TS = time of the newest one, NEWS_TEXT. rc 0, 10 = none, 1 = error
+news_unread() {
+  local last=0 out rc
+  command -v python3 >/dev/null 2>&1 || { echo "aau: python3 is missing" >&2; return 1; }
+  [ -r "$NEWS_LAST" ] && last=$(<"$NEWS_LAST")
+  case "$last" in ''|*[!0-9]*) last=0 ;; esac
+  out=$(as_user python3 -I -c "$NEWS_PY" full 20 "$last" 2>&1); rc=$?
+  case $rc in
+    0) ;;
+    10) return 10 ;;
+    *) echo "aau: could not read the Arch Linux news: $(printf '%s' "${out##*$'\n'}" | news_clean)" >&2; return 1 ;;
+  esac
+  NEWS_TS=${out%%$'\n'*}
+  NEWS_TEXT=$(printf '%s\n' "${out#*$'\n'}" | news_clean)
+}
+
 # aau news: only the news and the "last seen" time of a run, nothing is updated
+# "new" = the unread ones in full, no question; "peek" and "seen TIME" are the two halves of it for aau-logs
 news_cmd() {
-  local NEWS_RESULT=failed
+  local NEWS_RESULT=failed NEWS_TS="" NEWS_TEXT="" rc=0
+  local done_msg="Marked as seen. The service goes on at its next run (update now: aau)."
+  case ${1:-} in
+    "") ;;
+    new|peek)
+      news_unread || rc=$?
+      if [ "$rc" = 10 ]; then echo "No unread Arch news."; [ "$1" = new ] && return 0; return 10; fi
+      [ "$rc" = 0 ] || return 1
+      if [ "$1" = peek ]; then printf '%s\n%s\n' "$NEWS_TS" "$NEWS_TEXT"; return 0; fi
+      printf '%s\n\n' "$NEWS_TEXT"
+      news_mark "$NEWS_TS" || { echo "aau: could not record the news as seen ($NEWS_LAST)" >&2; return 1; }
+      echo "$done_msg"; return 0 ;;
+    seen)
+      news_mark "${2:-}" || { echo "aau: could not record the news as seen ($NEWS_LAST)" >&2; return 1; }
+      echo "$done_msg"; return 0 ;;
+    *) echo "usage: aau news [new]" >&2; return 1 ;;
+  esac
   step_news direct
   case $NEWS_RESULT in
     none) echo "No unread Arch news." ;;
-    read) echo "Marked as seen. The service goes on at its next run (update now: aau)." ;;
+    read) echo "$done_msg" ;;
     unsaved) echo "aau: could not record the news as seen ($NEWS_LAST)" >&2; return 1 ;;
     *) return 1 ;;
   esac
@@ -2159,8 +2193,7 @@ case "${1:-}" in
   --history)     shift; show_history "$@"; exit $? ;;
   --warnings)    shift; show_warnings "$@"; exit $? ;;
   --refused)     shift; show_refused "$@"; exit $? ;;
-  --news)        [ "$#" = 1 ] || { echo "usage: aau news" >&2; exit 1; }
-                 news_cmd; exit $? ;;
+  --news)        shift; news_cmd "$@"; exit $? ;;
   --notifications) shift; show_notifications "$@"; exit $? ;;
   --notify-test) notify_test; exit $? ;;
   --restart-services)
