@@ -2651,7 +2651,7 @@ ab_modes_text() {
   printf '%snormal%s (default, recommended)\n' "$GRN$B" "$R"
   printf '  Every AAU gate applies: the baseline (maintainer, source hosts, .install, SKIP), the checks after prepare(), the check of the built package, and aur-scanner if Security scan is on.\n\n'
   printf '%sstrict%s\n' "$CYN$B" "$R"
-  printf '  Everything in normal, plus an exact comparison of the reviewed recipe files, including .SRCINFO. Any recipe change, a version bump too, needs a new review: aau --accept-aur PACKAGE, or review and install the update manually with aau (that review record is valid for 2 days and used once). Strict records from older versions need a new review. The upstream source code is not reviewed.\n\n'
+  printf '  Everything in normal, plus an exact comparison of the reviewed recipe files, including .SRCINFO. A plain version bump (literal pkgver/pkgrel and, with a new pkgver, its checksums) needs no review. Any other recipe change does, and so does every change of a local package: aau --accept-aur PACKAGE, or review and install the update manually with aau (that review record is valid for 2 days and used once). A strict record from an older version may need one more review. The upstream source code is not reviewed.\n\n'
   printf '%srelaxed%s\n' "$RED$B" "$R"
   printf '  No baseline comparison and no check of the built package. aur-scanner (if on), the cooldown, the version and integrity checks and the build isolation stay. Baselines are not updated: back in normal, a package may be refused until you have reviewed it.\n\n'
   printf 'Packages of one pkgbase are built together and use the strictest of their modes.\n'
