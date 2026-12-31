@@ -439,6 +439,10 @@ class TrayStateTests(unittest.TestCase):
             (root / "ab-status.tsv").write_text("foo\tfoo\t1\t1-1\trefused\tnew source host\nbar\tbar\t1\t1-1\tok\t\n")
             (root / "mod").mkdir()
             self.assertEqual(todo(**args), [("stop",), ("aur", "foo", "new source host"), ("restart", "1")])
+            (root / "ab-status.tsv").write_text("foo\tfoo\t1\t1-1\tnote\tbuild failed, not installed: x\n"
+                                                "bar\tbar\t1\t1-1\tnote\tcooling down\n")
+            self.assertEqual(todo(**args), [("stop",), ("aur_failed", "foo", "build failed, not installed: x"),
+                                            ("restart", "1")])
 
     def test_to_do_follows_the_last_round_and_a_newer_check(self):
         warnings = TRAY["aau_warnings"]

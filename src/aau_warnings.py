@@ -523,9 +523,14 @@ def stop_expired(svc_state="/var/lib/aau", uptime="/proc/uptime", news_last=None
     return bool(up and up[0]) and int(last[2]) < time.time() - float(up[0].split()[0])
 
 
+# the reasons of ab-status.tsv that mean: a build did not give a package (engine.sh)
+AB_FAILED = ("build failed", "the last build failed", "stopped by the build time limit", "the build produced",
+             "dependencies not in the repositories", "installing the dependencies failed")
+
+
 def todo(user_state=None, svc_state="/var/lib/aau", modules="/usr/lib/modules", release=None, counter=None, failed=None):
     """What the user can act on, shared by the tray and the tab Status: ("stop",), ("failed", exit), ("overdue",),
-    ("aur", name, reason), ("aur_pending", n, names), ("pacnew", n), ("rebuild", [names]), ("libs", [names]),
+    ("aur", name, reason), ("aur_failed", name, reason), ("aur_pending", n, names), ("pacnew", n), ("rebuild", [names]), ("libs", [names]),
     ("stale", [units]), ("restart", kernel release), ("warnings", runs)"""
     user_state = user_state or default_user_state()
     out = []
@@ -547,6 +552,8 @@ def todo(user_state=None, svc_state="/var/lib/aau", modules="/usr/lib/modules", 
         if code == "refused" or (reason.startswith("the last build failed") and "/" not in name
                                  and os.path.isfile(os.path.join(svc_state, "ab-%s.confdiff" % name))):
             out.append(("aur", name, reason if code == "refused" else "changed config file(s) in /etc"))
+        elif code == "note" and reason.startswith(AB_FAILED):
+            out.append(("aur_failed", name, reason))
     # what the last round reported (system part, then user part), corrected by a newer check of the tab Status
     found, when = {}, 0
     for path in (os.path.join(svc_state, "last.status"), os.path.join(user_state, "run.status")):

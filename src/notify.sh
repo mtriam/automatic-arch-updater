@@ -523,8 +523,8 @@ aur_note_text() {
           why=$(T "the installed version has no commit hash, cannot compare with upstream") ;;
         "cooling down")
           why=$(T "cooling down") ;;
-        "the last build failed less than 6 h ago")
-          why=$(T "the last build failed less than 6 h ago") ;;
+        "the last build failed less than 6 h ago"*)
+          why="$(T "the last build failed less than 6 h ago")${why#the last build failed less than 6 h ago}" ;;
       esac
       [[ $why =~ $young ]] && why=$(T "no upstream commit is %s day(s) old yet (cooling down)" "${BASH_REMATCH[1]}")
       item="$name: $why"

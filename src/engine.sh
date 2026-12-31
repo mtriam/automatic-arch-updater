@@ -2198,8 +2198,22 @@ ab_skip() { # name reason
   local n r
   n=$(ab_clean "$1"); r=$(ab_clean "$2")
   printf '\002-> AUR auto-build: %s NOT installed: %s\n\003' "$n" "$r"
-  ab_note "$n: $r"
+  ab_note "$n: build failed, not installed: $r"
   AB_REPORTED=1   # already reported: step_autobuild then adds no general note
+}
+
+# why a build is paused: keeps the reason that the last round recorded, so the AUR tab, "To do" and the
+# notification do not end up with "failed less than 6 h ago" alone
+ab_fail_why() { # name
+  local w
+  w=$(N=$1 awk -F'\t' '$1 == ENVIRON["N"] && $5 == "note" { print $6; exit }' "${STATE_DIR:-}/ab-status.tsv" 2>/dev/null)
+  case $w in
+    "the last build failed less than 6 h ago: "*) w=${w#*: } ;;
+    "build failed"*|"stopped by the build time limit"*|"the build produced"*) ;;
+    "dependencies not in the repositories"*|"installing the dependencies failed"*) ;;
+    *) w="" ;;
+  esac
+  printf 'the last build failed less than 6 h ago%s' "${w:+: $w}"
 }
 
 # age of a commit counts from the moment root FIRST SAW it, never from its commit date alone (the date is set by
@@ -2224,7 +2238,7 @@ ab_prepare() { # base maintainer pkgname
   [ "${AAU_AB_MODE:-normal}" != relaxed ] || relaxed=1
   [ "$relaxed" = 1 ] || [ -f "$AB_STATE/$1" ] || { AB_WHY="no baseline: update $3 once by hand with aau, or use aau --accept-aur $3"; return 1; }
   ff=$(cat -- "$AB_STATE/.fail-$1" 2>/dev/null); [[ $ff =~ ^[0-9]{1,12}$ ]] || ff=0
-  [ $(( $(date +%s) - ff )) -ge 21600 ] || { AB_WHY="the last build failed less than 6 h ago"; return 1; }
+  [ $(( $(date +%s) - ff )) -ge 21600 ] || { AB_WHY=$(ab_fail_why "$3"); return 1; }
   # an earlier look at this package (update check, baseline refresh) may have run the PKGBUILD: start with an empty home
   ab_home_reset || { AB_WHY="could not reset the AUR build directory"; return 1; }
   c=$(ab_sync "$1") && [[ $c =~ ^[0-9a-f]{40,64}$ ]] || { AB_WHY="could not fetch the repository"; return 1; }
@@ -4362,7 +4376,7 @@ ab_lr_round() { # name
   fi
   if ab_held_ok "$n"; then ab_note "$n: the built package waits for you (aau --accept-build $n)"; return 0; fi
   local ff; ff=$(cat -- "$AB_STATE/.fail-$base" 2>/dev/null); [[ $ff =~ ^[0-9]{1,12}$ ]] || ff=0
-  [ $(( $(date +%s) - ff )) -ge 21600 ] || { ab_note "$n: the last build failed less than 6 h ago"; return 0; }
+  [ $(( $(date +%s) - ff )) -ge 21600 ] || { ab_note "$n: $(ab_fail_why "$n")"; return 0; }
   if ab_gate_wait; then
     cinfo "-> AUR auto-build: waiting ($AB_WHY); $n is built when the machine is quiet (next look in ${AAU_AB_RETRY:-5} min)"
     st ab_wait 1

@@ -268,3 +268,13 @@ eq "snapshot: this round wins, an unchecked package keeps its line" $'a-git\tok\
   for n in sp-a sp-b solo plain; do ab_mode_set "$n"; printf '%s ' "$AAU_AB_MODE"; done > "$TMPD/modes"
 )
 eq "mode per package and per pkgbase" "strict strict relaxed normal " "$(cat "$TMPD/modes")"
+
+# a paused build keeps the reason of the failure
+save_state=${STATE_DIR:-}; STATE_DIR="$TMPD/failwhy"; mkdir -p "$STATE_DIR"
+row() { printf 'x-git\tx-git\t1\t1-1\tnote\t%s\n' "$1" > "$STATE_DIR/ab-status.tsv"; ab_fail_why x-git; }
+p="the last build failed less than 6 h ago"
+eq "paused: nothing recorded" "$p" "$(ab_fail_why x-git)"
+eq "paused: keeps the failure" "$p: build failed (log ab-x-git.log)" "$(row "build failed (log ab-x-git.log)")"
+eq "paused: does not repeat itself" "$p: build failed, not installed: why" "$(row "$p: build failed, not installed: why")"
+eq "paused: an unrelated note is dropped" "$p" "$(row "cooling down")"
+STATE_DIR=$save_state; unset -f row

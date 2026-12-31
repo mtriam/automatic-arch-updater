@@ -3701,6 +3701,9 @@ def status_items(data, now, todo=(), found=None):
         add("✗ no successful update for too long: see the Logs tab", "err", ("goto", "logs"))
     for name, reason in (t[1:] for t in todo if t[0] == "aur"):
         add("✗ AUR: %s refused: %s (Enter = AUR/Local tab)" % (name, ab_why(reason)), "err", ("goto", "aur"))
+    for name, reason in (t[1:] for t in todo if t[0] == "aur_failed"):   # the keys first: a long reason is cut
+        add("✗ AUR: %s not built (Enter = AUR/Local tab: L = log, T = retry, B = run): %s" % (name, ab_why(reason)),
+            "err", ("goto", "aur"))
     if "aur_pending" in cached:
         number, names = cached["aur_pending"]
         add("! %d AUR update(s) to review%s (U = run aau)" % (number, ": " + names if names else ""), "warn", ("run",))
@@ -3739,7 +3742,7 @@ def status_items(data, now, todo=(), found=None):
     for name in [r[0] for r in get("rebuild")] or cached.get("rebuild", [[]])[0]:
         add("! rebuild %s (missing libraries; U = run aau)" % name, "warn", ("run",))
 
-    refused = {t[1] for t in todo if t[0] == "aur"}   # listed above with the reason
+    refused = {t[1] for t in todo if t[0] in ("aur", "aur_failed")}   # listed above with the reason
     for name, lpstate, detail, *_ in get("local"):
         if name not in refused and lpstate in LP_STATES and lpstate not in ("ok", "wait", "unknown", "gone"):
             how = "Enter = AUR/Local tab" if AUR_TAB["on"] else "aau --local-update " + name
