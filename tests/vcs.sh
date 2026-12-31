@@ -20,6 +20,17 @@ rc_is "VCS: newer upstream even when AUR's static pkgver is older" 0 ab_vcs_stat
 unset MOCK_NOCTALIA_HEAD
 restore_fn ab_sync; restore_fn ab_run
 
+# the same revision count, another commit: the order of the hashes must not decide
+vercmp() { [ "$1" = "$2" ] && echo 0 || echo -1; }
+AB_UPHEAD=183c30d000000000000000000000000000000000
+eq "vcs vercmp: other hash, same count" 1 "$(ab_vcs_vercmp 0.19.23.r15.g183c30d-1 0.19.23.r15.ge39f438-1)"
+eq "vcs vercmp: lower count stays older" -1 "$(ab_vcs_vercmp 0.19.23.r14.g183c30d-1 0.19.23.r15.ge39f438-1)"
+eq "vcs vercmp: not the checked commit" -1 "$(ab_vcs_vercmp 0.19.23.r15.gaaaaaaa-1 0.19.23.r15.ge39f438-1)"
+eq "vcs vercmp: no revision count" -1 "$(ab_vcs_vercmp 0.19.23.g183c30d-1 0.19.23.ge39f438-1)"
+AB_UPHEAD=""
+eq "vcs vercmp: pinned source" -1 "$(ab_vcs_vercmp 0.19.23.r15.g183c30d-1 0.19.23.r15.ge39f438-1)"
+unset -f vercmp
+
 if command -v vercmp >/dev/null 2>&1; then
   pacman() { [ "$1" = -Q ] && echo "foo-git r100.abcdef1-1"; }
   AB_UPHEAD=1234567890abcdef1234567890abcdef12345678

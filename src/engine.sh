@@ -2195,6 +2195,22 @@ ab_pin_source() { # build-dir
   ab_run git --git-dir="$m" update-ref "$ref" "$AB_PIN" </dev/null
 }
 
+# vercmp of two VCS versions. When they differ only in the commit hash (the same revision count: a rewritten or
+# merged upstream), the order of the hashes says nothing: the build of the checked commit (AB_UPHEAD) is the newer
+# one. Args: built-version installed-version; prints like vercmp.
+ab_vcs_vercmp() {
+  local r new old v=${1%-*} i=${2%-*}
+  r=$(vercmp "$1" "$2")
+  new=$(ab_hex_of "$1" any); old=$(ab_hex_of "$2" any)
+  if [ "$r" -le 0 ] && [ -n "${AB_UPHEAD:-}" ] && [ -n "$new" ] && [ -n "$old" ] \
+     && [[ $AB_UPHEAD == "$new"* && $AB_UPHEAD != "$old"* ]] \
+     && [[ ${v%"$new"} =~ \.r[0-9]+\.g?$ && ${v%"$new"} == "${i%"$old"}" ]] \
+     && [ "$(vercmp "${1##*-}" "${2##*-}")" -ge 0 ]; then
+    r=1
+  fi
+  printf '%s' "$r"
+}
+
 # a VCS build is accepted only if it is newer than what is installed and was built from the HEAD we checked
 ab_vcs_verok() { # pkgname built-version
   local inst hex
@@ -2202,9 +2218,9 @@ ab_vcs_verok() { # pkgname built-version
   [ -n "$inst" ] || { AB_WHY="not installed"; return 1; }
   if [ "${AB_REBUILD:-0}" = 1 ]; then
     # a rebuild against changed libraries: the same version is fine, an older one never
-    [ "$(vercmp "$2" "$inst")" -ge 0 ] || { AB_WHY="built version $2 is older than the installed $inst"; return 1; }
+    [ "$(ab_vcs_vercmp "$2" "$inst")" -ge 0 ] || { AB_WHY="built version $2 is older than the installed $inst"; return 1; }
   else
-    [ "$(vercmp "$2" "$inst")" -gt 0 ] || { AB_WHY="built version $2 is not newer than the installed $inst"; return 1; }
+    [ "$(ab_vcs_vercmp "$2" "$inst")" -gt 0 ] || { AB_WHY="built version $2 is not newer than the installed $inst"; return 1; }
   fi
   [ -n "$AB_UPHEAD" ] || return 0
   hex=$(ab_hex_of "$2" any)
