@@ -115,6 +115,8 @@ for o in ab-retry ab-status accept-aur accept-build aur-commits aur-rebuild aurc
     complete -c aau -n $top -l $o
 end
 
+complete -c aau -n '__aau_at news' -a new -d 'only the unread news, in full'
+
 for pair in 'status:auto-build state' 'accept:review and accept recipes' 'install-kept:decide about a kept build' 'retry:try a failed build again' \
         'refused:refused builds' 'check:AUR check by hand' 'commits:new commits of -git packages' 'rebuild:rebuild a -git package'
     set -l p (string split : -- $pair)

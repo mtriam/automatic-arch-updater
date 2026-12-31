@@ -19,7 +19,7 @@ _aau_of_option() {
     --local-add) echo "local add" ;; --local-update) echo "local update" ;; --local-remove) echo "local remove" ;;
     --log) echo "log show" ;; --history) echo "log history" ;; --warnings) echo "log warnings" ;;
     --get) echo "config get" ;; --set) echo "config set" ;; --install) echo "service install" ;;
-    --plan) echo plan ;; --rollback) echo rollback ;; --unhold) echo unhold ;;
+    --news) echo news ;; --plan) echo plan ;; --rollback) echo rollback ;; --unhold) echo unhold ;;
   esac
 }
 
@@ -38,7 +38,7 @@ _aau() {
   else
     case $group in
       -*) key=$(_aau_of_option "$group"); first=2 ;;
-      plan|rollback|unhold) key=$group; first=2 ;;
+      news|plan|rollback|unhold) key=$group; first=2 ;;
       aur|local|config|log|notify|service)
         if [[ $group == log && $verb == [-0-9]* ]] && ((COMP_CWORD > 2)); then
           key="log show"; first=2
@@ -74,6 +74,7 @@ _aau() {
       "log history") words="-q" ;;
       "log warnings") words="-a --no-mark" ;;
       "service install") ((n > 0)) || words="30m 1h 2h 6h 1d" ;;
+      news) ((n > 0)) || words="new" ;;
       plan) words="--manual" ;;
       rollback) words="-n" ;;
       unhold) words=$(_aau_names held) ;;
