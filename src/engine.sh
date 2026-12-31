@@ -2112,7 +2112,8 @@ ab_vcs_age() { # base [pkgname]
   local head now cut h t ct pick="" ptime=0 hist="" inst="" hex="" full=""
   local -a br=()
   AB_PIN=""; AB_READY=""
-  [ "$days" -gt 0 ] || return 0
+  # no cooldown: still build the commit that was checked, the upstream may move before makepkg fetches it
+  [ "$days" -gt 0 ] || { [ -z "$AB_UPDIR" ] || AB_PIN=$AB_UPHEAD; return 0; }
   case "$AB_UPREF" in refs/heads/*) br=(--branch "${AB_UPREF#refs/heads/}") ;; esac
   ab_run rm -rf -- "$d" </dev/null >/dev/null 2>&1
   # history without files (--filter=tree:0): needed to ask what contains what
@@ -2370,7 +2371,7 @@ ab_build() { # base -> 0 = built; AB_TIMED_OUT=1: stopped by the time limit
   : >"$lg"
   local -a hold=()
   if [ -n "${AB_PIN:-}" ]; then
-    cinfo "-> AUR auto-build: $1: building upstream commit ${AB_PIN:0:12} (cooldown)"
+    cinfo "-> AUR auto-build: $1: building the checked upstream commit ${AB_PIN:0:12}"
     hold=(--holdver)
     ab_pin_source "$d" >>"$lg" 2>&1 || { rc=1; echo "aau: could not check out upstream commit $AB_PIN" >>"$lg"; }
   fi

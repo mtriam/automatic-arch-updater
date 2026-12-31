@@ -188,6 +188,7 @@ unset AAU_AB_DAYS AAU_AB_SCAN AB_ISVCS MOCK_SCAN_RC MOCK_SCAN_OUT
   AB_UPDIR=x-git; AB_PIN=$mid; ab_pin_source "$G/dir/src" >/dev/null 2>&1
   git clone -q -s "$G/dir/src/x-git" "$G/wc"; git -C "$G/wc" rev-parse HEAD > "$G/r6"
   printf '%s\n' "$mid" > "$G/mid"
+  AAU_AB_DAYS=0; run > "$G/r7"; printf '%s\n' "$new" > "$G/new"
 )
 M=$(cat "$TMPD/pin/mid")
 eq "cooldown: nothing seen long enough ago" "1 " "$(cat "$TMPD/pin/r1")"
@@ -196,6 +197,7 @@ eq "cooldown: never goes back behind the installed commit" "1 " "$(cat "$TMPD/pi
 eq "cooldown: a rebuild uses the installed commit" "0 $M" "$(cat "$TMPD/pin/r4")"
 eq "cooldown: an older installed commit is updated" "0 $M" "$(cat "$TMPD/pin/r5")"
 eq "pin: a clone of the prepared source checks out the pinned commit" "$M" "$(cat "$TMPD/pin/r6")"
+eq "no cooldown: the checked HEAD is pinned" "0 $(cat "$TMPD/pin/new")" "$(cat "$TMPD/pin/r7")"
 eq "source directory: name::url" "x-git" "$(ab_src_dirname 'x-git::git+https://e.org/a.git')"
 eq "source directory: from the URL" "a" "$(ab_src_dirname 'git+https://e.org/a.git#branch=main')"
 unset M
