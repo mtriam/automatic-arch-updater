@@ -703,27 +703,31 @@ aurck_verdict() {
 # after a failed check: the pending AUR updates to keep back. $1 = the "name old -> new" lines.
 # 0 = HOLD_AUR holds their names (may be empty: the problem is in a package with no update).
 # 1 = all AUR updates have to wait: the check itself failed, or aur-scan found something.
-# A pending package that depends on a kept one, or that a kept one depends on, is kept as well.
+# A pending package that depends on a kept one, or that a kept one depends on, is kept as well, and so is every
+# package of the same pkgbase: paru would run the same PKGBUILD for it.
 aurck_keep() {
   local n k changed=1 w info
   local -a pending=()
-  local -A kept=() needs=() gives=()
+  local -A kept=() needs=() gives=() base=() badbase=()
   HOLD_AUR=""
   [ "${AURCK_INFRA:-1}" = 0 ] && [ -n "${AURCK_BAD// }" ] || return 1
   ! grep -aq -- '--- aur-scan: ' <<<"${AURCK_OUT:-}" || return 1
+  for n in $AURCK_BAD; do badbase[$(ab_base_of "$n")]=1; done
   while read -r n _; do
     [[ $n =~ ^[A-Za-z0-9@_+][A-Za-z0-9@._+-]*$ ]] || continue
     pending+=("$n")
+    base[$n]=$(ab_base_of "$n")
     info=$(LC_ALL=C pacman -Qi -- "$n" 2>/dev/null)
     needs[$n]=" $(awk -F' : ' '/^Depends On/ { print $2 }' <<<"$info" | sed -E 's/[<>=][^ ]*//g') "
     gives[$n]="$n $(awk -F' : ' '/^Provides/ { print $2 }' <<<"$info" | sed -E 's/=[^ ]*//g; s/^None$//')"
-    [[ " $AURCK_BAD " != *" $n "* ]] || kept[$n]=1
+    [[ " $AURCK_BAD " != *" $n "* && -z ${badbase[${base[$n]}]:-} ]] || kept[$n]=1
   done <<<"$1"
   while [ "$changed" = 1 ]; do
     changed=0
     for n in "${pending[@]}"; do
       [ -z "${kept[$n]:-}" ] || continue
       for k in "${!kept[@]}"; do
+        [ "${base[$n]}" != "${base[$k]}" ] || kept[$n]=1
         for w in ${gives[$k]}; do [[ ${needs[$n]} != *" $w "* ]] || kept[$n]=1; done
         for w in ${gives[$n]}; do [[ ${needs[$k]} != *" $w "* ]] || kept[$n]=1; done
         [ -z "${kept[$n]:-}" ] || { changed=1; break; }

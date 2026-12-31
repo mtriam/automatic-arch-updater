@@ -90,6 +90,12 @@ fi
   AURCK_BAD="portal ";   aurck_keep "$up"; eq "keep: the package and what it needs" "comp-git portal" "$HOLD_AUR"
   AURCK_BAD="other ";    aurck_keep "$up"; eq "keep: only the unrelated one" "other" "$HOLD_AUR"
   AURCK_BAD="notpending "; aurck_keep "$up"; eq "keep: nothing pending is affected" "" "$HOLD_AUR"
+  # split packages: one PKGBUILD for every package of a pkgbase
+  ab_base_of() { case $1 in other|other-docs|other-gone) echo other-base ;; *) echo "$1" ;; esac; }
+  split=$'other 1 -> 2\nother-docs 1 -> 2\nportal 1 -> 2'
+  AURCK_BAD="other ";      aurck_keep "$split"; eq "keep: the other packages of the pkgbase" "other other-docs" "$HOLD_AUR"
+  AURCK_BAD="other-gone "; aurck_keep "$split"; eq "keep: pkgbase of a package with no update" "other other-docs" "$HOLD_AUR"
+  AURCK_BAD="comp-git ";   aurck_keep "$split"; eq "keep: an unrelated pkgbase holds nothing" "" "$HOLD_AUR"
   AURCK_OUT='--- aur-scan: other ---'; rc_is "keep: an aur-scan finding skips all" 1 aurck_keep "$up"
   AURCK_OUT=""; AURCK_INFRA=1; rc_is "keep: a failed check skips all" 1 aurck_keep "$up"
   printf '%s %s\n' "$PASS" "$FAIL" > "$TMPD/keep.count"
