@@ -1201,7 +1201,7 @@ lp_install() { # directory, name
 }
 
 lp_update() { # name
-  local n=${1:-} dir info target heads rec have new ask prefix other
+  local n=${1:-} dir info target heads rec have new ask prefix other tmp
   [ "$(id -u)" != 0 ] || { echo "aau: run it as your user, not root" >&2; return 1; }
   dir=$(lp_dir "$n")
   [ -n "$dir" ] || { echo "aau: no directory for $n (aau --local-add $n)" >&2; return 1; }
@@ -1210,14 +1210,21 @@ lp_update() { # name
     git -C "$dir" fetch || echo "aau: could not fetch, going on with the files you have" >&2
     target=$(git -C "$dir" rev-parse '@{u}') || return 1
     if [ "$(git -C "$dir" rev-list --count "HEAD..$target" -- .)" != 0 ]; then
-      git -C "$dir" diff "HEAD...$target" -- .
+      # the screen you decide on: .gitattributes of the repository cannot hide a change, no terminal codes in it
+      tmp=$(mktemp -d) || return 1
+      git -C "$dir" diff --text --no-color --no-ext-diff --no-textconv "HEAD...$target" -- . > "$tmp/diff" ||
+        { rm -rf -- "$tmp"; echo "aau: cannot show the changes" >&2; return 1; }
+      AB_COLOR=0; if ab_tty && [ -z "${NO_COLOR:-}" ]; then AB_COLOR=1; fi
+      ab_text < "$tmp/diff" | ab_color_diff > "$tmp/show"
+      ab_page "$tmp/show"
+      rm -rf -- "$tmp"; AB_COLOR=0
       ask="Pull these changes into $dir?"
       prefix=$(git -C "$dir" rev-parse --show-prefix)
       if [ -n "$prefix" ]; then
         ask="Pull these changes into $dir (the whole repository is updated)?"
         # the merge brings these too, and a PKGBUILD may use files outside its directory
         other=$(git -C "$dir" diff --stat "HEAD...$target" -- ':/' ":(top,exclude,literal)${prefix%/}")
-        [ -z "$other" ] || printf '\nAlso changed outside this directory:\n%s\n' "$other"
+        [ -z "$other" ] || printf '\nAlso changed outside this directory:\n%s\n' "$(ab_text <<<"$other")"
       fi
       if lp_yes "$ask"; then
         git -C "$dir" merge --ff-only "$target" || { echo "aau: not a fast-forward: nothing was built, sort it out by hand" >&2; return 1; }

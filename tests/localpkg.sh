@@ -139,3 +139,17 @@ eq "local split package: only what you have and what it needs" 'aau: adding mine
 aau: not installed, skipped: mine-docs
 rc 0: mine mine-data mine-extra
 declined 1' "$(cat "$TMPD/split-result")"
+
+# the review of --local-update: .gitattributes of the repository cannot hide a change, terminal codes are removed
+(
+  d=$TMPD/hide; mkdir -p "$d"
+  g() { git -c user.name=t -c user.email=t@t "$@"; }
+  g init -q "$d/up"; echo 'pkgver=1' > "$d/up/PKGBUILD"; g -C "$d/up" add .; g -C "$d/up" commit -qm one
+  g clone -q "$d/up" "$d/pkg" 2>/dev/null
+  printf 'pkgver=2\n# hidden-line \033[8m\n' > "$d/up/PKGBUILD"; echo 'PKGBUILD -diff' > "$d/up/.gitattributes"
+  g -C "$d/up" add .; g -C "$d/up" commit -qm two
+  printf 'mine %s\n' "$d/pkg" > "$d/list"; LP_CONF=$d/list
+  out=$(printf 'n\nn\n' | lp_update mine 2>/dev/null)
+  grep -c '^+# hidden-line \[8m$' <<<"$out"
+) > "$TMPD/hide-result" 2>&1
+eq "local update: a change cannot be hidden from the review" 1 "$(cat "$TMPD/hide-result")"
