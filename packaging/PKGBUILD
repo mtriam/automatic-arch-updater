@@ -24,7 +24,7 @@ optdepends=('paru: AUR updates'
             'bash-completion: Tab completion of aau in bash')
 install=aau.install
 source=("$pkgname-$pkgver.tar.gz::$url/archive/v$pkgver.tar.gz")
-sha256sums=('SKIP')                 # after a release: updpkgsums
+sha256sums=('fbd02beb85ff0b8279d02222b3fe681bbba25bd30f229ba07171150638dc1675')
 
 build() {
   cd "$_srcdir"
