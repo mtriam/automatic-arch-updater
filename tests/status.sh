@@ -105,3 +105,16 @@ unset -f srow status_can_root status_auto status_news status_held status_ignored
 ) > "$TMPD/split-result" 2>&1
 eq "AUR: split package and retry" $'foo\tok\nfoo-docs\tok\nfoo\tretry allowed: waits for the service' \
   "$(cat "$TMPD/split-result")"
+
+# ---- a stop at the services question is over after a restart of the computer
+(
+  eval "$(sed -n '/^stop_expired() {/,/^}/p' src/client.sh)"
+  SVC_STATE=$TMPD/expired; mkdir -p "$SVC_STATE"
+  AAU_UPTIME_FILE=$SVC_STATE/uptime; echo '100.5 1' > "$AAU_UPTIME_FILE"
+  echo 'stop=a choice needs you: -> Select the service(s) to restart (e.g. 1)' > "$SVC_STATE/last.status"
+  stop_expired 1000; printf '%s ' "$?"
+  stop_expired "$(date +%s)"; printf '%s ' "$?"
+  echo 'stop=a choice needs you: -> Select the news to read (e.g. 1)' > "$SVC_STATE/last.status"
+  stop_expired 1000; echo "$?"
+) > "$TMPD/expired-result"
+eq "services stop: over after a boot, other stops stay" "0 1 1" "$(cat "$TMPD/expired-result")"

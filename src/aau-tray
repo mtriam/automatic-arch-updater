@@ -189,6 +189,7 @@ class Snapshot:
     waiting: bool = False   # a due round is held back by up.hours / up.metered
     todo: int = 0   # lines of the "To do" section of the tab Status
     requested: bool = False   # "Update now" was clicked, the agent has not started yet
+    stop_expired: bool = False   # the last run stopped at the services question, the computer was restarted since
 
 
 def read_pause(path: Path = PAUSE_FILE, now: Optional[float] = None) -> Optional[int]:
@@ -471,6 +472,7 @@ def read_snapshot(
             building=building_reader() if update_active else None,
             waiting=waiting_reader(),
             requested=read_requested(),
+            stop_expired=aau_warnings.stop_expired(str(last_run_path.parent)),
         ),
         "; ".join(errors) if errors else None,
     )
@@ -481,6 +483,8 @@ def icon_for(snapshot: Snapshot) -> str:
     (running, paused, agent failed or stopped) does not depend on it."""
     result = snapshot.last_run[0] if snapshot.last_run else None
     level = snapshot.unread_level
+    if snapshot.stop_expired and level == "stop":
+        level = "warn"   # still unread, but nothing waits for you
     if result == 3 and level == "stop":   # the service waits for you, and you have not seen it yet
         return ICON_FOR_STATE["failed"]
     if snapshot.update_active:
@@ -507,7 +511,7 @@ def icon_for(snapshot: Snapshot) -> str:
 
 
 def stopped(snapshot: Snapshot) -> bool:
-    return bool(snapshot.last_run) and snapshot.last_run[0] == 3
+    return bool(snapshot.last_run) and snapshot.last_run[0] == 3 and not snapshot.stop_expired
 
 
 def todo_label(snapshot: Snapshot) -> str:

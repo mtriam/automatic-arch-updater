@@ -9,6 +9,7 @@ import runpy
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -195,6 +196,21 @@ eq("icon: unread stop", "aau-tray-failed", icon(snap(True, True, False, (0, 1), 
 eq("icon: agent failed stays", "aau-tray-failed", icon(snap(True, False, False, None, agent_failed=True)))
 eq("label", ("", "To do (3)"), (tray["todo_label"](snap(True, True, False, None)),
                                tray["todo_label"](snap(True, True, False, None, todo=3))))
+# ---- a stop at the services question is over after a restart of the computer
+warnings = tray["aau_warnings"]
+with tempfile.TemporaryDirectory() as tmp:
+    def stop_at(ended, why):
+        Path(tmp, "last-run").write_text("1234567890123 3 %d\n" % ended)
+        Path(tmp, "last.status").write_text("stop=%s\n" % why)
+        return warnings.stop_expired(tmp), ("stop",) in warnings.todo(os.path.join(tmp, "user"), tmp)
+
+    services = "a choice needs you: -> Select the service(s) to restart (e.g. 1 3 5)"
+    eq("services stop before the boot is gone", (True, False), stop_at(1000, services))
+    eq("services stop since the boot stays", (False, True), stop_at(int(time.time()) + 60, services))
+    eq("a news stop stays after a boot", (False, True), stop_at(1000, "a choice needs you: -> Select the news to read"))
+    eq("a stop after a warning stays", (False, True), stop_at(1000, "earlier warning/error (x) - not answering: " + services))
+old = snap(True, True, False, (3, 1), unread=1, unread_level="stop", stop_expired=True)
+eq("icon and label: an expired stop is not red", ("aau-tray-warning", ""), (icon(old), tray["todo_label"](old)))
 eq("every state has an icon file", [], [n for n in tray["ICON_FOR_STATE"].values()
                                         if not (ROOT / "data" / "icons" / (n + ".svg")).is_file()])
 sys.exit(1 if fails else 0)

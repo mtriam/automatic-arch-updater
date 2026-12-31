@@ -503,6 +503,19 @@ def libs_broken(user_state, svc_state, sysdir="/usr/lib", local="/var/lib/pacman
     return names, newest
 
 
+def stop_expired(svc_state="/var/lib/aau", uptime="/proc/uptime"):
+    """True = the last service run stopped only at the question which services to restart, and the computer has
+    booted since. Every other stop stays: a restart does not answer it."""
+    last = (_read(os.path.join(svc_state, "last-run"))[0] or [""])[0].split()
+    if len(last) < 3 or last[1] != "3" or not re.fullmatch("[0-9]{1,12}", last[2]):
+        return False
+    why = [ln[5:] for ln in _read(os.path.join(svc_state, "last.status"))[0] if ln.startswith("stop=")]
+    if not why or not why[-1].startswith("a choice needs you: ") or "Select the service(s) to restart" not in why[-1]:
+        return False
+    up = _read(uptime)[0]
+    return bool(up and up[0]) and int(last[2]) < time.time() - float(up[0].split()[0])
+
+
 def todo(user_state=None, svc_state="/var/lib/aau", modules="/usr/lib/modules", release=None, counter=None, failed=None):
     """What the user can act on, shared by the tray and the tab Status: ("stop",), ("failed", exit), ("overdue",),
     ("aur", name, reason), ("aur_pending", n, names), ("pacnew", n), ("rebuild", [names]), ("libs", [names]),
@@ -512,7 +525,8 @@ def todo(user_state=None, svc_state="/var/lib/aau", modules="/usr/lib/modules", 
     last = (_read(os.path.join(svc_state, "last-run"))[0] or [""])[0].split()
     rc = last[1] if len(last) >= 3 else ""
     if rc == "3":
-        out.append(("stop",))
+        if not stop_expired(svc_state):
+            out.append(("stop",))
     elif rc not in ("", "0", "2", "4"):
         out.append(("failed", rc))
     if os.path.isfile(os.path.join(user_state, "stale.notified")):

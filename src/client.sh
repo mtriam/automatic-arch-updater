@@ -814,7 +814,8 @@ aau_doctor() {
     case "$rc" in
       0) dr_ok "$n" ;;
       2) dr_warn "$n (warnings: aau --warnings)" ;;
-      3) dr_warn "$n (stopped, needs you: run aau)" ;;
+      3) if stop_expired "$ep"; then dr_ok "$n (stopped at the services question; restarted since)"
+         else dr_warn "$n (stopped, needs you: run aau)"; fi ;;
       4) dr_warn "$n (update postponed${reason:+: $reason})" ;;
       *) dr_bad "$n (failed: aau --log -s)" ;;
     esac
@@ -856,6 +857,20 @@ aau_doctor() {
 }
 
 # ============================================================ aau --status-data (tab Status of aau logs)
+
+# as stop_expired of aau_warnings.py: 0 = the last service run (ended at $1) stopped only at the services question
+# and the computer has booted since
+stop_expired() {
+  local up why
+  [[ ${1:-} =~ ^[0-9]{1,12}$ ]] || return 1
+  why=$(sed -n 's/^stop=//p' "$SVC_STATE/last.status" 2>/dev/null | tail -n 1)
+  [[ $why == "a choice needs you: "*"Select the service(s) to restart"* ]] || return 1
+  read -r up _ < "${AAU_UPTIME_FILE:-/proc/uptime}" 2>/dev/null || return 1
+  up=${up%%.*}
+  [[ $up =~ ^[0-9]+$ ]] || return 1
+  [ "$1" -lt $(($(date +%s) - up)) ]
+}
+
 # Read-only facts, one record per line, fields separated by TAB. Nothing is changed and no password is ever asked:
 # what needs root is looked at only as root or with a valid sudo ticket, otherwise the record says so.
 srow() { # fields...
@@ -917,8 +932,10 @@ status_auto() {
   [ -z "$ep" ] || srow auto-last "$ep" "$rc"
   case "$rc" in
     ""|0|2) ;;
-    3) [ -r "$SVC_STATE/last.status" ] && STATUS_STOP=$(sed -n 's/^stop=//p' "$SVC_STATE/last.status" 2>/dev/null | tail -n 1)
-       srow auto-block "the last run stopped and needs you: ${STATUS_STOP:-see the Warnings tab} (u = run aau)" ;;
+    3) if ! stop_expired "$ep"; then
+         [ -r "$SVC_STATE/last.status" ] && STATUS_STOP=$(sed -n 's/^stop=//p' "$SVC_STATE/last.status" 2>/dev/null | tail -n 1)
+         srow auto-block "the last run stopped and needs you: ${STATUS_STOP:-see the Warnings tab} (u = run aau)"
+       fi ;;
     4) srow auto-block "the last run was postponed${why:+: $why}" ;;
     *) srow auto-block "the last run failed (exit $rc): see the Logs tab" ;;
   esac
