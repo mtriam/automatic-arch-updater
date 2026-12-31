@@ -75,9 +75,12 @@ stamp=$(date +%Y%m%d%H%M%S)
 work=$(mktemp -d "${TMPDIR:-/tmp}/aau-local.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 
-# tarball of the working tree: tracked + new unignored files (deleted but still tracked ones are skipped)
+# tarball of the working tree: tracked + new unignored files (deleted but still tracked ones are left out, else tar
+# warns about each of them)
 {
-  git ls-files -z --cached --others --exclude-standard
+  git ls-files -z --cached --others --exclude-standard | while IFS= read -r -d '' f; do
+    if [ -e "$f" ] || [ -L "$f" ]; then printf '%s\0' "$f"; fi
+  done
   # Include build outputs and their success marker; build.sh verifies the marker against source content.
   if [ -d build ]; then find build -type f -print0; fi
 } | tar --null --no-recursion --ignore-failed-read \
