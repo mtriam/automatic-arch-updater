@@ -74,3 +74,17 @@ unset -f item
 eq "a news warning is answered by reading" 'True False False' "$(PYTHONPATH=src python3 -B -c 'import aau_warnings as w
 m = "Unread Arch news (aau news): x"
 print(w.answered("2026-01-01", m, "2026-01-02"), w.answered("2026-01-03", m, "2026-01-02"), w.answered("2026-01-01", "other", "2026-01-02"))')"
+
+# a repeated news warning of a run that changed nothing does not fill keep/
+(
+  eval "$(sed -n '/^record_history() {/,/^}/p' src/engine.sh)"
+  d=$TMPD/newskeep; mkdir -p "$d"; STATE_DIR=$d; AAU_STATUS=$d/status; AAU_PART=root
+  run() { # log-number rc [status lines...]
+    LOG=$d/aau-$1.log; : > "$LOG"; local rc=$2; shift 2; printf '%s\n' "$@" > "$AAU_STATUS"
+    record_history "$rc"; [ -e "$d/keep/${LOG##*/}" ] && echo kept || echo dropped
+  }
+  a='warn=Unread Arch news (aau news): A'
+  run 1 0 "$a"; run 2 0 "$a"; run 3 0 'warn=Unread Arch news (aau news): B; A'
+  run 4 0 "$a" repo_updated=2; run 5 0 "$a" 'warn=other'; run 6 1 "$a"
+) > "$TMPD/news-keep" 2>&1
+eq "history: only a repeated news warning of an idle run is not kept" 'kept dropped kept kept kept kept' "$(j < "$TMPD/news-keep")"

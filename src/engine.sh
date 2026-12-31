@@ -5760,7 +5760,7 @@ rollback_tx() { # N or exact transaction start timestamp
 # All written at the end of a run into the state dir (service: /var/lib/aau, manual: ~/.local/state/aau).
 
 record_history() {
-  local rc=$1 mode=manual d lg nw stop prev r a fp ai w f reason
+  local rc=$1 mode=manual d lg nw stop prev r a fp ai w f reason old_news=0
   case "${AAU_PART:-all}" in root) mode=service ;; user) mode=agent ;; *) ;; esac
   [ -n "${STATE_DIR:-}" ] && [ -d "$STATE_DIR" ] || return 0
   d=$(date '+%F %T'); lg=${LOG##*/}
@@ -5771,6 +5771,15 @@ record_history() {
   reason=$(st_get postpone_reason)
   [ "$rc" = 4 ] || reason=""
   prev=$(tail -n 1 -- "$STATE_DIR/history.log" 2>/dev/null | cut -f8)
+  # au.news = warn repeats its warning in every round until the news are read. A run that changed nothing and has
+  # only that warning, with titles that are logged already, is not interesting: it must not push logs out of keep/.
+  # Looked up before this run is appended to warnings.log
+  w=$(st_all warn)
+  if [ "$rc" = 0 ] && [ "$stop" = - ] && [ "$nw" = 1 ] && [[ $w == "Unread Arch news (aau news): "* ]] \
+      && [ "${r:-0}/${a:-0}/${fp:-0}/$ai" = 0/0/0/0 ] \
+      && W=${w//$'\t'/ } awk -F'\t' '$5 == ENVIRON["W"] { f = 1 } END { exit !f }' "$STATE_DIR/warnings.log" 2>/dev/null; then
+    old_news=1
+  fi
   (
     umask "${HIST_UMASK:-077}"
     printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$d" "$mode" "$rc" "${r:-0}" "${a:-0}" "${fp:-0}" \
@@ -5790,7 +5799,7 @@ record_history() {
     fi
   done
   # keep the log of an interesting run (a service stuck on the same question every hour is kept once)
-  if { { [ "$rc" != 0 ] && [ "$rc" != 4 ]; } || [ "$nw" -gt 0 ]; } && ! { { [ "$rc" = 3 ] || [ "$rc" = 1 ]; } && [ "$stop" != - ] && [ "$stop" = "$prev" ]; }; then
+  if [ "$old_news" = 0 ] && { { [ "$rc" != 0 ] && [ "$rc" != 4 ]; } || [ "$nw" -gt 0 ]; } && ! { { [ "$rc" = 3 ] || [ "$rc" = 1 ]; } && [ "$stop" != - ] && [ "$stop" = "$prev" ]; }; then
     ( umask "${HIST_UMASK:-077}"; mkdir -p -- "$STATE_DIR/keep"
       ln -f -- "$LOG" "$STATE_DIR/keep/$lg" 2>/dev/null || cp -p -- "$LOG" "$STATE_DIR/keep/$lg" )
     ls -1t "$STATE_DIR"/keep/aau-*.log 2>/dev/null | tail -n +31 | xargs -r rm -f --
