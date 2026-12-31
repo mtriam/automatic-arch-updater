@@ -86,9 +86,11 @@ save_fn ab_sync; save_fn ab_facts
 ab_sync() { echo "$BC"; }; ab_facts() { ab_recipe_facts "$1"; }
 printf '%s\n' "$OLD" > "$AB_STATE/bump"; ab_rec_upgrade bump "$OLD"
 eq "upgrade: the version-bump lines are added" 2 "$(grep -c '^w:' "$AB_STATE/bump")"
-ab_sync() { echo "$h1"; }
-printf '%s\n' "$OLD" > "$AB_STATE/bump"; ab_rec_upgrade bump "$OLD"
+ab_sync() { echo x >> "$TMPD/synced"; echo "$h1"; }
+rm -f "$AB_STATE/.upgrade-bump" "$TMPD/synced"
+printf '%s\n' "$OLD" > "$AB_STATE/bump"; ab_rec_upgrade bump "$OLD"; ab_rec_upgrade bump "$OLD"
 eq "upgrade: not from another commit" 0 "$(grep -c '^w:' "$AB_STATE/bump")"
+eq "upgrade: one clone for each accepted commit, not one a round" 1 "$(grep -c x "$TMPD/synced")"
 restore_fn ab_sync; restore_fn ab_facts
 AB_STATE="$TMPD/state"
 

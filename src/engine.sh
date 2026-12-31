@@ -1939,11 +1939,15 @@ ab_reviewed_ok() {
 ab_reviewed_drop() { [[ ${1:-} =~ $AB_NAME_RE ]] && rm -f -- "$AB_STATE/.reviewed-$1"; return 0; }
 
 # A strict record from before the version-bump facts gets them while the accepted commit is still the current one.
+# Tried once for each accepted commit (.upgrade-<base>): it takes a clone, and this runs in every service round.
 ab_rec_upgrade() { # base record
-  local c f
+  local c f head mark=$AB_STATE/.upgrade-$1
   grep -qxF -- 'z:recipe-static-v1' <<<"$2" && ! grep -q '^w:' <<<"$2" || return 0
   c=$(sed -n 's/^c://p' <<<"$2" | head -n 1)
-  [ -n "$c" ] && [ "$(ab_sync "$1")" = "$c" ] && f=$(ab_facts "$1") && ab_recipe_same "$2" "$f" || return 0
+  [ -n "$c" ] && [ "$(cat -- "$mark" 2>/dev/null)" != "$c" ] || return 0
+  head=$(ab_sync "$1") && [ -n "$head" ] || return 0   # no answer: again next round
+  printf '%s\n' "$c" > "$mark"
+  [ "$head" = "$c" ] && f=$(ab_facts "$1") && ab_recipe_same "$2" "$f" || return 0
   ab_rec_put "$1" "$c" "$(sed -n 's/^m://p' <<<"$2" | head -n 1)" <<<"$f"
   return 0
 }
