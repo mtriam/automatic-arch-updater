@@ -30,7 +30,12 @@ eq "notification button: read news opens aau news" 1 "$(grep -c '/usr/bin/aau --
   echo 'stop=a choice needs you: -> Select the news to read' > "$d/last.status"
   q() { PYTHONPATH=src command python3 -B -c 'import sys, aau_warnings as w; print(w.stop_expired(sys.argv[1], news_last=sys.argv[2]))' "$d" "$d/seen"; }
   q; : > "$d/seen"; q; touch -d '2000-01-01' "$d/seen"; q
+  # without a path: the file next to the state folder (/var/lib/aau-news-last), never the one of this machine
+  p() { PYTHONPATH=src command env -u AAU_NEWS_LAST python3 -B -c 'import sys, aau_warnings as w; print(w.stop_expired(sys.argv[1]))' "$d"; }
+  p; : > "$d-news-last"; p
 ) > "$TMPD/news-stop" 2>&1
 eq "a news stop ends once the news are read" 'False
 True
-False' "$(cat "$TMPD/news-stop")"
+False
+False
+True' "$(cat "$TMPD/news-stop")"

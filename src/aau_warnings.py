@@ -513,7 +513,7 @@ def stop_expired(svc_state="/var/lib/aau", uptime="/proc/uptime", news_last=None
     why = [ln[5:] for ln in _read(os.path.join(svc_state, "last.status"))[0] if ln.startswith("stop=")]
     if why and "Select the news to read" in why[-1]:
         try:
-            read = os.stat(news_last or os.environ.get("AAU_NEWS_LAST") or "/var/lib/aau-news-last").st_mtime
+            read = os.stat(news_last or os.environ.get("AAU_NEWS_LAST") or os.path.normpath(svc_state) + "-news-last").st_mtime
         except OSError:
             return False
         return read >= int(last[2])
