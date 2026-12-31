@@ -49,13 +49,15 @@ runuser -u "$test_user" -- bash -ec '
 pacman -Qk aau
 version=$(pacman -Q aau | cut -d ' ' -f2)
 declare -a programs=(/usr/bin/aau /usr/lib/aau/aau-root /usr/bin/aau-config
-                    /usr/bin/aau-logs /usr/bin/aau-tray /usr/bin/aau-terminal
-                    /usr/lib/aau/aau_warnings.py)
+                    /usr/bin/aau-logs /usr/bin/aau-tray /usr/bin/aau-terminal)
 if [ -f src/aau-hm ]; then programs+=(/usr/lib/aau/aau-hm); fi
 for program in "${programs[@]}"; do
   [ -x "$program" ]
   [ "$(pacman -Qqo -- "$program")" = aau ]
 done
+# a module that the programs import, not a program: installed without the execute bit
+[ -f /usr/lib/aau/aau_warnings.py ]
+[ "$(pacman -Qqo -- /usr/lib/aau/aau_warnings.py)" = aau ]
 diff -u <(printf '%s\n' "$version") <(/usr/bin/aau --version)
 
 for artifact in /etc/xdg/autostart/aau-tray.desktop /usr/share/applications/aau-logs.desktop \
