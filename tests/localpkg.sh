@@ -3,6 +3,7 @@ eval "$(sed -n '/^# =* local packages/,/^# =* aau --plan/p' src/client.sh)"
 (
   d=$TMPD/lp; mkdir -p "$d"; export AAU_STATE_DIR=$d/state
   LP_CONF=$d/list
+  AAU_AURCK=0   # never the aur-scan of this machine; the scan has its own test below
   g() { git -c user.name=t -c user.email=t@t "$@" >/dev/null 2>&1; }
   g init "$d/src"; g -C "$d/src" commit --allow-empty -m one
   g init "$d/up"; echo 'pkgname=mine' > "$d/up/PKGBUILD"; g -C "$d/up" add PKGBUILD; g -C "$d/up" commit -m one
@@ -149,7 +150,31 @@ declined 1' "$(cat "$TMPD/split-result")"
   printf 'pkgver=2\n# hidden-line \033[8m\n' > "$d/up/PKGBUILD"; echo 'PKGBUILD -diff' > "$d/up/.gitattributes"
   g -C "$d/up" add .; g -C "$d/up" commit -qm two
   printf 'mine %s\n' "$d/pkg" > "$d/list"; LP_CONF=$d/list
+  AAU_AURCK=0
   out=$(printf 'n\nn\n' | lp_update mine 2>/dev/null)
   grep -c '^+# hidden-line \[8m$' <<<"$out"
 ) > "$TMPD/hide-result" 2>&1
 eq "local update: a change cannot be hidden from the review" 1 "$(cat "$TMPD/hide-result")"
+
+# --local-update scans before anything of the recipe runs
+(
+  d=$TMPD/lpscan; mkdir -p "$d/pkg"; echo 'pkgname=mine' > "$d/pkg/PKGBUILD"
+  LP_CONF=$d/list; printf 'mine %s\n' "$d/pkg" > "$LP_CONF"; export AAU_STATE_DIR=$d/state
+  aurck_flag() { echo 1; }; aurck_ignore_value() { printf '%s' "${IGN:-}"; }
+  timeout() { shift; "$@"; }
+  aur-scan() { echo scan >> "$d/log"; return "${SCAN_RC:-0}"; }
+  makepkg() {
+    case "$1" in
+      --printsrcinfo) echo srcinfo >> "$d/log"; printf 'pkgbase = mine\n\tpkgver = 1\n\tpkgrel = 1\n\npkgname = mine\n' ;;
+      *) echo build >> "$d/log" ;;
+    esac
+  }
+  lp_install() { :; }; pacman() { return 1; }
+  run() { : > "$d/log"; printf '%s\n' "$1" | lp_update mine >/dev/null 2>&1; echo "$? $(tr '\n' ' ' < "$d/log")"; }
+  SCAN_RC=0; run n
+  SCAN_RC=1; run n
+  SCAN_RC=1; run y
+  IGN=mine:scan run n
+) > "$TMPD/lpscan-result" 2>&1
+eq "local update: aur-scan runs first, a finding needs your yes" \
+  $'0 scan srcinfo build \n1 scan \n0 scan srcinfo build \n0 srcinfo build ' "$(cat "$TMPD/lpscan-result")"

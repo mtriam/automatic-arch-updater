@@ -38,7 +38,7 @@ aau --ab-status [pkg ...]   auto-build state: accepted commit, cooldown, pause a
 aau --local-add PKG [DIR]   build the local package PKG from the PKGBUILD in DIR (--local-remove PKG, --local-list)
 aau --local-check PKG DIR   only check that DIR builds PKG (the "set directory" window of aau logs)
 aau --local-status          local packages with a directory: rebuild needed, new commits, newer PKGBUILD
-aau --local-update PKG      show and pull new PKGBUILD changes, then build and install PKG with makepkg
+aau --local-update PKG      show and pull new PKGBUILD changes, scan (aur-scan), build and install PKG
 aau --aur-commits           AUR -git packages: has the source new commits since the installed build
 aau --aur-rebuild PKG       rebuild one AUR -git package with paru (AUR check and recipe review first)
 aau --held                  versions held after a rollback (aau --unhold PACKAGE...|all releases them)
@@ -1200,6 +1200,28 @@ lp_install() { # directory, name
   done
 }
 
+# aur-scan on the recipe files before makepkg runs any of them, with the settings of the AUR check ("Packages",
+# AAU_AURCK=0). Only the files at the top level are scanned, as the check and the auto-build do.
+# rc 0 = go on (passed, switched off, no aur-scan, or you said so)
+lp_scan() { # directory name
+  local tmp rc=0 AAU_CK_IGNORE
+  [ "${AAU_AURCK:-1}" != 0 ] && [ "$(aurck_flag ck.scan)" = 1 ] || return 0
+  AAU_CK_IGNORE=$(aurck_ignore_value)
+  ! ab_scan_ignored "$2" || { echo "aau: aur-scan skipped for $2 (switched off in 'Packages')"; return 0; }
+  command -v aur-scan >/dev/null 2>&1 || { echo "aau: warning: aur-scan not found; $2 is not scanned" >&2; return 0; }
+  tmp=$(mktemp -d) || return 1
+  if mkdir -- "$tmp/r" &&
+     find "$1" -maxdepth 1 -type f -size -257k ! -name '.*' ! -name '*.pkg.tar*' -exec cp -t "$tmp/r" -- {} +; then
+    timeout 180 aur-scan check --no-deps --no-confirm --fail-on high --local "$tmp/r" > "$tmp/out" 2>&1 < /dev/null || rc=$?
+  else
+    rc=1; echo "aau: could not copy the recipe files" > "$tmp/out"
+  fi
+  [ "$rc" = 0 ] || ab_text < "$tmp/out"
+  rm -rf -- "$tmp"
+  [ "$rc" != 0 ] || return 0
+  lp_yes "aur-scan did not pass for $2 (exit $rc). Build it anyway?"
+}
+
 lp_update() { # name
   local n=${1:-} dir info target heads rec have new ask prefix other tmp
   [ "$(id -u)" != 0 ] || { echo "aau: run it as your user, not root" >&2; return 1; }
@@ -1233,6 +1255,7 @@ lp_update() { # name
       fi
     fi
   fi
+  lp_scan "$dir" "$n" || return 1   # before lp_info: makepkg --printsrcinfo already runs the PKGBUILD
   info=$(lp_info "$dir") && lp_has "$info" "$n" || { echo "aau: the PKGBUILD in $dir does not build $n" >&2; return 1; }
   have=$(lp_installed "$n")
   new=$(lp_version "$info")
@@ -2107,7 +2130,9 @@ case "${1:-}" in
   --rollback)    shift; aau_rollback "$@"; exit $? ;;
   --held)        held_list; exit 0 ;;
   --local-status) lp_status; exit 0 ;;
-  --local-update) shift; lp_update "$@"; exit $? ;;
+  --local-update) shift; load_catalog
+                  if conf_exists; then load_config >/dev/null || true; fi
+                  lp_update "$@"; exit $? ;;
   --local-add)   shift; lp_add "$@"; exit $? ;;
   --local-check) shift; lp_check "$@"; exit $? ;;
   --local-remove) shift; [ -n "${1:-}" ] || { echo "usage: aau --local-remove PACKAGE" >&2; exit 1; }
