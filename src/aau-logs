@@ -2852,7 +2852,7 @@ def load_warnings():
     mark = aau_warnings.load_mark(USER_STATE, entries)
     if _SEEN_BEFORE is None:
         _SEEN_BEFORE = mark
-    rows = aau_warnings.rows(entries, _SEEN_BEFORE)
+    rows = aau_warnings.rows(entries, _SEEN_BEFORE, news_read=aau_warnings.news_read_date(SVC_STATE))
     rows.reverse()
     return rows, aau_warnings.newest(entries), "; ".join(errs) or None
 

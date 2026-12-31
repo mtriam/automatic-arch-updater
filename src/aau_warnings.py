@@ -199,11 +199,29 @@ def suggest(message):
     return re.sub(r"\*(?:[-.:/]?\*)+", "*", p)
 
 
-def summary(entries, mark, ignore=()):
+def news_file(svc_state="/var/lib/aau", news_last=None):
+    """the file of "last seen" Arch news: its time is when they were last read"""
+    return news_last or os.environ.get("AAU_NEWS_LAST") or os.path.normpath(svc_state) + "-news-last"
+
+
+def news_read_date(svc_state="/var/lib/aau"):
+    """when the Arch news were last read, as the dates of the logs; "" = not known"""
+    try:
+        return dt.datetime.fromtimestamp(os.stat(news_file(svc_state)).st_mtime).strftime("%Y-%m-%d %H:%M:%S")
+    except (OSError, OverflowError, ValueError):
+        return ""
+
+
+def answered(date, message, news_read):
+    """True = a stop at unread Arch news, and they were read since: nothing new to the user any more"""
+    return message.startswith("STOP: ") and "Select the news to read" in message and date <= news_read
+
+
+def summary(entries, mark, ignore=(), news_read=""):
     """(number of runs with unread lines, "stop" / "warn" / None): runs are counted, not lines"""
     runs, level = set(), None
     for date, _mode, _rc, logfile, message in entries:
-        if date > mark and not silenced(message, ignore):
+        if date > mark and not silenced(message, ignore) and not answered(date, message, news_read):
             runs.add(logfile)
             if classify(message) == "stop":
                 level = "stop"
@@ -212,11 +230,11 @@ def summary(entries, mark, ignore=()):
     return len(runs), level
 
 
-def rows(entries, mark, merge=True):
+def rows(entries, mark, merge=True, news_read=""):
     """oldest first: dicts date, mode, count, first, text, level, new. merge: identical (mode, text) is one row."""
     if not merge:
-        return [{"date": d, "mode": m, "count": 1, "first": d, "text": t, "level": classify(t), "new": d > mark,
-                 "log": lg}
+        return [{"date": d, "mode": m, "count": 1, "first": d, "text": t, "level": classify(t),
+                 "new": d > mark and not answered(d, t, news_read), "log": lg}
                 for d, m, _rc, lg, t in entries]
     seen = {}
     for date, mode, _rc, logfile, text in entries:
@@ -225,7 +243,7 @@ def rows(entries, mark, merge=True):
             row = seen[(mode, text)] = {"mode": mode, "text": text, "count": 0, "first": date,
                                         "level": classify(text)}
         row["count"] += 1
-        row["date"], row["new"], row["log"] = date, date > mark, logfile
+        row["date"], row["new"], row["log"] = date, date > mark and not answered(date, text, news_read), logfile
     return sorted(seen.values(), key=lambda r: (r["date"], r["mode"], r["text"]))
 
 
@@ -280,12 +298,13 @@ class Counter:
 
     def __init__(self, user_state=None, svc_state="/var/lib/aau"):
         self.user_state = user_state or default_user_state()
+        self.svc_state = svc_state
         self.paths = [os.path.join(self.user_state, LOG_NAME), os.path.join(svc_state, LOG_NAME)]
         self.key = self.value = None
 
     def _stats(self):
         out = []
-        for path in self.paths + [os.path.join(self.user_state, MARK_NAME), ignore_path()]:
+        for path in self.paths + [os.path.join(self.user_state, MARK_NAME), ignore_path(), news_file(self.svc_state)]:
             try:
                 st = os.stat(path)
                 out.append((st.st_mtime_ns, st.st_size, st.st_ino, st.st_mode, st.st_gid))
@@ -305,7 +324,8 @@ class Counter:
                     pass
             entries = parse(text)
             mark = load_mark(self.user_state, entries)
-            self.key, self.value = self._stats(), summary(entries, mark, read_rules(ignore_path()))
+            self.key, self.value = self._stats(), summary(
+                entries, mark, read_rules(ignore_path()), news_read_date(self.svc_state))
             if self.key[:2] != key[:2]:   # a log changed while it was read: parse again next time
                 self.key = None
         return self.value
@@ -535,7 +555,7 @@ def stop_expired(svc_state="/var/lib/aau", uptime="/proc/uptime", news_last=None
     why = [ln[5:] for ln in _read(os.path.join(svc_state, "last.status"))[0] if ln.startswith("stop=")]
     if why and "Select the news to read" in why[-1]:
         try:
-            read = os.stat(news_last or os.environ.get("AAU_NEWS_LAST") or os.path.normpath(svc_state) + "-news-last").st_mtime
+            read = os.stat(news_file(svc_state, news_last)).st_mtime
         except OSError:
             return False
         return read >= int(last[2])
@@ -652,7 +672,7 @@ def main(argv):
     if not entries:
         print("No warnings or errors recorded. Good.")
         return 0
-    all_rows = rows(entries, mark, merge=not show_all)
+    all_rows = rows(entries, mark, merge=not show_all, news_read=news_read_date())
     # every unread row is shown; the limit applies to the older, already read ones
     first = max(0, len(all_rows) - limit)
     for i, row in enumerate(all_rows):

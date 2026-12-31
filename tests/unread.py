@@ -209,6 +209,24 @@ with tempfile.TemporaryDirectory() as tmp:
     eq("services stop since the boot stays", (False, True), stop_at(int(time.time()) + 60, services))
     eq("a news stop stays after a boot", (False, True), stop_at(1000, "a choice needs you: -> Select the news to read"))
     eq("a stop after a warning stays", (False, True), stop_at(1000, "earlier warning/error (x) - not answering: " + services))
+# ---- the news stop is no new warning once the news were read
+with tempfile.TemporaryDirectory() as tmp:
+    svc, user = os.path.join(tmp, "svc"), os.path.join(tmp, "user")
+    os.mkdir(svc), os.mkdir(user)
+    Path(user, "warnings.seen").write_text("2026-01-01 00:00:00\n")
+    stop = "STOP: a choice needs you: -> Select the news to read"
+    Path(svc, "warnings.log").write_text("2026-01-02 10:00:00\tservice\t3\ta.log\t%s\n" % stop)
+    counter = warnings.Counter(user, svc)
+    eq("a news stop is new before the news are read", 1, counter.read()[0])
+    Path(svc + "-news-last").write_text("1\n")
+    eq("and not after they were read", 0, counter.read()[0])
+    later = [("2999-01-01 00:00:00", "service", "3", "b.log", stop)]
+    eq("a later news stop is new again", (1, True),
+       (warnings.summary(later, "", news_read=warnings.news_read_date(svc))[0],
+        warnings.rows(later, "", news_read=warnings.news_read_date(svc))[0]["new"]))
+    eq("another warning stays new", 1, warnings.summary(
+        [("2026-01-02 10:00:00", "service", "0", "a.log", "==> WARNING: x")], "",
+        news_read=warnings.news_read_date(svc))[0])
 old = snap(True, True, False, (3, 1), unread=1, unread_level="stop", stop_expired=True)
 eq("icon and label: an expired stop is not red", ("aau-tray-warning", ""), (icon(old), tray["todo_label"](old)))
 eq("every state has an icon file", [], [n for n in tray["ICON_FOR_STATE"].values()
