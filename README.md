@@ -149,7 +149,7 @@ No hook can report a machine that is down or a service that does not run.
 aau --doctor          # check installation and service status
 aau --restart-services  # restart services still running old code
 aau --history         # recent update runs
-# a run (aau and the service) shows unread Arch news first, also with nothing to update: au.news stop / ask / skip
+# a run (aau and the service) shows unread Arch news first, also with nothing to update: au.news ask / skip (service: stop / warn / skip)
 aau news              # only the unread Arch news; marks them as seen, updates nothing
 aau news new          # the unread ones in full, without the question
 aau --log             # AAU Logs (aau-logs); in a pipe or redirected: the newest run log as text

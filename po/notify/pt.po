@@ -199,6 +199,8 @@ msgid "Reboot needed, but the notification with buttons could not be shown: not 
 msgstr "É necessário reiniciar, mas não foi possível mostrar a notificação com botões: sem reinício"
 msgid "Arch news could not be checked: %s"
 msgstr "Não foi possível verificar as notícias do Arch: %s"
+msgid "Unread Arch news (aau news): %s"
+msgstr "Notícias do Arch não lidas (aau news): %s"
 msgid "AppImage update failed: %s"
 msgstr "A atualização de AppImage falhou: %s"
 msgid "Mirror check: mirror lists left unchanged (exit %s)"

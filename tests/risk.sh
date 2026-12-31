@@ -361,6 +361,7 @@ reset_catalog; set_flags; TABID=general
 # ---- service values of orphans / pacnew: notify, no silent, orphans never stop
 fresh
 eq "sopts_of: orphans = yes no notify (no stop)" "yes no notify" "$(sopts_of "$(idx_of au.orphans)")"
+eq "sopts_of: news = stop warn skip" "stop warn skip" "$(sopts_of "$(idx_of au.news)")"
 eq "sopts_of: pacnew = notify stop no" "notify stop no" "$(sopts_of "$(idx_of au.pacnew)")"
 fresh; setv au.orphans ask notify; setv nt.waiting no; set_flags
 warn_has "notify while waiting items are off" au.orphans "never shown"
@@ -408,6 +409,9 @@ fresh; init_svc_item; COL=1; VS[$(idx_of au.news)]=stop
 rk pm.install yes; eq "risk: unattended install with news on stop is low" 1 "$RISK"
 VS[$(idx_of au.news)]=skip
 rk pm.install yes; eq "risk: unattended install with news skipped is medium" 2 "$RISK"
+VS[$(idx_of au.news)]=warn
+rk pm.install yes; eq "risk: unattended install with news on warn is medium" 2 "$RISK"
+rk au.news warn; eq "risk: news on warn is low" 1 "$RISK"
 COL=0; unset -f rk
 reset_catalog; set_flags; TABID=general
 

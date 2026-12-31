@@ -750,17 +750,17 @@ risk_of_value() {
       abv ck.vaur
       if [ "$AV" = yes ] || abr_all_vaur; then RISK=1; else RISK=2; fi ;;
     pm.install:yes)
-      # low while the news are read (stop / ask), medium when they are skipped
+      # low while the news are read (stop / ask), medium when the update goes on without that (warn / skip)
       RISK=1; n=${KIDX[au.news]-}; nv=""
       if [ -n "$n" ]; then
         if [ "$svc" = 1 ]; then nv=${VS[n]:-${V[n]}}; else nv=${V[n]}; fi
       fi
-      [ "$nv" != skip ] || RISK=2 ;;
+      case "$nv" in warn|skip) RISK=2 ;; esac ;;
     pm.pgp:yes|pm.hold:yes|pm.conflict:yes|pr.noreview:yes)
       RISK=3 ;;
     au.news:skip|pm.replace:yes|pm.remove:yes|au.orphans:yes|pm.ignore:yes|ck.chaotic:no|x.*:yes|x.*:no|hm.none:go)
       RISK=2 ;;
-    pm.delete:yes|ab.source:aur|ck.atoll:no|fp.update:yes|ai.update:yes|au.services:smart|pm.skip:yes|ck.ignore:?*|hm.partial:go|hm.api:go|hm.none:warn)
+    au.news:warn|pm.delete:yes|ab.source:aur|ck.atoll:no|fp.update:yes|ai.update:yes|au.services:smart|pm.skip:yes|ck.ignore:?*|hm.partial:go|hm.api:go|hm.none:warn)
       RISK=1 ;;
   esac
   return 0
@@ -874,7 +874,7 @@ risk_warning() {
     pm.skip)     echo "yes = packages that cannot be upgraded safely are left out of the upgrade unattended" ;;
     au.orphans)  echo "yes = orphans and their dependencies are removed unattended" ;;
     au.reboot)   echo "yes = the computer reboots after a kernel update (service: 60 s countdown, can be cancelled)" ;;
-    au.news)     echo "skip = news are not read: updates go on even if a news item needs manual steps first" ;;
+    au.news)     echo "warn/skip = updates go on even if an unread news item needs manual steps first (warn also tells you)" ;;
     au.newsfail) echo "warn = the update goes on although unread Arch news could not be checked" ;;
     au.services) echo "all = every service on old code is restarted, also display manager and network (can log you out)" ;;
     au.allow)    echo "exceptions override the protected list; * restarts everything (can log you out)" ;;
@@ -1292,7 +1292,7 @@ pane_lines() { # idx cols
   elif [ "${T[i]}" = text ]; then
     list_summary "$i"; PANE+=("  Current: $LS")
   elif [ "${T[i]}" = list ]; then
-    if on_service "$i"; then PANE+=("  ${YEL}${B}stop${R} the service stops and notifies you   ${BLU}${B}skip${R} the service presses Enter (nothing chosen)"); else PANE+=("  ${YEL}${B}ask${R} you choose   ${BLU}${B}skip${R} aau presses Enter (you choose nothing)"); fi
+    if [ "${K[i]}" = au.news ] && on_service "$i"; then PANE+=("  ${YEL}${B}stop${R} stops and notifies you   ${YEL}${B}warn${R} (V) goes on, warns you   ${BLU}${B}skip${R} goes on, log only"); elif on_service "$i"; then PANE+=("  ${YEL}${B}stop${R} the service stops and notifies you   ${BLU}${B}skip${R} the service presses Enter (nothing chosen)"); else PANE+=("  ${YEL}${B}ask${R} you choose   ${BLU}${B}skip${R} aau presses Enter (you choose nothing)"); fi
     if [ "${K[i]}" = au.services ]; then PANE+=("  ${RED}${B}all${R} restart every service (also display manager, network)   ${CYN}${B}smart${R} (M) uses the lists in General"); else PANE+=(""); fi
   else
     if [ "${K[i]}" = au.update ]; then PANE+=("  ${GRN}${B}yes${R} goes on at once   ${YEL}${B}ask${R} you confirm (manual runs only; the service always goes on)"); elif [ "${K[i]}" = au.reboot ] && on_service "$i"; then PANE+=("  ${YEL}${B}warn${R} (V) the service only notifies you   ${RED}${B}yes${R} restarts by itself: buttons Restart now / Postpone / Cancel, then 60 s"); elif [ "${K[i]}" = pm.install ] && on_service "$i"; then PANE+=("  ${GRN}${B}yes${R} installs without asking   ${YEL}${B}stop${R} the service stops before the install and notifies you (you answer in aau)"); elif [ "${K[i]}" = au.pacnew ] && on_service "$i"; then PANE+=("  ${YEL}${B}stop${R} the service stops and notifies you (pacdiff needs you)   ${CYN}${B}notify${R} (T) skips them, you are only reminded   ${RED}${B}no${R} skips them silently"); elif [ "${K[i]}" = au.orphans ] && on_service "$i"; then PANE+=("  ${GRN}${B}yes${R} removes them   ${CYN}${B}notify${R} (T) leaves them, you are reminded   ${RED}${B}no${R} leaves them silently"); elif on_service "$i"; then PANE+=("  ${GRN}${B}yes${R} answers yes   ${RED}${B}no${R} answers no   ${YEL}${B}stop${R} the service stops and notifies you (you answer in aau)"); else PANE+=("  ${GRN}${B}yes${R} answers yes   ${RED}${B}no${R} answers no   ${YEL}${B}ask${R} you type the answer"); fi

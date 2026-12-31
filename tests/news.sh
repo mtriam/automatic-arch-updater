@@ -69,3 +69,8 @@ No unread Arch news.
 peek 10
 seen 1 1767312000' "$(sed '/^$/d' "$d/out")"
 unset -f item
+
+# a warning about unread news is not new once they are read
+eq "a news warning is answered by reading" 'True False False' "$(PYTHONPATH=src python3 -B -c 'import aau_warnings as w
+m = "Unread Arch news (aau news): x"
+print(w.answered("2026-01-01", m, "2026-01-02"), w.answered("2026-01-03", m, "2026-01-02"), w.answered("2026-01-01", "other", "2026-01-02"))')"

@@ -92,7 +92,7 @@ See [Security and undo](security.md) for the full gate descriptions and risks.
 | Key | Default | Description |
 | --- | --- | --- |
 | `au.update` | `yes` | Proceed with a manual update; automatic mode continues. |
-| `au.news` | `ask` | How to handle unread Arch Linux news before updating. |
+| `au.news` | `ask` | How to handle unread Arch Linux news before updating. Automatic runs: `stop` (notify and wait), `warn` (update and warn), `skip` (update, log only). |
 | `au.newsfail` | `warn` | Automatic-run action when Arch news cannot be checked: warn and continue, or stop. |
 | `au.libs` | `warn` | Check for likely broken library dependencies before updating. |
 | `au.services` | `ask` | Choose services to restart after an update; `smart` respects protected services, `all` restarts all. |

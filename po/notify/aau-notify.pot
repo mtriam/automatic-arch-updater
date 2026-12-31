@@ -162,6 +162,8 @@ msgid "Reboot needed, but the notification with buttons could not be shown: not 
 msgstr ""
 msgid "Arch news could not be checked: %s"
 msgstr ""
+msgid "Unread Arch news (aau news): %s"
+msgstr ""
 msgid "AppImage update failed: %s"
 msgstr ""
 msgid "Mirror check: mirror lists left unchanged (exit %s)"

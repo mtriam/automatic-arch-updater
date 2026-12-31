@@ -199,6 +199,8 @@ msgid "Reboot needed, but the notification with buttons could not be shown: not 
 msgstr "Yeniden başlatma gerekiyor ama düğmeli bildirim gösterilemedi: yeniden başlatılmıyor"
 msgid "Arch news could not be checked: %s"
 msgstr "Arch haberleri denetlenemedi: %s"
+msgid "Unread Arch news (aau news): %s"
+msgstr "Okunmamış Arch haberleri (aau news): %s"
 msgid "AppImage update failed: %s"
 msgstr "AppImage güncellemesi başarısız: %s"
 msgid "Mirror check: mirror lists left unchanged (exit %s)"

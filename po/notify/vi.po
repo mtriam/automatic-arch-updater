@@ -209,6 +209,8 @@ msgid "Reboot needed, but the notification with buttons could not be shown: not 
 msgstr "Cần khởi động lại nhưng không hiển thị được thông báo có nút: không khởi động lại"
 msgid "Arch news could not be checked: %s"
 msgstr "Không thể kiểm tra tin tức Arch: %s"
+msgid "Unread Arch news (aau news): %s"
+msgstr "Tin Arch chưa đọc (aau news): %s"
 msgid "AppImage update failed: %s"
 msgstr "Cập nhật AppImage thất bại: %s"
 msgid "Mirror check: mirror lists left unchanged (exit %s)"

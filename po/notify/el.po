@@ -209,6 +209,8 @@ msgid "Reboot needed, but the notification with buttons could not be shown: not 
 msgstr "Απαιτείται επανεκκίνηση, αλλά η ειδοποίηση με κουμπιά δεν εμφανίστηκε: δεν γίνεται επανεκκίνηση"
 msgid "Arch news could not be checked: %s"
 msgstr "Δεν ήταν δυνατός ο έλεγχος των νέων του Arch: %s"
+msgid "Unread Arch news (aau news): %s"
+msgstr "Μη αναγνωσμένες ειδήσεις Arch (aau news): %s"
 msgid "AppImage update failed: %s"
 msgstr "Η ενημέρωση AppImage απέτυχε: %s"
 msgid "Mirror check: mirror lists left unchanged (exit %s)"

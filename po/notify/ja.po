@@ -199,6 +199,8 @@ msgid "Reboot needed, but the notification with buttons could not be shown: not 
 msgstr "再起動が必要ですが、ボタン付き通知を表示できないため再起動しません"
 msgid "Arch news could not be checked: %s"
 msgstr "Arch ニュースを確認できませんでした: %s"
+msgid "Unread Arch news (aau news): %s"
+msgstr "未読の Arch ニュース (aau news): %s"
 msgid "AppImage update failed: %s"
 msgstr "AppImage の更新に失敗しました: %s"
 msgid "Mirror check: mirror lists left unchanged (exit %s)"

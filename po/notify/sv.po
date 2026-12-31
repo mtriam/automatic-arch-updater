@@ -199,6 +199,8 @@ msgid "Reboot needed, but the notification with buttons could not be shown: not 
 msgstr "Omstart krävs, men aviseringen med knappar kunde inte visas: ingen omstart"
 msgid "Arch news could not be checked: %s"
 msgstr "Arch-nyheterna kunde inte kontrolleras: %s"
+msgid "Unread Arch news (aau news): %s"
+msgstr "Olästa Arch-nyheter (aau news): %s"
 msgid "AppImage update failed: %s"
 msgstr "AppImage-uppdateringen misslyckades: %s"
 msgid "Mirror check: mirror lists left unchanged (exit %s)"

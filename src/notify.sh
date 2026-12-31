@@ -478,6 +478,7 @@ warn_text() {
   elif [ "$s" = "reboot needed, but the notification with buttons could not be shown: not restarting" ]; then
     T "Reboot needed, but the notification with buttons could not be shown: not restarting"
   elif [[ $s == "Arch news could not be checked: "* ]]; then T "Arch news could not be checked: %s" "${s#*: }"
+  elif [[ $s == "Unread Arch news (aau news): "* ]]; then T "Unread Arch news (aau news): %s" "${s#*: }"
   elif [[ $s =~ $appimage ]]; then T "AppImage update failed: %s" "${BASH_REMATCH[1]}"
   elif [[ $s =~ $hm ]]; then
     hm_advice "${BASH_REMATCH[1]}" "${BASH_REMATCH[4]}" && return 0
@@ -744,7 +745,9 @@ auto_notify() {
   done
   # every button leads to the tab Status. A service run is offered only where it can help without an answer: after a
   # failure, or a pause by the mirror check alone. A manual "aau" (also key u of the tab) works as before.
-  if [ "$rc" = 3 ] && [[ $stop == *"Select the news"* ]]; then acts+=("news=$(T "Read news")"); fi
+  if { [ "$rc" = 3 ] && [[ $stop == *"Select the news"* ]]; } || [[ $(st_all warn) == *"Unread Arch news ("* ]]; then
+    acts+=("news=$(T "Read news")")
+  fi
   [ "$uptodate" = 1 ] || acts+=("status=$(T "Show status")")
   if { [ "$rc" = 3 ] && [[ $stop == *"Mirror check: "* ]] && [ "$waits" = 0 ]; } \
       || { [ "$rc" != 0 ] && [ "$rc" != 2 ] && [ "$rc" != 3 ]; }; then acts+=("update=$(T "Run update")"); fi

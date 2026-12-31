@@ -71,7 +71,7 @@ build_rules() {
     act_=${V[i]}
     if [ "${AUTO:-0}" = 1 ] && [ -n "${VS[i]-}" ]; then act_=${VS[i]}; fi   # the service profile (aau-root, agent)
     [ "$act_" = stop ] && act_=ask   # "stop" (service value) = the question stops the run = ask
-    case "${K[i]}:$act_" in au.pacnew:ask) act_=ah ;; au.reboot:warn|au.pacnew:notify|au.orphans:notify) act_=no ;; au.services:smart) act_=skip ;; esac
+    case "${K[i]}:$act_" in au.pacnew:ask) act_=ah ;; au.reboot:warn|au.pacnew:notify|au.orphans:notify) act_=no ;; au.services:smart|au.news:warn) act_=skip ;; esac
     printf '%s\t%s\t%s\n' "$act_" "${T[i]}" "$(item_regex "$i")"
   done
   # AUR review: the keyboard stays yours over the pager, and accepting is always your own answer
@@ -587,8 +587,17 @@ step_news() {
   # remember them
   ts=$(as_user python3 -I -c "$NEWS_PY" ts "$cache" 2>/dev/null)
   case "$ts" in ''|*[!0-9]*) ts="" ;; esac
-  # the service with au.news = skip only presses Enter: nobody has seen these news, a manual run must still show them
-  if [ "${AAU_AUTO:-0}" = 1 ] && [ "${AAU_NEWS_MODE:-ask}" = skip ] && [ -z "$ids" ]; then ts=""; fi
+  # the service with au.news = warn / skip only presses Enter: nobody has seen these news, a manual run must still
+  # show them. warn also reports the unread titles as a warning of this run
+  if [ "${AAU_AUTO:-0}" = 1 ] && [ -z "$ids" ]; then
+    case "${AAU_NEWS_MODE:-ask}" in
+      warn)
+        ts=""
+        st warn "Unread Arch news (aau news): $(printf '%s\n' "$out" \
+          | sed -nE 's/^ *[0-9]+\) \[NEW\] ([0-9-]+ +)?//p' | awk '{ s = s (NR > 1 ? "; " : "") $0 } END { print s }')" ;;
+      skip) ts="" ;;
+    esac
+  fi
   NEWS_RESULT=unsaved
   if news_mark "$ts"; then NEWS_RESULT="read"; fi
   as_user rm -rf -- "$tdir"

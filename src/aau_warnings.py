@@ -213,8 +213,10 @@ def news_read_date(svc_state="/var/lib/aau"):
 
 
 def answered(date, message, news_read):
-    """True = a stop at unread Arch news, and they were read since: nothing new to the user any more"""
-    return message.startswith("STOP: ") and "Select the news to read" in message and date <= news_read
+    """True = a stop at unread Arch news or a warning about them, and they were read since: nothing new any more"""
+    about = message.startswith("Unread Arch news ") or (
+        message.startswith("STOP: ") and "Select the news to read" in message)
+    return about and date <= news_read
 
 
 def summary(entries, mark, ignore=(), news_read=""):

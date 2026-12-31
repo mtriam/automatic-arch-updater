@@ -199,6 +199,8 @@ msgid "Reboot needed, but the notification with buttons could not be shown: not 
 msgstr "Je nutný restart, ale oznámení s tlačítky se nepodařilo zobrazit: nerestartuje se"
 msgid "Arch news could not be checked: %s"
 msgstr "Novinky Arch se nepodařilo zkontrolovat: %s"
+msgid "Unread Arch news (aau news): %s"
+msgstr "Nepřečtené zprávy Arch (aau news): %s"
 msgid "AppImage update failed: %s"
 msgstr "Aktualizace AppImage selhala: %s"
 msgid "Mirror check: mirror lists left unchanged (exit %s)"
