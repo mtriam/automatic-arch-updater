@@ -496,6 +496,14 @@ ab_refuse foo "maintainer alice -> bob" >/dev/null
 eq "ab_refuse: a different reason is logged" 2 "$(wc -l < "$STATE_DIR/ab-refused.log")"
 
 # shellcheck disable=SC1091
+(
+  AAU_HELD_FILE=$TMPD/held-fresh/etc/held
+  # sudo of a fresh system: only "install -d" may create the directory
+  as_root() { if [ "$1" = install ]; then mkdir -p -- "${!#}"; else "$@"; fi; }
+  held_add "foo 2-1" >/dev/null 2>&1; echo "$? $(held_list)"
+) > "$TMPD/held-fresh-result" 2>&1
+eq "hold saved before /etc/aau exists" '0 foo 2-1' "$(cat "$TMPD/held-fresh-result")"
+
 source tests/local.sh
 
 # ---------------------------------------------------------------- held versions and the check after a reboot

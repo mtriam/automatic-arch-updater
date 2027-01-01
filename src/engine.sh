@@ -383,7 +383,10 @@ held_list() { held_rows | awk '{ print $1, $2 }'; }
 held_write() { # the whole list on stdin
   local f; f=$(held_file)
   if [ -w "${f%/*}" ]; then cat > "$f" && chmod 644 -- "$f"
-  else as_root tee -- "$f" >/dev/null && as_root chmod 644 -- "$f"; fi
+  else # before the first save of the config there is no /etc/aau yet
+    { [ -d "${f%/*}" ] || as_root install -d -m 755 -o root -g root -- "${f%/*}"; } &&
+      as_root tee -- "$f" >/dev/null && as_root chmod 644 -- "$f"
+  fi
 }
 held_add() { # "name version" ... ; HELD_WHY = why they are held. A hold that exists keeps its time and reason.
   local all now; now=$(date +%s)
