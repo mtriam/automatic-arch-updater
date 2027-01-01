@@ -1287,16 +1287,44 @@ lp_scan() { # directory name
   lp_yes "aur-scan did not pass for $2 (exit $rc). Build it anyway?"
 }
 
-# The service builds a local package only from the recipe you accepted. After an update by hand, ask for that review
-# right away if the folder differs from it (--pending asks nothing when it does not). Never recorded without your yes:
-# the diff of the pull does not show your own edits.
-lp_review() { # name
+# The service builds a local package only from the recipe you accepted. lp_update asks for that review before the
+# build (--gate: a "no" or a failure fails, so nothing is built); a first install is reviewed after it (--pending asks
+# nothing when the folder is accepted as it is). Never recorded without your yes.
+lp_reviewed() { [ "${AAU_AB:-0}" = 1 ] && ab_lr_want "$1" && [ -x "$ROOT_BIN" ]; }
+lp_review() { # name [--gate]
   local -a opt=()
-  [ "${AAU_AB:-0}" = 1 ] && ab_lr_want "$1" && [ -x "$ROOT_BIN" ] || return 0
+  lp_reviewed "$1" || return 0
   [ -z "${NO_COLOR:-}" ] || opt=(--no-color)   # sudo drops NO_COLOR
   echo "aau: the auto-build builds $1 too: checking its recipe against your review"
-  as_root "$ROOT_BIN" --accept-aur ${opt[@]+"${opt[@]}"} --pending "$1" ||
-    echo "aau: $1 is installed, but its recipe was not reviewed: aau --accept-aur $1" >&2
+  as_root "$ROOT_BIN" --accept-aur ${opt[@]+"${opt[@]}"} --pending ${2:+"$2"} "$1" && return 0
+  [ -z "${2:-}" ] || return 1
+  echo "aau: $1 is installed, but its recipe was not reviewed: aau --accept-aur $1" >&2
+}
+
+# do the new commits change only files that the review shows? Else you are shown the diff before the pull
+lp_recipe_only() { # directory, commit
+  local names
+  names=$(git -C "$1" diff --name-only --no-renames --relative "HEAD...$2" -- .) || return 1
+  ! grep -qvE '^(PKGBUILD|\.SRCINFO|[^/]+\.install)$' <<<"$names"
+}
+
+# take back a pull that you did not accept, with the pkgver() bump it removed: nothing unaccepted stays in the
+# folder, where makepkg --printsrcinfo (aau logs) would run it with your rights
+lp_unpull() { # directory, commit before the pull, PKGBUILD content before it ("" = unmodified)
+  git -C "$1" reset -q --keep "$2" || { echo "aau: could not undo the pull in $1" >&2; return 1; }
+  [ -z "$3" ] || printf '%s\n' "$3" > "$1/PKGBUILD"
+}
+
+# The lock of the aau runs, held on fd 8 until this process ends, so that no service round builds or installs the
+# package during your build. Taken after the review: aau-root takes the same lock. What the build starts gets no
+# copy of fd 8 (8<&-), or a daemon it leaves behind would keep the lock.
+lp_lock() {
+  local lk=${AAU_LOCK:-/run/aau.lock}   # AAU_LOCK: only the tests set it
+  command -v flock >/dev/null 2>&1 && [ -e "$lk" ] || return 0
+  { exec 8<"$lk"; } 2>/dev/null || { echo "aau: cannot read $lk: the service may build at the same time" >&2; return 0; }
+  ! flock -n 8 || return 0
+  echo "aau: another aau run (the service?) is active, waiting for it (up to 30 min)" >&2
+  flock -w 1800 8 || { echo "aau: the other run did not end: nothing was built" >&2; return 1; }
 }
 
 # makepkg writes the result of pkgver() into the PKGBUILD (and sets pkgrel=1), so a build leaves it modified and
@@ -1324,15 +1352,28 @@ lp_merge() { # directory, commit
 }
 
 lp_update() { # name
-  local n=${1:-} dir info target heads rec have new ask prefix other tmp
+  local n=${1:-} dir info target heads rec have new ask prefix other tmp gate=0 before="" keep=""
   [ "$(id -u)" != 0 ] || { echo "aau: run it as your user, not root" >&2; return 1; }
   dir=$(lp_dir "$n")
   [ -n "$dir" ] || { echo "aau: no directory for $n (aau --local-add $n)" >&2; return 1; }
   lp_owned "$dir" || { echo "aau: $dir: no PKGBUILD of yours there" >&2; return 1; }
+  have=$(lp_installed "$n")
+  [ -z "$have" ] || ! lp_reviewed "$n" || gate=1   # the review is then the one question, before the build
   if git -C "$dir" rev-parse -q --verify '@{u}' >/dev/null 2>&1; then
     git -C "$dir" fetch || echo "aau: could not fetch, going on with the files you have" >&2
     target=$(git -C "$dir" rev-parse '@{u}') || return 1
-    if [ "$(git -C "$dir" rev-list --count "HEAD..$target" -- .)" != 0 ]; then
+    if [ "$(git -C "$dir" rev-list --count "HEAD..$target" -- .)" = 0 ]; then
+      :
+    elif [ "$gate" = 1 ] && lp_recipe_only "$dir" "$target"; then
+      before=$(git -C "$dir" rev-parse HEAD) || return 1
+      ! lp_bumped "$dir" || keep=$(cat -- "$dir/PKGBUILD")
+      prefix=$(git -C "$dir" rev-parse --show-prefix)
+      if [ -n "$prefix" ]; then
+        other=$(git -C "$dir" diff --stat "HEAD...$target" -- ':/' ":(top,exclude,literal)${prefix%/}")
+        [ -z "$other" ] || printf '\nAlso changed outside this directory:\n%s\n' "$(ab_text <<<"$other")"
+      fi
+      lp_merge "$dir" "$target" || { echo "aau: git did not merge (see above): nothing was built, sort it out by hand" >&2; return 1; }
+    else
       # the screen you decide on: .gitattributes of the repository cannot hide a change, no terminal codes in it
       tmp=$(mktemp -d) || return 1
       git -C "$dir" diff --text --no-color --no-ext-diff --no-textconv "HEAD...$target" -- . > "$tmp/diff" ||
@@ -1356,21 +1397,31 @@ lp_update() { # name
       fi
     fi
   fi
-  lp_scan "$dir" "$n" || return 1   # before lp_info: makepkg --printsrcinfo already runs the PKGBUILD
-  info=$(lp_info "$dir") && lp_has "$info" "$n" || { echo "aau: the PKGBUILD in $dir does not build $n" >&2; return 1; }
-  have=$(lp_installed "$n")
+  if [ "$gate" = 1 ]; then   # before anything of the recipe runs with your rights
+    [ -z "$before" ] || trap 'lp_unpull "$dir" "$before" "$keep"; exit 130' INT TERM HUP
+    if ! lp_review "$n" --gate; then
+      [ -z "$before" ] || lp_unpull "$dir" "$before" "$keep"
+      trap - INT TERM HUP
+      echo "aau: the recipe of $n was not accepted: nothing was built" >&2
+      return 1
+    fi
+    trap - INT TERM HUP
+    lp_lock || return 1
+  fi
+  lp_scan "$dir" "$n" 8<&- || return 1   # before lp_info: makepkg --printsrcinfo already runs the PKGBUILD
+  info=$(lp_info "$dir" 8<&-) && lp_has "$info" "$n" || { echo "aau: the PKGBUILD in $dir does not build $n" >&2; return 1; }
   new=$(lp_version "$info")
   if [ -n "$have" ] && lp_older "$dir" "$new" "$have"; then
     echo "aau: the PKGBUILD in $dir has $n $new, OLDER than the installed $have."
     echo "aau: building it downgrades the package; changes that only the installed build has are lost."
     lp_yes "Build and install the older version?" || return 1
   fi
-  heads=$(lp_heads "$info") || heads=""   # read before the build: a commit that lands meanwhile shows up again
-  (cd -- "$dir" && makepkg -sCf) || return 1
-  lp_install "$dir" "$n" || return 1
+  heads=$(lp_heads "$info" 8<&-) || heads=""   # read before the build: a commit that lands meanwhile shows up again
+  (cd -- "$dir" && makepkg -sCf) 8<&- || return 1
+  lp_install "$dir" "$n" 8<&- || return 1
   rec=$(state_dir)/local/$n
   if [ -n "$heads" ]; then mkdir -p -- "${rec%/*}" && printf '%s\n' "$heads" > "$rec"; else rm -f -- "$rec"; fi
-  lp_review "$n"
+  [ -n "$have" ] || lp_review "$n"
 }
 
 # -git packages from the AUR that you build yourself: is the source past the commit the installed version names?

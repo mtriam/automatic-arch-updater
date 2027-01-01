@@ -190,7 +190,7 @@ eq "local update: the pkgver() bump does not stop the pull, your edit does" \
   $'1 pkgver=1.1.r3.gabc1234 pkgrel=1 pkgver() { :; } # mine \n0 pkgver=1.1 pkgrel=2 pkgver() { :; } # two ' \
   "$(cat "$TMPD/bump-result")"
 
-# after --local-update: the review of the auto-build is asked for, only for a package it handles
+# --local-update: the review of the auto-build is asked for, only for a package it handles
 (
   d=$TMPD/lprev; mkdir -p "$d/pkg"; echo 'pkgname=mine' > "$d/pkg/PKGBUILD"
   LP_CONF=$d/list; printf 'mine %s\n' "$d/pkg" > "$LP_CONF"; export AAU_STATE_DIR=$d/state
@@ -222,6 +222,55 @@ rc 0
 rc 0
 rc 0
 rc 1' "$(cat "$TMPD/lprev-result")"
+
+# --local-update with auto-build: one question, the review, before the build; a "no" builds nothing and undoes the pull
+(
+  d=$TMPD/lpgate; mkdir -p "$d/up"
+  g() { git -c user.name=t -c user.email=t@t "$@"; }
+  g init -q "$d/up"; echo 'pkgname=mine' > "$d/up/PKGBUILD"; g -C "$d/up" add .; g -C "$d/up" commit -qm one
+  g clone -q "$d/up" "$d/pkg" 2>/dev/null
+  echo '# two' >> "$d/up/PKGBUILD"; g -C "$d/up" commit -qam two
+  LP_CONF=$d/list; printf 'mine %s\n' "$d/pkg" > "$LP_CONF"; export AAU_STATE_DIR=$d/state
+  AAU_AURCK=0; AAU_AB=1; ROOT_BIN=$d/root; : > "$ROOT_BIN"; chmod +x "$ROOT_BIN"; unset NO_COLOR
+  makepkg() {
+    case "$1" in
+      --printsrcinfo) printf 'pkgbase = mine\n\tpkgver = 1\n\tpkgrel = 1\n\npkgname = mine\n' ;;
+      *) echo build ;;
+    esac
+  }
+  lp_install() { echo install; }; ab_lr_want() { :; }; as_root() { echo "review $*"; return "${REV_RC:-0}"; }
+  run() { lp_update mine 2>/dev/null </dev/null | grep -E '^(review|build|install)' | sed 's/^review.*--pending /review /' |
+    tr '\n' ' '; echo "$(wc -l < "$d/pkg/PKGBUILD")"; }
+  pacman() { echo "mine 1-1"; }
+  REV_RC=3; run
+  REV_RC=0; run
+  pacman() { return 1; }; run
+  pacman() { echo "mine 1-1"; }; echo x > "$d/up/fix.patch"; g -C "$d/up" add .; g -C "$d/up" commit -qm patch
+  run
+) > "$TMPD/lpgate-result" 2>&1
+eq "local update: one question, before the build" \
+  $'review --gate mine 1\nreview --gate mine build install 2\nbuild install review mine 2\n2' "$(cat "$TMPD/lpgate-result")"
+
+# --local-update holds the lock of the aau runs while it builds and installs; the build gets no copy of it
+(
+  d=$TMPD/lplock; mkdir -p "$d/pkg"; echo 'pkgname=mine' > "$d/pkg/PKGBUILD"
+  LP_CONF=$d/list; printf 'mine %s\n' "$d/pkg" > "$LP_CONF"; export AAU_STATE_DIR=$d/state
+  AAU_AURCK=0; AAU_AB=1; ROOT_BIN=$d/root; : > "$ROOT_BIN"; chmod +x "$ROOT_BIN"; AAU_LOCK=$d/lock; : > "$AAU_LOCK"
+  state() {
+    local fd=closed; [ ! -e "/proc/$BASHPID/fd/8" ] || fd=open
+    if flock -n "$AAU_LOCK" true; then echo "$1 free $fd"; else echo "$1 held $fd"; fi
+  }
+  makepkg() {
+    case "$1" in
+      --printsrcinfo) printf 'pkgbase = mine\n\tpkgver = 1\n\tpkgrel = 1\n\npkgname = mine\n' ;;
+      *) state build ;;
+    esac
+  }
+  lp_install() { state install; }; ab_lr_want() { :; }; as_root() { state review; }; pacman() { echo "mine 1-1"; }
+  lp_update mine 2>/dev/null </dev/null | grep -E '^(review|build|install) ' | tr '\n' ';'
+) > "$TMPD/lplock-result" 2>&1
+eq "local update: the service waits during the build" \
+  'review free closed;build held closed;install held closed;' "$(cat "$TMPD/lplock-result")"
 
 # --local-update scans before anything of the recipe runs
 (

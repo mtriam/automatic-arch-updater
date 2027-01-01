@@ -49,6 +49,14 @@ SH
   echo "accepted $(acc y) $([ -f "$AB_STATE/.local-mine" ] && echo record) $(grep -c 'post_install' "$d/shown") $(cat "$d/user/aur-seen")"
   echo "files $(sed -n 's/^p:\([^:]*\):.*/\1/p' "$AB_STATE/.local-mine" | LC_ALL=C sort | paste -sd' ' -)"
   echo "unchanged $(st)"
+  # --gate (aau --local-update): the changes alone, a new file among them, and a "no" is exit code 3
+  (
+    cp -r "$d/pkg" "$d/before-gate"
+    recipe 1 'changelog=mine.gate'; echo gatenews > "$d/pkg/mine.gate"
+    AB_LR_GATE=1
+    echo "gate $(acc n) $(grep -c '^+gatenews' "$d/shown") $(grep -c 'The service will build' "$d/shown") $(grep -c 'no longer used' "$d/shown")"
+    rm -rf "$d/pkg"; mv "$d/before-gate" "$d/pkg"
+  )
   for f in PKGBUILD fix.patch mine.install; do
     cp "$d/pkg/$f" "$d/keep"; echo '# x' >> "$d/pkg/$f"
     echo "changed $f $(st)"; cp "$d/keep" "$d/pkg/$f"
@@ -137,6 +145,7 @@ declined 0 no-record
 accepted 0 record 1 local mine
 files .SRCINFO PKGBUILD fix.patch mine.changes mine.install
 unchanged 0 ran
+gate 3 1 0 1
 changed PKGBUILD 1 not-run
 changed fix.patch 1 not-run
 changed mine.install 1 not-run

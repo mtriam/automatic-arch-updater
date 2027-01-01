@@ -4513,7 +4513,7 @@ ab_lr_round() { # name
 # aau --accept-aur for a local package: show every file of the recipe, ask, record the hashes. 0 = accepted or
 # skipped, 1 = error
 ab_lr_accept() { # name
-  local n=$1 dir info files base f tmp full facts c answer old bad="" why err checked
+  local n=$1 dir info files base f tmp full facts c answer old bad="" why err checked show o ask="Accept the local recipe of %s?"
   local AAU_AB_MODE=strict
   dir=$(ab_lr_dir "$n")
   ab_listed "$n" && ( ab_mode_set "$n"; [ "$AAU_AB_MODE" = strict ] ) ||
@@ -4564,29 +4564,45 @@ ab_lr_accept() { # name
     while IFS= read -r f; do
       ab_run cat -- "$AB_DIR/src/$base/$f" </dev/null >"$tmp" 2>/dev/null || bad=$f
       [ "$(sha256sum <"$tmp" | cut -d' ' -f1)" = "$(awk -F: -v f="$f" '$1 == "p" && $2 == f { print $3 }' <<<"$facts")" ] || bad=$f
-      if [ -f "$old/$f" ] && ! cmp -s -- "$old/$f" "$tmp"; then
+      o=$old/$f; [ -f "$o" ] || o=/dev/null   # a file that is new since the review
+      if [ -d "$old" ] && { [ "$o" = /dev/null ] || ! cmp -s -- "$o" "$tmp"; }; then
         ab_head "=== $f: changes since your last review ==="
-        diff -u --label "$f (accepted)" --label "$f (now)" -- "$old/$f" "$tmp" | ab_text | ab_color_diff | tee -a "$AB_VIEW/diff"
+        diff -u --label "$f (accepted)" --label "$f (now)" -- "$o" "$tmp" | ab_text | ab_color_diff | tee -a "$AB_VIEW/diff"
       fi
       ab_head "--- $f ---"
       ab_text <"$tmp" | ab_paint "$f"
     done <<<"$files"
+    for o in "$old"/* "$old"/.[!.]*; do   # files that the recipe no longer uses
+      [ -f "$o" ] && ! grep -qxF -- "${o##*/}" <<<"$files" || continue
+      diff -u --label "${o##*/} (accepted)" --label "${o##*/} (no longer used)" -- "$o" /dev/null |
+        ab_text | ab_color_diff | tee -a "$AB_VIEW/diff"
+    done
     if awk '{ sub(/^[[:space:]]+/, "") } /^[a-z0-9]+sums(_[a-z0-9_]+)? = SKIP$/ { f = 1 } END { exit !f }' <<<"$info"; then
       printf '\nNote: some sources have no checksum (SKIP).\n'
     fi
   } >"$full"
   [ -z "$bad" ] || { cerr "$n: could not show $bad"; return 1; }
-  ab_page "$full"
+  show=$full
+  if [ "${AB_LR_GATE:-0}" = 1 ]; then
+    ask="Accept the local recipe of %s and build it?"
+    if [ -s "$AB_VIEW/diff" ]; then
+      show=$AB_VIEW/short
+      { ab_head "$n: changes since your last review"
+        echo "The source code the recipe downloads is NOT reviewed."
+        cat -- "$AB_VIEW/diff"; } >"$show"
+    fi
+  fi
+  ab_page "$show"
   local keys=""
   if ab_tty; then keys=" (p = whole recipe$([ ! -s "$AB_VIEW/diff" ] || printf ', d = diff'))"; fi
   while :; do
-    printf '\nAccept the local recipe of %s? [y/N]%s ' "$n" "$keys"
+    printf "\n$ask [y/N]%s " "$n" "$keys"
     IFS= read -r answer || { printf '\n'; cerr "review ended before a response was entered"; return 1; }
     case "${answer,,}" in
       y|yes) break ;;
       p) ab_page "$full" ;;
       d) if [ -s "$AB_VIEW/diff" ]; then ab_page "$AB_VIEW/diff"; else echo "(no diff for this recipe)"; fi ;;
-      *) cinfo "Skipped local recipe: $n"; return 0 ;;
+      *) cinfo "Skipped local recipe: $n"; [ "${AB_LR_GATE:-0}" = 1 ] && return 3; return 0 ;;
     esac
   done
   why=$(ab_facts "$base") && [ "$why" = "$facts" ] || { cerr "$n: the files changed during the review"; return 1; }
@@ -4606,6 +4622,9 @@ ab_accept_aur() {
   # --pending (aau-config): of the named packages, ask only about those that are not accepted as they are now
   local only_new=0
   if [ "${1:-}" = --pending ]; then shift; only_new=1; fi
+  # --gate (aau --local-update): you see the changes alone, and a "no" is exit code 3: nothing is to be built
+  local AB_LR_GATE=0
+  if [ "${1:-}" = --gate ]; then shift; AB_LR_GATE=1; fi
   local AAU_AB_MODE=strict pending="" foreign n inst base aver maint rows batch c f vs info recipe answer
   local offset rc=0 accepted=0 review_ended=0 bad skipped=0 verdict before
   local -A AB_SEEN=()
@@ -4638,7 +4657,7 @@ ab_accept_aur() {
         ab_home_reset || return 1
         if ab_lr_stage "$n" "$(ab_base_of "$n")"; then ab_hint_put ".local-$n"; cinfo "$n: already accepted"; continue; fi
       fi
-      ab_lr_accept "$n" || rc=1
+      ab_lr_accept "$n" || rc=$?
     done
     rm -rf -- "$AB_VIEW"; AB_VIEW=""; AB_COLOR=0
     ab_home_reset || { cerr "could not reset the AUR build directory"; rc=1; }
