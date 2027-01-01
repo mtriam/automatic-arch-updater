@@ -253,3 +253,27 @@ msgstr "Arată starea"
 
 msgid "Read news"
 msgstr "Citește știrile"
+
+msgid "'%s', then U"
+msgstr "'%s', apoi U"
+
+msgid "'%s', then Enter on that line"
+msgstr "'%s', apoi Enter pe acel rând"
+
+msgid "AUR updates waiting: %s"
+msgstr "Actualizări AUR în așteptare: %s"
+
+msgid "Orphan packages: %s"
+msgstr "Pachete orfane: %s"
+
+msgid ".pacnew/.pacsave files to review: %s"
+msgstr "Fișiere .pacnew/.pacsave de verificat: %s"
+
+msgid "… and %s more: AAU Logs, key %s"
+msgstr "… și încă %s: AAU Logs, tasta %s"
+
+msgid "Update paused by the mirror check: it is retried on the next run"
+msgstr "Actualizare suspendată de verificarea oglinzilor: se reîncearcă la următoarea rulare"
+
+msgid "NOT installed. Review the package or take it off the allowlist."
+msgstr "NEINSTALAT. Verificați pachetul sau scoateți-l din lista permisă."

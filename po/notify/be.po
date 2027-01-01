@@ -253,3 +253,27 @@ msgstr "Паказаць стан"
 
 msgid "Read news"
 msgstr "Чытаць навіны"
+
+msgid "'%s', then U"
+msgstr "'%s', затым U"
+
+msgid "'%s', then Enter on that line"
+msgstr "'%s', затым Enter на гэтым радку"
+
+msgid "AUR updates waiting: %s"
+msgstr "Абнаўленні AUR чакаюць: %s"
+
+msgid "Orphan packages: %s"
+msgstr "Пакеты-сіроты: %s"
+
+msgid ".pacnew/.pacsave files to review: %s"
+msgstr "Файлы .pacnew/.pacsave для прагляду: %s"
+
+msgid "… and %s more: AAU Logs, key %s"
+msgstr "… і яшчэ %s: AAU Logs, клавіша %s"
+
+msgid "Update paused by the mirror check: it is retried on the next run"
+msgstr "Абнаўленне прыпынена праверкай люстэркаў: яно паўторыцца пры наступным запуску"
+
+msgid "NOT installed. Review the package or take it off the allowlist."
+msgstr "НЕ ўсталявана. Праверце пакет або прыбярыце яго з дазволенага спіса."

@@ -243,3 +243,27 @@ msgstr "状態を表示"
 
 msgid "Read news"
 msgstr "ニュースを読む"
+
+msgid "'%s', then U"
+msgstr "'%s' の後に U"
+
+msgid "'%s', then Enter on that line"
+msgstr "'%s' の後、その行で Enter"
+
+msgid "AUR updates waiting: %s"
+msgstr "待機中の AUR 更新: %s"
+
+msgid "Orphan packages: %s"
+msgstr "孤立パッケージ: %s"
+
+msgid ".pacnew/.pacsave files to review: %s"
+msgstr "確認が必要な .pacnew/.pacsave ファイル: %s"
+
+msgid "… and %s more: AAU Logs, key %s"
+msgstr "… ほか %s 件: AAU Logs、キー %s"
+
+msgid "Update paused by the mirror check: it is retried on the next run"
+msgstr "ミラー確認により更新を一時停止しました。次回の実行で再試行します"
+
+msgid "NOT installed. Review the package or take it off the allowlist."
+msgstr "インストールされていません。パッケージを確認するか、許可リストから外してください。"

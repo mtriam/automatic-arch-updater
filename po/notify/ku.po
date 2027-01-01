@@ -253,3 +253,27 @@ msgstr "Rewşê nîşan bide"
 
 msgid "Read news"
 msgstr "Nûçeyan bixwîne"
+
+msgid "'%s', then U"
+msgstr "'%s', paşê U"
+
+msgid "'%s', then Enter on that line"
+msgstr "'%s', paşê li ser wê rêzê Enter"
+
+msgid "AUR updates waiting: %s"
+msgstr "Rojanekirinên AUR li bendê ne: %s"
+
+msgid "Orphan packages: %s"
+msgstr "Pakêtên sêwî: %s"
+
+msgid ".pacnew/.pacsave files to review: %s"
+msgstr "Pelên .pacnew/.pacsave ji bo vekolînê: %s"
+
+msgid "… and %s more: AAU Logs, key %s"
+msgstr "… û %s yên din: AAU Logs, bişkok %s"
+
+msgid "Update paused by the mirror check: it is retried on the next run"
+msgstr "Kontrola neynikan rojanekirin rawestand: di xebata din de dê dîsa were ceribandin"
+
+msgid "NOT installed. Review the package or take it off the allowlist."
+msgstr "NEHAT sazkirin. Pakêtê vekole an ji lîsteya destûrê derxe."

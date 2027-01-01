@@ -253,3 +253,27 @@ msgstr "Näytä tila"
 
 msgid "Read news"
 msgstr "Lue uutiset"
+
+msgid "'%s', then U"
+msgstr "'%s', sitten U"
+
+msgid "'%s', then Enter on that line"
+msgstr "'%s', sitten Enter kyseisellä rivillä"
+
+msgid "AUR updates waiting: %s"
+msgstr "Odottavat AUR-päivitykset: %s"
+
+msgid "Orphan packages: %s"
+msgstr "Orvot paketit: %s"
+
+msgid ".pacnew/.pacsave files to review: %s"
+msgstr "Tarkistettavat .pacnew/.pacsave-tiedostot: %s"
+
+msgid "… and %s more: AAU Logs, key %s"
+msgstr "… ja %s muuta: AAU Logs, näppäin %s"
+
+msgid "Update paused by the mirror check: it is retried on the next run"
+msgstr "Peilitarkistus keskeytti päivityksen: sitä yritetään uudelleen seuraavalla ajolla"
+
+msgid "NOT installed. Review the package or take it off the allowlist."
+msgstr "EI asennettu. Tarkista paketti tai poista se sallittujen luettelosta."

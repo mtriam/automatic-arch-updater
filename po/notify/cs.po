@@ -243,3 +243,27 @@ msgstr "Zobrazit stav"
 
 msgid "Read news"
 msgstr "Přečíst zprávy"
+
+msgid "'%s', then U"
+msgstr "'%s', potom U"
+
+msgid "'%s', then Enter on that line"
+msgstr "'%s', potom Enter na daném řádku"
+
+msgid "AUR updates waiting: %s"
+msgstr "Čekající aktualizace z AUR: %s"
+
+msgid "Orphan packages: %s"
+msgstr "Osiřelé balíčky: %s"
+
+msgid ".pacnew/.pacsave files to review: %s"
+msgstr "Soubory .pacnew/.pacsave ke kontrole: %s"
+
+msgid "… and %s more: AAU Logs, key %s"
+msgstr "… a další: %s, AAU Logs, klávesa %s"
+
+msgid "Update paused by the mirror check: it is retried on the next run"
+msgstr "Aktualizaci pozastavila kontrola zrcadel: zopakuje se při příštím spuštění"
+
+msgid "NOT installed. Review the package or take it off the allowlist."
+msgstr "NENAINSTALOVÁNO. Zkontrolujte balíček nebo ho odeberte ze seznamu povolených."

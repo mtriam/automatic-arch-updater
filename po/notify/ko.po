@@ -243,3 +243,27 @@ msgstr "상태 보기"
 
 msgid "Read news"
 msgstr "뉴스 읽기"
+
+msgid "'%s', then U"
+msgstr "'%s' 후 U"
+
+msgid "'%s', then Enter on that line"
+msgstr "'%s' 후 해당 줄에서 Enter"
+
+msgid "AUR updates waiting: %s"
+msgstr "대기 중인 AUR 업데이트: %s"
+
+msgid "Orphan packages: %s"
+msgstr "고아 패키지: %s"
+
+msgid ".pacnew/.pacsave files to review: %s"
+msgstr "검토할 .pacnew/.pacsave 파일: %s"
+
+msgid "… and %s more: AAU Logs, key %s"
+msgstr "… 외 %s개: AAU Logs, %s번 키"
+
+msgid "Update paused by the mirror check: it is retried on the next run"
+msgstr "미러 검사로 업데이트가 일시 중지되었습니다. 다음 실행에서 다시 시도합니다"
+
+msgid "NOT installed. Review the package or take it off the allowlist."
+msgstr "설치되지 않았습니다. 패키지를 검토하거나 허용 목록에서 제거하세요."

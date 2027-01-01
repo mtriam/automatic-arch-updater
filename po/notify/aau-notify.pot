@@ -206,3 +206,27 @@ msgstr ""
 
 msgid "Read news"
 msgstr ""
+
+msgid "'%s', then U"
+msgstr ""
+
+msgid "'%s', then Enter on that line"
+msgstr ""
+
+msgid "AUR updates waiting: %s"
+msgstr ""
+
+msgid "Orphan packages: %s"
+msgstr ""
+
+msgid ".pacnew/.pacsave files to review: %s"
+msgstr ""
+
+msgid "… and %s more: AAU Logs, key %s"
+msgstr ""
+
+msgid "Update paused by the mirror check: it is retried on the next run"
+msgstr ""
+
+msgid "NOT installed. Review the package or take it off the allowlist."
+msgstr ""

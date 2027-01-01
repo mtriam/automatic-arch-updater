@@ -243,3 +243,27 @@ msgstr "查看状态"
 
 msgid "Read news"
 msgstr "阅读新闻"
+
+msgid "'%s', then U"
+msgstr "'%s'，然后按 U"
+
+msgid "'%s', then Enter on that line"
+msgstr "'%s'，然后在该行按 Enter"
+
+msgid "AUR updates waiting: %s"
+msgstr "等待中的 AUR 更新：%s"
+
+msgid "Orphan packages: %s"
+msgstr "孤立软件包：%s"
+
+msgid ".pacnew/.pacsave files to review: %s"
+msgstr "待检查的 .pacnew/.pacsave 文件：%s"
+
+msgid "… and %s more: AAU Logs, key %s"
+msgstr "… 另有 %s 项：AAU Logs，按键 %s"
+
+msgid "Update paused by the mirror check: it is retried on the next run"
+msgstr "镜像检查暂停了更新：下次运行时重试"
+
+msgid "NOT installed. Review the package or take it off the allowlist."
+msgstr "未安装。请检查该软件包，或将其从允许列表中移除。"

@@ -253,3 +253,27 @@ msgstr "הצג מצב"
 
 msgid "Read news"
 msgstr "קריאת חדשות"
+
+msgid "'%s', then U"
+msgstr "'%s' ואז U"
+
+msgid "'%s', then Enter on that line"
+msgstr "'%s' ואז Enter על אותה שורה"
+
+msgid "AUR updates waiting: %s"
+msgstr "עדכוני AUR ממתינים: %s"
+
+msgid "Orphan packages: %s"
+msgstr "חבילות יתומות: %s"
+
+msgid ".pacnew/.pacsave files to review: %s"
+msgstr "קובצי .pacnew/.pacsave לבדיקה: %s"
+
+msgid "… and %s more: AAU Logs, key %s"
+msgstr "… ועוד %s: ‏AAU Logs, מקש %s"
+
+msgid "Update paused by the mirror check: it is retried on the next run"
+msgstr "העדכון הושהה בגלל בדיקת המראות: יתבצע ניסיון נוסף בהרצה הבאה"
+
+msgid "NOT installed. Review the package or take it off the allowlist."
+msgstr "לא הותקן. יש לבדוק את החבילה או להסיר אותה מרשימת המותרים."

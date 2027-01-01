@@ -253,3 +253,27 @@ msgstr "Xem trạng thái"
 
 msgid "Read news"
 msgstr "Đọc tin tức"
+
+msgid "'%s', then U"
+msgstr "'%s', rồi U"
+
+msgid "'%s', then Enter on that line"
+msgstr "'%s', rồi Enter trên dòng đó"
+
+msgid "AUR updates waiting: %s"
+msgstr "Bản cập nhật AUR đang chờ: %s"
+
+msgid "Orphan packages: %s"
+msgstr "Gói mồ côi: %s"
+
+msgid ".pacnew/.pacsave files to review: %s"
+msgstr "Tệp .pacnew/.pacsave cần xem lại: %s"
+
+msgid "… and %s more: AAU Logs, key %s"
+msgstr "… và %s mục nữa: AAU Logs, phím %s"
+
+msgid "Update paused by the mirror check: it is retried on the next run"
+msgstr "Cập nhật tạm dừng do kiểm tra máy chủ gương: sẽ thử lại ở lần chạy sau"
+
+msgid "NOT installed. Review the package or take it off the allowlist."
+msgstr "CHƯA được cài đặt. Xem lại gói hoặc loại nó khỏi danh sách cho phép."

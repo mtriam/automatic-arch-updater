@@ -132,6 +132,19 @@ eq "download failure: a good round starts over" 0 "$(net_round 'net_fail=1\n' 1)
 eq "other failure: reported at once" 1 "$(net_round '' 1)"
 unset -f net_round
 
+# with buttons the desktop names the button, the hook and a plain notification keep the command
+save_fn notify_has_actions; save_fn notify_wait_background
+notify_has_actions() { return 0; }; notify_wait_background() { printf '%s\n' "$*" >> "$TMPD/notify-sent"; }
+: > "$TMPD/notify-sent"; rm -f "$STATE_DIR"/notify.* "$STATE_DIR/notifications.log"; NT_WAITING=yes
+printf 'pacnew=2\norphans=3\n' > "$AAU_STATUS"; auto_notify 0 >/dev/null
+eq "buttons: the desktop points to the button" "2 0" \
+  "$(grep -c "'Show status', then Enter" "$TMPD/notify-sent") $(grep -c "run 'aau'" "$TMPD/notify-sent")"
+eq "buttons: the log keeps the commands" 1 "$(grep -c "run 'aau'" "$STATE_DIR/notifications.log")"
+notify_has_actions() { return 1; }; : > "$TMPD/notify-sent"; rm -f "$STATE_DIR"/notify.*
+auto_notify 0 >/dev/null
+eq "no buttons: the command stays" 2 "$(grep -c "run 'aau'" "$TMPD/notify-sent")"
+NT_WAITING=no; restore_fn notify_has_actions; restore_fn notify_wait_background
+
 : > "$TMPD/notify-sent"
 NT_SUCCESS=yes
 printf 'repo_updated=2\nrepo_names=foo bar\n' > "$AAU_STATUS"

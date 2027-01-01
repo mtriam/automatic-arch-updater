@@ -253,3 +253,27 @@ msgstr "Vis status"
 
 msgid "Read news"
 msgstr "Læs nyheder"
+
+msgid "'%s', then U"
+msgstr "'%s', derefter U"
+
+msgid "'%s', then Enter on that line"
+msgstr "'%s', derefter Enter på den linje"
+
+msgid "AUR updates waiting: %s"
+msgstr "Ventende AUR-opdateringer: %s"
+
+msgid "Orphan packages: %s"
+msgstr "Forældreløse pakker: %s"
+
+msgid ".pacnew/.pacsave files to review: %s"
+msgstr ".pacnew/.pacsave-filer til gennemsyn: %s"
+
+msgid "… and %s more: AAU Logs, key %s"
+msgstr "… og %s mere: AAU Logs, tast %s"
+
+msgid "Update paused by the mirror check: it is retried on the next run"
+msgstr "Opdateringen er sat på pause af spejltjekket: den prøves igen ved næste kørsel"
+
+msgid "NOT installed. Review the package or take it off the allowlist."
+msgstr "IKKE installeret. Gennemgå pakken, eller fjern den fra tilladelseslisten."

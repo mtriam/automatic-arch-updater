@@ -253,3 +253,27 @@ msgstr "Εμφάνιση κατάστασης"
 
 msgid "Read news"
 msgstr "Ανάγνωση ειδήσεων"
+
+msgid "'%s', then U"
+msgstr "'%s' και μετά U"
+
+msgid "'%s', then Enter on that line"
+msgstr "'%s' και μετά Enter σε εκείνη τη γραμμή"
+
+msgid "AUR updates waiting: %s"
+msgstr "Ενημερώσεις AUR σε αναμονή: %s"
+
+msgid "Orphan packages: %s"
+msgstr "Ορφανά πακέτα: %s"
+
+msgid ".pacnew/.pacsave files to review: %s"
+msgstr "Αρχεία .pacnew/.pacsave προς έλεγχο: %s"
+
+msgid "… and %s more: AAU Logs, key %s"
+msgstr "… και %s ακόμη: AAU Logs, πλήκτρο %s"
+
+msgid "Update paused by the mirror check: it is retried on the next run"
+msgstr "Η ενημέρωση διακόπηκε από τον έλεγχο των mirrors: θα επαναληφθεί στην επόμενη εκτέλεση"
+
+msgid "NOT installed. Review the package or take it off the allowlist."
+msgstr "ΔΕΝ εγκαταστάθηκε. Ελέγξτε το πακέτο ή αφαιρέστε το από τη λίστα επιτρεπόμενων."

@@ -243,3 +243,27 @@ msgstr "Mostra stato"
 
 msgid "Read news"
 msgstr "Leggi le notizie"
+
+msgid "'%s', then U"
+msgstr "'%s', poi U"
+
+msgid "'%s', then Enter on that line"
+msgstr "'%s', poi Invio su quella riga"
+
+msgid "AUR updates waiting: %s"
+msgstr "Aggiornamenti AUR in attesa: %s"
+
+msgid "Orphan packages: %s"
+msgstr "Pacchetti orfani: %s"
+
+msgid ".pacnew/.pacsave files to review: %s"
+msgstr "File .pacnew/.pacsave da controllare: %s"
+
+msgid "… and %s more: AAU Logs, key %s"
+msgstr "… e altri %s: AAU Logs, tasto %s"
+
+msgid "Update paused by the mirror check: it is retried on the next run"
+msgstr "Aggiornamento sospeso dal controllo dei mirror: verrà ritentato alla prossima esecuzione"
+
+msgid "NOT installed. Review the package or take it off the allowlist."
+msgstr "NON installato. Controllare il pacchetto o rimuoverlo dall'elenco consentito."

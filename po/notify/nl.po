@@ -243,3 +243,27 @@ msgstr "Status tonen"
 
 msgid "Read news"
 msgstr "Nieuws lezen"
+
+msgid "'%s', then U"
+msgstr "'%s', daarna U"
+
+msgid "'%s', then Enter on that line"
+msgstr "'%s', daarna Enter op die regel"
+
+msgid "AUR updates waiting: %s"
+msgstr "Wachtende AUR-updates: %s"
+
+msgid "Orphan packages: %s"
+msgstr "Weespakketten: %s"
+
+msgid ".pacnew/.pacsave files to review: %s"
+msgstr "Te controleren .pacnew/.pacsave-bestanden: %s"
+
+msgid "… and %s more: AAU Logs, key %s"
+msgstr "… en nog %s: AAU Logs, toets %s"
+
+msgid "Update paused by the mirror check: it is retried on the next run"
+msgstr "Update gepauzeerd door de mirrorcontrole: bij de volgende run opnieuw geprobeerd"
+
+msgid "NOT installed. Review the package or take it off the allowlist."
+msgstr "NIET geïnstalleerd. Controleer het pakket of haal het van de toegestane lijst."

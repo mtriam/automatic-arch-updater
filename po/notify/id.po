@@ -253,3 +253,27 @@ msgstr "Lihat status"
 
 msgid "Read news"
 msgstr "Baca berita"
+
+msgid "'%s', then U"
+msgstr "'%s', lalu U"
+
+msgid "'%s', then Enter on that line"
+msgstr "'%s', lalu Enter pada baris itu"
+
+msgid "AUR updates waiting: %s"
+msgstr "Pembaruan AUR menunggu: %s"
+
+msgid "Orphan packages: %s"
+msgstr "Paket yatim: %s"
+
+msgid ".pacnew/.pacsave files to review: %s"
+msgstr "Berkas .pacnew/.pacsave untuk ditinjau: %s"
+
+msgid "… and %s more: AAU Logs, key %s"
+msgstr "… dan %s lagi: AAU Logs, tombol %s"
+
+msgid "Update paused by the mirror check: it is retried on the next run"
+msgstr "Pembaruan dijeda oleh pemeriksaan cermin: dicoba lagi pada proses berikutnya"
+
+msgid "NOT installed. Review the package or take it off the allowlist."
+msgstr "TIDAK dipasang. Tinjau paketnya atau keluarkan dari daftar yang diizinkan."

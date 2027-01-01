@@ -243,3 +243,27 @@ msgstr "Durumu göster"
 
 msgid "Read news"
 msgstr "Haberleri oku"
+
+msgid "'%s', then U"
+msgstr "'%s', ardından U"
+
+msgid "'%s', then Enter on that line"
+msgstr "'%s', ardından o satırda Enter"
+
+msgid "AUR updates waiting: %s"
+msgstr "Bekleyen AUR güncellemeleri: %s"
+
+msgid "Orphan packages: %s"
+msgstr "Sahipsiz paketler: %s"
+
+msgid ".pacnew/.pacsave files to review: %s"
+msgstr "İncelenecek .pacnew/.pacsave dosyaları: %s"
+
+msgid "… and %s more: AAU Logs, key %s"
+msgstr "… ve %s tane daha: AAU Logs, %s tuşu"
+
+msgid "Update paused by the mirror check: it is retried on the next run"
+msgstr "Güncelleme yansı denetimi nedeniyle duraklatıldı: sonraki çalıştırmada yeniden denenecek"
+
+msgid "NOT installed. Review the package or take it off the allowlist."
+msgstr "KURULMADI. Paketi inceleyin veya izin listesinden çıkarın."

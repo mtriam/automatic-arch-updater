@@ -684,6 +684,11 @@ auto_notify() {
   local NL_WAIT=""
   local -a WAIT_KEYS=()
   local -a NL=()
+  # NT_ALT[line]: what a desktop notification with buttons says in place of a line that names a command. The hook,
+  # the log and a desktop without buttons keep the command.
+  local -A NT_ALT=()
+  local line status then_u then_enter mirror_line="" dbody
+  status=$(T "Show status"); then_u=$(T "'%s', then U" "$status"); then_enter=$(T "'%s', then Enter on that line" "$status")
   refusal_notify
   if notify_first_net_fail "$rc"; then
     notify_log normal "$(T "aau: failed (exit %s)" "$rc")" "$(T "Details: aau --log")" throttled
@@ -697,10 +702,13 @@ auto_notify() {
   if [ -n "$v" ]; then
     w=$(st_get aur_pending_names)
     if [ -n "$w" ] && [ "${#w}" -le "${AAU_NOTIFY_LIST_MAX:-160}" ]; then
-      notify_add waiting "$(T "%s AUR update(s) waiting (%s): run 'aau' to review and build them" "$v" "$w")"
+      line=$(T "%s AUR update(s) waiting (%s): run 'aau' to review and build them" "$v" "$w")
+      NT_ALT["$line"]="$(T "AUR updates waiting: %s" "$v ($w)") ($then_u)"
     else
-      notify_add waiting "$(T "%s AUR update(s) waiting: run 'aau' to review and build them" "$v")"
+      line=$(T "%s AUR update(s) waiting: run 'aau' to review and build them" "$v")
+      NT_ALT["$line"]="$(T "AUR updates waiting: %s" "$v") ($then_u)"
     fi
+    notify_add waiting "$line"
   fi
   local AUR_NOTE="" v_note
   local -a AUR_FAILS=()
@@ -725,8 +733,18 @@ auto_notify() {
     [ "$(st_get reboot)" = 1 ] || w+=$'\n'"$(T "Restart the computer when convenient.")"
     notify_add outdated "$w"
   fi
-  v=$(st_get orphans);         [ -n "$v" ] && notify_add waiting "$(T "%s orphan package(s) left: run 'aau' to remove them" "$v")"
-  v=$(st_get pacnew);          [ -n "$v" ] && notify_add waiting "$(T "%s .pacnew/.pacsave file(s) to review: run 'aau'" "$v")"
+  v=$(st_get orphans)
+  if [ -n "$v" ]; then
+    line=$(T "%s orphan package(s) left: run 'aau' to remove them" "$v")
+    NT_ALT["$line"]="$(T "Orphan packages: %s" "$v") ($then_enter)"
+    notify_add waiting "$line"
+  fi
+  v=$(st_get pacnew)
+  if [ -n "$v" ]; then
+    line=$(T "%s .pacnew/.pacsave file(s) to review: run 'aau'" "$v")
+    NT_ALT["$line"]="$(T ".pacnew/.pacsave files to review: %s" "$v") ($then_enter)"
+    notify_add waiting "$line"
+  fi
   v=$(st_get rebuild); [ -n "$v" ] && notify_add waiting "$(T "%s AUR package(s) linked against changed libraries, rebuild: %s" "$v" "$(st_get rebuild_names | cut -c1-120)")"
   v=$(st_get after_boot); [ -n "$v" ] && { notify_add warn "$(T "Service(s) failing since the reboot after an update: %s" "${v:0:150}")"; notify_class_visible warn && has_warn=1; }
   v=$(st_get failed_units); [ -n "$v" ] && { notify_add warn "$(T "Service(s) failed during the update: %s" "${v:0:150}")"; notify_class_visible warn && has_warn=1; }
@@ -742,7 +760,11 @@ auto_notify() {
       w=$(warn_text "$w"); notify_add warn "⚠ ${w:0:$cap}"
     fi
   done < <(st_all warn | awk '!seen[$0]++')
-  [ "$nw" -gt "$maxw" ] && notify_add warn "$(T "… and %s more warning(s): aau --warnings" "$((nw - maxw))")"
+  if [ "$nw" -gt "$maxw" ]; then
+    line=$(T "… and %s more warning(s): aau --warnings" "$((nw - maxw))")
+    NT_ALT["$line"]=$(T "… and %s more: AAU Logs, key %s" "$((nw - maxw))" 4)
+    notify_add warn "$line"
+  fi
 
   notify_due_reminders "$rc"
 
@@ -767,9 +789,13 @@ auto_notify() {
       fi
       urgency=critical; title=$(T "aau: needs you")
       case "$stop" in
-        *"Mirror check: "*) NL=("$(T "Update paused by the mirror check: it is retried on the next run, or run 'aau'")" "${NL[@]}") ;;
+        *"Mirror check: "*)
+          mirror_line=$(T "Update paused by the mirror check: it is retried on the next run, or run 'aau'")
+          NL=("$mirror_line" "${NL[@]}") ;;
         *"Select the news"*) NL=("$(T "New Arch Linux news: read them with 'aau news' (system and AUR updates wait until then)")" "${NL[@]}") ;;
-        *) NL=("$(T "Stopped: %s - run 'aau'" "${stop:0:200}")" "${NL[@]}") ;;
+        *) line=$(T "Stopped: %s - run 'aau'" "${stop:0:200}")
+           NT_ALT["$line"]="$(T "Stopped: %s" "${stop:0:200}") ($then_u)"
+           NL=("$line" "${NL[@]}") ;;
       esac
       local STALE_LAST STALE_FIRST
       ! stale_reached "$(date +%s)" || NL+=("$(stale_detail)") ;;
@@ -854,6 +880,14 @@ auto_notify() {
   local -a desk=(notify_send "${nargs[@]}")
   if [ "${#acts[@]}" -gt 0 ] && ! notify_hook_only && notify_has_actions; then
     for a in "${acts[@]}"; do aa+=(-A "$a"); done
+    if [ -n "$mirror_line" ]; then
+      line=$(T "Update paused by the mirror check: it is retried on the next run")
+      if [[ " ${acts[*]}" == *" update="* ]]; then line+=" ('$(T "Run update")')"; else line+=" ($then_u)"; fi
+      NT_ALT["$mirror_line"]=$line
+    fi
+    dbody=""
+    for line in "${NL[@]}"; do dbody+="${dbody:+$'\n'}${NT_ALT["$line"]-$line}"; done
+    ebody=$(esc_markup "$dbody")
     desk=(notify_wait_background "${nargs[@]}" "${aa[@]}")
   fi
   notify_deliver "$urgency" "$title" "$body" "${desk[@]}" -- "$etitle" "$ebody" && sent=1
@@ -886,7 +920,12 @@ refusal_notify() {
       body+="${body:+$'\n'}⛔ ${l:0:300}"
     fi
   done
-  [ "$n" -gt "${NT_WARNMAX:-4}" ] && body+="${body:+$'\n'}$(T "… and %s more: aau --refused" "$((n - NT_WARNMAX))")"
+  local dbody=$body
+  if [ "$n" -gt "${NT_WARNMAX:-4}" ]; then
+    body+="${body:+$'\n'}$(T "… and %s more: aau --refused" "$((n - NT_WARNMAX))")"
+    dbody+="${dbody:+$'\n'}$(T "… and %s more: AAU Logs, key %s" "$((n - NT_WARNMAX))" 5)"
+  fi
+  dbody+="${dbody:+$'\n'}$(T "NOT installed. Review the package or take it off the allowlist.") ($(T "'%s', then U" "$(T "Show status")"))"
   body+="${body:+$'\n'}$(T "NOT installed. Review the package, then update it with 'aau' or take it off the allowlist. Details: aau --refused")"
   title=$(T "aau: ⛔ AUR auto-build REFUSED (%s)" "$n")
   if ! notify_class_visible refused; then
@@ -898,8 +937,10 @@ refusal_notify() {
   key=$(printf '%s' "${RL[*]}" | sha1sum | cut -d' ' -f1)
   notify_repeat_due "$f" "$key" "$now" || { notify_log critical "$title" "$body" throttled; return 0; }
   notify_icon_args dialog-warning
+  # the text with the button only where the button is shown; the hook always gets the commands
+  if notify_hook_only || ! notify_has_actions; then dbody=$body; fi
   if notify_deliver critical "$title" "$body" notify_status_send - -u critical -t 0 -a aau "${NOTIFY_ICON_ARGS[@]}" -- \
-    "$(esc_markup "$title")" "$(esc_markup "$body")"; then
+    "$(esc_markup "$title")" "$(esc_markup "$dbody")"; then
     notify_log critical "$title" "$body" sent
     notify_record_repeat "$f" "$key" "$now"
   else

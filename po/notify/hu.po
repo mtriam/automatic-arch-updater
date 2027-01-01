@@ -243,3 +243,27 @@ msgstr "Állapot megjelenítése"
 
 msgid "Read news"
 msgstr "Hírek olvasása"
+
+msgid "'%s', then U"
+msgstr "'%s', majd U"
+
+msgid "'%s', then Enter on that line"
+msgstr "'%s', majd Enter azon a soron"
+
+msgid "AUR updates waiting: %s"
+msgstr "Várakozó AUR-frissítések: %s"
+
+msgid "Orphan packages: %s"
+msgstr "Árva csomagok: %s"
+
+msgid ".pacnew/.pacsave files to review: %s"
+msgstr "Átnézendő .pacnew/.pacsave fájlok: %s"
+
+msgid "… and %s more: AAU Logs, key %s"
+msgstr "… és még %s: AAU Logs, %s billentyű"
+
+msgid "Update paused by the mirror check: it is retried on the next run"
+msgstr "A tükörellenőrzés szünetelteti a frissítést: a következő futáskor újrapróbálja"
+
+msgid "NOT installed. Review the package or take it off the allowlist."
+msgstr "NINCS telepítve. Nézze át a csomagot, vagy vegye le az engedélyezési listáról."
