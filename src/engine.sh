@@ -4920,7 +4920,7 @@ core_main_run() {
     case "$rc" in
       0) ;;
       2) repo="" ;;
-      *) cerr "checkupdates failed (code $rc) - no network?"; return 1 ;;
+      *) cerr "checkupdates failed (code $rc) - no network?"; st net_fail 1; return 1 ;;
     esac
     health_check
     held_prune
@@ -5551,6 +5551,7 @@ proc record_error {line} {
 
 proc finish_repo_upgrade {result} {
     if {$result ne "ok"} {
+        if {[llength $::download_errors]} { status net_fail 1 }
         foreach line $::download_errors { record_error $line }
     }
     set ::download_errors {}

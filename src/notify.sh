@@ -668,12 +668,27 @@ notify_record_reminders() {
   done
 }
 
+# A failed download often passes by itself: the first round of the service that only could not download the
+# repository packages says nothing, the next one in a row does. 0 = keep quiet this time.
+notify_first_net_fail() { # rc
+  local f="$STATE_DIR/notify.netfail"
+  if { [ "$1" != 1 ] && [ "$1" != 3 ]; } || [ "$(st_get net_fail)" != 1 ] || notify_update_ran; then
+    rm -f -- "$f"; return 1
+  fi
+  [ ! -f "$f" ] || return 1
+  : > "$f"
+}
+
 auto_notify() {
   local rc=$1 urgency=normal title body="" v w stop updated=0 now key f ico sent=0 has_warn=0 NL_OTHER=0 NL_CANDIDATE=0 uptodate=0
   local NL_WAIT=""
   local -a WAIT_KEYS=()
   local -a NL=()
   refusal_notify
+  if notify_first_net_fail "$rc"; then
+    notify_log normal "$(T "aau: failed (exit %s)" "$rc")" "$(T "Details: aau --log")" throttled
+    return 0
+  fi
   v=$(st_get repo_updated);    [ -n "$v" ] && { notify_add updated "$(aau_line "$v" "$(st_get repo_names)" repo)"; notify_class_visible updated && updated=1; }
   v=$(st_get aur_updated);     [ -n "$v" ] && { notify_add updated "$(aau_line "$v" "$(st_get aur_names)" AUR)"; notify_class_visible updated && updated=1; }
   v=$(st_get flatpak_updated); [ -n "$v" ] && { notify_add updated "$(aau_line "$v" "$(st_get flatpak_names)" Flatpak)"; notify_class_visible updated && updated=1; }

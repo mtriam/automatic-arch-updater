@@ -122,6 +122,16 @@ notify_record_repeat "$STATE_DIR/notify.last" bbb 1001
 rc_is "repeat memory: A, B, A stays quiet" 1 notify_repeat_due "$STATE_DIR/notify.last" aaa 1002
 rc_is "repeat memory: due after nt.repeat" 0 notify_repeat_due "$STATE_DIR/notify.last" aaa 90000
 
+# a failed download: quiet the first time, reported the second time in a row
+net_round() { : > "$TMPD/notify-sent"; printf "$1" > "$AAU_STATUS"; auto_notify "$2" >/dev/null; grep -c 'aau: failed' "$TMPD/notify-sent"; }
+NT_FAILED=yes; rm -f "$STATE_DIR"/notify.*
+eq "download failure: first round quiet" 0 "$(net_round 'net_fail=1\n' 1)"
+eq "download failure: second round reported" 1 "$(net_round 'net_fail=1\n' 1)"
+net_round '' 0 >/dev/null; rm -f "$STATE_DIR/notify.last"
+eq "download failure: a good round starts over" 0 "$(net_round 'net_fail=1\n' 1)"
+eq "other failure: reported at once" 1 "$(net_round '' 1)"
+unset -f net_round
+
 : > "$TMPD/notify-sent"
 NT_SUCCESS=yes
 printf 'repo_updated=2\nrepo_names=foo bar\n' > "$AAU_STATUS"

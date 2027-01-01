@@ -125,6 +125,8 @@ the time the service can build from. The tray does not count them.
 | `pr.removal` | `ask` | Confirm package removal requested by paru. |
 | `pr.buildanyway` | `ask` | Answer requests to build despite errors. |
 
+A single failed download of repository packages is not notified; the second one in a row is.
+
 For automatic runs, an `ask` response stops the run and notifies you rather
 than guessing. Unknown questions also stop the run.
 
