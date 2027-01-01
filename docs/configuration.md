@@ -169,7 +169,7 @@ kept for runs with problems.
 | `nt.enable` | `yes` | Show service notifications. |
 | `nt.level` | `on` | Notification level: alerts only, normal reports, or all. |
 | `nt.hook` | `fallback` | When to run `/etc/aau/notify-hook`: `off`, `fallback`, `only` or `both`. |
-| `nt.success` | `yes` | Report a trouble-free update. |
+| `nt.success` | `no` | Report a trouble-free update. |
 | `nt.updated` | `yes` | Include the updated package list in notifications. |
 | `nt.waiting` | `yes` | Report items waiting for your attention. |
 | `nt.reboot` | `yes` | Notify when a reboot is needed. |

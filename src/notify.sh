@@ -21,8 +21,8 @@ notify_apply_config() {
   NT_HOOK=$(notify_value nt.hook AAU_NOTIFY_HOOK); NT_HOOK=${NT_HOOK:-fallback}
   case "$NT_HOOK" in off|fallback|only|both) ;; *) NT_HOOK=fallback ;; esac
 
-  NT_SUCCESS=$(notify_value nt.success AAU_NOTIFY_SUCCESS); NT_SUCCESS=${NT_SUCCESS:-yes}
-  case "$NT_SUCCESS" in yes|no) ;; *) NT_SUCCESS=yes ;; esac
+  NT_SUCCESS=$(notify_value nt.success AAU_NOTIFY_SUCCESS); NT_SUCCESS=${NT_SUCCESS:-no}
+  case "$NT_SUCCESS" in yes|no) ;; *) NT_SUCCESS=no ;; esac
   NT_UPDATED=$(notify_value nt.updated AAU_NOTIFY_UPDATED); NT_UPDATED=${NT_UPDATED:-yes}
   NT_WAITING=$(notify_value nt.waiting AAU_NOTIFY_WAITING); NT_WAITING=${NT_WAITING:-yes}
   NT_REBOOT=$(notify_value nt.reboot AAU_NOTIFY_REBOOT); NT_REBOOT=${NT_REBOOT:-yes}

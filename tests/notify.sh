@@ -17,7 +17,7 @@ load_catalog
 notify_apply_config
 eq "notify defaults enabled" yes "$NT_ENABLED"
 eq "notify defaults level" on "$NT_LEVEL"
-eq "routine success reports enabled by default" yes "$NT_SUCCESS"
+eq "routine success reports off by default" no "$NT_SUCCESS"
 notify_class_visible updated && ok || bad "notify on includes routine updates" visible hidden
 V[$(idx_of nt.level)]=alert
 notify_apply_config
@@ -30,9 +30,9 @@ AAU_NOTIFY=0
 notify_apply_config
 eq "legacy AAU_NOTIFY=0 disables notifications" no "$NT_ENABLED"
 unset AAU_NOTIFY
-AAU_NOTIFY_SUCCESS=no
+AAU_NOTIFY_SUCCESS=yes
 notify_apply_config
-eq "routine success environment override" no "$NT_SUCCESS"
+eq "routine success environment override" yes "$NT_SUCCESS"
 unset AAU_NOTIFY_SUCCESS
 AAU_NOTIFY_REPEAT=00060
 notify_apply_config
