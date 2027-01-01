@@ -99,6 +99,12 @@ rm -f "$STATE_DIR/notify.last"
 eq "failed build: a new version is reported" 1 "$(build_round 'aur_note=AUR auto-build: foo: build failed (log ab-foo.log)\nab_failver=foo 1.1-1\n')"
 NT_AUR=no; unset -f build_round
 
+# a cooldown is no news
+: > "$TMPD/notify-sent"; rm -f "$STATE_DIR"/notify.*
+printf 'aur_note=AUR auto-build: foo: cooling down; bar: no upstream commit is 3 day(s) old yet (cooling down)\n' > "$AAU_STATUS"
+auto_notify 0 >/dev/null
+eq "cooldown: no notification" "" "$(cat "$TMPD/notify-sent")"
+
 : > "$TMPD/notify-sent"
 NT_SUCCESS=yes
 printf 'repo_updated=2\nrepo_names=foo bar\n' > "$AAU_STATUS"

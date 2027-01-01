@@ -597,6 +597,8 @@ notify_aur_filter() {
   for item in "${items[@]}"; do
     name=${item%%": "*}; why=${item#*": "}
     case $why in
+      # waiting out the cooldown needs nothing from the user (the Status tab lists it under Info)
+      "cooling down"|*"(cooling down)") continue ;;
       "build failed"*|"stopped by the build time limit"*|"the build produced"*)
         ver=$(st_all ab_failver | N=$name awk '$1 == ENVIRON["N"] { sub(/^[^ ]+ /, ""); v = $0 } END { print v }')
         ! grep -qxF -- "$name"$'\t'"$ver" "$f" 2>/dev/null || continue
