@@ -91,8 +91,8 @@ msgstr "Stoppet: %s - kør 'aau'"
 msgid "aau: needs you"
 msgstr "aau: har brug for dig"
 
-msgid "New Arch Linux news: read them with 'aau news' (updates wait until then)"
-msgstr "Nye Arch Linux-nyheder: læs dem med 'aau news' (opdateringer venter indtil da)"
+msgid "New Arch Linux news: read them with 'aau news' (system and AUR updates wait until then)"
+msgstr "Nye Arch Linux-nyheder: læs dem med 'aau news' (system- og AUR-opdateringer venter indtil da)"
 
 msgid "Details: aau --log"
 msgstr "Detaljer: aau --log"

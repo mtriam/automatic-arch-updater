@@ -63,4 +63,20 @@ cycle() ( # held(0/1)
 )
 cycle 1
 eq "agent: a held lock feeds the stale warning" "stale 1 rc 0" "$(j < "$TMPD/cyc.calls")"
+agent_user_part() ( # stop-line -> 1 = the user part ran after a root run that stopped there
+  AAU_STATE_DIR="$TMPD/nc"; SVC_STATE="$TMPD/ncsvc"; mkdir -p "$SVC_STATE"; rm -f "$TMPD/nc.ran"
+  printf '#!/bin/sh\ntouch "%s"\n' "$TMPD/nc.ran" > "$TMPD/nc.bin"; chmod +x "$TMPD/nc.bin"; BIN="$TMPD/nc.bin"
+  printf 'stop=%s\n' "$1" > "$SVC_STATE/last.status"; echo "111111111111 0 1" > "$SVC_STATE/last-run"
+  notify_load_config() { :; }; systemctl() { echo "222222222222 3 2" > "$SVC_STATE/last-run"; }
+  agent_sync_devel() { :; }; auto_notify() { :; }; stale_watch() { :; }
+  eval "$(sed -n '/^merge_rc() {/,/^}/p;/^last_run_read() {/,/^}/p;/^agent_cycle() {/,/^}/p' src/client.sh)"
+  agent_cycle > /dev/null 2>&1
+  [ -f "$TMPD/nc.ran" ] && echo 1 || echo 0
+)
+eq "agent: unread news do not hold Flatpak and AppImage" 1 \
+  "$(agent_user_part 'a choice needs you: -> Select the news to read (e.g. 1 3 5):')"
+eq "agent: another stop ends the round" 0 "$(agent_user_part 'a question needs you (ask): :: Proceed? [Y/n]')"
+eq "agent: a warning before the news ends the round" 0 \
+  "$(agent_user_part 'earlier warning/error (x) - not answering: -> Select the news to read')"
+
 eq "agent unit restarts after any exit" 1 "$(grep -cx 'Restart=always' src/client.sh)"

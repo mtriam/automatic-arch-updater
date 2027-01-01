@@ -81,8 +81,8 @@ msgstr "Leállítva: %s - futtassa az 'aau' parancsot"
 msgid "aau: needs you"
 msgstr "aau: beavatkozást igényel"
 
-msgid "New Arch Linux news: read them with 'aau news' (updates wait until then)"
-msgstr "Új Arch Linux-hírek: olvassa el őket az 'aau news' paranccsal (addig a frissítések várnak)"
+msgid "New Arch Linux news: read them with 'aau news' (system and AUR updates wait until then)"
+msgstr "Új Arch Linux-hírek: olvassa el őket az 'aau news' paranccsal (addig a rendszer- és AUR-frissítések várnak)"
 
 msgid "aau: failed (exit %s)"
 msgstr "aau: sikertelen (kilépési kód: %s)"

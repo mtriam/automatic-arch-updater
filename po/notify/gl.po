@@ -91,8 +91,8 @@ msgstr "Detido: %s - executa 'aau'"
 msgid "aau: needs you"
 msgstr "aau: require a túa atención"
 
-msgid "New Arch Linux news: read them with 'aau news' (updates wait until then)"
-msgstr "Novas noticias de Arch Linux: lédeas con 'aau news' (as actualizacións agardan ata entón)"
+msgid "New Arch Linux news: read them with 'aau news' (system and AUR updates wait until then)"
+msgstr "Novas noticias de Arch Linux: lédeas con 'aau news' (as actualizacións do sistema e de AUR agardan ata entón)"
 
 msgid "Details: aau --log"
 msgstr "Detalles: aau --log"

@@ -91,8 +91,8 @@ msgstr "Hat rawestandin: %s - 'aau' bimeşîne"
 msgid "aau: needs you"
 msgstr "aau: pêdiviya te heye"
 
-msgid "New Arch Linux news: read them with 'aau news' (updates wait until then)"
-msgstr "Nûçeyên nû yên Arch Linux: bi 'aau news' bixwîne (rojanekirin heta wê demê li bendê ne)"
+msgid "New Arch Linux news: read them with 'aau news' (system and AUR updates wait until then)"
+msgstr "Nûçeyên nû yên Arch Linux: bi 'aau news' bixwîne (rojanekirinên pergalê û AUR heta wê demê li bendê ne)"
 
 msgid "Details: aau --log"
 msgstr "Hûrgilî: aau --log"

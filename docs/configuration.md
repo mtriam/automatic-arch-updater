@@ -129,8 +129,10 @@ For automatic runs, an `ask` response stops the run and notifies you rather
 than guessing. Unknown questions also stop the run.
 
 An automatic run checks the news at its start, also when there is nothing to
-update. With `au.news = stop` it then ends there until you have read them, so
-AUR, Flatpak and the other steps wait too. With `warn` and `skip` the run goes
+update. With `au.news = stop` the system part then ends there until you have read
+them: repository packages, the AUR auto-build and the cleanup steps wait. The
+service still updates Flatpak and AppImage (when they are on), which do not
+depend on them. With `warn` and `skip` the run goes
 on and the news stay unread for `aau` or `aau news`; `warn` also records the
 unread titles as a warning (notification, tray, warnings). A successful run that
 changed nothing and repeats only this warning does not add its log to the logs

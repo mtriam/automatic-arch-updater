@@ -91,8 +91,8 @@ msgstr "Oprit: %s - rulează 'aau'"
 msgid "aau: needs you"
 msgstr "aau: are nevoie de tine"
 
-msgid "New Arch Linux news: read them with 'aau news' (updates wait until then)"
-msgstr "Știri noi Arch Linux: citește-le cu 'aau news' (actualizările așteaptă până atunci)"
+msgid "New Arch Linux news: read them with 'aau news' (system and AUR updates wait until then)"
+msgstr "Știri noi Arch Linux: citește-le cu 'aau news' (actualizările de sistem și AUR așteaptă până atunci)"
 
 msgid "Details: aau --log"
 msgstr "Detalii: aau --log"

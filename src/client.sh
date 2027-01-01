@@ -1978,9 +1978,13 @@ agent_cycle() {
   if [ "$rc_root" = 4 ]; then stale_watch 4; return 4; fi
   agent_sync_devel
 
-  # AUR and Flatpak only after a root run that finished (a stop or failure there ends the round)
+  # AUR and Flatpak only after a root run that finished (a stop or failure there ends the round). One exception:
+  # a stop at unread Arch news. The news concern the system packages; the user part installs none of them (the
+  # service only counts AUR updates), so Flatpak and AppImage go on
   case "$rc_root" in
     0|2) "$BIN" --agent-run; rc_user=$? ;;
+    3) ! grep -qa '^stop=a [a-z]* needs you.*Select the news to read' "$SVC_STATE/last.status" 2>/dev/null ||
+         { "$BIN" --agent-run; rc_user=$?; } ;;
   esac
   # 75 = a manual run held the lock: the user part is skipped, the next round does it
   if [ "$rc_user" = 75 ]; then

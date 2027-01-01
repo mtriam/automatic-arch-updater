@@ -91,8 +91,8 @@ msgstr "Stansa: %s - køyr 'aau'"
 msgid "aau: needs you"
 msgstr "aau: treng deg"
 
-msgid "New Arch Linux news: read them with 'aau news' (updates wait until then)"
-msgstr "Nye Arch Linux-nyheiter: les dei med 'aau news' (oppdateringar ventar til då)"
+msgid "New Arch Linux news: read them with 'aau news' (system and AUR updates wait until then)"
+msgstr "Nye Arch Linux-nyheiter: les dei med 'aau news' (system- og AUR-oppdateringar ventar til då)"
 
 msgid "Details: aau --log"
 msgstr "Detaljar: aau --log"

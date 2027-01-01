@@ -81,8 +81,8 @@ msgstr "停止しました: %s - 'aau' を実行してください"
 msgid "aau: needs you"
 msgstr "aau: 対応が必要です"
 
-msgid "New Arch Linux news: read them with 'aau news' (updates wait until then)"
-msgstr "Arch Linux の新しいニュース: 'aau news' で読んでください (それまで更新は待機します)"
+msgid "New Arch Linux news: read them with 'aau news' (system and AUR updates wait until then)"
+msgstr "Arch Linux の新しいニュース: 'aau news' で読んでください (それまでシステムと AUR の更新は待機します)"
 
 msgid "aau: failed (exit %s)"
 msgstr "aau: 失敗 (終了コード %s)"

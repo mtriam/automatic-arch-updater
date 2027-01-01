@@ -81,8 +81,8 @@ msgstr "Durduruldu: %s - 'aau' çalıştırın"
 msgid "aau: needs you"
 msgstr "aau: sizi bekliyor"
 
-msgid "New Arch Linux news: read them with 'aau news' (updates wait until then)"
-msgstr "Yeni Arch Linux haberleri: 'aau news' ile okuyun (güncellemeler o zamana kadar bekler)"
+msgid "New Arch Linux news: read them with 'aau news' (system and AUR updates wait until then)"
+msgstr "Yeni Arch Linux haberleri: 'aau news' ile okuyun (sistem ve AUR güncellemeleri o zamana kadar bekler)"
 
 msgid "aau: failed (exit %s)"
 msgstr "aau: başarısız (çıkış %s)"

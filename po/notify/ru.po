@@ -81,8 +81,8 @@ msgstr "Остановлено: %s - запустите 'aau'"
 msgid "aau: needs you"
 msgstr "aau: требуется ваше участие"
 
-msgid "New Arch Linux news: read them with 'aau news' (updates wait until then)"
-msgstr "Новые новости Arch Linux: прочитайте их через 'aau news' (до тех пор обновления ждут)"
+msgid "New Arch Linux news: read them with 'aau news' (system and AUR updates wait until then)"
+msgstr "Новые новости Arch Linux: прочитайте их через 'aau news' (до тех пор обновления системы и AUR ждут)"
 
 msgid "aau: failed (exit %s)"
 msgstr "aau: ошибка (код выхода %s)"

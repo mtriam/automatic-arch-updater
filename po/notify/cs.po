@@ -81,8 +81,8 @@ msgstr "Zastaveno: %s - spusťte 'aau'"
 msgid "aau: needs you"
 msgstr "aau: vyžaduje vás"
 
-msgid "New Arch Linux news: read them with 'aau news' (updates wait until then)"
-msgstr "Nové zprávy Arch Linuxu: přečtěte si je pomocí 'aau news' (aktualizace do té doby čekají)"
+msgid "New Arch Linux news: read them with 'aau news' (system and AUR updates wait until then)"
+msgstr "Nové zprávy Arch Linuxu: přečtěte si je pomocí 'aau news' (aktualizace systému a AUR do té doby čekají)"
 
 msgid "aau: failed (exit %s)"
 msgstr "aau: selhalo (kód %s)"

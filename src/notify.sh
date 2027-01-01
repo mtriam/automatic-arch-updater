@@ -670,7 +670,7 @@ auto_notify() {
       urgency=critical; title=$(T "aau: needs you")
       case "$stop" in
         *"Mirror check: "*) NL=("$(T "Update paused by the mirror check: it is retried on the next run, or run 'aau'")" "${NL[@]}") ;;
-        *"Select the news"*) NL=("$(T "New Arch Linux news: read them with 'aau news' (updates wait until then)")" "${NL[@]}") ;;
+        *"Select the news"*) NL=("$(T "New Arch Linux news: read them with 'aau news' (system and AUR updates wait until then)")" "${NL[@]}") ;;
         *) NL=("$(T "Stopped: %s - run 'aau'" "${stop:0:200}")" "${NL[@]}") ;;
       esac ;;
     1|*)

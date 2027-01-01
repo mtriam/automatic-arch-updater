@@ -81,8 +81,8 @@ msgstr "Stoppad: %s - kör 'aau'"
 msgid "aau: needs you"
 msgstr "aau: behöver dig"
 
-msgid "New Arch Linux news: read them with 'aau news' (updates wait until then)"
-msgstr "Nya nyheter från Arch Linux: läs dem med 'aau news' (uppdateringar väntar tills dess)"
+msgid "New Arch Linux news: read them with 'aau news' (system and AUR updates wait until then)"
+msgstr "Nya nyheter från Arch Linux: läs dem med 'aau news' (system- och AUR-uppdateringar väntar tills dess)"
 
 msgid "aau: failed (exit %s)"
 msgstr "aau: misslyckades (avslutskod %s)"

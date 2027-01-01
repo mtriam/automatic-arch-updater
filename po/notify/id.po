@@ -91,8 +91,8 @@ msgstr "Dihentikan: %s - jalankan 'aau'"
 msgid "aau: needs you"
 msgstr "aau: perlu tindakan Anda"
 
-msgid "New Arch Linux news: read them with 'aau news' (updates wait until then)"
-msgstr "Berita Arch Linux baru: bacalah dengan 'aau news' (pembaruan menunggu sampai saat itu)"
+msgid "New Arch Linux news: read them with 'aau news' (system and AUR updates wait until then)"
+msgstr "Berita Arch Linux baru: bacalah dengan 'aau news' (pembaruan sistem dan AUR menunggu sampai saat itu)"
 
 msgid "Details: aau --log"
 msgstr "Detail: aau --log"
