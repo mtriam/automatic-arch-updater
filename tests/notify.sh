@@ -117,6 +117,18 @@ eq "waiting for days: one notification, with the date" "1 1" \
   "$(grep -c -e 'needs you' -e 'no successful update' "$TMPD/notify-sent") $(grep -c 'Last successful round' "$TMPD/notify-sent")"
 rm -f "$STATE_DIR/last-ok"
 
+# a refusal that your review settled while the round was still running is not news
+(
+  SVC_STATE=$TMPD/svc-settled; mkdir -p "$SVC_STATE"; NT_REFUSED=yes
+  printf 'ab_refused=foo: recipe changed\nab_refused=bar: new maintainer\n' > "$AAU_STATUS"
+  printf 'foo\tfoo\t1\t1-1\tnote\trecipe accepted: waits for the service\nbar\tbar\t1\t1-1\trefused\tnew maintainer\n' \
+    > "$SVC_STATE/ab-status.tsv"
+  : > "$TMPD/notify-sent"; rm -f "$STATE_DIR"/notify.*
+  refusal_notify >/dev/null
+  echo "$(grep -c 'foo:' "$TMPD/notify-sent") $(grep -c 'bar:' "$TMPD/notify-sent")"
+) > "$TMPD/settled-result" 2>&1
+eq "refusal: accepted during the round is not notified" "0 1" "$(cat "$TMPD/settled-result")"
+
 # the latest notices are remembered, not only the last one
 rm -f "$STATE_DIR"/notify.*; NT_REPEAT_SECONDS=86400
 notify_record_repeat "$STATE_DIR/notify.last" aaa 1000

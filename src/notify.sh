@@ -909,10 +909,18 @@ notify_status_send() { # run|- notify-send-args...
   else notify_send "$@"; fi
 }
 
+# 0 = you settled this refusal (aau --accept-aur / --accept-build) before the round sent its notices
+refusal_settled() { # "name: reason"
+  N=${1%%:*} awk -F'\t' '($1 == ENVIRON["N"] || $2 == ENVIRON["N"]) && $5 == "note" &&
+    ($6 == "recipe accepted: waits for the service" || $6 == "installed after your review") { f = 1 }
+    END { exit !f }' "$SVC_STATE/ab-status.tsv" 2>/dev/null
+}
+
 refusal_notify() {
   local f="$STATE_DIR/notify.refused" now key body="" n=0 l title
   local -a RL=()
-  mapfile -t RL < <(st_all ab_refused | awk '!seen[$0]++')
+  mapfile -t RL < <(st_all ab_refused | awk '!seen[$0]++' |
+    while IFS= read -r l; do refusal_settled "$l" || printf '%s\n' "$l"; done)
   [ "${#RL[@]}" -gt 0 ] || return 0
   for l in "${RL[@]}"; do
     n=$((n + 1))
