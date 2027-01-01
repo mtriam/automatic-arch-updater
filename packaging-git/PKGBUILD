@@ -9,14 +9,13 @@ arch=(any)
 url='https://github.com/mtriam/automatic-arch-updater'
 _srcdir=automatic-arch-updater   # the git clone
 license=('GPL-3.0-only')
-depends=(bash expect pacman-contrib python pyalpm python-gobject libayatana-appindicator systemd polkit sudo util-linux procps-ng iproute2 curl jq git)
+depends=(bash expect pacman-contrib python pyalpm python-gobject libayatana-appindicator systemd polkit sudo util-linux procps-ng iproute2 curl jq git xdg-terminal-exec)
 makedepends=(gettext git)
 optdepends=('paru: AUR updates'
             'flatpak: Flatpak updates'
             'shelly: AppImage updates (shelly upgrade appimage)'
             'libnotify: desktop notifications'
             'gnome-shell-extension-appindicator: tray icon on GNOME'
-            'xdg-terminal-exec: open the default terminal from the tray, menu and notifications'
             'msmtp: mail from the notify hook example'
             'gettext: localized pacman/paru questions'
             'base-devel: AUR auto-build (makepkg, fakeroot)'
