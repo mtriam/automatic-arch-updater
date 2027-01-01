@@ -1287,8 +1287,8 @@ lp_scan() { # directory name
   lp_yes "aur-scan did not pass for $2 (exit $rc). Build it anyway?"
 }
 
-# The service builds a local package only from the recipe you accepted. After an update by hand, ask for that review
-# right away if the folder differs from it (--pending asks nothing when it does not). Never recorded without your yes:
+# The service builds a local package only from the recipe you accepted. During an update by hand, ask for that review
+# if the folder differs from it (--pending asks nothing when it does not). Never recorded without your yes:
 # the diff of the pull does not show your own edits.
 lp_review() { # name
   local -a opt=()
@@ -1296,7 +1296,7 @@ lp_review() { # name
   [ -z "${NO_COLOR:-}" ] || opt=(--no-color)   # sudo drops NO_COLOR
   echo "aau: the auto-build builds $1 too: checking its recipe against your review"
   as_root "$ROOT_BIN" --accept-aur ${opt[@]+"${opt[@]}"} --pending "$1" ||
-    echo "aau: $1 is installed, but its recipe was not reviewed: aau --accept-aur $1" >&2
+    echo "aau: the recipe of $1 was not reviewed: aau --accept-aur $1" >&2
 }
 
 # makepkg writes the result of pkgver() into the PKGBUILD (and sets pkgrel=1), so a build leaves it modified and
@@ -1365,12 +1365,15 @@ lp_update() { # name
     echo "aau: building it downgrades the package; changes that only the installed build has are lost."
     lp_yes "Build and install the older version?" || return 1
   fi
+  # every question about the recipe comes before the build. A first install is reviewed after it: the review is
+  # only for an installed package
+  [ -z "$have" ] || lp_review "$n"
   heads=$(lp_heads "$info") || heads=""   # read before the build: a commit that lands meanwhile shows up again
   (cd -- "$dir" && makepkg -sCf) || return 1
   lp_install "$dir" "$n" || return 1
   rec=$(state_dir)/local/$n
   if [ -n "$heads" ]; then mkdir -p -- "${rec%/*}" && printf '%s\n' "$heads" > "$rec"; else rm -f -- "$rec"; fi
-  lp_review "$n"
+  [ -n "$have" ] || lp_review "$n"
 }
 
 # -git packages from the AUR that you build yourself: is the source past the commit the installed version names?

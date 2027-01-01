@@ -220,7 +220,7 @@ in a clean environment with an empty temporary `HOME`, so your dotfiles cannot b
   `pkgver` and `pkgrel` not above the installed version, no `pkgver()`, no git source,
   no rebuild for changed libraries), this is shown in the AUR tab as waiting for review
   instead of being reported as refused. `aau --local-update NAME` asks for the review
-  after it has installed the package. After saving the config, `aau-config` offers the reviews that are due
+  before it builds (for a package that is not installed yet: after the install). After saving the config, `aau-config` offers the reviews that are due
   (strict: new or changed; normal AUR packages: a first baseline). For that root keeps
   a readable copy of the accepted commit and hashes in `/var/lib/aau/reviewed`; it
   never decides about a build. Files the `PKGBUILD` reads in another way are not copied. Sources must
