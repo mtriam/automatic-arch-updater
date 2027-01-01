@@ -177,6 +177,7 @@ The following variables override corresponding notification settings in
 | `AAU_NOTIFY_WARNMAX` (`AAU_NOTIFY_WARN_MAX`) | `nt.warnmax`; default `4`. |
 | `AAU_NOTIFY_STALE_HOURS` (`AAU_STALE_HOURS`) | `nt.stale`; legacy hour-based aliases. |
 | `AAU_NOTIFY_REPEAT` | `nt.repeat`; accepts an interval such as `1d`. |
+| `AAU_NOTIFY_REMIND` | `nt.remind`; accepts an interval such as `7d`. |
 | `AAU_NOTIFY_ACTIONS` | Legacy alias for `AAU_NOTIFY_BUTTONS`. |
 
 `AAU_LANG` selects the language for translated tray text and service

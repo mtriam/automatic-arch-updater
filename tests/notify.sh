@@ -83,10 +83,10 @@ eq "reminder: a changed one is sent" 1 "$(reminder_round 'repo_updated=1\npacnew
 reminder_round 'repo_updated=1\n' >/dev/null
 eq "reminder: sent again after it was resolved" 1 "$(reminder_round 'repo_updated=1\npacnew=2\n')"
 NT_RESTART=yes
-eq "reminder: goes along with other news" 1 "$(reminder_round 'repo_updated=1\npacnew=2\nrestarted=sshd.service\n')"
+eq "reminder: not repeated along with other news" 0 "$(reminder_round 'repo_updated=1\npacnew=2\nrestarted=sshd.service\n')"
 NT_RESTART=no
 read -r wk _ < "$STATE_DIR/notify.reminders"; printf '%s 1\n' "$wk" > "$STATE_DIR/notify.reminders"
-eq "reminder: sent again after nt.repeat" 1 "$(reminder_round 'repo_updated=1\npacnew=2\n')"
+eq "reminder: sent again after nt.remind" 1 "$(reminder_round 'repo_updated=1\npacnew=2\n')"
 NT_WAITING=no; unset -f reminder_round
 
 # a failed AUR build is reported once for each package and version
@@ -478,10 +478,10 @@ auto_notify 0 >/dev/null
 eq "auto_notify: the hook replaces a missing desktop" "sent|aau: notice" "$(cut -f3 "$STATE_DIR/notifications.log")|$(cat "$hlog")"
 save_fn notify_has_actions; save_fn notify_wait_action
 notify_has_actions() { return 0; }; notify_wait_action() { echo buttons >> "$hlog"; }
-NT_HOOK=only; rm -f "$STATE_DIR/notify.last"; : > "$hlog"
+NT_HOOK=only; rm -f "$STATE_DIR/notify.last" "$STATE_DIR/notify.reminders"; : > "$hlog"
 auto_notify 0 >/dev/null; wait
 eq "auto_notify: only = no desktop buttons" "aau: notice" "$(cat "$hlog")"
-rm -f "$NOTIFY_HOOK" "$STATE_DIR/notify.last"; : > "$hlog"
+rm -f "$NOTIFY_HOOK" "$STATE_DIR/notify.last" "$STATE_DIR/notify.reminders"; : > "$hlog"
 auto_notify 0 >/dev/null; wait
 eq "auto_notify: only without a hook file uses the desktop" "buttons" "$(cat "$hlog")"
 # which button: a service run only where no answer is needed

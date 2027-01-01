@@ -185,7 +185,8 @@ kept for runs with problems.
 | `nt.buttons` | `yes` | Show action buttons when supported by the desktop. |
 | `nt.icons` | `yes` | Include icons in notification messages. |
 | `nt.pacwarn` | `yes` | Include minor pacman warnings; they do not stop the run. |
-| `nt.repeat` | `1d` | Minimum interval before repeating the same reminder or error. |
+| `nt.repeat` | `1d` | Minimum interval before repeating the same notice or error. |
+| `nt.remind` | `7d` | Interval before an unchanged reminder (.pacnew, orphans, AUR to review, rebuild) is sent again. |
 
 Notification settings can also be overridden for a run with environment
 variables; see [Environment variables](cli.md#environment-variables) in the

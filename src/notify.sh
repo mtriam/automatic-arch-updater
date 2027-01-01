@@ -54,6 +54,10 @@ notify_apply_config() {
   fi
   [[ $NT_REPEAT_SECONDS =~ ^[0-9]+$ ]] || NT_REPEAT_SECONDS=86400
   [ "$NT_REPEAT_SECONDS" -gt 0 ] || NT_REPEAT_SECONDS=86400
+
+  v=$(notify_value nt.remind AAU_NOTIFY_REMIND); v=${v:-7d}
+  valid_interval "$v" || v=7d
+  NT_REMIND_SECONDS=$(parse_interval "$v")
 }
 
 notify_load_config() {
@@ -202,7 +206,6 @@ notify_add() { # class line
     case "$1" in
       updated) ;;
       waiting) NL_WAIT+="$2"$'\n' ;;
-      *) NL_URGENT=1 ;;
     esac
   else
     local urgency=normal
@@ -625,9 +628,50 @@ notify_record_fails() {
   done
 }
 
+# Reminders (class "waiting") have a memory of their own, one "key epoch" line each: a line of NL that was sent less
+# than nt.remind ago is taken out. $1 = exit code of the round. NL, NL_WAIT come from auto_notify; sets WAIT_KEYS.
+notify_due_reminders() {
+  local f="$STATE_DIR/notify.reminders" line key now t k due drop="" kept=""
+  local -a out=()
+  WAIT_KEYS=()
+  now=$(date +%s)
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    key=$(printf '%s' "$line" | sha1sum | cut -d' ' -f1); due=1
+    if [ -r "$f" ]; then
+      while read -r k t; do
+        if [ "$k" = "$key" ] && [[ $t =~ ^[0-9]+$ ]] && [ "$now" -ge "$t" ] && [ $((now - t)) -lt "${NT_REMIND_SECONDS:-604800}" ]; then
+          due=0
+        fi
+      done < "$f"
+    fi
+    kept+="$key "
+    if [ "$due" = 1 ]; then WAIT_KEYS+=("$key"); else drop+="$line"$'\n'; fi
+  done <<<"$NL_WAIT"
+  # a finished round tells what is resolved: when it comes back, it is a new reminder
+  if { [ "$1" = 0 ] || [ "$1" = 2 ]; } && [ -f "$f" ]; then
+    K=" $kept" awk 'index(ENVIRON["K"], " " $1 " ")' "$f" > "$f.tmp" && mv -f -- "$f.tmp" "$f"
+  fi
+  [ -n "$drop" ] || return 0
+  notify_log normal "$(T "aau: notice")" "${drop%$'\n'}" throttled
+  for line in "${NL[@]}"; do
+    [[ $'\n'$drop == *$'\n'"$line"$'\n'* ]] || out+=("$line")
+  done
+  NL=("${out[@]}")
+}
+
+notify_record_reminders() {
+  local f="$STATE_DIR/notify.reminders" key now
+  now=$(date +%s)
+  for key in "${WAIT_KEYS[@]}"; do
+    { K=$key awk '$1 != ENVIRON["K"]' "$f" 2>/dev/null; printf '%s %s\n' "$key" "$now"; } > "$f.tmp" && mv -f -- "$f.tmp" "$f"
+  done
+}
+
 auto_notify() {
   local rc=$1 urgency=normal title body="" v w stop updated=0 now key f ico sent=0 has_warn=0 NL_OTHER=0 NL_CANDIDATE=0 uptodate=0
-  local NL_WAIT="" NL_URGENT=0 wkey="" wf="$STATE_DIR/notify.reminders"
+  local NL_WAIT=""
+  local -a WAIT_KEYS=()
   local -a NL=()
   refusal_notify
   v=$(st_get repo_updated);    [ -n "$v" ] && { notify_add updated "$(aau_line "$v" "$(st_get repo_names)" repo)"; notify_class_visible updated && updated=1; }
@@ -685,9 +729,7 @@ auto_notify() {
   done < <(st_all warn | awk '!seen[$0]++')
   [ "$nw" -gt "$maxw" ] && notify_add warn "$(T "… and %s more warning(s): aau --warnings" "$((nw - maxw))")"
 
-  if [ "$rc" = 0 ] && [ -z "$(st_get aur_pending)$(st_get orphans)$(st_get pacnew)$(st_get rebuild)" ]; then
-    rm -f -- "$STATE_DIR/notify.reminders"   # all done: the next reminder is a new one, even with the same text
-  fi
+  notify_due_reminders "$rc"
 
   # "After a trouble-free update" = no: drop the report of an update that ran and has nothing else to say. Decided on
   # what is actually shown (NL_OTHER), so a message class you switched off cannot make a clean update look special.
@@ -696,17 +738,6 @@ auto_notify() {
       body=$(printf '%s\n' "${NL[@]}")
       notify_log normal "$(T "aau: system updated")" "$body" filtered
     fi
-    return 0
-  fi
-
-  # Reminders (class "waiting") stay until the user acts. With "After a trouble-free update" = no, a run that has only
-  # them to say reports them when they are new, have changed, or nt.repeat has passed: an update does not repeat them.
-  [ -z "$NL_WAIT" ] || wkey=$(printf '%s' "$NL_WAIT" | sha1sum | cut -d' ' -f1)
-  if [ "$rc" = 0 ] && [ "${NT_SUCCESS:-yes}" = no ] && [ -n "$wkey" ] && [ "$NL_URGENT" = 0 ] \
-      && ! notify_repeat_due "$wf" "$wkey" "$(date +%s)"; then
-    body=$(printf '%s\n' "${NL[@]}")
-    title=$(T "aau: notice"); [ "$updated" = 0 ] || title=$(T "aau: system updated")
-    notify_log normal "$title" "$body" throttled
     return 0
   fi
 
@@ -814,7 +845,7 @@ auto_notify() {
   if [ "$sent" = 1 ]; then notify_log "$urgency" "$title" "$body" sent; else notify_log "$urgency" "$title" "$body" undelivered; fi
   if [ "$sent" = 1 ] && [ "$updated" = 0 ]; then notify_record_repeat "$f" "$key" "$now"; fi
   [ "$sent" != 1 ] || ! notify_class_visible aur || notify_record_fails
-  if [ "$sent" = 1 ] && [ -n "$wkey" ]; then notify_record_repeat "$wf" "$wkey" "$(date +%s)"; fi
+  [ "$sent" != 1 ] || notify_record_reminders
   [ "$sent" = 1 ] || printf '%s aau: notification not delivered (no desktop to show it on, and no notify hook that sent it)\n' "$(date '+%F %T')"
   return 0
 }

@@ -286,7 +286,7 @@ declare -A SECKEYS=(
   [service.autobuild]="ab.enable ab.pkgs ab.cooldown ab.deps ab.prio ab.timeout"
   [service.autoupd]="up.hours up.metered up.ac up.minbat"
   [service.autowhen]="ab.ac ab.minbat ab.minmem ab.cpuwait ab.cpucore ab.cputotal ab.cpuwin ab.retry"
-  [notifications.notify]="nt.enable nt.level nt.hook nt.success nt.updated nt.waiting nt.reboot nt.restart nt.outdated nt.aur nt.warn nt.pacwarn nt.warnmax nt.needs nt.failed nt.refused nt.stale nt.buttons nt.icons nt.repeat"
+  [notifications.notify]="nt.enable nt.level nt.hook nt.success nt.updated nt.waiting nt.reboot nt.restart nt.outdated nt.aur nt.warn nt.pacwarn nt.warnmax nt.needs nt.failed nt.refused nt.stale nt.buttons nt.icons nt.repeat nt.remind"
   [manual.update]="au.update au.news pm.install au.services au.reboot fp.update ai.update"
   [manual.questions]="pm.pgp pm.replace pm.remove pm.delete pm.provider"
   [manual.cleanup]="au.orphans au.cache au.dl au.pacnew au.flatpak"
@@ -338,7 +338,7 @@ rowpill() {
   if [ "${T[i]}" = text ]; then
     read -ra a <<<"${V[i]}"
     if [ "${#a[@]}" -eq 0 ]; then l=none; else l=${#a[@]}; fi
-    case "${K[i]}" in svc.every|svc.bootdelay|ab.cooldown|au.keepn|nt.warnmax|nt.stale|nt.repeat|ab.minmem|ab.cpucore|ab.cputotal|ab.cpuwin|ab.retry|ab.timeout|up.hours|up.minbat|ab.minbat) l=${V[i]} ;; esac
+    case "${K[i]}" in svc.every|svc.bootdelay|ab.cooldown|au.keepn|nt.warnmax|nt.stale|nt.repeat|nt.remind|ab.minmem|ab.cpucore|ab.cputotal|ab.cpuwin|ab.retry|ab.timeout|up.hours|up.minbat|ab.minbat) l=${V[i]} ;; esac
     case "${K[i]}" in
       au.keep|au.allow|ab.pkgs)
         list_match_count "${K[i]}" "${V[i]}"
@@ -1208,7 +1208,7 @@ wrap_to() {
 # list_summary IDX -> LS: short form of a text item (first entries, then "+N more")
 list_summary() {
   local i=$1 a=() n max=4 noun=entries matched
-  case "${K[i]}" in svc.every|svc.bootdelay|ab.cooldown|au.keepn|nt.warnmax|nt.stale|nt.repeat|ab.minmem|ab.cpucore|ab.cputotal|ab.cpuwin|ab.retry|ab.timeout|up.hours|up.minbat|ab.minbat) LS=${V[i]:-(none)}; return 0 ;; esac
+  case "${K[i]}" in svc.every|svc.bootdelay|ab.cooldown|au.keepn|nt.warnmax|nt.stale|nt.repeat|nt.remind|ab.minmem|ab.cpucore|ab.cputotal|ab.cpuwin|ab.retry|ab.timeout|up.hours|up.minbat|ab.minbat) LS=${V[i]:-(none)}; return 0 ;; esac
   read -ra a <<<"${V[i]}"; n=${#a[@]}
   case "${K[i]}" in
     au.keep|au.allow)
@@ -1577,7 +1577,7 @@ read_raw() {
 
 # text options with a number (or interval) that left / right can change
 stepped_key() {
-  case "$1" in svc.bootdelay|au.keepn|ab.cooldown|nt.warnmax|nt.stale|nt.repeat|ab.minmem|ab.cpucore|ab.cputotal|ab.cpuwin|ab.retry|ab.timeout|up.minbat|ab.minbat) return 0 ;; esac
+  case "$1" in svc.bootdelay|au.keepn|ab.cooldown|nt.warnmax|nt.stale|nt.repeat|nt.remind|ab.minmem|ab.cpucore|ab.cputotal|ab.cpuwin|ab.retry|ab.timeout|up.minbat|ab.minbat) return 0 ;; esac
   return 1
 }
 
@@ -1587,9 +1587,10 @@ REPEAT_STEPS=(1m 5m 10m 15m 30m 1h 2h 3h 4h 6h 8h 12h 1d 2d 3d 4d 5d 6d 7d 14d 3
 step_value() {
   local k=$1 v=$2 d=$3 min=0 max=0 s=1 cur x sec
   SV=$v
-  if [ "$k" = nt.repeat ] || [ "$k" = nt.stale ] || [ "$k" = svc.bootdelay ]; then
+  if [ "$k" = nt.repeat ] || [ "$k" = nt.remind ] || [ "$k" = nt.stale ] || [ "$k" = svc.bootdelay ]; then
     local -a steps=("${REPEAT_STEPS[@]}")
-    [ "$k" = nt.repeat ] || steps=(0 "${steps[@]}")
+    [ "$k" = nt.repeat ] || [ "$k" = nt.remind ] || steps=(0 "${steps[@]}")
+    [ "$k" != nt.remind ] || steps=(1d 3d 7d 14d 30d)
     [ "$k" != svc.bootdelay ] || steps=(0 1m 2m "${steps[@]:2}")
     cur=$(parse_interval "$v") || return 0
     for x in "${steps[@]}"; do
@@ -1900,7 +1901,7 @@ text_check() {
     nt.warnmax)  [[ $v =~ ^([1-9]|1[0-9]|20)$ ]] || TERR="invalid: warning lines (1-20)" ;;
     svc.bootdelay) valid_stale "$v" || TERR="invalid: e.g. 5m, 1h (min 60s, 0 = off)" ;;
     nt.stale)    valid_stale "$v" || TERR="invalid: e.g. 12h, 3d (min 60s, 0 = off)" ;;
-    nt.repeat)   valid_interval "$v" || TERR="invalid: e.g. 1h, 6h, 1d (min 60s)" ;;
+    nt.repeat|nt.remind) valid_interval "$v" || TERR="invalid: e.g. 1h, 6h, 1d (min 60s)" ;;
     ab.minmem)   valid_gb "$v" || TERR="invalid: gigabytes (0-128, 0 = off)" ;;
     ab.cpucore|ab.cputotal|up.minbat|ab.minbat) valid_pct "$v" || TERR="invalid: percent (0-100, 0 = off)" ;;
     ab.cpuwin)   valid_win "$v" || TERR="invalid: seconds (1-60)" ;;
@@ -2667,7 +2668,7 @@ tui_edit_text() {
   if [ "${K[$1]}" = ab.pkgs ]; then tui_pkgs "$1"; return 0; fi
   local i=$1 EB EP err="" hint new norm single=0 voff=0
   local -a a=()
-  case "${K[i]}" in svc.every|svc.bootdelay|ab.cooldown|au.keepn|nt.warnmax|nt.stale|nt.repeat|ab.minmem|ab.cpucore|ab.cputotal|ab.cpuwin|ab.retry|ab.timeout|up.hours|up.minbat|ab.minbat) single=1 ;; esac
+  case "${K[i]}" in svc.every|svc.bootdelay|ab.cooldown|au.keepn|nt.warnmax|nt.stale|nt.repeat|nt.remind|ab.minmem|ab.cpucore|ab.cputotal|ab.cpuwin|ab.retry|ab.timeout|up.hours|up.minbat|ab.minbat) single=1 ;; esac
   case "${K[i]}" in
     svc.every)   hint='Interval: 90s, 30m, 2h, 1d (at least 60s).' ;;
     ab.timeout)  hint='Longest compile time of one package in an automatic build, in hours (1-24).' ;;
@@ -2676,6 +2677,7 @@ tui_edit_text() {
     nt.warnmax)  hint='Maximum warning lines in a notification (1-20).' ;;
     svc.bootdelay) hint='Wait after boot before the first update: e.g. 5m, 1h (0 = no wait).' ;;
     nt.stale)    hint='Time without a successful service run before warning: e.g. 12h, 3d (0 = never).' ;;
+    nt.remind)   hint='Reminder interval: e.g. 1d, 7d, 30d (at least 60s).' ;;
     nt.repeat)   hint='Repeat interval: e.g. 1h, 6h, 1d (at least 60s).' ;;
     ab.minmem)   hint='Free memory needed before a build starts, in GB (0-128, 0 = no check).' ;;
     ab.cpucore)  hint='A build waits when one core was at least this busy, in percent (0-100, 0 = ignore cores).' ;;
@@ -3508,7 +3510,7 @@ cli_valid() { # idx service(0|1) value
     nt.warnmax)  [[ $v =~ ^([1-9]|1[0-9]|20)$ ]]; return ;;
     nt.stale)    valid_stale "$v"; return ;;
     svc.bootdelay) valid_stale "$v"; return ;;
-    nt.repeat)   valid_interval "$v"; return ;;
+    nt.repeat|nt.remind) valid_interval "$v"; return ;;
     ab.minmem)   valid_gb "$v"; return ;;
     ab.cpucore|ab.cputotal|up.minbat|ab.minbat) valid_pct "$v"; return ;;
     ab.cpuwin)   valid_win "$v"; return ;;

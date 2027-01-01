@@ -276,7 +276,8 @@ nt.stale|notify|b|3d|text|aau|aau setting|No successful update for|Warns if the 
 nt.buttons|notify|b|yes|opt|aau|aau setting|Buttons in notifications|Shows action buttons when supported by your desktop. Restart prompts are unaffected.
 nt.icons|notify|b|yes|opt|aau|aau setting|Icons in notifications|Shows icons in service reports and alerts.
 nt.pacwarn|notify|b|yes|opt|aau|aau setting|Include minor pacman warnings|Includes pacman's plain warning lines in reports and history; they do not stop the service. no includes only hook warnings and errors. .pacnew notices are handled separately.
-nt.repeat|notify|b|1d|text|aau|aau setting|Repeat the same notice after|Minimum time before repeating the same reminder, refusal or service error. Use 1h, 6h or 1d (minimum 60s).
+nt.repeat|notify|b|1d|text|aau|aau setting|Repeat the same notice after|Minimum time before repeating the same notice, refusal or service error. Use 1h, 6h or 1d (minimum 60s). Reminders have their own time (nt.remind).
+nt.remind|notify|b|7d|text|aau|aau setting|Remind again after|A reminder (.pacnew, orphans, AUR to review, packages to rebuild) is sent when it is new or has changed, then again after this time. Until then the tray and the Status tab list it. Use 1d or 7d (minimum 60s).
 EOT
 
 declare -a K=() S=() L=() D=() T=() DOM=() IDS=() TI=() DE=() V=() VS=()
@@ -727,7 +728,7 @@ load_config() {
                      fi
                      valid_stale "$v" && V[i]=$v ;;
         svc.bootdelay) valid_stale "$v" && V[i]=$v ;;
-        nt.repeat)   valid_interval "$v" && V[i]=$v ;;
+        nt.repeat|nt.remind) valid_interval "$v" && V[i]=$v ;;
         ab.minmem)   valid_gb "$v" && V[i]=$v ;;
         ab.cpucore|ab.cputotal|up.minbat|ab.minbat) valid_pct "$v" && V[i]=$v ;;
         ab.cpuwin)   valid_win "$v" && V[i]=$v ;;
