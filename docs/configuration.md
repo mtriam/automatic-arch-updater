@@ -52,7 +52,7 @@ the [`aau-config` reference](cli.md#aau-config).
 | --- | --- | --- |
 | `ck.atoll` | `yes` | Check installed AUR packages against Atoll. |
 | `ck.vaur` | `yes` | Check installed AUR packages against VAUR. |
-| `ck.scan` | `yes` | Scan AUR and chaotic-aur packages with `aur-scan`. |
+| `ck.scan` | `no` | Scan AUR and chaotic-aur packages with `aur-scan`; the first setup switches it on when `aur-scan` is installed. |
 | `ck.chaotic` | `no` | Include packages installed from chaotic-aur in enabled checks. |
 | `ck.ignore` | `—` | Packages or patterns to exclude from Atoll, VAUR and aur-scan checks. |
 | `opt.hm` | `yes` | Check mirror health and temporarily mark unhealthy mirrors in existing lists. |

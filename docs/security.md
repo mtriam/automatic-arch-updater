@@ -237,7 +237,7 @@ in a clean environment with an empty temporary `HOME`, so your dotfiles cannot b
   name. A package removed from the AUR before the first run looks local.
 - **VAUR check** (`ck.vaur`): a package that VAUR lists as unsafe or held, or does
   not have, is a problem.
-- **aur-scanner** (`ck.scan`, command `aur-scan`, fails on `high` findings): scans
+- **aur-scanner** (`ck.scan`, off by default; command `aur-scan`, fails on `high` findings): scans
   the package. If `aur-scan` is not installed, the scan is skipped with a warning,
   here and in the auto-build.
 - **chaotic-aur** (`ck.chaotic`): installed chaotic-aur packages are included.
