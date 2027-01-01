@@ -4613,7 +4613,10 @@ ab_lr_accept() { # name
   ab_rec_put ".local-$n" "$c" "$dir" <<<"$facts" || { cerr "$n: could not record the review"; return 1; }
   rm -f -- "$AB_STATE/.fail-$base"
   printf 'local %s\n' "$n" > "$AB_VIEW/seen"; aur_seen_add "$AB_VIEW/seen"   # the first record of a name stays
-  ab_status_mark "$base" "recipe accepted: waits for the service"
+  # with --gate you build it yourself right now: the row must not wait for the service ("" = the local state shows)
+  why="recipe accepted: waits for the service"
+  [ "${AB_LR_GATE:-0}" = 0 ] || why=""
+  ab_status_mark "$base" "$why"
   cinfo "Accepted local recipe: $n"
 }
 
@@ -4655,7 +4658,11 @@ ab_accept_aur() {
     for n in "${locals[@]}"; do
       if [ "$only_new" = 1 ]; then
         ab_home_reset || return 1
-        if ab_lr_stage "$n" "$(ab_base_of "$n")"; then ab_hint_put ".local-$n"; cinfo "$n: already accepted"; continue; fi
+        if ab_lr_stage "$n" "$(ab_base_of "$n")"; then
+          ab_hint_put ".local-$n"
+          [ "$AB_LR_GATE" = 0 ] || ab_status_mark "$(ab_base_of "$n")" ""   # an older "waits for the service"
+          cinfo "$n: already accepted"; continue
+        fi
       fi
       ab_lr_accept "$n" || rc=$?
     done

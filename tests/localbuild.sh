@@ -56,6 +56,13 @@ SH
     AB_LR_GATE=1
     echo "gate $(acc n) $(grep -c '^+gatenews' "$d/shown") $(grep -c 'The service will build' "$d/shown") $(grep -c 'no longer used' "$d/shown")"
     rm -rf "$d/pkg"; mv "$d/before-gate" "$d/pkg"
+    # accepted in --local-update: the row of the AUR tab does not say that it waits for the service
+    cp -a "$AB_STATE" "$d/state2"; AB_STATE=$d/state2   # a record of its own: the tests below need the first one
+    STATE_DIR=$d/st; mkdir -p "$STATE_DIR"
+    printf 'mine\tmine\t\t1\tnote\trecipe accepted: waits for the service\n' > "$STATE_DIR/ab-status.tsv"
+    cp "$d/pkg/PKGBUILD" "$d/keep-gate"; recipe 2; acc y >/dev/null
+    echo "mark [$(cut -f5,6 "$STATE_DIR/ab-status.tsv" | tr '\t' ' ')]"
+    cp "$d/keep-gate" "$d/pkg/PKGBUILD"
   )
   for f in PKGBUILD fix.patch mine.install; do
     cp "$d/pkg/$f" "$d/keep"; echo '# x' >> "$d/pkg/$f"
@@ -146,6 +153,7 @@ accepted 0 record 1 local mine
 files .SRCINFO PKGBUILD fix.patch mine.changes mine.install
 unchanged 0 ran
 gate 3 1 0 1
+mark [note ]
 changed PKGBUILD 1 not-run
 changed fix.patch 1 not-run
 changed mine.install 1 not-run
