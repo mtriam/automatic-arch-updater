@@ -202,7 +202,7 @@ notify_add() { # class line
   NL_CANDIDATE=1
   if notify_class_visible "$1"; then
     NL+=("$2")
-    [ "$1" = updated ] || NL_OTHER=1
+    [ "$1" = updated ] || [ "$1" = waiting ] || NL_OTHER=1   # reminders: only those that are due
     case "$1" in
       updated) ;;
       waiting) NL_WAIT+="$2"$'\n' ;;
@@ -767,6 +767,7 @@ auto_notify() {
   fi
 
   notify_due_reminders "$rc"
+  [ "${#WAIT_KEYS[@]}" = 0 ] || NL_OTHER=1
 
   # "After a trouble-free update" = no: drop the report of an update that ran and has nothing else to say. Decided on
   # what is actually shown (NL_OTHER), so a message class you switched off cannot make a clean update look special.

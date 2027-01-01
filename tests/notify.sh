@@ -87,6 +87,8 @@ eq "reminder: not repeated along with other news" 0 "$(reminder_round 'repo_upda
 NT_RESTART=no
 read -r wk _ < "$STATE_DIR/notify.reminders"; printf '%s 1\n' "$wk" > "$STATE_DIR/notify.reminders"
 eq "reminder: sent again after nt.remind" 1 "$(reminder_round 'repo_updated=1\npacnew=2\n')"
+reminder_round 'repo_updated=1\npacnew=2\n' >/dev/null
+eq "reminder: an update with only an old one stays silent" "" "$(cat "$TMPD/notify-sent")"
 NT_WAITING=no; unset -f reminder_round
 
 # a failed AUR build is reported once for each package and version
