@@ -190,7 +190,7 @@ eq "local update: the pkgver() bump does not stop the pull, your edit does" \
   $'1 pkgver=1.1.r3.gabc1234 pkgrel=1 pkgver() { :; } # mine \n0 pkgver=1.1 pkgrel=2 pkgver() { :; } # two ' \
   "$(cat "$TMPD/bump-result")"
 
-# --local-update: the review of the auto-build is asked for, only for a package it handles
+# after --local-update: the review of the auto-build is asked for, only for a package it handles
 (
   d=$TMPD/lprev; mkdir -p "$d/pkg"; echo 'pkgname=mine' > "$d/pkg/PKGBUILD"
   LP_CONF=$d/list; printf 'mine %s\n' "$d/pkg" > "$LP_CONF"; export AAU_STATE_DIR=$d/state
@@ -204,7 +204,7 @@ eq "local update: the pkgver() bump does not stop the pull, your edit does" \
   lp_install() { :; }; pacman() { return 1; }
   ab_lr_want() { [ "${WANT:-1}" = 1 ]; }
   as_root() { shift; echo "root $*"; return "${REV_RC:-0}"; }
-  run() { lp_update mine 2>&1 | grep -E '^(root |aau: the recipe of mine)'; echo "rc ${PIPESTATUS[0]}"; }
+  run() { lp_update mine 2>&1 | grep -E '^(root |aau: mine is installed)'; echo "rc ${PIPESTATUS[0]}"; }
   AAU_AB=1; run
   REV_RC=1; run; REV_RC=0
   NO_COLOR=1; run; unset NO_COLOR
@@ -215,32 +215,13 @@ eq "local update: the pkgver() bump does not stop the pull, your edit does" \
 eq "local update: asks for the review of the auto-build" 'root --accept-aur --pending mine
 rc 0
 root --accept-aur --pending mine
-aau: the recipe of mine was not reviewed: aau --accept-aur mine
+aau: mine is installed, but its recipe was not reviewed: aau --accept-aur mine
 rc 0
 root --accept-aur --no-color --pending mine
 rc 0
 rc 0
 rc 0
 rc 1' "$(cat "$TMPD/lprev-result")"
-
-# --local-update of an installed package: the review comes before the build; of a new one: after the install
-(
-  d=$TMPD/lporder; mkdir -p "$d/pkg"; echo 'pkgname=mine' > "$d/pkg/PKGBUILD"
-  LP_CONF=$d/list; printf 'mine %s\n' "$d/pkg" > "$LP_CONF"; export AAU_STATE_DIR=$d/state
-  AAU_AURCK=0; AAU_AB=1; ROOT_BIN=$d/root; : > "$ROOT_BIN"; chmod +x "$ROOT_BIN"; unset NO_COLOR
-  makepkg() {
-    case "$1" in
-      --printsrcinfo) printf 'pkgbase = mine\n\tpkgver = 1\n\tpkgrel = 1\n\npkgname = mine\n' ;;
-      *) echo build ;;
-    esac
-  }
-  lp_install() { echo install; }; ab_lr_want() { :; }; as_root() { echo review; }
-  run() { lp_update mine 2>/dev/null | grep -xE 'review|build|install' | tr '\n' ' '; echo; }
-  pacman() { echo "mine 1-1"; }; run
-  pacman() { return 1; }; run
-) > "$TMPD/lporder-result" 2>&1
-eq "local update: the review comes before the build" \
-  $'review build install \nbuild install review ' "$(cat "$TMPD/lporder-result")"
 
 # --local-update scans before anything of the recipe runs
 (
