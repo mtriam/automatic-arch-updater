@@ -99,7 +99,7 @@ the time the service can build from. The tray does not count them.
 | `au.news` | `ask` | How to handle unread Arch Linux news before updating. Automatic runs: `stop` (notify and wait), `warn` (update and warn), `skip` (update, log only). |
 | `au.newsfail` | `warn` | Automatic-run action when Arch news cannot be checked: warn and continue, or stop. |
 | `au.libs` | `warn` | Check for likely broken library dependencies before updating. |
-| `au.services` | `ask` | Choose services to restart after an update; `smart` respects protected services, `all` restarts all. |
+| `au.services` | `ask` | Choose services to restart after an update; `smart` respects protected services, `all` restarts all. While a reboot is needed for a new kernel, services are only listed: no question and no restart. |
 | `au.keep` | `—` | Services never restarted by smart restart; supports patterns. |
 | `au.allow` | `—` | Services allowed by smart restart even if protected; supports patterns. |
 | `pm.install` | `yes` | Answer whether to install repository updates. |
@@ -176,7 +176,7 @@ kept for runs with problems.
 | `nt.waiting` | `yes` | Report items waiting for your attention. |
 | `nt.reboot` | `yes` | Notify when a reboot is needed. |
 | `nt.restart` | `yes` | Report services restarted after an update. |
-| `nt.outdated` | `yes` | Report services still running old files. |
+| `nt.outdated` | `yes` | Report services still running old files, also while a reboot is waiting. |
 | `nt.aur` | `yes` | Include notes about automatic AUR builds. |
 | `nt.warn` | `yes` | Include warnings and held-back packages. |
 | `nt.warnmax` | `4` | Maximum number of warnings shown in one notification. |

@@ -120,3 +120,15 @@ eq "AUR: split package and retry" $'foo\tok\nfoo-docs\tok\nfoo\tretry allowed: w
   stop_expired 1000; echo "$?"
 ) > "$TMPD/expired-result"
 eq "services stop: over after a boot, other stops stay" "0 1 1" "$(cat "$TMPD/expired-result")"
+
+# ---- a waiting reboot: the services on old code are only listed, nothing is asked or restarted
+stale_step() ( # reboot-pending(0 = yes) -> what ran
+  eval "reboot_pending() { return $1; }"
+  probe_root() { printf 'sshd.service\nnginx.service\n'; }
+  step_services() { echo asked; }
+  st() { echo "$1=$2"; }
+  cinfo() { :; }
+  step_stale | j
+)
+eq "services: listed while a reboot waits" "stale=sshd.service nginx.service" "$(stale_step 0)"
+eq "services: the usual question without a waiting reboot" "asked" "$(stale_step 1)"

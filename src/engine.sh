@@ -4827,9 +4827,15 @@ step_idle() {
   if [ "${AAU_ORPHANS:-}" = yes ]; then step_orphans; fi
   step_remind
   step_failed
-  reboot_pending || remind_stale
+  remind_stale
   st_found
   return 0
+}
+
+# after a run with updates. A waiting reboot restarts everything anyway: then only list the services (no question,
+# nothing restarted), so the notification about the reboot says what runs on old code until you do it
+step_stale() {
+  if reboot_pending; then remind_stale; else step_services; fi
 }
 
 remind_stale() {
@@ -5133,8 +5139,8 @@ core_main_run() {
   # The client can offer these once its update lock has been released.
   [ -z "$held_builds" ] || st kept_builds "$held_builds"
 
-  # services only matter when no reboot is pending anyway; also with nothing to update (a stopped run may have upgraded)
-  if [ "$do_root" = 1 ]; then reboot_pending || step_services; fi
+  # services on old code; also with nothing to update (a stopped run may have upgraded)
+  if [ "$do_root" = 1 ]; then step_stale; fi
 
   if [ "$do_root" = 1 ]; then
     step_autobuild; rc=$?
