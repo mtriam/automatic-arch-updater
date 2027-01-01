@@ -584,6 +584,39 @@ refusal_text() {
   printf '%s: %s' "${l%%": "*}" "$(refusal_reason_text "${l#*": "}")"
 }
 
+# The failed builds in the note of the AUR auto-build are reported once for each package and version: the note says
+# them again in every round ("... less than 6 h ago") and after every retry. Sets AUR_NOTE (what is left, may be
+# empty) and AUR_FAILS (lines "package<TAB>version" to record once the notification is out).
+notify_aur_filter() {
+  local s=$1 f="$STATE_DIR/notify.abfail" item name why ver out="" sep=""
+  local -a items=()
+  AUR_NOTE=$s; AUR_FAILS=()
+  case $s in "AUR auto-build: "*) s=${s#"AUR auto-build: "} ;; *) return 0 ;; esac
+  while [[ $s == *"; "* ]]; do items+=("${s%%"; "*}"); s=${s#*"; "}; done
+  items+=("$s")
+  for item in "${items[@]}"; do
+    name=${item%%": "*}; why=${item#*": "}
+    case $why in
+      "build failed"*|"stopped by the build time limit"*|"the build produced"*)
+        ver=$(st_all ab_failver | N=$name awk '$1 == ENVIRON["N"] { sub(/^[^ ]+ /, ""); v = $0 } END { print v }')
+        ! grep -qxF -- "$name"$'\t'"$ver" "$f" 2>/dev/null || continue
+        AUR_FAILS+=("$name"$'\t'"$ver") ;;
+      "the last build failed less than 6 h ago"*)
+        ! N=$name awk -F'\t' '$1 == ENVIRON["N"] { f = 1 } END { exit !f }' "$f" 2>/dev/null || continue
+        AUR_FAILS+=("$name"$'\t') ;;
+    esac
+    out+="$sep$item"; sep="; "
+  done
+  AUR_NOTE=${out:+"AUR auto-build: $out"}
+}
+
+notify_record_fails() {
+  local f="$STATE_DIR/notify.abfail" l
+  for l in "${AUR_FAILS[@]}"; do
+    { N=${l%%$'\t'*} awk -F'\t' '$1 != ENVIRON["N"]' "$f" 2>/dev/null; printf '%s\n' "$l"; } > "$f.tmp" && mv -f -- "$f.tmp" "$f"
+  done
+}
+
 auto_notify() {
   local rc=$1 urgency=normal title body="" v w stop updated=0 now key f ico sent=0 has_warn=0 NL_OTHER=0 NL_CANDIDATE=0 uptodate=0
   local NL_WAIT="" NL_URGENT=0 wkey="" wf="$STATE_DIR/notify.reminders"
@@ -602,7 +635,18 @@ auto_notify() {
       notify_add waiting "$(T "%s AUR update(s) waiting: run 'aau' to review and build them" "$v")"
     fi
   fi
-  v=$(st_get aur_note);        [ -n "$v" ] && notify_add aur "$(aur_note_text "$v")"
+  local AUR_NOTE="" v_note
+  local -a AUR_FAILS=()
+  v_note=$(st_get aur_note)
+  if [ -n "$v_note" ]; then
+    notify_aur_filter "$v_note"
+    if [ -n "$AUR_NOTE" ]; then
+      notify_add aur "$(aur_note_text "$AUR_NOTE")"
+      [ "${#AUR_FAILS[@]}" = 0 ] || ! notify_class_visible aur || has_warn=1
+    else
+      NL_CANDIDATE=1
+    fi
+  fi
   v=$(st_get held);            [ -n "$v" ] && { notify_add warn "$(T "Held back, not verified by the AUR check: %s" "$v")"; notify_class_visible warn && has_warn=1; }
   [ "$(st_get reboot)" = 1 ] && notify_add reboot "$(T "Reboot needed: a newer kernel is installed")"
   v=$(st_get reboot_hint); [ -n "$v" ] && [ "$(st_get reboot)" != 1 ] && notify_add reboot "$(T "Reboot recommended: updated %s" "$v")"
@@ -759,6 +803,7 @@ auto_notify() {
   notify_deliver "$urgency" "$title" "$body" "${desk[@]}" -- "$etitle" "$ebody" && sent=1
   if [ "$sent" = 1 ]; then notify_log "$urgency" "$title" "$body" sent; else notify_log "$urgency" "$title" "$body" undelivered; fi
   if [ "$sent" = 1 ] && [ "$updated" = 0 ]; then notify_record_repeat "$f" "$key" "$now"; fi
+  [ "$sent" != 1 ] || ! notify_class_visible aur || notify_record_fails
   if [ "$sent" = 1 ] && [ -n "$wkey" ]; then notify_record_repeat "$wf" "$wkey" "$(date +%s)"; fi
   [ "$sent" = 1 ] || printf '%s aau: notification not delivered (no desktop to show it on, and no notify hook that sent it)\n' "$(date '+%F %T')"
   return 0

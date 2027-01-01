@@ -1560,6 +1560,10 @@ AB_CAND=()
 ab_st() { if [[ $1 =~ $AB_NAME_RE ]]; then AB_ST[$1]="$2|$(ab_clean "${3:-}")"; unset "AB_UNTIL[$1]"; fi; }
 ab_note() {
   AB_NOTE+="${AB_NOTE:+; }$1"
+  # a build that failed just now: the notification says it once for each package and version
+  case ${1#*": "} in
+    "build failed"*|"stopped by the build time limit"*|"the build produced"*) st ab_failver "${1%%: *} ${AB_FAILVER:-}" ;;
+  esac
   [[ $1 != *": "* ]] || ab_st "${1%%: *}" note "${1#*: }"
 }
 # written by the service after each round; group readable, so the viewer needs no sudo. A package that this round did
@@ -3302,7 +3306,7 @@ step_autobuild_run() {
     fi
     cinfo "-> AUR auto-build: building $base $lbl"
     [ -z "${STATE_DIR:-}" ] || rm -f -- "$STATE_DIR/ab-$n.confdiff"   # only the diff of this build may stay
-    AB_REFUSED=0; AB_REPORTED=0; ab_build "$base"; bok=$?
+    AB_REFUSED=0; AB_REPORTED=0; AB_FAILVER="$aver ${AB_UPHEAD:0:7}"; ab_build "$base"; bok=$?
     ab_showlog "$base" "$bok"
     if [ "$bok" = 0 ]; then
       before=${#AB_FILES[@]}
@@ -4479,7 +4483,7 @@ ab_lr_round() { # name
   rm -f -- "$AB_STATE/.ltry-$n"
   [ "$dyn" != 1 ] || AB_ISVCS=1   # accept the pkgver/pkgrel rewrite of makepkg
   rm -f -- "$STATE_DIR/ab-$n.confdiff"
-  AB_REFUSED=0; AB_REPORTED=0; ab_build "$base"; bok=$?
+  AB_REFUSED=0; AB_REPORTED=0; AB_FAILVER="$ver ${head:0:7}"; ab_build "$base"; bok=$?
   ab_showlog "$base" "$bok"
   if [ "$bok" != 0 ]; then
     [ "${AB_REFUSED:-0}" = 1 ] || ab_note "$n: build failed (log ab-$base.log)"

@@ -89,6 +89,16 @@ read -r wk _ < "$STATE_DIR/notify.reminders"; printf '%s 1\n' "$wk" > "$STATE_DI
 eq "reminder: sent again after nt.repeat" 1 "$(reminder_round 'repo_updated=1\npacnew=2\n')"
 NT_WAITING=no; unset -f reminder_round
 
+# a failed AUR build is reported once for each package and version
+build_round() { : > "$TMPD/notify-sent"; printf "$1" > "$AAU_STATUS"; auto_notify 0 >/dev/null; grep -c 'foo:' "$TMPD/notify-sent"; }
+NT_ENABLED=yes; NT_LEVEL=on; NT_AUR=yes; rm -f "$STATE_DIR"/notify.*
+eq "failed build: reported" 1 "$(build_round 'aur_note=AUR auto-build: foo: build failed (log ab-foo.log)\nab_failver=foo 1.0-1\n')"
+eq "failed build: not again while paused" 0 "$(build_round 'aur_note=AUR auto-build: foo: the last build failed less than 6 h ago: build failed (log ab-foo.log)\n')"
+eq "failed build: not again after a retry" 0 "$(build_round 'aur_note=AUR auto-build: foo: build failed (log ab-foo.log)\nab_failver=foo 1.0-1\n')"
+rm -f "$STATE_DIR/notify.last"
+eq "failed build: a new version is reported" 1 "$(build_round 'aur_note=AUR auto-build: foo: build failed (log ab-foo.log)\nab_failver=foo 1.1-1\n')"
+NT_AUR=no; unset -f build_round
+
 : > "$TMPD/notify-sent"
 NT_SUCCESS=yes
 printf 'repo_updated=2\nrepo_names=foo bar\n' > "$AAU_STATUS"
