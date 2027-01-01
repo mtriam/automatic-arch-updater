@@ -114,6 +114,15 @@ SH
   SCAN_RC=1; echo "finding: $(round)"
   SCAN_RC=124; echo "timeout: $(round)"
 
+  # what makepkg writes after pkgver() needs no new review; anything more does
+  vrec() { recipe 1 'pkgver() { :; }'; }
+  bump() { sed -i "s/^pkgver=[^ ]*/pkgver=$1/" "$d/pkg/PKGBUILD"; }
+  vrec; acc y >/dev/null; bump r2.gabc; echo "pkgver written: $(st)"; echo "recorded: $(st)"
+  bump r3.gdef; echo '# x' >> "$d/pkg/PKGBUILD"; echo "pkgver and an edit: $(st)"
+  vrec; bump r2.gabc; sed -i 's/^pkgrel=.*/pkgrel=2/' "$d/pkg/PKGBUILD"; echo "pkgver and pkgrel: $(st)"
+  vrec; bump '$(id)'; echo "pkgver with a command: $(st)"
+  recipe 1; acc y >/dev/null; bump 2.0; echo "no pkgver(): $(st)"; recipe 1; acc y >/dev/null
+
   # the install script of the accepted recipe is what the built package may bring
   AAU_AB_SCAN=0
   h=$(sha256sum < "$d/pkg/mine.install" | cut -d' ' -f1)
@@ -156,6 +165,12 @@ new commit: build rebuild=0 collect 1.0-2 rebuild=1
 after a failure: nothing
 finding: REFUSED mine
 timeout: nothing
+pkgver written: 0 ran
+recorded: 0 ran
+pkgver and an edit: 1 not-run
+pkgver and pkgrel: 1 not-run
+pkgver with a command: 1 not-run
+no pkgver(): 1 not-run
 install: reviewed' "$(cat "$TMPD/localbuild-result")"
 
 # the hints aau-config reads, and what it then asks about

@@ -4303,8 +4303,16 @@ ab_lr_files() { # srcinfo
 
 # The accepted recipe, copied into the sandbox from the folder and compared. 0 = identical (AB_COMMIT, AB_FACTS,
 # AB_LR_INFO); 1 = not accepted or changed (AB_WHY); 2 = could not check (AB_WHY)
+# is the second PKGBUILD only what makepkg makes of the first one after pkgver(): a new pkgver and pkgrel=1?
+ab_lr_bumped() { # accepted-PKGBUILD new-PKGBUILD
+  local v
+  grep -qE '^[[:space:]]*(function[[:space:]]+)?pkgver[[:space:]]*\(\)' "$1" 2>/dev/null || return 1
+  v=$(sed -n 's/^pkgver=\(.*\)$/\1/p' "$2")
+  [[ $v =~ ^[A-Za-z0-9._+~]+$ ]] || return 1
+  sed "s/^pkgver=[^ ]*/pkgver=$v/; s/^pkgrel=[^ ]*/pkgrel=1/" "$1" | cmp -s - "$2"
+}
 ab_lr_stage() { # name base
-  local n=$1 base=$2 dir rec tmp f want have info rc=0
+  local n=$1 base=$2 dir rec tmp f want have info rc=0 bumped=0 old=$AB_STATE/.lcopy-$1/PKGBUILD
   AB_WHY=""; AB_COMMIT=""; AB_FACTS=""; AB_LR_INFO=""
   dir=$(ab_lr_dir "$n")
   rec=$(ab_rec_get ".local-$n") || { AB_WHY="local recipe: not reviewed yet (aau --accept-aur $n)"; return 1; }
@@ -4317,7 +4325,12 @@ ab_lr_stage() { # name base
       AB_WHY="local recipe changed since your review: $f is missing or not a file of yours (aau --accept-aur $n)"; rc=1; break
     fi
     have=$(sha256sum <"$tmp" | cut -d' ' -f1)
-    [ "$have" = "$want" ] || { AB_WHY="local recipe changed since your review: $f (aau --accept-aur $n)"; rc=1; break; }
+    if [ "$have" != "$want" ]; then
+      # your own makepkg run wrote the new pkgver into the PKGBUILD: nothing to review
+      if [ "$f" = PKGBUILD ] && [ "$(sha256sum 2>/dev/null <"$old" | cut -d' ' -f1)" = "$want" ] && ab_lr_bumped "$old" "$tmp"
+      then bumped=1
+      else AB_WHY="local recipe changed since your review: $f (aau --accept-aur $n)"; rc=1; break; fi
+    fi
     ab_lr_put "$base" "$f" <"$tmp" || { AB_WHY="could not copy the recipe"; rc=2; break; }
   done < <(grep '^p:' <<<"$rec")
   rm -f -- "$tmp"
@@ -4326,8 +4339,13 @@ ab_lr_stage() { # name base
   AB_COMMIT=$(ab_lr_commit "$base" "$info") && [[ $AB_COMMIT =~ ^[0-9a-f]{40,64}$ ]] ||
     { AB_WHY="could not copy the recipe"; return 2; }
   AB_FACTS=$(ab_facts "$base") || { AB_WHY="could not read the recipe"; return 2; }
-  ab_recipe_same "$rec" "$AB_FACTS" ||
-    { AB_WHY="local recipe changed since your review (aau --accept-aur $n)"; return 1; }
+  if ! ab_recipe_same "$rec" "$AB_FACTS"; then
+    # the same checksums and, apart from the version, the same .SRCINFO and files: record it as the accepted one
+    [ "$bumped" = 1 ] && ab_recipe_bump "$rec" "$AB_FACTS" && [ "$(grep '^k:' <<<"$rec")" = "$(grep '^k:' <<<"$AB_FACTS")" ] ||
+      { AB_WHY="local recipe changed since your review (aau --accept-aur $n)"; return 1; }
+    ab_rec_put ".local-$n" "$AB_COMMIT" "$dir" <<<"$AB_FACTS" && cat -- "$AB_DIR/src/$base/PKGBUILD" >"$old" ||
+      { AB_WHY="could not record the new pkgver"; return 2; }
+  fi
   AB_LR_INFO=$info
 }
 
@@ -4532,6 +4550,7 @@ ab_lr_accept() { # name
   fi
   AB_COLOR=0; if ab_tty && [ -z "${NO_COLOR:-}" ]; then AB_COLOR=1; fi
   old=$AB_STATE/.lcopy-$n
+  : >"$AB_VIEW/diff"   # the changes alone, for d at the question
   {
     ab_head "$n: local recipe from $(ab_clean "$dir")"
     echo "The service will build exactly these files. The source code they download is NOT reviewed."
@@ -4540,7 +4559,7 @@ ab_lr_accept() { # name
       [ "$(sha256sum <"$tmp" | cut -d' ' -f1)" = "$(awk -F: -v f="$f" '$1 == "p" && $2 == f { print $3 }' <<<"$facts")" ] || bad=$f
       if [ -f "$old/$f" ] && ! cmp -s -- "$old/$f" "$tmp"; then
         ab_head "=== $f: changes since your last review ==="
-        diff -u --label "$f (accepted)" --label "$f (now)" -- "$old/$f" "$tmp" | ab_text | ab_color_diff
+        diff -u --label "$f (accepted)" --label "$f (now)" -- "$old/$f" "$tmp" | ab_text | ab_color_diff | tee -a "$AB_VIEW/diff"
       fi
       ab_head "--- $f ---"
       ab_text <"$tmp" | ab_paint "$f"
@@ -4551,11 +4570,15 @@ ab_lr_accept() { # name
   } >"$full"
   [ -z "$bad" ] || { cerr "$n: could not show $bad"; return 1; }
   ab_page "$full"
+  local keys=""
+  if ab_tty; then keys=" (p = whole recipe$([ ! -s "$AB_VIEW/diff" ] || printf ', d = diff'))"; fi
   while :; do
-    printf '\nAccept the local recipe of %s? [y/N] ' "$n"
+    printf '\nAccept the local recipe of %s? [y/N]%s ' "$n" "$keys"
     IFS= read -r answer || { printf '\n'; cerr "review ended before a response was entered"; return 1; }
     case "${answer,,}" in
       y|yes) break ;;
+      p) ab_page "$full" ;;
+      d) if [ -s "$AB_VIEW/diff" ]; then ab_page "$AB_VIEW/diff"; else echo "(no diff for this recipe)"; fi ;;
       *) cinfo "Skipped local recipe: $n"; return 0 ;;
     esac
   done

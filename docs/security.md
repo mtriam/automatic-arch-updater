@@ -213,7 +213,9 @@ in a clean environment with an empty temporary `HOME`, so your dotfiles cannot b
   `source`, `install` and `changelog`, and root records their hashes. The service
   reads them with your rights, not root's, compares them before anything of the recipe
   runs, and builds a copy in the sandbox. Any difference stops the build until you
-  review again. If the changed recipe gives nothing to build (literal `epoch`,
+  review again, with one exception: what `makepkg` writes after `pkgver()` (a new
+  `pkgver` and `pkgrel=1`, with the checksums, the other files and the rest of
+  `.SRCINFO` unchanged) is recorded as accepted. If the changed recipe gives nothing to build (literal `epoch`,
   `pkgver` and `pkgrel` not above the installed version, no `pkgver()`, no git source,
   no rebuild for changed libraries), this is shown in the AUR tab as waiting for review
   instead of being reported as refused. `aau --local-update NAME` asks for the review

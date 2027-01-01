@@ -2627,8 +2627,8 @@ review_offer() {
   printf 'To review: %s\n' "$list"
   read -r -p "Review them now (sudo)? [Y/n] " a || return 0
   case "$a" in ""|[yYtT]*) ;; *) echo "Later: aau --accept-aur PACKAGE, or key A in the AUR tab of aau-logs"; sleep 2; return 0 ;; esac
-  "$aau" --accept-aur --pending "${names[@]}" || true
-  read -r -p "Enter = back to aau-config " a || true
+  # wait only when there is something to read: back to the menu at once when the reviews went through
+  "$aau" --accept-aur --pending "${names[@]}" || read -r -p "Enter = back to aau-config " a || true
 }
 
 # path_tab TEXT: completes the folder name -> PT, PTN = the choices when there are several
