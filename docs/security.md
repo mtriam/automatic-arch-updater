@@ -71,7 +71,8 @@ service exits with code 3 ("needs you") and sends a notification when:
   and reported, but do not stop the run; see `nt.pacwarn`);
 - a password is requested (an expired sudo ticket, for example);
 - new Arch Linux news appear (the default is to stop until you have read them with
-  `aau`; failing to fetch the news is configurable with `au.newsfail`);
+  `aau`; `au.news = warn` or `skip` goes on without anyone having read them, `warn`
+  reports their titles; failing to fetch the news is configurable with `au.newsfail`);
 - the run is silent for longer than `AAU_AUTO_IDLE` (1200 s; six times longer while
   a pacman transaction is committing).
 

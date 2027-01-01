@@ -87,6 +87,10 @@ the [`aau-config` reference](cli.md#aau-config).
 changes; relaxed mode skips the baseline comparison and built-package checks.
 See [Security and undo](security.md) for the full gate descriptions and risks.
 
+`ab.cooldown` also delays new commits of your local `-git` packages. While they
+cool down, the Status tab of AAU Logs says so under **Info**, not **To do**, with
+the time the service can build from. The tray does not count them.
+
 ## Update behavior and pacman prompts
 
 | Key | Default | Description |
@@ -123,6 +127,14 @@ See [Security and undo](security.md) for the full gate descriptions and risks.
 
 For automatic runs, an `ask` response stops the run and notifies you rather
 than guessing. Unknown questions also stop the run.
+
+An automatic run checks the news at its start, also when there is nothing to
+update. With `au.news = stop` it then ends there until you have read them, so
+AUR, Flatpak and the other steps wait too. With `warn` and `skip` the run goes
+on and the news stay unread for `aau` or `aau news`; `warn` also records the
+unread titles as a warning (notification, tray, warnings). A successful run that
+changed nothing and repeats only this warning does not add its log to the logs
+kept for runs with problems.
 
 ## Cleanup and optional package sources
 
