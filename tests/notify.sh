@@ -105,6 +105,16 @@ printf 'aur_note=AUR auto-build: foo: cooling down; bar: no upstream commit is 3
 auto_notify 0 >/dev/null
 eq "cooldown: no notification" "" "$(cat "$TMPD/notify-sent")"
 
+# a round that waits for you for days: one notification, which says since when
+: > "$TMPD/notify-sent"; rm -f "$STATE_DIR"/notify.* "$STATE_DIR"/stale.*
+NT_NEEDS=yes; NT_STALE_SECONDS=259200
+echo $(( $(date +%s) - 345600 )) > "$STATE_DIR/last-ok"
+printf 'stop=a pacman question needs you: x\n' > "$AAU_STATUS"
+auto_notify 3 >/dev/null; stale_watch 3 >/dev/null
+eq "waiting for days: one notification, with the date" "1 1" \
+  "$(grep -c -e 'needs you' -e 'no successful update' "$TMPD/notify-sent") $(grep -c 'Last successful round' "$TMPD/notify-sent")"
+rm -f "$STATE_DIR/last-ok"
+
 : > "$TMPD/notify-sent"
 NT_SUCCESS=yes
 printf 'repo_updated=2\nrepo_names=foo bar\n' > "$AAU_STATUS"

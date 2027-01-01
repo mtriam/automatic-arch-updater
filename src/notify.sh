@@ -718,7 +718,9 @@ auto_notify() {
         *"Mirror check: "*) NL=("$(T "Update paused by the mirror check: it is retried on the next run, or run 'aau'")" "${NL[@]}") ;;
         *"Select the news"*) NL=("$(T "New Arch Linux news: read them with 'aau news' (system and AUR updates wait until then)")" "${NL[@]}") ;;
         *) NL=("$(T "Stopped: %s - run 'aau'" "${stop:0:200}")" "${NL[@]}") ;;
-      esac ;;
+      esac
+      local STALE_LAST STALE_FIRST
+      ! stale_reached "$(date +%s)" || NL+=("$(stale_detail)") ;;
     1|*)
       if [ "$rc" != 0 ] && [ "$rc" != 2 ]; then
         if ! notify_class_visible failed; then
@@ -875,38 +877,48 @@ service_failure_notify() {
   return 0
 }
 
+# 0 = no successful round for nt.stale. Sets STALE_LAST (epoch) and STALE_FIRST (1 = none was seen yet).
+stale_reached() { # now
+  local f="$STATE_DIR/last-ok" lim=${NT_STALE_SECONDS:-259200} since pe
+  STALE_LAST=""; STALE_FIRST=0
+  [[ $lim =~ ^[0-9]+$ ]] && [ "$lim" -gt 0 ] || return 1
+  [ -f "$f" ] || { f="$STATE_DIR/stale.since"; STALE_FIRST=1; }
+  [ -f "$f" ] || return 1
+  read -r STALE_LAST < "$f"
+  [[ $STALE_LAST =~ ^[0-9]+$ ]] || return 1
+  since=$STALE_LAST
+  pe=$(pause_end)   # time spent paused does not count as "no successful update"
+  if [ -n "$pe" ] && [ "$pe" -le "$1" ] && [ "$pe" -gt "$since" ]; then since=$pe; fi
+  [ $(($1 - since)) -ge "$lim" ]
+}
+
+stale_detail() { # the text about STALE_LAST
+  if [ "$STALE_FIRST" = 1 ]; then
+    T "First observed round without success: %s. See: aau --history, aau --warnings" "$(date -d "@$STALE_LAST" '+%F %T')"
+  else
+    T "Last successful round: %s. See: aau --history, aau --warnings" "$(date -d "@$STALE_LAST" '+%F %T')"
+  fi
+}
+
 stale_watch() {
-  local ok="$STATE_DIR/last-ok" nf="$STATE_DIR/stale.notified" last="" notified="" now lim=${NT_STALE_SECONDS:-259200} age
-  local baseline="$STATE_DIR/stale.since" first=0 detail tage title
+  local ok="$STATE_DIR/last-ok" nf="$STATE_DIR/stale.notified" notified="" now age
+  local baseline="$STATE_DIR/stale.since" detail tage title STALE_LAST STALE_FIRST
   now=$(date +%s)
   case "$1" in
     0|2) printf '%s\n' "$now" > "$ok"; rm -f "$nf" "$baseline"; return 0 ;;
   esac
-  [[ $lim =~ ^[0-9]+$ ]] && [ "$lim" -gt 0 ] || return 0
-  if [ -f "$ok" ]; then
-    read -r last < "$ok"
-  else
-    [ -f "$baseline" ] || { printf '%s\n' "$now" > "$baseline"; return 0; }
-    read -r last < "$baseline"
-    first=1
-  fi
-  [[ $last =~ ^[0-9]+$ ]] || return 0
-  local since=$last pe
-  pe=$(pause_end)   # time spent paused does not count as "no successful update"
-  if [ -n "$pe" ] && [ "$pe" -le "$now" ] && [ "$pe" -gt "$since" ]; then since=$pe; fi
-  [ $((now - since)) -ge "$lim" ] || return 0
-  age=$((now - last))
+  [ -f "$ok" ] || [ -f "$baseline" ] || { printf '%s\n' "$now" > "$baseline"; return 0; }
+  # a round that waits for you says so itself, with the date (auto_notify): no second alert beside it
+  if [ "$1" = 3 ] && notify_class_visible needs; then return 0; fi
+  stale_reached "$now" || return 0
+  age=$((now - STALE_LAST))
   if [ "$age" -lt 7200 ]; then
     tage=$(T "%s min" "$((age / 60))"); age="$((age / 60)) min"
   else
     tage=$(T "%s h" "$((age / 3600))"); age="$((age / 3600)) h"
   fi
   title=$(T "aau: no successful update for %s" "$tage")
-  if [ "$first" = 1 ]; then
-    detail=$(T "First observed round without success: %s. See: aau --history, aau --warnings" "$(date -d "@$last" '+%F %T')")
-  else
-    detail=$(T "Last successful round: %s. See: aau --history, aau --warnings" "$(date -d "@$last" '+%F %T')")
-  fi
+  detail=$(stale_detail)
   if ! notify_class_visible stale; then
     printf '%s aau --agent: no successful update round for %s\n' "$(date '+%F %T')" "$age"
     notify_log critical "$title" "$detail" filtered
