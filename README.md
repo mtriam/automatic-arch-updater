@@ -171,7 +171,7 @@ The same commands are also grouped by topic, for example `aau aur status`, `aau 
 
 The package installs Tab completion for bash (needs `bash-completion`), zsh and fish: commands, options, package names and config keys.
 
-The desktop applications **AAU Config** and **AAU Logs** are also available from your application menu. The tray icon provides quick access to status, pause/stop, configuration, and **Update now**.
+The desktop applications **AAU Config** and **AAU Logs** are also available from your application menu. The tray icon provides quick access to status, pause/stop, configuration, and **Update now**. GNOME shows no tray icons by itself: install `gnome-shell-extension-appindicator`, log out and in, then run `gnome-extensions enable appindicatorsupport@rgcjonas.gmail.com`.
 
 When the only objection to an auto-built package is changed files in `/etc` or `/boot`, AAU keeps that package for 7 days. `aau --accept-build` (and a manual `aau` run) shows the change and asks; `y` installs exactly the file that was checked, without building it again. The other checks are repeated first. A change that cannot be shown completely (a binary file, or more than 3000 lines) is not offered. While a package is kept, a manual run does not pass it to paru, also when you answer no.
 

@@ -86,6 +86,15 @@ check 1 [D/mono/sub]
 removed []' "$(cat "$TMPD/localpkg-result")"
 
 (
+  eval "$(sed -n '/^# =* local packages/,/^# =* aau --plan/p' src/client.sh)"
+  LP_CONF=$TMPD/lp-fresh/etc/local-packages
+  # sudo of a fresh system: only "install -d" may create the directory
+  sudo() { if [ "$1" = install ]; then mkdir -p -- "${!#}"; else "$@"; fi; }
+  lp_write mine /some/dir >/dev/null 2>&1; echo "$? $(lp_dir mine)"
+) > "$TMPD/localpkg-fresh" 2>&1
+eq "local packages: directory saved before /etc/aau exists" '0 /some/dir' "$(cat "$TMPD/localpkg-fresh")"
+
+(
   d=$TMPD/vc; mkdir -p "$d"; export AAU_STATE_DIR=$d/state LP_CONF=$d/list
   export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0="url.file://$d/.insteadOf" GIT_CONFIG_VALUE_0=https://t/
   # the cached recipe is a bare repository: it must work when git does not discover those

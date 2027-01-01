@@ -1441,7 +1441,10 @@ lp_write() { # name [directory]: replace or drop the line, as root
   local new
   new=$( { awk -v n="$1" '$1 != n' "$LP_CONF" 2>/dev/null; [ -z "${2:-}" ] || printf '%s %s\n' "$1" "$2"; } )
   if [ -w "${LP_CONF%/*}" ]; then printf '%s\n' "$new" > "$LP_CONF"
-  else printf '%s\n' "$new" | sudo tee "$LP_CONF" >/dev/null && sudo chmod 644 "$LP_CONF"; fi
+  else # before the first save of the config there is no /etc/aau yet
+    { [ -d "${LP_CONF%/*}" ] || sudo install -d -m 755 -o root -g root -- "${LP_CONF%/*}"; } &&
+      printf '%s\n' "$new" | sudo tee "$LP_CONF" >/dev/null && sudo chmod 644 "$LP_CONF"
+  fi
 }
 
 # prints the absolute path when DIRECTORY has a PKGBUILD of yours that builds the package (nothing is written)
