@@ -1301,11 +1301,21 @@ lp_review() { # name [--gate]
   echo "aau: $1 is installed, but its recipe was not reviewed: aau --accept-aur $1" >&2
 }
 
-# do the new commits change only files that the review shows? Else you are shown the diff before the pull
-lp_recipe_only() { # directory, commit
-  local names
-  names=$(git -C "$1" diff --name-only --no-renames --relative "HEAD...$2" -- .) || return 1
-  ! grep -qvE '^(PKGBUILD|\.SRCINFO|[^/]+\.install)$' <<<"$names"
+# Will the review ask about these commits? Yes when they change the PKGBUILD (more than the version that pkgver()
+# writes) or a local file it names: then the review is the one question. Else the pull is.
+lp_recipe_changed() { # directory, commit
+  local changed info files old new v
+  changed=$(git -C "$1" diff --name-only --no-renames --relative "HEAD...$2" -- .) || return 1
+  info=$(lp_info "$1" 8<&-) || return 1
+  files=$(awk '$2 == "=" && ($1 == "install" || $1 == "changelog" || $1 ~ /^source(_|$)/) && $3 !~ /:\/\// {
+    sub(/::.*/, "", $3); print $3 }' <<<"$info")
+  [ -z "$files" ] || ! grep -qxF -f <(printf '%s\n' "$files") <<<"$changed" || return 0
+  grep -qxF PKGBUILD <<<"$changed" || return 1
+  old=$(git -C "$1" show HEAD:./PKGBUILD) && new=$(git -C "$1" show "$2:./PKGBUILD") || return 0
+  grep -qE '^[[:space:]]*(function[[:space:]]+)?pkgver[[:space:]]*\(\)' <<<"$old" || return 0
+  v=$(sed -n 's/^pkgver=\([^ ]*\).*/\1/p' <<<"$new" | head -n 1)
+  [[ $v =~ ^[A-Za-z0-9._+~]+$ ]] || return 0
+  [ "$(sed "s/^pkgver=[^ ]*/pkgver=$v/; s/^pkgrel=[^ ]*/pkgrel=1/" <<<"$old")" != "$new" ]
 }
 
 # take back a pull that you did not accept, with the pkgver() bump it removed: nothing unaccepted stays in the
@@ -1364,14 +1374,10 @@ lp_update() { # name
     target=$(git -C "$dir" rev-parse '@{u}') || return 1
     if [ "$(git -C "$dir" rev-list --count "HEAD..$target" -- .)" = 0 ]; then
       :
-    elif [ "$gate" = 1 ] && lp_recipe_only "$dir" "$target"; then
+    elif [ "$gate" = 1 ] && lp_recipe_changed "$dir" "$target"; then
       before=$(git -C "$dir" rev-parse HEAD) || return 1
       ! lp_bumped "$dir" || keep=$(cat -- "$dir/PKGBUILD")
-      prefix=$(git -C "$dir" rev-parse --show-prefix)
-      if [ -n "$prefix" ]; then
-        other=$(git -C "$dir" diff --stat "HEAD...$target" -- ':/' ":(top,exclude,literal)${prefix%/}")
-        [ -z "$other" ] || printf '\nAlso changed outside this directory:\n%s\n' "$(ab_text <<<"$other")"
-      fi
+      printf '\nThe pull changes:\n%s\n' "$(git -C "$dir" diff --stat "HEAD...$target" | ab_text)"
       lp_merge "$dir" "$target" || { echo "aau: git did not merge (see above): nothing was built, sort it out by hand" >&2; return 1; }
     else
       # the screen you decide on: .gitattributes of the repository cannot hide a change, no terminal codes in it

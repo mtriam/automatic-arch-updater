@@ -247,9 +247,26 @@ rc 1' "$(cat "$TMPD/lprev-result")"
   pacman() { return 1; }; run
   pacman() { echo "mine 1-1"; }; echo x > "$d/up/fix.patch"; g -C "$d/up" add .; g -C "$d/up" commit -qm patch
   run
+  # the recipe and code in one commit: still one question; a version bump with code: the pull is asked
+  g -C "$d/pkg" merge -q --ff-only '@{u}'
+  echo '# three' >> "$d/up/PKGBUILD"; echo y >> "$d/up/fix.patch"; g -C "$d/up" commit -qam both
+  run
+  printf 'pkgver=1\npkgrel=1\npkgver() { :; }\n' >> "$d/up/PKGBUILD"; g -C "$d/up" commit -qam base
+  g -C "$d/pkg" pull -q
+  sed -i 's/^pkgver=1$/pkgver=2/' "$d/up/PKGBUILD"; echo z >> "$d/up/fix.patch"; g -C "$d/up" commit -qam bump
+  run
+  # only a local file that the recipe names: the review asks, not the pull
+  makepkg() {
+    case "$1" in
+      --printsrcinfo) printf 'pkgbase = mine\n\tpkgver = 1\n\tpkgrel = 1\n\tsource = fix.patch\n\npkgname = mine\n' ;;
+      *) echo build ;;
+    esac
+  }
+  g -C "$d/pkg" pull -q; echo w >> "$d/up/fix.patch"; g -C "$d/up" commit -qam patch2
+  run
 ) > "$TMPD/lpgate-result" 2>&1
 eq "local update: one question, before the build" \
-  $'review --gate mine 1\nreview --gate mine build install 2\nbuild install review mine 2\n2' "$(cat "$TMPD/lpgate-result")"
+  $'review --gate mine 1\nreview --gate mine build install 2\nbuild install review mine 2\n2\nreview --gate mine build install 3\n6\nreview --gate mine build install 6' "$(cat "$TMPD/lpgate-result")"
 
 # --local-update holds the lock of the aau runs while it builds and installs; the build gets no copy of it
 (
