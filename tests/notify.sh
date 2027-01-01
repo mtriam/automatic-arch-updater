@@ -115,6 +115,13 @@ eq "waiting for days: one notification, with the date" "1 1" \
   "$(grep -c -e 'needs you' -e 'no successful update' "$TMPD/notify-sent") $(grep -c 'Last successful round' "$TMPD/notify-sent")"
 rm -f "$STATE_DIR/last-ok"
 
+# the latest notices are remembered, not only the last one
+rm -f "$STATE_DIR"/notify.*; NT_REPEAT_SECONDS=86400
+notify_record_repeat "$STATE_DIR/notify.last" aaa 1000
+notify_record_repeat "$STATE_DIR/notify.last" bbb 1001
+rc_is "repeat memory: A, B, A stays quiet" 1 notify_repeat_due "$STATE_DIR/notify.last" aaa 1002
+rc_is "repeat memory: due after nt.repeat" 0 notify_repeat_due "$STATE_DIR/notify.last" aaa 90000
+
 : > "$TMPD/notify-sent"
 NT_SUCCESS=yes
 printf 'repo_updated=2\nrepo_names=foo bar\n' > "$AAU_STATUS"

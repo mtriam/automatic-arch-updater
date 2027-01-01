@@ -238,15 +238,21 @@ notify_icon_args() { # icon; sets NOTIFY_ICON_ARGS
   [ "${NT_ICONS:-yes}" = no ] || NOTIFY_ICON_ARGS=(-i "$icon")
 }
 
+# The files of these two hold one line "key epoch" for each of the latest notices, so that A, B, A does not
+# bring A back before nt.repeat has passed.
 notify_repeat_due() { # path key now
-  local old_key="" old_time=""
-  [ -r "$1" ] && read -r old_key old_time < "$1"
-  [[ $old_time =~ ^[0-9]+$ ]] || old_time=0
-  [ "$old_key" != "$2" ] || [ "$3" -lt "$old_time" ] \
-    || [ "$(($3 - old_time))" -ge "${NT_REPEAT_SECONDS:-86400}" ]
+  local key t old_time=""
+  if [ -r "$1" ]; then
+    while read -r key t; do [ "$key" != "$2" ] || old_time=$t; done < "$1"
+  fi
+  [[ $old_time =~ ^[0-9]+$ ]] || return 0
+  [ "$3" -lt "$old_time" ] || [ "$(($3 - old_time))" -ge "${NT_REPEAT_SECONDS:-86400}" ]
 }
 
-notify_record_repeat() { printf '%s %s\n' "$2" "$3" > "$1"; }
+notify_record_repeat() { # path key now
+  { K=$2 awk '$1 != ENVIRON["K"]' "$1" 2>/dev/null | tail -n 19; printf '%s %s\n' "$2" "$3"; } > "$1.tmp" &&
+    mv -f -- "$1.tmp" "$1"
+}
 
 # notify-send reads markup (<b>, <a href>): text from pacman or the network is shown as plain text.
 esc_markup() { printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'; }
@@ -823,7 +829,7 @@ notify_status_send() { # run|- notify-send-args...
 }
 
 refusal_notify() {
-  local f="$STATE_DIR/notify.refused" now key old_key="" old_time="" body="" n=0 l title
+  local f="$STATE_DIR/notify.refused" now key body="" n=0 l title
   local -a RL=()
   mapfile -t RL < <(st_all ab_refused | awk '!seen[$0]++')
   [ "${#RL[@]}" -gt 0 ] || return 0
