@@ -40,3 +40,8 @@ eq "paru.conf: AurUrl" "https://vaur.butterfly.so" "$(PARU_CONF="$TMPD/paru.conf
 eq "clones: only the AUR one is moved" "new own" \
   "$(cd "$TMPD/clones" && printf '%s\n' * | grep -v aau-old | LC_ALL=C sort | paste -sd' ' -)"
 eq "clones: the old one is kept aside" 1 "$(ls "$TMPD/clones" | grep -c '^old\.aau-old\.')"
+
+# ab.source also steers manual runs: shown while AUR support is on, without auto-build and without the service
+src_shown() ( eval "$(sed -n '/^item_shown() {/,/^}/p' src/config.sh)"; K=(ab.source); F_AM=$1; F_SVC=no; F_AURS=no; F_AB=no; item_shown 0 )
+rc_is "ab.source: shown without auto-build" 0 src_shown yes
+rc_is "ab.source: hidden without AUR support" 1 src_shown no

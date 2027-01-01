@@ -1078,6 +1078,7 @@ item_shown() {
     # "Packages": in the general tab also without auto-build, the checks of a package are chosen there
     ab.pkgs)         if [ "$TABID" = general ]; then item_shown "${KIDX[ck.ignore]}"
                      else [ "$F_SVC" = yes ] && [ "$F_AURS" = yes ] && [ "$F_AB" = yes ]; fi ;;
+    ab.source)       [ "$F_AM" = yes ] ;;   # manual runs and the AUR/Local tab use it too, not only auto-build
     ab.*)            [ "$F_SVC" = yes ] && [ "$F_AURS" = yes ] && [ "$F_AB" = yes ] ;;
     pr.*|x.paru.*)   [ "$F_AURM" = yes ] ;;
     ck.atoll|ck.vaur|ck.scan|ck.ignore)
@@ -1286,6 +1287,15 @@ pane_lines() { # idx cols
   elif [ "${K[i]}" = pr.noreview ]; then
     PANE+=("  ${GRN}${B}no${R} you read the build files and accept them (manual runs only; Ctrl-] = back)")
     PANE+=("  ${RED}${B}yes${R} no review: paru builds what the AUR has now")
+  elif [ "${K[i]}" = ab.source ]; then
+    PANE+=("  ${GRN}${B}vaur${R} AI-reviewed copy of the AUR   ${RED}${B}aur${R} the AUR itself")
+    PANE+=("")
+  elif [ "${K[i]}" = ab.prio ]; then
+    PANE+=("  ${B}idle${R} spare time only   ${B}low${R} a small share   ${B}normal${R} not lowered")
+    PANE+=("")
+  elif [ "${K[i]}" = nt.level ]; then
+    PANE+=("  ${B}alert${R} problems only   ${B}on${R} also results   ${B}all${R} also when idle")
+    PANE+=("")
   elif [ "${T[i]}" = opt ]; then
     PANE+=("  ${GRN}${B}yes${R} on   ${RED}${B}no${R} off")
     PANE+=("")
