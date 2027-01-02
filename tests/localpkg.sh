@@ -264,9 +264,12 @@ rc 1' "$(cat "$TMPD/lprev-result")"
   }
   g -C "$d/pkg" pull -q; echo w >> "$d/up/fix.patch"; g -C "$d/up" commit -qam patch2
   run
+  # only the install script: the review asks, not the pull
+  g -C "$d/pkg" pull -q; echo i > "$d/up/mine.install"; g -C "$d/up" add .; g -C "$d/up" commit -qm inst
+  run
 ) > "$TMPD/lpgate-result" 2>&1
 eq "local update: one question, before the build" \
-  $'review --gate mine 1\nreview --gate mine build install 2\nbuild install review mine 2\n2\nreview --gate mine build install 3\n6\n6' "$(cat "$TMPD/lpgate-result")"
+  $'review --gate mine 1\nreview --gate mine build install 2\nbuild install review mine 2\n2\nreview --gate mine build install 3\n6\n6\nreview --gate mine build install 6' "$(cat "$TMPD/lpgate-result")"
 
 # --local-update holds the lock of the aau runs while it builds and installs; the build gets no copy of it
 (
