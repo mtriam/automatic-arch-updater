@@ -222,7 +222,8 @@ in a clean environment with an empty temporary `HOME`, so your dotfiles cannot b
   instead of being reported as refused. `aau --local-update NAME` asks for the review
   before it builds, and builds nothing if you say no. The scan, if on, comes before
   the review, so a recipe you refuse after it is not recorded. When the new commits change the
-  `PKGBUILD` (not only its version) or an `*.install` file, this is the only
+  `PKGBUILD` (not only its version), or an `*.install` file and no file besides the
+  `PKGBUILD`, `.SRCINFO` and `*.install` files, this is the only
   question: they are pulled first, the changed files are listed, and the pull is
   undone if you say no. Other commits ask only whether to pull. A package that is not installed
   yet is reviewed after the install. From the review to the end of the install it holds

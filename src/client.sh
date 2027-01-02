@@ -1301,13 +1301,19 @@ lp_review() { # name [--gate]
   echo "aau: $1 is installed, but its recipe was not reviewed: aau --accept-aur $1" >&2
 }
 
-# Is the review the one question about these commits? Yes when they change an install script, or the PKGBUILD by more
-# than the version that pkgver() writes. Else the pull is asked about, with its diff. Decided by git alone: which local files the recipe
-# names would take makepkg --printsrcinfo, which runs the PKGBUILD before the scan and the review.
+# Is the review the one question about these commits? Yes when they change the PKGBUILD by more than the version that
+# pkgver() writes, or an install script and nothing but recipe files. Else the pull is asked about, with its diff: the
+# review remembers only the install script that the recipe names, so one it does not name must not let code in unasked.
+# Decided by git alone: which local files the recipe names would take makepkg --printsrcinfo, which runs the PKGBUILD
+# before the scan and the review.
 lp_recipe_changed() { # directory, commit
-  local changed old new v
+  local changed all old new v
   changed=$(git -C "$1" diff --name-only --no-renames --relative "HEAD...$2" -- .) || return 1
-  ! grep -qE '^[^/]+\.install$' <<<"$changed" || return 0   # the usual name of install=
+  all=$(git -C "$1" diff --name-only --no-renames --no-relative "HEAD...$2") || return 1   # outside the directory too
+  if grep -qE '^[^/]+\.install$' <<<"$changed" && ! grep -qvE '^(PKGBUILD|\.SRCINFO|[^/]+\.install)$' <<<"$changed" &&
+     [ "$(grep -c . <<<"$all")" = "$(grep -c . <<<"$changed")" ]; then
+    return 0
+  fi
   grep -qxF PKGBUILD <<<"$changed" || return 1
   old=$(git -C "$1" show HEAD:./PKGBUILD) && new=$(git -C "$1" show "$2:./PKGBUILD") || return 0
   grep -qE '^[[:space:]]*(function[[:space:]]+)?pkgver[[:space:]]*\(\)' <<<"$old" || return 0

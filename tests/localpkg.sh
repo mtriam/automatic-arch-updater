@@ -342,3 +342,24 @@ eq "local update: aur-scan runs first, a finding needs your yes" \
 ) > "$TMPD/lporder-result" 2>&1
 eq "local update: scan, review, then makepkg; a refused finding records nothing" \
   $'1 scan 1\n0 scan review srcinfo build 2' "$(cat "$TMPD/lporder-result")"
+
+# an install script makes the review the one question only when no other file changes, in the directory or outside it:
+# the review does not know a script that the recipe does not name
+(
+  d=$TMPD/lpinst; mkdir -p "$d/up/pkg"
+  g() { git -c user.name=t -c user.email=t@t "$@"; }
+  g init -q "$d/up"; echo 'pkgname=mine' > "$d/up/pkg/PKGBUILD"; echo c > "$d/up/code"; echo c > "$d/up/pkg/code"
+  g -C "$d/up" add .; g -C "$d/up" commit -qm one; g clone -q "$d/up" "$d/clone" 2>/dev/null
+  try() { # files to change
+    local f
+    g -C "$d/clone" pull -q
+    for f; do echo x >> "$d/up/$f"; done
+    g -C "$d/up" add .; g -C "$d/up" commit -qm next; g -C "$d/clone" fetch -q
+    lp_recipe_changed "$d/clone/pkg" '@{u}'; printf '%s' "$?"
+  }
+  try pkg/mine.install
+  try pkg/mine.install pkg/.SRCINFO
+  try pkg/mine.install pkg/code
+  try pkg/mine.install code
+) > "$TMPD/lpinst-result" 2>&1
+eq "local update: an install script with code asks about the pull" 0011 "$(cat "$TMPD/lpinst-result")"
