@@ -649,7 +649,7 @@ notify_due_reminders() {
     if [ "$due" = 1 ]; then WAIT_KEYS+=("$key"); else drop+="$line"$'\n'; fi
   done <<<"$NL_WAIT"
   # a finished round tells what is resolved: when it comes back, it is a new reminder
-  if { [ "$1" = 0 ] || [ "$1" = 2 ]; } && [ -f "$f" ]; then
+  if { [ "$1" = 0 ] || [ "$1" = 2 ]; } && [ "${AAU_USER_SKIPPED:-0}" != 1 ] && [ -f "$f" ]; then
     K=" $kept" awk 'index(ENVIRON["K"], " " $1 " ")' "$f" > "$f.tmp" && mv -f -- "$f.tmp" "$f"
   fi
   [ -n "$drop" ] || return 0

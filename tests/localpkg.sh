@@ -363,3 +363,31 @@ eq "local update: scan, review, then makepkg; a refused finding records nothing"
   try pkg/mine.install code
 ) > "$TMPD/lpinst-result" 2>&1
 eq "local update: an install script with code asks about the pull" 0011 "$(cat "$TMPD/lpinst-result")"
+
+# --local-update: a name that a repository has too is built (no review before it); after an accepted review
+# Ctrl+C no longer takes the pull back
+(
+  d=$TMPD/lpfix; mkdir -p "$d/up"
+  g() { git -c user.name=t -c user.email=t@t "$@"; }
+  g init -q "$d/up"; echo 'pkgname=mine' > "$d/up/PKGBUILD"; g -C "$d/up" add .; g -C "$d/up" commit -qm one
+  g clone -q "$d/up" "$d/pkg" 2>/dev/null
+  LP_CONF=$d/list; printf 'mine %s\n' "$d/pkg" > "$LP_CONF"; export AAU_STATE_DIR=$d/state
+  AAU_AURCK=0; AAU_AB=1; ROOT_BIN=$d/root; : > "$ROOT_BIN"; chmod +x "$ROOT_BIN"
+  ab_lr_want() { :; }; lp_install() { :; }
+  as_root() { case " $* " in *" --gate "*) echo gate >> "$d/log" ;; *) echo review >> "$d/log" ;; esac; }
+  makepkg() {
+    case "$1" in
+      --printsrcinfo) printf 'pkgbase = mine\n\tpkgver = 1\n\tpkgrel = 1\n\npkgname = mine\n' ;;
+      *) echo build >> "$d/log" ;;
+    esac
+  }
+  run() { : > "$d/log"; lp_update mine >/dev/null 2>&1 </dev/null; echo "$? $(tr '\n' ' ' < "$d/log")"; }
+  pacman() { [ "$1" != -Qmq ] || return 1; echo "mine 1-1"; }
+  run
+  pacman() { echo "mine 1-1"; }
+  echo '# two' >> "$d/up/PKGBUILD"; g -C "$d/up" commit -qam two
+  lp_lock() { echo "unpull traps: $(trap -p INT TERM HUP | grep -c lp_unpull)" >> "$d/log"; }
+  run
+) > "$TMPD/lpfix-result" 2>&1
+eq "local update: a repo name is built; no unpull after the yes" \
+  $'0 build review \n0 gate unpull traps: 0 build ' "$(cat "$TMPD/lpfix-result")"

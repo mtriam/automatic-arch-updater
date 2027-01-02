@@ -536,3 +536,16 @@ restore_fn notify_has_actions; restore_fn notify_wait_action; restore_fn notify_
 unset -f button
 unset -f stat desk hook_case
 NT_HOOK=fallback
+
+# a round whose user part was skipped does not forget what was reminded
+(
+  STATE_DIR=$TMPD/remskip; mkdir -p "$STATE_DIR"; NT_REMIND_SECONDS=604800; notify_log() { :; }
+  round() {
+    local NL_WAIT=$1; local -a NL=() WAIT_KEYS=()
+    [ -z "$1" ] || NL=("${1%$'\n'}")
+    notify_due_reminders 0; printf '%s' "${#WAIT_KEYS[@]}"; notify_record_reminders
+  }
+  round $'2 AUR waiting\n'; AAU_USER_SKIPPED=1; round ""; AAU_USER_SKIPPED=0; round $'2 AUR waiting\n'
+  round ""; round $'2 AUR waiting\n'
+) > "$TMPD/remskip-result" 2>&1
+eq "reminders: a skipped user part keeps them" "10001" "$(cat "$TMPD/remskip-result")"

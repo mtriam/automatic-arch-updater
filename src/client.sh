@@ -1372,7 +1372,9 @@ lp_update() { # name
   [ -n "$dir" ] || { echo "aau: no directory for $n (aau --local-add $n)" >&2; return 1; }
   lp_owned "$dir" || { echo "aau: $dir: no PKGBUILD of yours there" >&2; return 1; }
   have=$(lp_installed "$n")
-  [ -z "$have" ] || ! lp_reviewed "$n" || gate=1   # the review is then the one question, before the build
+  # the review is then the one question, before the build. Not for a name that a repository has too: aau-root reviews
+  # foreign packages only, and its refusal must not stop your build
+  [ -z "$have" ] || ! lp_reviewed "$n" || ! pacman -Qmq -- "$n" >/dev/null 2>&1 || gate=1
   if git -C "$dir" rev-parse -q --verify '@{u}' >/dev/null 2>&1; then
     git -C "$dir" fetch || echo "aau: could not fetch, going on with the files you have" >&2
     target=$(git -C "$dir" rev-parse '@{u}') || return 1
@@ -1422,6 +1424,7 @@ lp_update() { # name
       echo "aau: the recipe of $n was not accepted: nothing was built" >&2
       return 1
     fi
+    trap - INT TERM HUP   # accepted: Ctrl+C while waiting for the lock must not take the pull back
     lp_lock || return 1
   fi
   trap - INT TERM HUP
@@ -1437,7 +1440,7 @@ lp_update() { # name
   lp_install "$dir" "$n" 8<&- || return 1
   rec=$(state_dir)/local/$n
   if [ -n "$heads" ]; then mkdir -p -- "${rec%/*}" && printf '%s\n' "$heads" > "$rec"; else rm -f -- "$rec"; fi
-  [ -n "$have" ] || lp_review "$n"
+  [ "$gate" = 1 ] || lp_review "$n"
 }
 
 # -git packages from the AUR that you build yourself: is the source past the commit the installed version names?
@@ -2020,7 +2023,7 @@ agent_sync_devel() {
 
 # one round: root part (aau-run.service, it runs the AUR check) -> AUR + Flatpak -> one notification
 agent_cycle() {
-  local before rc_root rc_user=0 rc tmp
+  local before rc_root rc_user=0 rc tmp AAU_USER_SKIPPED=0
   STATE_DIR=$(state_dir)
   ( umask 077; mkdir -p "$STATE_DIR"; : > "$STATE_DIR/run.status" ) || return 1
   rm -f -- "$STATE_DIR/ab-retry"
@@ -2060,6 +2063,7 @@ agent_cycle() {
   if [ "$rc_user" = 75 ]; then
     printf '%s aau --agent: another aau run holds the lock, AUR/Flatpak skipped this round\n' "$(date '+%F %T')"
     rc_user=0
+    AAU_USER_SKIPPED=1   # read by auto_notify: what was not looked at is not resolved
   fi
 
   rc=$(merge_rc "$rc_root" "$rc_user")
