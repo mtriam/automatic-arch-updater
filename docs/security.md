@@ -419,6 +419,20 @@ reported as notes and are not security refusals.
   **strict mode is a review aid against careless changes, not a guarantee against a
   maintainer who is working to evade it.** Only list packages whose maintainers you
   trust.
+- **Your own changes in the folder of a local package.** The accepted recipe limits what
+  the **service** builds, not what runs under your account. `aau logs` (tabs AUR and
+  Status), `aau --local-status`, `--local-add` and `--local-check` run
+  `makepkg --printsrcinfo` there with your rights: the top-level commands of the PKGBUILD
+  run, reviewed or not. So after your own `git pull` or an edit, an unreviewed PKGBUILD
+  can run as soon as one of these reads the folder. Without auto-build, and for a package
+  that is not installed yet, `aau --local-update` also builds what is there; after a
+  manual pull it does not show you those changes again. A file that the PKGBUILD reads
+  but does not name in `source`, `install` or `changelog` is never part of the review.
+  Treat such a folder like one where you run `makepkg` yourself: read the changes before
+  you pull them (`git fetch`, then `git diff HEAD...@{u}`).
+  `aau --local-update` with auto-build pulls a changed recipe before it asks: until you
+  answer, another `aau logs` window can run it, and it stays in the folder if the command
+  is killed (`kill -9`, power loss) or the pull cannot be undone.
 
 ### A sensible setup
 
