@@ -201,7 +201,7 @@ eq "local update: the pkgver() bump does not stop the pull, your edit does" \
       *) return "${BUILD_RC:-0}" ;;
     esac
   }
-  lp_install() { :; }; pacman() { return 1; }
+  lp_install() { :; }; pacman() { [ "$1" = -Qmq ]; }   # not installed before the build, foreign after it
   ab_lr_want() { [ "${WANT:-1}" = 1 ]; }
   as_root() { shift; echo "root $*"; return "${REV_RC:-0}"; }
   run() { lp_update mine 2>&1 | grep -E '^(root |aau: mine is installed)'; echo "rc ${PIPESTATUS[0]}"; }
@@ -244,7 +244,7 @@ rc 1' "$(cat "$TMPD/lprev-result")"
   pacman() { echo "mine 1-1"; }
   REV_RC=3; run
   REV_RC=0; run
-  pacman() { return 1; }; run
+  pacman() { [ "$1" = -Qmq ]; }; run
   pacman() { echo "mine 1-1"; }; echo x > "$d/up/fix.patch"; g -C "$d/up" add .; g -C "$d/up" commit -qm patch
   run
   # the recipe and code in one commit: still one question; a version bump with code: the pull is asked
@@ -390,4 +390,14 @@ eq "local update: an install script with code asks about the pull" 0011 "$(cat "
   run
 ) > "$TMPD/lpfix-result" 2>&1
 eq "local update: a repo name is built; no unpull after the yes" \
-  $'0 build review \n0 gate unpull traps: 0 build ' "$(cat "$TMPD/lpfix-result")"
+  $'0 build \n0 gate unpull traps: 0 build ' "$(cat "$TMPD/lpfix-result")"
+
+# a name that a repository has too: says why there is no review
+(
+  ab_lr_want() { :; }; AAU_AB=1; ROOT_BIN=$TMPD/lprepo-root; : > "$ROOT_BIN"; chmod +x "$ROOT_BIN"
+  pacman() { return 1; }; as_root() { echo review; }
+  lp_review mine; echo "$?"
+) > "$TMPD/lprepo-result" 2>&1
+eq "local update: a repo name is not sent to the review" \
+  $'aau: mine is also in a repository: the service does not build it, so there is no recipe to review\n0' \
+  "$(cat "$TMPD/lprepo-result")"

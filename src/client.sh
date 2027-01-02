@@ -1294,6 +1294,10 @@ lp_reviewed() { [ "${AAU_AB:-0}" = 1 ] && ab_lr_want "$1" && [ -x "$ROOT_BIN" ];
 lp_review() { # name [--gate]
   local -a opt=()
   lp_reviewed "$1" || return 0
+  if ! pacman -Qmq -- "$1" >/dev/null 2>&1; then   # the service takes its candidates from pacman -Qm
+    echo "aau: $1 is also in a repository: the service does not build it, so there is no recipe to review"
+    return 0
+  fi
   [ -z "${NO_COLOR:-}" ] || opt=(--no-color)   # sudo drops NO_COLOR
   echo "aau: the auto-build builds $1 too: checking its recipe against your review"
   as_root "$ROOT_BIN" --accept-aur ${opt[@]+"${opt[@]}"} --pending ${2:+"$2"} "$1" && return 0
