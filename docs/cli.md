@@ -68,7 +68,7 @@ See [Configuration reference](configuration.md) for settings and
 | `aau --local-remove PACKAGE` / `--local-list` | Remove or list local package directories. |
 | `aau --local-check PACKAGE DIR` | Check whether a directory builds the named package. |
 | `aau --local-status` | Show local packages that need a rebuild or have recipe changes. |
-| `aau --local-update PACKAGE` | Review, scan, build and install a local package. With auto-build, the recipe is accepted before the build. |
+| `aau --local-update PACKAGE` | Scan, review, build and install a local package. With auto-build, the recipe is accepted before the build. |
 | `aau --aur-commits` | Check for new upstream commits for installed AUR `-git` packages. |
 | `aau --aur-rebuild PACKAGE` | Rebuild an AUR `-git` package with paru, after checks and recipe review. |
 

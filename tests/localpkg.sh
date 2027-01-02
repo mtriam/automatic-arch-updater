@@ -255,7 +255,7 @@ rc 1' "$(cat "$TMPD/lprev-result")"
   g -C "$d/pkg" pull -q
   sed -i 's/^pkgver=1$/pkgver=2/' "$d/up/PKGBUILD"; echo z >> "$d/up/fix.patch"; g -C "$d/up" commit -qam bump
   run
-  # only a local file that the recipe names: the review asks, not the pull
+  # only a local file that the recipe names: the pull is asked (with its diff); no "no" is a yes
   makepkg() {
     case "$1" in
       --printsrcinfo) printf 'pkgbase = mine\n\tpkgver = 1\n\tpkgrel = 1\n\tsource = fix.patch\n\npkgname = mine\n' ;;
@@ -266,7 +266,7 @@ rc 1' "$(cat "$TMPD/lprev-result")"
   run
 ) > "$TMPD/lpgate-result" 2>&1
 eq "local update: one question, before the build" \
-  $'review --gate mine 1\nreview --gate mine build install 2\nbuild install review mine 2\n2\nreview --gate mine build install 3\n6\nreview --gate mine build install 6' "$(cat "$TMPD/lpgate-result")"
+  $'review --gate mine 1\nreview --gate mine build install 2\nbuild install review mine 2\n2\nreview --gate mine build install 3\n6\n6' "$(cat "$TMPD/lpgate-result")"
 
 # --local-update holds the lock of the aau runs while it builds and installs; the build gets no copy of it
 (
@@ -311,3 +311,31 @@ eq "local update: the service waits during the build" \
 ) > "$TMPD/lpscan-result" 2>&1
 eq "local update: aur-scan runs first, a finding needs your yes" \
   $'0 scan srcinfo build \n1 scan \n0 scan srcinfo build \n0 srcinfo build ' "$(cat "$TMPD/lpscan-result")"
+
+# --local-update with auto-build and new commits: scan, then the review, then makepkg; a finding that you refuse
+# records nothing and undoes the pull
+(
+  d=$TMPD/lporder; mkdir -p "$d/up"
+  g() { git -c user.name=t -c user.email=t@t "$@"; }
+  g init -q "$d/up"; echo 'pkgname=mine' > "$d/up/PKGBUILD"; g -C "$d/up" add .; g -C "$d/up" commit -qm one
+  g clone -q "$d/up" "$d/pkg" 2>/dev/null
+  echo '# two' >> "$d/up/PKGBUILD"; g -C "$d/up" commit -qam two
+  LP_CONF=$d/list; printf 'mine %s\n' "$d/pkg" > "$LP_CONF"; export AAU_STATE_DIR=$d/state
+  AAU_AB=1; ROOT_BIN=$d/root; : > "$ROOT_BIN"; chmod +x "$ROOT_BIN"; unset NO_COLOR
+  aurck_flag() { echo 1; }; aurck_ignore_value() { :; }; ab_lr_want() { :; }
+  timeout() { shift; "$@"; }
+  aur-scan() { echo scan >> "$d/log"; return "${SCAN_RC:-0}"; }
+  as_root() { echo review >> "$d/log"; }
+  makepkg() {
+    case "$1" in
+      --printsrcinfo) echo srcinfo >> "$d/log"; printf 'pkgbase = mine\n\tpkgver = 1\n\tpkgrel = 1\n\npkgname = mine\n' ;;
+      *) echo build >> "$d/log" ;;
+    esac
+  }
+  lp_install() { :; }; pacman() { echo "mine 1-1"; }
+  run() { : > "$d/log"; printf 'n\n' | lp_update mine >/dev/null 2>&1; echo "$? $(tr '\n' ' ' < "$d/log")$(wc -l < "$d/pkg/PKGBUILD")"; }
+  SCAN_RC=1; run
+  SCAN_RC=0; run
+) > "$TMPD/lporder-result" 2>&1
+eq "local update: scan, review, then makepkg; a refused finding records nothing" \
+  $'1 scan 1\n0 scan review srcinfo build 2' "$(cat "$TMPD/lporder-result")"

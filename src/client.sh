@@ -1301,15 +1301,12 @@ lp_review() { # name [--gate]
   echo "aau: $1 is installed, but its recipe was not reviewed: aau --accept-aur $1" >&2
 }
 
-# Will the review ask about these commits? Yes when they change the PKGBUILD (more than the version that pkgver()
-# writes) or a local file it names: then the review is the one question. Else the pull is.
+# Is the review the one question about these commits? Yes when they change the PKGBUILD by more than the version that
+# pkgver() writes. Else the pull is asked about, with its diff. Decided by git alone: which local files the recipe
+# names would take makepkg --printsrcinfo, which runs the PKGBUILD before the scan and the review.
 lp_recipe_changed() { # directory, commit
-  local changed info files old new v
+  local changed old new v
   changed=$(git -C "$1" diff --name-only --no-renames --relative "HEAD...$2" -- .) || return 1
-  info=$(lp_info "$1" 8<&-) || return 1
-  files=$(awk '$2 == "=" && ($1 == "install" || $1 == "changelog" || $1 ~ /^source(_|$)/) && $3 !~ /:\/\// {
-    sub(/::.*/, "", $3); print $3 }' <<<"$info")
-  [ -z "$files" ] || ! grep -qxF -f <(printf '%s\n' "$files") <<<"$changed" || return 0
   grep -qxF PKGBUILD <<<"$changed" || return 1
   old=$(git -C "$1" show HEAD:./PKGBUILD) && new=$(git -C "$1" show "$2:./PKGBUILD") || return 0
   grep -qE '^[[:space:]]*(function[[:space:]]+)?pkgver[[:space:]]*\(\)' <<<"$old" || return 0
@@ -1403,18 +1400,24 @@ lp_update() { # name
       fi
     fi
   fi
+  [ -z "$before" ] || trap 'lp_unpull "$dir" "$before" "$keep"; exit 130' INT TERM HUP
+  # the scan comes first: before lp_info (makepkg --printsrcinfo already runs the PKGBUILD) and before the review,
+  # which records your yes: a recipe that you do not build after the scan must not be left accepted for the service
+  if ! lp_scan "$dir" "$n"; then
+    [ -z "$before" ] || lp_unpull "$dir" "$before" "$keep"
+    trap - INT TERM HUP
+    return 1
+  fi
   if [ "$gate" = 1 ]; then   # before anything of the recipe runs with your rights
-    [ -z "$before" ] || trap 'lp_unpull "$dir" "$before" "$keep"; exit 130' INT TERM HUP
     if ! lp_review "$n" --gate; then
       [ -z "$before" ] || lp_unpull "$dir" "$before" "$keep"
       trap - INT TERM HUP
       echo "aau: the recipe of $n was not accepted: nothing was built" >&2
       return 1
     fi
-    trap - INT TERM HUP
     lp_lock || return 1
   fi
-  lp_scan "$dir" "$n" 8<&- || return 1   # before lp_info: makepkg --printsrcinfo already runs the PKGBUILD
+  trap - INT TERM HUP
   info=$(lp_info "$dir" 8<&-) && lp_has "$info" "$n" || { echo "aau: the PKGBUILD in $dir does not build $n" >&2; return 1; }
   new=$(lp_version "$info")
   if [ -n "$have" ] && lp_older "$dir" "$new" "$have"; then
